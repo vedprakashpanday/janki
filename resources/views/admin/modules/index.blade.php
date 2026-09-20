@@ -335,6 +335,9 @@
 
             // 1. RUN FULL ENGINE INITIALIZATION
             table = $('#moduleTable').DataTable({
+                language: {
+        infoFiltered: ""
+    },
                 dom: '<"row d-none d-md-flex mb-3"<"col-md-6"B><"col-md-6"f>>rt<"row d-none d-md-flex mt-3"<"col-md-6"i><"col-md-6"p>>',
                 buttons: [{
                     extend: 'excelHtml5',

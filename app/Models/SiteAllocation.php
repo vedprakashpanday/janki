@@ -1,4 +1,5 @@
 <?php
+
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -11,12 +12,10 @@ class SiteAllocation extends Model
     protected $table = 'site_incharge_allocations';
     protected $guarded = [];
 
-    // Automatically handles JSON encoding/decoding
     protected $casts = [
         'incharge_types' => 'array',
         'allowed_categories' => 'array',
-        'start_date' => 'date',
-        'end_date' => 'date',
+        // 🔥 Start date aur End date yahan se hata diye gaye hain
     ];
 
     public function company()

@@ -104,36 +104,33 @@ class AutoAssignTasks extends Command
                     'provider_percent'   => $setting->provider_percent ?? 50, 
                 ]);
 
+                // ==========================================
+                // 🔥 SMART MASTER ALLOCATION LOGIC TRIGGER 🔥
+                // ==========================================
                 if ($task->phase_id && $task->target_count > 0) {
                     
-                    $remainingTarget = $task->target_count; // Daily Target (e.g., 200)
+                    // Naya Master Function Call Kiya
+                    $allocationResult = $allocationService->allocateMasterData($task, $task->target_count);
+                    
+                    $breakdown = $allocationResult['breakdown'] ?? [];
+                    $totalAllocated = $allocationResult['total'] ?? 0;
 
-                    // 1. Leftovers (Kal ki uncalled leads) -> Ye target se minus nahi hongi, extra add hongi
-                    $leftoverCount = $allocationService->allocatePendingLeftovers($task);
-
-                    // 2. Follow-up Priority -> Target quota ko consume karega
-                    $priorityCount = $allocationService->allocatePriorityCustomers($task, $remainingTarget);
-                    $remainingTarget -= $priorityCount;
-
-                    // 3. Rollover (3-Days unreachable) -> Target quota consume karega
-                    $rolloverCount = 0;
-                    if ($remainingTarget > 0) {
-                        $rolloverCount = $allocationService->allocateRolloverCustomers($task, $remainingTarget);
-                        $remainingTarget -= $rolloverCount;
-                    }
-
-                    // 4. Fresh Leads (Bache hue target ke liye)
-                    $freshCount = 0;
-                    if ($remainingTarget > 0) {
-                        $freshCount = $allocationService->allocateFreshCustomers($task, $remainingTarget);
-                        $remainingTarget -= $freshCount;
-                    }
-
-                    // Total math: e.g., 50 Leftover + 200 (Priority + Rollover + Fresh) = 250
-                    $totalAllocated = $leftoverCount + $priorityCount + $rolloverCount + $freshCount;
+                    // Progress bar clear rakhne ke liye Target Count ko Actual Allocated par set kar diya
                     $task->update(['target_count' => $totalAllocated]);
 
-                    $breakdownMsg = "Assigned {$totalAllocated} calls ({$leftoverCount} Leftover Backlog, {$priorityCount} Priority, {$rolloverCount} Rollover, {$freshCount} Fresh).";
+                    $breakdownMsg = "Assigned {$totalAllocated} calls.";
+                    if (!empty($breakdown)) {
+                        $breakdownMsg .= "\n🔸 Follow-ups: " . ($breakdown['followups'] ?? 0);
+                        $breakdownMsg .= "\n🔸 Rollovers (3-Day): " . ($breakdown['rollovers'] ?? 0);
+                        $breakdownMsg .= "\n🔸 Leftovers: " . ($breakdown['leftovers'] ?? 0);
+                        
+                        $freshCount = $breakdown['fresh'] ?? 0;
+                        $breakdownMsg .= "\n🔹 Fresh Leads: {$freshCount}";
+
+                        if ($freshCount == 0 && $totalAllocated > 0) {
+                            $breakdownMsg .= "\n\n⚠️ Clear your leftovers first to get fresh leads!";
+                        }
+                    }
                 } else {
                     $totalAllocated = $task->target_count ?? 0;
                     $breakdownMsg = "Aapko {$totalAllocated} calls ka general task assign kiya gaya hai. Kripya apna portal check karein.";
@@ -144,16 +141,19 @@ class AutoAssignTasks extends Command
                     'actor_type'        => 'App\Models\Employee',
                     'actor_id'          => 0,
                     'log_type'          => 'progress_update',
-                    'message_or_remark' => "System Note: " . $breakdownMsg,
+                    'message_or_remark' => "System Note:\n" . $breakdownMsg,
                     'entries_completed' => 0
                 ]);
 
                 if ($assigneeRecord) {
-                    $portal = str_contains($setting->assignee_type, 'Employee') ? 'employee' : 'admin';
+                    // 🔥 Portal & Route Fix for Dynamic Routing 🔥
+                    $portal = str_contains($setting->assignee_type, 'Employee') ? 'employee' : 'member';
+                    $taskRoute = str_contains($setting->assignee_type, 'Employee') ? 'tasks/staff' : 'tasks/associates';
+                    
                     $assigneeRecord->notify(new SystemAlertNotification(
-                        "Daily Task Assigned",
+                        "🎯 Daily Target Assigned",
                         $breakdownMsg,
-                        "/{$portal}/my-calling-portal?filter=today",
+                        "/{$portal}/{$taskRoute}",
                         "fa-bullseye",
                         "text-primary"
                     ));
@@ -162,7 +162,7 @@ class AutoAssignTasks extends Command
                 DB::commit();
                 $tasksCreated++;
 
-                $this->info("Assigned to ID {$setting->assignee_id}: " . $breakdownMsg);
+                $this->info("Assigned to ID {$setting->assignee_id}: " . str_replace("\n", " | ", $breakdownMsg));
             } catch (\Exception $e) {
                 DB::rollBack();
                 $this->error("Failed for Setting ID {$setting->id}: " . $e->getMessage());

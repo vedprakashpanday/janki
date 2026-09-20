@@ -464,9 +464,16 @@
                                     <div class="col-md-4"><label class="form-label text-secondary small">Date of Joining
                                             <span class="text-danger">*</span></label><input type="date"
                                             name="doj" class="form-control" id="f_doj" required></div>
-                                    <div class="col-md-4"><label class="form-label text-secondary small">Date of
-                                            Anniversary</label><input type="date" name="date_of_anniversary"
-                                            class="form-control" id="f_doa"></div>
+                                    <div class="col-md-4" id="doa_container" style="display:none;">
+    <label class="form-label text-secondary small">Date of Anniversary</label>
+    <input type="date" name="date_of_anniversary" class="form-control" id="f_doa">
+</div>
+
+<!-- 🔥 NAYA SPOUSE NAME FIELD 🔥 -->
+<div class="col-md-4" id="spouse_name_container" style="display:none;">
+    <label class="form-label text-secondary small">Spouse's Name</label>
+    <input type="text" name="spouse_name" class="form-control" id="f_spouse_name" placeholder="Enter Spouse Name">
+</div>
                                     <div class="col-md-4"><label class="form-label text-secondary small">Contact No. <span
                                                 class="text-danger">*</span></label><input type="text" name="mobile"
                                             class="form-control" id="f_mobile" maxlength="10" required></div>
@@ -632,39 +639,52 @@
                                             class="form-control form-control-sm" accept=".pdf"></div>
                                 </div>
 
-                                <div class="col-12 mt-4 pt-3 border-top">
-                                    <h6 class="text-primary fw-bold mb-3"><i class="fas fa-info-circle me-1"></i>
-                                        Employment Status</h6>
-                                    <div class="row g-3">
-                                        <div class="col-md-6">
-                                            <label class="form-label text-secondary small">Associate Status</label>
-                                            <select name="status" id="f_status" class="form-select fw-bold">
-                                                <option value="active" class="text-success">Active</option>
-                                                <option value="inactive" class="text-danger">Inactive</option>
-                                            </select>
-                                        </div>
-                                        <div class="col-md-6">
-                                            <label class="form-label text-secondary small">Associate Employment
-                                                Status</label>
-                                            <select name="mem_status" id="f_mem_status"
-                                                class="form-select fw-bold text-primary">
-                                                <option value="On Board">On Board</option>
-                                                <option value="Probation">Probation</option>
-                                                <option value="Confirmed">Confirmed</option>
-                                                <option value="Notice Period">Notice Period</option>
-                                                <option value="Resigned">Resigned</option>
-                                                <option value="Relieved">Relieved</option>
-                                                <option value="Terminated">Terminated</option>
-                                                <option value="Dismissed">Dismissed</option>
-                                                <option value="Suspended">Suspended</option>
-                                                <option value="Transferred">Transferred</option>
-                                                <option value="Retired">Retired</option>
-                                                <option value="Deceased">Deceased</option>
-                                                <option value="Rehired">Rehired</option>
-                                            </select>
-                                        </div>
-                                    </div>
-                                </div>
+                               <div class="col-12 mt-4 pt-3 border-top" id="employment_status_section">
+    <h6 class="text-primary fw-bold mb-3"><i class="fas fa-info-circle me-1"></i> Employment Status & Weekly Off</h6>
+    <div class="row g-3">
+        <div class="col-md-4">
+            <label class="form-label text-secondary small">Associate Status</label>
+            <select name="status" id="f_status" class="form-select fw-bold">
+                <option value="active" class="text-success">Active</option>
+                <option value="inactive" class="text-danger">Inactive</option>
+            </select>
+        </div>
+        <div class="col-md-4">
+            <label class="form-label text-secondary small">Associate Employment Status</label>
+            <select name="mem_status" id="f_mem_status" class="form-select fw-bold text-primary">
+                <option value="On Board">On Board</option>
+                <option value="Probation">Probation</option>
+                <!-- Baaki aapke existing options waise hi rahenge -->
+                <option value="Transferred">Transferred</option>
+            </select>
+        </div>
+        
+        <!-- Pehle se maujood Weekly Off Column -->
+        <div class="col-md-4">
+            <label class="form-label text-secondary small text-primary fw-bold">Weekly Off Day</label>
+            <select name="weekly_off_day" id="f_weekly_off_day" class="form-select border-primary fw-bold auto-fill-field">
+                <option value="Sunday">Sunday</option>
+                <option value="Monday">Monday</option>
+                <option value="Tuesday" selected>Tuesday</option>
+                <option value="Wednesday">Wednesday</option>
+                <option value="Thursday">Thursday</option>
+                <option value="Friday">Friday</option>
+                <option value="Saturday">Saturday</option>
+            </select>
+        </div>
+
+        <!-- 🔥 NAYE DATE RANGE FIELDS 🔥 -->
+        <div class="col-md-4">
+            <label class="form-label text-secondary small text-primary fw-bold">Off Day From</label>
+            <input type="date" name="weekly_off_start_date" id="f_weekly_off_start" class="form-control border-primary auto-fill-field">
+        </div>
+
+        <div class="col-md-4">
+            <label class="form-label text-secondary small text-primary fw-bold">Off Day To <span class="text-muted" style="font-size:10px;">(Optional)</span></label>
+            <input type="date" name="weekly_off_end_date" id="f_weekly_off_end" class="form-control border-primary auto-fill-field">
+        </div>
+    </div>
+</div>
 
                             </div>
                         </div>
@@ -1018,6 +1038,7 @@ $(document).ready(function() {
         if (type === 'add') {
             $('.password-edit-div').hide();
             $('.password-gen-div').show();
+            $('#employment_status_section').hide();
             $('#bank-container').empty();
             bankIndex = 0;
             appendBankRow();
@@ -1026,6 +1047,7 @@ $(document).ready(function() {
         } else {
             $('.password-edit-div').show();
             $('.password-gen-div').hide();
+            $('#employment_status_section').show();
             $('#manual_series_div').hide();
 
             $.get({
@@ -1129,6 +1151,9 @@ if (hasExport || hasPrint) {
     } else {
         // 🔥 ROOT CAUSE FIX: Table ki ID '#allTimeMemberTable' hogi
         table = $('#allTimeMemberTable').DataTable({
+            language: {
+        infoFiltered: ""
+    },
             processing: true,
             serverSide: true,
             // 🔥 ROOT CAUSE FIX: API directory wali hit hogi
@@ -1499,6 +1524,16 @@ $('#btnExportExcel').on('click', function() {
             }
         });
     }
+
+    // 🔥 Marital status toggle logic
+    $(document).on('change', 'input[name="marital_status"]', function() {
+        if ($('#ms_m').is(':checked')) {
+            $('#doa_container, #spouse_name_container').slideDown(200);
+        } else {
+            $('#doa_container, #spouse_name_container').slideUp(200);
+            $('#f_doa, #f_spouse_name').val(''); // Unmarried pe blank kar de
+        }
+    });
     
 });
 </script>

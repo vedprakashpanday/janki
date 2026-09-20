@@ -46,7 +46,7 @@ class PhaseApiController extends Controller
     public function index()
     {
         $context = $this->getGlobalContext();
-        $query = Phase::with(['company', 'branch']);
+       $query = Phase::with(['company', 'branch', 'project']);
 
         if ($context->is_god) {
             // God sees all
@@ -61,7 +61,7 @@ class PhaseApiController extends Controller
         return response()->json(['success' => true, 'data' => $phases]);
     }
 
-    // 4. 🔥 NAYA METHOD: Phase Data Save Karne ke liye 🔥
+    // 4. 🔥 UPDATED: Phase Data Save Karne ke liye (Multiple Images) 🔥
     public function store(Request $request, MediaConverterService $mediaService)
     {
         $context = $this->getGlobalContext();
@@ -71,9 +71,11 @@ class PhaseApiController extends Controller
             'phase_name' => 'required|string|max:255',
             'phase_location' => 'required|string|max:255',
             'phase_details' => 'required|string',
-            'phase_image' => 'nullable|image|mimes:jpeg,png,jpg,webp,bmp|max:5120', 
+            'phase_images' => 'nullable|array', // ARRAY ALLOW KAREIN
+            'phase_images.*' => 'image|mimes:jpeg,png,jpg,webp,bmp|max:5120', // HAR IMAGE KI VALIDATION
             'khatiyan_map' => 'nullable|image|mimes:jpeg,png,jpg,svg|max:5120', // Max 5MB
-            'phase_google_map_url' => 'nullable|url'
+            'phase_google_map_url' => 'nullable|url',
+            'project_id' => 'required|integer'
         ];
 
         // Role ke hisaab se validation
@@ -87,7 +89,7 @@ class PhaseApiController extends Controller
         $request->validate($rules);
 
         $data = $request->only([
-            'phase_name', 'phase_location', 'phase_details', 'phase_google_map_url'
+            'phase_name', 'phase_location', 'phase_details', 'phase_google_map_url','project_id'
         ]);
 
         // Security Override: Dropdown hacking rokne ke liye backend se IDs set karna
@@ -104,13 +106,19 @@ class PhaseApiController extends Controller
 
         $data['created_by'] = $context->profile_id;
 
-        // Image compression and saving
-        if ($request->hasFile('phase_image')) {
-            $media = $mediaService->uploadAndConvert($request->file('phase_image'));
-            if ($media) {
-                $data['phase_image'] = $media->file_path; 
+        // Multiple Images compression and saving
+        $phaseImages = [];
+        if ($request->hasFile('phase_images')) {
+            foreach ($request->file('phase_images') as $file) {
+                $media = $mediaService->uploadAndConvert($file);
+                if ($media) {
+                    $phaseImages[] = $media->file_path; 
+                }
             }
         }
+        
+        // Save as JSON string
+        $data['phase_image'] = !empty($phaseImages) ? json_encode($phaseImages) : null;
 
         if ($request->hasFile('khatiyan_map')) {
             $media = $mediaService->uploadAndConvert($request->file('khatiyan_map'));
@@ -141,7 +149,7 @@ class PhaseApiController extends Controller
         return response()->json(['success' => true, 'message' => 'Phases deleted successfully']);
     }
 
-    // 6. NAYA METHOD: Ek specific Phase ka data laane ke liye (Edit Form ke liye)
+    // 6. Ek specific Phase ka data laane ke liye (Edit Form ke liye)
     public function show($id)
     {
         $context = $this->getGlobalContext();
@@ -159,7 +167,7 @@ class PhaseApiController extends Controller
         return response()->json(['success' => true, 'data' => $phase]);
     }
 
-    // 7. NAYA METHOD: Edited Data ko Database me Update karne ke liye
+    // 7. 🔥 UPDATED: Edited Data ko Database me Update karne ke liye (Multiple Images) 🔥
     public function update(Request $request, $id, \App\Services\MediaConverterService $mediaService)
     {
         $context = $this->getGlobalContext();
@@ -169,9 +177,11 @@ class PhaseApiController extends Controller
             'phase_name' => 'required|string|max:255',
             'phase_location' => 'required|string|max:255',
             'phase_details' => 'required|string',
-            'phase_image' => 'nullable|image|mimes:jpeg,png,jpg,webp,bmp|max:5120',
+            'phase_images' => 'nullable|array',
+            'phase_images.*' => 'image|mimes:jpeg,png,jpg,webp,bmp|max:5120',
             'khatiyan_map' => 'nullable|image|mimes:jpeg,png,jpg,svg|max:5120',
-            'phase_google_map_url' => 'nullable|url'
+            'phase_google_map_url' => 'nullable|url',
+            'project_id' => 'required|integer'
         ];
 
         if ($context->is_god) {
@@ -183,9 +193,7 @@ class PhaseApiController extends Controller
 
         $request->validate($rules);
 
-       $data = $request->only(['phase_name', 'phase_location', 'phase_details', 'phase_google_map_url']);
-
-       
+       $data = $request->only(['phase_name', 'phase_location', 'phase_details', 'phase_google_map_url','project_id']);
 
         if ($context->is_god) {
             $data['company_id'] = $request->company_id;
@@ -195,15 +203,36 @@ class PhaseApiController extends Controller
             $data['branch_id'] = $request->branch_id;
         }
 
-        // Image Update Logic
-        if ($request->hasFile('phase_image')) {
-            $media = $mediaService->uploadAndConvert($request->file('phase_image'));
-            if ($media) {
-                // Agar purani image delete karni ho toh aap yahan File::delete(public_path($phase->phase_image)) laga sakte hain
-                $data['phase_image'] = $media->file_path; 
+        // --- Multiple Images Update Logic ---
+        
+        $existingImages = [];
+        if (!empty($phase->phase_image)) {
+            $decoded = json_decode($phase->phase_image, true);
+            // Backward compatibility: Agar purana data plain string hai to usko array bana lo
+            $existingImages = is_array($decoded) ? $decoded : [$phase->phase_image];
+        }
+
+        // 1. Agar user ne edit form me kisi purani image ko remove kiya ho
+        if ($request->has('removed_existing_images')) {
+            $removed = $request->removed_existing_images; // Array of paths
+            $existingImages = array_diff($existingImages, $removed);
+        }
+
+        // 2. Nayi Images Upload
+        if ($request->hasFile('phase_images')) {
+            foreach ($request->file('phase_images') as $file) {
+                $media = $mediaService->uploadAndConvert($file);
+                if ($media) {
+                    $existingImages[] = $media->file_path;
+                }
             }
         }
 
+        // Save updated array as JSON
+        $data['phase_image'] = !empty($existingImages) ? json_encode(array_values($existingImages)) : null;
+
+        // --- Khatiyan Map Update Logic ---
+        
         if ($request->hasFile('khatiyan_map')) {
             $media = $mediaService->uploadAndConvert($request->file('khatiyan_map'));
             if ($media) {
@@ -211,10 +240,6 @@ class PhaseApiController extends Controller
             }
         }
 
-         // 🔥 NAYA FIX: Agar user ne image clear ki hai, to null set karo
-        if ($request->has('remove_phase_image') && $request->remove_phase_image == '1') {
-            $data['phase_image'] = null;
-        }
         if ($request->has('remove_khatiyan_map') && $request->remove_khatiyan_map == '1') {
             $data['khatiyan_map'] = null;
         }
@@ -224,6 +249,12 @@ class PhaseApiController extends Controller
         return response()->json(['success' => true, 'message' => 'Phase updated successfully.']);
     }
 
+    public function getProjects($branch_id)
+{
+    // Handle 'null' for Head Office if needed
+    $projects = \App\Models\Project::where('branch_id', $branch_id)->select('id', 'project_name')->get();
+    return response()->json(['success' => true, 'data' => $projects]);
+}
 
     public function searchDynamicList(Request $request)
     {
@@ -285,5 +316,14 @@ class PhaseApiController extends Controller
             'map_url' => asset($dbPath)
         ]);
     }
-
+    // Fetch Phases based on Project (for Property Dropdowns)
+    public function getPhasesByProject($project_id)
+    {
+        $phases = Phase::where('project_id', $project_id)
+                       ->where('status', 'active')
+                       ->select('id', 'phase_name')
+                       ->get();
+                       
+        return response()->json(['success' => true, 'data' => $phases]);
+    }
 }

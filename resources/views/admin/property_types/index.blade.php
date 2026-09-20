@@ -37,6 +37,7 @@
                         <tr>
                             <th width="5%"><input type="checkbox" id="selectAll"></th>
                             <th>Type Name</th>
+                            <th>Project</th>
                             <th>Phase (Branch)</th>
                             <th>Status</th>
                             <th width="15%">Actions</th>
@@ -60,7 +61,7 @@
     </div>
     </div>
 
-    <!-- Modal for Add/Edit -->
+   
     <!-- Modal for Add/Edit -->
 <div class="modal fade" id="propertyTypeModal" tabindex="-1" data-bs-backdrop="static">
     <div class="modal-dialog">
@@ -99,6 +100,17 @@
                         </div>
                     </div>
 
+                    <div class="mb-3 secured-item" data-permission="public" id="projectWrapper" style="display:none;">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <label class="form-label mb-0">Select Project</label>
+                                <div>
+                                    <button type="button" class="btn btn-sm btn-outline-primary py-0" onclick="selectAll('#project_id')">Select All</button>
+                                    <button type="button" class="btn btn-sm btn-outline-danger py-0" onclick="clearAll('#project_id')">Clear All</button>
+                                </div>
+                            </div>
+                            <select class="form-control select2-modal" id="project_id" name="project_id[]" multiple="multiple" style="width:100%;"></select>
+                        </div>
+
                     <div class="mb-3">
                         <div class="d-flex justify-content-between align-items-center mb-1">
                             <label class="form-label mb-0">Select Phase <span class="text-danger">*</span></label>
@@ -113,6 +125,15 @@
                     <div class="mb-3">
                         <label class="form-label">Property Type Name <span class="text-danger">*</span></label>
                         <input type="text" class="form-control" id="type_name" name="type_name" placeholder="e.g., Residential, Commercial" required>
+                    </div>
+                    <!-- 👈 YEH NAYA STATUS WRAPPER ADD KAREIN -->
+                    <div class="mb-3" id="statusWrapper" style="display: none;">
+                        <label class="form-label">Status <span class="text-danger">*</span></label>
+                        <select class="form-select" id="status" name="status">
+                            <option value="active">Active</option>
+                            <option value="inactive">Inactive</option>
+                            <option value="pending">Pending</option>
+                        </select>
                     </div>
                 </div>
                 <div class="modal-footer">
@@ -148,6 +169,9 @@
 
         // Initialize DataTable (Same as before)
         table = $('#propertyTypesTable').DataTable({
+            language: {
+        infoFiltered: ""
+    },
             processing: true,
             serverSide: true,
             ajax: { url: '/api/v1/property-types', type: 'GET' },
@@ -159,6 +183,10 @@
                     render: function(data) { return `<input type="checkbox" class="row-checkbox" value="${data}">`; }
                 },
                 { data: 'type_name' },
+                {
+                    data: 'project',
+                    render: function(data) { return data ? data.project_name : 'N/A'; }
+                },
                 { 
                     data: 'phase',
                     render: function(data, type, row) {
@@ -216,8 +244,10 @@ if (isGod || perms.includes('p_type_edit')) {
                     mobileHtml = `<div class="alert alert-secondary text-center shadow-sm">No Property Types found.</div>`;
                 } else {
                     records.each(function(row) {
+                        let projectName = row.project ? row.project.project_name : 'N/A';
                         let phaseName = row.phase ? row.phase.phase_name : 'N/A';
                         let branchName = row.branch ? row.branch.branch_name : 'HO';
+
                         let badge = row.status === 'active' ? 'bg-success' : (row.status === 'pending' ? 'bg-warning' : 'bg-danger');
                         
                         let isGod = window.userGodMode || false; 
@@ -252,7 +282,8 @@ if (isGod || perms.includes('p_type_edit')) {
                                     <span class="badge ${badge}">${row.status.toUpperCase()}</span>
                                 </div>
                                 <div class="text-muted small mb-3">
-                                    <i class="fas fa-building me-1 text-brand-primary"></i> ${phaseName} (${branchName})
+                                    <i class="fas fa-building me-1 text-brand-primary"></i> ${projectName} <br>
+                                    <i class="fas fa-map-marker-alt me-1 text-secondary"></i> ${phaseName} (${branchName})
                                 </div>
                                 <div class="d-flex justify-content-end border-top pt-2">
                                     ${buttons}
@@ -271,22 +302,26 @@ if (isGod || perms.includes('p_type_edit')) {
             }
         });
 
-        // 🟢 CASCADING LOGIC (Handles Array Values from Multi-Select)
-        $('#company_id').on('change', function() {
+      $('#company_id').on('change', function() {
             let compIds = $(this).val() || [];
-            $('#branch_id').empty().trigger('change');
-            $('#phase_id').empty().trigger('change');
-            
-            if(compIds.length > 0) {
-                loadBranches(compIds);
-            }
+            $('#branch_id, #project_id, #phase_id').empty().trigger('change');
+            if(compIds.length > 0) loadBranches(compIds);
         });
 
         $('#branch_id').on('change', function() {
             let compIds = $('#company_id').val() || (globalContext.company_id ? [globalContext.company_id.toString()] : []);
             let branchIds = $(this).val() || (globalContext.branch_id ? [globalContext.branch_id.toString()] : []);
             
-            filterAndLoadPhases(compIds, branchIds);
+            $('#project_id, #phase_id').empty().trigger('change');
+            if (branchIds.length > 0 || compIds.length > 0) loadProjects(branchIds, compIds);
+        });
+
+        $('#project_id').on('change', function() {
+            let compIds = $('#company_id').val() || (globalContext.company_id ? [globalContext.company_id.toString()] : []);
+            let branchIds = $('#branch_id').val() || (globalContext.branch_id ? [globalContext.branch_id.toString()] : []);
+            let projectIds = $(this).val() || [];
+            
+            filterAndLoadPhases(compIds, branchIds, projectIds);
         });
 
      // 🟢 DESKTOP & MOBILE BULK DELETE LOGIC
@@ -384,9 +419,11 @@ if (isGod || perms.includes('p_type_edit')) {
             globalContext = res;
             if (res.is_god) {
                 $('#companyWrapper').show();
+                $('#projectWrapper').show();
                 $('#branchWrapper').show();
                 loadCompanies();
             } else if (res.is_director) {
+                $('#projectWrapper').show();
                 $('#branchWrapper').show();
                 loadBranches([res.company_id]);
             } else {
@@ -449,6 +486,67 @@ if (isGod || perms.includes('p_type_edit')) {
             cacheAllPhases(companyIdsArray);
         });
     }
+
+    function loadProjects(branchIdsArray, compIdsArray) {
+        let options = '';
+        
+        // Agar branches selected nahi hain (lekin HO ya khali array hai), to hum sidhe API hit na karke sabhi projects ko fetch karne ki logic bana sakte hain.
+        // Yahan array mapped request bhejenge
+        let requests = branchIdsArray.map(id => {
+            let apiParam = id.startsWith('HO_') ? 'null' : id;
+            return new Promise((resolve) => {
+                $.get(`/api/v1/projects/get-by-branch/${apiParam}`, function(res) {
+                    resolve(res.data || []);
+                }).fail(function() { resolve([]); });
+            });
+        });
+
+        Promise.all(requests).then(function(results) {
+            results.forEach(projArray => {
+                projArray.forEach(p => {
+                    options += `<option value="${p.id}">${p.project_name}</option>`;
+                });
+            });
+            $('#project_id').html(options).trigger('change');
+            cacheAllPhases(compIdsArray); 
+        });
+    }
+
+    function filterAndLoadPhases(companyIdsArray, branchIdsArray, projectIdsArray) {
+        let options = '';
+        
+        allPhasesData.forEach(p => {
+            let compIdStr = p.company_id ? p.company_id.toString() : '';
+            let phaseBranchIdStr = p.branch_id ? p.branch_id.toString() : ''; 
+            let phaseProjectIdStr = p.project_id ? p.project_id.toString() : '';
+            
+            let isCompanyMatch = companyIdsArray.length === 0 || companyIdsArray.includes(compIdStr);
+            
+            let isBranchMatch = false;
+            if (branchIdsArray.length === 0) {
+                isBranchMatch = true; 
+            } else {
+                if (phaseBranchIdStr === "") {
+                    if (branchIdsArray.includes("HO_" + compIdStr)) isBranchMatch = true;
+                } else {
+                    if (branchIdsArray.includes(phaseBranchIdStr)) isBranchMatch = true;
+                }
+            }
+
+            let isProjectMatch = projectIdsArray.length === 0 || projectIdsArray.includes(phaseProjectIdStr);
+
+            if(isCompanyMatch && isBranchMatch && isProjectMatch) {
+                let bName = p.branch ? p.branch.branch_name : 'HO';
+                options += `<option value="${p.id}">${p.phase_name} (${bName})</option>`;
+            }
+        });
+
+        $('#phase_id').html(options).trigger('change');
+    }
+
+
+
+
     function cacheAllPhases(companyIdsArray) {
         // Fetch all phases once, then we filter them strictly in JS
         $.get('/api/v1/phases', function(res) {
@@ -506,6 +604,9 @@ if (isGod || perms.includes('p_type_edit')) {
         $('#propertyTypeForm')[0].reset();
         $('#edit_id').val('');
         $('#company_id, #branch_id, #phase_id').val(null).trigger('change');
+        // 👈 Add ke time Status hide rahega
+        $('#statusWrapper').hide();
+        $('#status').removeAttr('required');
         $('#modalTitle').text(type === 'direct' ? 'Add Property Type' : 'Request Property Type');
         $('#saveBtn').text(type === 'direct' ? 'Save' : 'Submit Request');
         $('#propertyTypeModal').modal('show');
@@ -519,6 +620,10 @@ if (isGod || perms.includes('p_type_edit')) {
         $('#edit_id').val(row.id);
         $('#type_name').val(row.type_name);
 
+        // 👈 Edit ke time Status dikhayenge aur set karenge
+        $('#status').val(row.status);
+        $('#statusWrapper').show();
+
         // Naming aur IDs extract ki
         let compId = row.company_id;
         let compName = row.company ? row.company.company_name : 'Selected Company';
@@ -531,6 +636,9 @@ if (isGod || perms.includes('p_type_edit')) {
         let phaseName = row.phase ? row.phase.phase_name : 'Selected Phase';
         let phaseLabel = `${phaseName} (${branchId ? branchName : 'HO'})`;
 
+        let projectId = row.project_id;
+        let projectName = row.project ? row.project.project_name : 'Selected Project';
+
         // 1. Company Pre-fill
         if($('#company_id option[value="'+compId+'"]').length === 0) {
             $('#company_id').append(new Option(compName, compId, true, true));
@@ -538,18 +646,26 @@ if (isGod || perms.includes('p_type_edit')) {
         $('#company_id').val([compId]).trigger('change');
 
         // 2. Branch Pre-fill (Thoda delay denge taaki 'change' trigger complete ho jaye)
-        setTimeout(() => {
+      setTimeout(() => {
             if($('#branch_id option[value="'+branchVal+'"]').length === 0) {
                 $('#branch_id').append(new Option(branchName, branchVal, true, true));
             }
             $('#branch_id').val([branchVal]).trigger('change');
             
-            // 3. Phase Pre-fill
+            // 3. Project Pre-fill
             setTimeout(() => {
-                if($('#phase_id option[value="'+phaseId+'"]').length === 0) {
-                    $('#phase_id').append(new Option(phaseLabel, phaseId, true, true));
+                if($('#project_id option[value="'+projectId+'"]').length === 0) {
+                    $('#project_id').append(new Option(projectName, projectId, true, true));
                 }
-                $('#phase_id').val([phaseId]).trigger('change');
+                $('#project_id').val([projectId]).trigger('change');
+
+                // 4. Phase Pre-fill
+                setTimeout(() => {
+                    if($('#phase_id option[value="'+phaseId+'"]').length === 0) {
+                        $('#phase_id').append(new Option(phaseLabel, phaseId, true, true));
+                    }
+                    $('#phase_id').val([phaseId]).trigger('change');
+                }, 300);
             }, 300);
             
         }, 300);

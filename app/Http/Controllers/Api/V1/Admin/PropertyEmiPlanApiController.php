@@ -11,7 +11,7 @@ class PropertyEmiPlanApiController extends Controller
     public function index(Request $request)
     {
         $context = $this->getGlobalContext();
-        $query = PropertyEmiPlan::with(['company', 'branch', 'phase']);
+        $query = PropertyEmiPlan::with(['company', 'branch', 'project', 'phase.project']);
 
         if (!$context->is_god) {
             $query->where('company_id', $context->company_id);
@@ -38,39 +38,40 @@ class PropertyEmiPlanApiController extends Controller
         ]);
     }
 
-    public function store(Request $request)
+  public function store(Request $request)
     {
         $context = $this->getGlobalContext();
+
         $request->validate([
             'phase_id' => 'required|array',
-            'phase_id.*' => 'integer',
-            'plan_name' => 'required|string|max:255',
-            'emi_tenure' => 'required|integer|min:0',
-            'rate_discount_per_sqft' => 'required|numeric|min:0',
-            'downpayment_percentage' => 'required|numeric|min:0|max:100',
-            'start_date' => 'required|date',
-            'end_date' => 'nullable|date|after_or_equal:start_date'
+            'plan_name' => 'required|string',
+            'tenure_from' => 'required|integer|min:0',
+            'tenure_to' => 'required|integer|gte:tenure_from',
+            'dp_type' => 'required|in:percent,flat',
+            'dp_value' => 'required|numeric|min:0',
+            'start_date' => 'required|date'
         ]);
 
         $hasDirect = $context->is_god || in_array('p_emi_add_direct', $context->permissions);
         $status = $hasDirect ? 'active' : 'pending';
-
         $phases = \App\Models\Phase::whereIn('id', $request->phase_id)->get();
         $insertedCount = 0;
 
         foreach ($phases as $phase) {
-            if (!$context->is_god) {
-                if ($phase->company_id != $context->company_id) continue;
-                if (!$context->is_director && $context->branch_id && $phase->branch_id != $context->branch_id) continue;
-            }
-            PropertyEmiPlan::create([
+           \App\Models\PropertyEmiPlan::create([
                 'company_id' => $phase->company_id,
                 'branch_id' => $phase->branch_id,
+                'project_id' => $phase->project_id,
                 'phase_id' => $phase->id,
+                'property_category_id' => $request->property_category_id, // NAYA
                 'plan_name' => $request->plan_name,
-                'emi_tenure' => $request->emi_tenure,
-                'rate_discount_per_sqft' => $request->rate_discount_per_sqft,
-                'downpayment_percentage' => $request->downpayment_percentage,
+                'emi_tenure' => $request->tenure_to, // Backward compatibility
+                'tenure_from' => $request->tenure_from, // NAYA
+                'tenure_to' => $request->tenure_to, // NAYA
+                'rate_discount_per_sqft' => $request->rate_discount_per_sqft ?? 0,
+                'dp_type' => $request->dp_type, // NAYA
+                'dp_value' => $request->dp_value, // NAYA\
+                'downpayment_percentage' => $request->dp_type === 'percent' ? $request->dp_value : 0,
                 'start_date' => $request->start_date,
                 'end_date' => $request->end_date,
                 'status' => $status,
@@ -79,27 +80,40 @@ class PropertyEmiPlanApiController extends Controller
             $insertedCount++;
         }
 
-        if ($insertedCount === 0) return response()->json(['success' => false, 'message' => 'Unauthorized Scope or Invalid Phases!'], 403);
-        return response()->json(['success' => true, 'message' => $hasDirect ? "EMI Plan saved for {$insertedCount} phase(s)!" : 'Request submitted.']);
+        return response()->json(['success' => true, 'message' => "EMI Plan saved for {$insertedCount} phase(s)!"]);
     }
 
     public function update(Request $request, $id)
     {
-        $context = $this->getGlobalContext();
-        $plan = PropertyEmiPlan::findOrFail($id);
-        
-        if (!$context->is_god && $plan->company_id != $context->company_id) return response()->json(['success' => false, 'message' => 'Unauthorized Scope!'], 403);
-
         $request->validate([
-            'plan_name' => 'required|string|max:255',
-            'emi_tenure' => 'required|integer|min:0',
-            'rate_discount_per_sqft' => 'required|numeric|min:0',
-            'downpayment_percentage' => 'required|numeric|min:0|max:100',
+            'plan_name' => 'required|string',
+            'tenure_from' => 'required|integer|min:0',
+            'tenure_to' => 'required|integer|gte:tenure_from',
+            'dp_type' => 'required|in:percent,flat',
+            'dp_value' => 'required|numeric|min:0',
             'start_date' => 'required|date',
-            'end_date' => 'nullable|date|after_or_equal:start_date'
+            'status' => 'sometimes|in:active,inactive,pending'
         ]);
+
+        $plan = \App\Models\PropertyEmiPlan::findOrFail($id);
+        $phase = \App\Models\Phase::find($plan->phase_id);
         
-        $plan->update($request->only(['plan_name', 'emi_tenure', 'rate_discount_per_sqft', 'downpayment_percentage', 'start_date', 'end_date']));
+        $plan->update([
+            'project_id' => $phase ? $phase->project_id : $plan->project_id,
+            'property_category_id' => $request->property_category_id,
+            'plan_name' => $request->plan_name,
+            'emi_tenure' => $request->tenure_to,
+            'tenure_from' => $request->tenure_from,
+            'tenure_to' => $request->tenure_to,
+            'rate_discount_per_sqft' => $request->rate_discount_per_sqft ?? 0,
+            'dp_type' => $request->dp_type,
+            'dp_value' => $request->dp_value,
+            'downpayment_percentage' => $request->dp_type === 'percent' ? $request->dp_value : 0,
+            'start_date' => $request->start_date,
+            'end_date' => $request->end_date,
+            'status' => $request->has('status') ? $request->status : $plan->status
+        ]);
+
         return response()->json(['success' => true, 'message' => 'Updated successfully.']);
     }
 
@@ -113,7 +127,7 @@ class PropertyEmiPlanApiController extends Controller
         if ($request->has('token')) { $token = \Laravel\Sanctum\PersonalAccessToken::findToken($request->token); if ($token) auth()->setUser($token->tokenable); }
         $context = $this->getGlobalContext(); if (!$context) return abort(401, 'Unauthorized Access.');
 
-        $query = PropertyEmiPlan::with(['company', 'branch', 'phase']);
+        $query = PropertyEmiPlan::with(['company', 'branch', 'project', 'phase.project']);
         if (!$context->is_god) { $query->where('company_id', $context->company_id); if (!$context->is_director && $context->branch_id) $query->where('branch_id', $context->branch_id); }
 
         $emiPlans = $query->latest()->get();
@@ -127,7 +141,7 @@ class PropertyEmiPlanApiController extends Controller
         if ($request->has('token')) { $token = \Laravel\Sanctum\PersonalAccessToken::findToken($request->token); if ($token) auth()->setUser($token->tokenable); }
         $context = $this->getGlobalContext(); if (!$context) return abort(401, 'Unauthorized Access.');
 
-        $query = PropertyEmiPlan::with(['company', 'branch', 'phase']);
+        $query = PropertyEmiPlan::with(['company', 'branch', 'project', 'phase.project']);
         if (!$context->is_god) { $query->where('company_id', $context->company_id); if (!$context->is_director && $context->branch_id) $query->where('branch_id', $context->branch_id); }
 
         $emiPlans = $query->latest()->get();

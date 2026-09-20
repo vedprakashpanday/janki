@@ -155,6 +155,9 @@
         $(document).ready(function() {
             // Initialize DataTable
             faqTable = $('#faqTable').DataTable({
+                language: {
+        infoFiltered: ""
+    },
                 processing: true,
                 serverSide: true,
                 ajax: {

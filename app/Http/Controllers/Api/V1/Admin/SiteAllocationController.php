@@ -14,15 +14,13 @@ class SiteAllocationController extends Controller
         $context = $this->getGlobalContext();
         $query = SiteAllocation::with(['company', 'branch', 'employee'])->latest();
 
-        // 🛡️ ZERO-TRUST SCOPING
         if (!$context->is_god) {
             $query->where('company_id', $context->company_id);
             if ($context->is_employee) {
-                $query->where('employee_id', $context->profile_id); // Employee sirf apna allocation dekhega
+                $query->where('employee_id', $context->profile_id);
             }
         }
 
-        // Search Logic
         if ($request->has('search') && $request->input('search.value')) {
             $search = $request->input('search.value');
             $query->whereHas('employee', function ($q) use ($search) {
@@ -46,7 +44,7 @@ class SiteAllocationController extends Controller
         ]);
     }
 
-   public function store(Request $request)
+    public function store(Request $request)
     {
         $context = $this->getGlobalContext();
         
@@ -54,9 +52,6 @@ class SiteAllocationController extends Controller
             'employee_ids' => 'required|array',
             'incharge_types' => 'required|array',
             'allowed_categories' => 'required|array',
-            'start_date' => 'nullable|date',
-            'end_date' => 'nullable|date'
-            // company_ids aur branch_ids aayenge depending on God mode
         ]);
 
         $userPerms = \App\Http\Controllers\Controller::getLiveActivePermissions(auth()->user());
@@ -66,14 +61,12 @@ class SiteAllocationController extends Controller
 
         DB::beginTransaction();
         try {
-            // Arrays generate karein based on God Mode
             $companyIds = $context->is_god && $request->has('company_ids') 
                             ? $request->company_ids 
                             : [$context->company_id];
 
             $branchIds = $request->branch_ids ?? ['HO'];
 
-            // Loop inside loop inside loop for Multi-Multi-Multi allocation
             foreach ($companyIds as $compId) {
                 foreach ($branchIds as $bId) {
                     $finalBranchId = ($bId === 'HO' || empty($bId)) ? null : $bId;
@@ -86,8 +79,6 @@ class SiteAllocationController extends Controller
                                 'employee_id' => $empId,
                             ],
                             [
-                                'start_date' => $request->start_date,
-                                'end_date' => $request->end_date,
                                 'incharge_types' => $request->incharge_types, 
                                 'allowed_categories' => $request->allowed_categories,
                                 'status' => $finalStatus
@@ -106,6 +97,7 @@ class SiteAllocationController extends Controller
             return response()->json(['status' => 'error', 'message' => $e->getMessage()], 500);
         }
     }
+
     public function bulkDelete(Request $request)
     {
         $context = $this->getGlobalContext();
@@ -122,13 +114,11 @@ class SiteAllocationController extends Controller
         return response()->json(['status' => 'success', 'message' => 'Allocations deleted successfully!']);
     }
 
-    // 🔥 NAYA METHOD: Edit Modal me data bharne ke liye
     public function show($id)
     {
         $context = $this->getGlobalContext();
         $allocation = SiteAllocation::with(['company', 'branch', 'employee'])->findOrFail($id);
         
-        // Security Check
         if (!$context->is_god && $allocation->company_id != $context->company_id) {
             return response()->json(['status' => 'error', 'message' => 'Unauthorized Access'], 403);
         }
@@ -136,7 +126,6 @@ class SiteAllocationController extends Controller
         return response()->json(['status' => 'success', 'data' => $allocation]);
     }
 
-    // 🔥 NAYA METHOD: Edit form ko save karne ke liye
     public function update(Request $request, $id)
     {
         $allocation = SiteAllocation::findOrFail($id);
@@ -147,30 +136,91 @@ class SiteAllocationController extends Controller
             'company_ids' => 'required|array',
             'branch_ids' => 'required|array',
             'employee_ids' => 'required|array',
+            'status' => 'required|in:active,inactive', // 🔥 Status Validation
         ]);
 
         $allocation->update([
-            'company_id' => $request->company_ids[0], // Edit me single hi aayega
+            'company_id' => $request->company_ids[0],
             'branch_id' => $request->branch_ids[0] === 'HO' ? null : $request->branch_ids[0],
             'employee_id' => $request->employee_ids[0],
-            'start_date' => $request->start_date,
-            'end_date' => $request->end_date,
             'incharge_types' => $request->incharge_types,
             'allowed_categories' => $request->allowed_categories,
+            'status' => $request->status, // 🔥 Status Update
         ]);
 
         return response()->json(['status' => 'success', 'message' => 'Site Allocation Updated Successfully!']);
     }
+
     public function printPreview($id)
     {
         $context = $this->getGlobalContext();
         $allocation = SiteAllocation::with(['company', 'branch', 'employee'])->findOrFail($id);
         
-        // Security: Apni company ke bahar ka letter print nahi kar sakte (God mode allowed)
         if (!$context->is_god && $allocation->company_id != $context->company_id) {
             abort(403, 'Unauthorized Access!');
         }
 
         return view('admin.site_allocations.print_allocation', compact('allocation'));
     }
+
+    public function getSiteEmployees(Request $request)
+    {
+        $companyId = $request->company_id;
+        $branchId = $request->branch_id;
+
+        // 1. Departments table se 'site' se miltajulte active departments ki IDs nikalna
+        $deptQuery = \App\Models\Department::where('department_name', 'LIKE', '%site%')
+            ->where('status', 'active');
+
+        if (!empty($companyId)) {
+            $deptQuery->where(function ($q) use ($companyId) {
+                $q->whereNull('company_ids')
+                  ->orWhereJsonContains('company_ids', 'all')
+                  ->orWhereJsonContains('company_ids', (string)$companyId)
+                  ->orWhereJsonContains('company_ids', (int)$companyId);
+            });
+        }
+
+        if (!empty($branchId) && $branchId !== 'null' && $branchId !== 'HO') {
+            $deptQuery->where(function ($q) use ($branchId) {
+                $q->whereJsonContains('branch_ids', 'all')
+                  ->orWhereJsonContains('branch_ids', (string)$branchId)
+                  ->orWhereJsonContains('branch_ids', (int)$branchId);
+            });
+        } elseif ($branchId === 'HO') {
+            $deptQuery->where(function ($q) {
+                $q->whereNull('branch_ids')
+                  ->orWhereJsonContains('branch_ids', null)
+                  ->orWhereJsonContains('branch_ids', 'all');
+            });
+        }
+
+        $siteDeptIds = $deptQuery->pluck('id')->toArray();
+
+        // 2. Adm_regist (Employee) table se wahi employees lana jinki department_id in IDs se match kare
+        $employees = [];
+        if (!empty($siteDeptIds)) {
+            $empQuery = \App\Models\Employee::where('emp_status', 'active')
+                ->whereIn('department_id', $siteDeptIds);
+
+            if (!empty($companyId)) {
+                $empQuery->where('company_id', $companyId);
+            }
+
+            if (!empty($branchId) && $branchId !== 'null') {
+                if ($branchId === 'HO' || str_starts_with($branchId, 'HO_')) {
+                    $empQuery->where(function ($q) {
+                        $q->whereNull('branch_id')->orWhere('branch_id', '');
+                    });
+                } else {
+                    $empQuery->where('branch_id', $branchId);
+                }
+            }
+
+            $employees = $empQuery->get(['id', 'full_name', 'member_id']);
+        }
+
+        return response()->json(['status' => 'success', 'data' => $employees]);
+    }
+
 }

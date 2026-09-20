@@ -48,6 +48,7 @@ class WelcomeLetterApiController extends Controller
                 '[DEPARTMENT]'    => $user->department ? strtoupper($user->department->department_name) : 'N/A',
                 '[DESIGNATION]'   => strtoupper($exactDesignationName),
                 '[ADDRESS]'       => strtoupper($user->communication_address ?? $user->address ?? $user->present_address ?? 'N/A'),
+                '[PINCODE]'       => $user->pincode ?? $user->pin_code?? 'N/A',
                 '[DATE]'          => $currentDate
             ];
         } elseif ($context->is_member) {

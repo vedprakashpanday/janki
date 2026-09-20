@@ -764,6 +764,9 @@
             });
 
             let table = $('#accessTable').DataTable({
+                 language: {
+        infoFiltered: ""
+    },
                 processing: true,
                 serverSide: true,
                 ajax: {

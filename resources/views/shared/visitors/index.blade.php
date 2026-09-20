@@ -625,6 +625,9 @@
             // DataTables
             let isMobileAppending = false;
             dtTable = $('#visitorsTable').DataTable({
+                language: {
+        infoFiltered: ""
+    },
                 processing: true,
                 serverSide: true,
                 ajax: {

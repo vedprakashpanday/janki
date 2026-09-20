@@ -927,6 +927,9 @@ $(document).click(function(e) {
 
             // 1. DataTables (Server-side + Excel All Data Trick) (API Updated)
             let table = $('#landownerTable').DataTable({
+                 language: {
+        infoFiltered: ""
+    },
                 processing: true,
                 serverSide: true,
                 ajax: {

@@ -21,12 +21,12 @@ class TravelAllowanceApiController extends Controller
         $this->mediaConverter = $mediaConverter;
     }
 
-   public function index(Request $request)
+public function index(Request $request)
     {
         $user = Auth::user();
         $query = TravelAllowance::with(['company', 'branch', 'employee', 'approver'])->orderBy('id', 'desc');
 
-        // 🔥 1. Search Filter
+        // 1. Search Filter
         if ($request->filled('search')) {
             $searchTerm = $request->search;
             $query->where(function ($q) use ($searchTerm) {
@@ -42,10 +42,11 @@ class TravelAllowanceApiController extends Controller
             });
         }
 
-        // 🔥 2. Hierarchical Dropdown Filters
-        if ($request->filled('company_id')) $query->where('company_id', $request->company_id);
+        // 2. Hierarchical Dropdown Filters (Company -> Branch -> Dept -> Desig -> Employee)
+        if ($request->filled('company_id')) {
+            $query->where('company_id', $request->company_id);
+        }
         
-        // 🔥 NAYA: 'HO' aane par database me NULL (Head office) search karega
         if ($request->filled('branch_id')) {
             if ($request->branch_id === 'HO') {
                 $query->whereNull('branch_id');
@@ -54,49 +55,175 @@ class TravelAllowanceApiController extends Controller
             }
         }
         
-        if ($request->filled('department_id')) $query->where('department_id', $request->department_id);
-        if ($request->filled('designation_id')) $query->where('designation_id', $request->designation_id);
-        if ($request->filled('employee_id')) $query->where('employee_id', $request->employee_id);
+        if ($request->filled('department_id')) {
+            $query->where('department_id', $request->department_id);
+        }
+        if ($request->filled('designation_id')) {
+            $query->where('designation_id', $request->designation_id);
+        }
+        if ($request->filled('employee_id')) {
+            $query->where('employee_id', $request->employee_id);
+        }
         
-        // 🔥 3. Month Filter (Format: YYYY-MM)
+        // 3. Month Filter (Optional: Only filter if month is explicitly passed and not empty)
         if ($request->filled('month')) {
-            $parts = explode('-', $request->month);
+            $month = $request->input('month');
+            $parts = explode('-', $month);
             if (count($parts) == 2) {
                 $query->whereYear('ta_date', $parts[0])->whereMonth('ta_date', $parts[1]);
             }
         }
 
-        // 🔥 4. Role & Permissions Logic
+        // 4. Role & Permissions Logic
         $developerEmails = ['admin@jankivilla.com', 'superadmin@example.com', 'vedprakash@infoera.in'];
         $emailStr = strtolower($user->email ?? '');
         $isGodMode = in_array($emailStr, $developerEmails);
 
         $isExecutive = !empty($user->designation_name) && (str_contains(strtolower($user->designation_name), 'ceo') || str_contains(strtolower($user->designation_name), 'director'));
-        $canApproveReject = $user->hasPermissionTo('ta_appr') || $user->hasPermissionTo('ta_rej');
+        $canApproveReject = method_exists($user, 'hasPermissionTo') && ($user->hasPermissionTo('ta_appr') || $user->hasPermissionTo('ta_rej') || $user->hasPermissionTo('ta_print') || $user->hasPermissionTo('ta_export'));
 
         if (!$isGodMode) {
             if ($isExecutive || $canApproveReject) {
-                $query->where('company_id', $user->company_id);
+                // Executives / Approvers / Print users can see company scope if assigned
+                if ($user->company_id && !$request->filled('company_id')) {
+                    // Optional: restrict to user's company if no filter chosen, or let them view all if permitted
+                }
             } else {
+                // Normal employee sees only their own records
                 $query->where('employee_id', $user->id);
             }
         }
 
-        // 🔥 5. Summary Calculation (Clone query before pagination)
+        // 5. Summary & Employee-wise Grouping Calculation
         $summaryQuery = clone $query;
         $totalApplied = $summaryQuery->sum('amount');
         $totalApproved = $summaryQuery->where('status', 'active')->sum('approved_amount');
 
-        // 🔥 6. Pagination & Response
+        $employeeBreakdown = [];
+        // Breakdown show hoga agar koi filter ya month select hai ya god mode hai
+        if ($request->filled('month') || $request->filled('company_id') || $request->filled('employee_id') || $isGodMode) {
+            $breakdownQuery = clone $query;
+            $breakdownQuery->reorder(); 
+            
+            $rawBreakdown = $breakdownQuery->select(
+                'company_id', 'branch_id', 'employee_id',
+                \Illuminate\Support\Facades\DB::raw('SUM(amount) as total_applied'),
+                \Illuminate\Support\Facades\DB::raw("SUM(CASE WHEN status = 'active' THEN approved_amount ELSE 0 END) as total_approved")
+            )->groupBy('company_id', 'branch_id', 'employee_id')->with(['company', 'branch', 'employee'])->get();
+
+            foreach ($rawBreakdown as $row) {
+                $employeeBreakdown[] = [
+                    'company_name' => $row->company->company_name ?? 'N/A',
+                    'branch_name' => $row->branch->branch_location ?? ($row->branch->branch_name ?? 'Head Office'),
+                    'employee_name' => $row->employee ? $row->employee->full_name . ' (' . $row->employee->member_id . ')' : 'N/A',
+                    'total_applied' => $row->total_applied,
+                    'total_approved' => $row->total_approved,
+                ];
+            }
+        }
+
+        // 6. Pagination & Response
         $paginated = $query->paginate($request->input('per_page', 20))->toArray();
         
-        // Add summary to the response
         $paginated['summary'] = [
             'total_applied' => $totalApplied,
-            'total_approved' => $totalApproved
+            'total_approved' => $totalApproved,
+            'employee_breakdown' => $employeeBreakdown
         ];
 
         return response()->json($paginated);
+    }
+
+    public function exportExcel(Request $request)
+    {
+        $query = TravelAllowance::with(['company', 'branch', 'employee']);
+
+        if ($request->filled('company_id')) $query->where('company_id', $request->company_id);
+        if ($request->filled('branch_id')) {
+            if ($request->branch_id === 'HO') $query->whereNull('branch_id');
+            else $query->where('branch_id', $request->branch_id);
+        }
+        if ($request->filled('department_id')) $query->where('department_id', $request->department_id);
+        if ($request->filled('designation_id')) $query->where('designation_id', $request->designation_id);
+        if ($request->filled('employee_id')) $query->where('employee_id', $request->employee_id);
+        
+        if ($request->filled('month')) {
+            $month = $request->input('month');
+            $parts = explode('-', $month);
+            if (count($parts) == 2) {
+                $query->whereYear('ta_date', $parts[0])->whereMonth('ta_date', $parts[1]);
+            }
+        }
+
+        $records = $query->orderBy('id', 'desc')->get();
+
+        $filename = "travel_allowances_" . date('Y-m-d') . ".csv";
+        $headers = [
+            "Content-type" => "text/csv",
+            "Content-Disposition" => "attachment; filename=$filename",
+            "Pragma" => "no-cache",
+            "Cache-Control" => "must-revalidate, post-check=0, pre-check=0",
+            "Expires" => "0"
+        ];
+
+        $callback = function() use ($records) {
+            $file = fopen('php://output', 'w');
+            fputcsv($file, ['ID', 'Date', 'Company', 'Branch', 'Employee Name', 'Purpose', 'Destination', 'Amount (₹)', 'Approved Amount (₹)', 'Status']);
+
+            foreach ($records as $item) {
+                fputcsv($file, [
+                    $item->id,
+                    $item->ta_date,
+                    $item->company->company_name ?? 'N/A',
+                    $item->branch->branch_name ?? 'Head Office',
+                    $item->employee->full_name ?? 'N/A',
+                    $item->purpose,
+                    $item->destination,
+                    $item->amount,
+                    $item->approved_amount ?? 0,
+                    strtoupper($item->status)
+                ]);
+            }
+            fclose($file);
+        };
+
+        return response()->stream($callback, 200, $headers);
+    }
+
+    public function printReport(Request $request)
+    {
+        $user = Auth::user();
+        $query = TravelAllowance::with(['company', 'branch', 'employee', 'approver']);
+
+        if ($request->filled('company_id')) $query->where('company_id', $request->company_id);
+        if ($request->filled('branch_id')) {
+            if ($request->branch_id === 'HO') $query->whereNull('branch_id');
+            else $query->where('branch_id', $request->branch_id);
+        }
+        if ($request->filled('department_id')) $query->where('department_id', $request->department_id);
+        if ($request->filled('designation_id')) $query->where('designation_id', $request->designation_id);
+        if ($request->filled('employee_id')) $query->where('employee_id', $request->employee_id);
+        
+        if ($request->filled('month')) {
+            $month = $request->input('month');
+            $parts = explode('-', $month);
+            if (count($parts) == 2) {
+                $query->whereYear('ta_date', $parts[0])->whereMonth('ta_date', $parts[1]);
+            }
+        } else {
+            $month = 'All Time / Selected Filters';
+        }
+
+        $records = $query->orderBy('id', 'desc')->get();
+        $totalApplied = $records->sum('amount');
+        $totalApproved = $records->where('status', 'active')->sum('approved_amount');
+
+        $companyId = $request->input('company_id', $user->company_id ?? 1);
+        $branchId = $request->input('branch_id');
+        $company = \App\Models\Company::find($companyId);
+        $branch = ($branchId && $branchId !== 'HO') ? \App\Models\Branch::find($branchId) : null;
+
+        return view('admin.travel_allowances.print_report', compact('records', 'company', 'branch', 'totalApplied', 'totalApproved', 'month'));
     }
 
     public function store(Request $request)

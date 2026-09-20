@@ -615,6 +615,9 @@
 
             // 🟢 Datatables Setup
             table = $('#deptTable').DataTable({
+                 language: {
+        infoFiltered: ""
+    },
                 // dom se 'B' hata diya taaki default container na bane
                 dom: '<"row mb-3"<"col-md-12"f>>rt<"row mt-3"<"col-md-6"i><"col-md-6"p>>',
                 buttons: [{

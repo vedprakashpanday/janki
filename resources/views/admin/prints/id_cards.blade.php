@@ -340,7 +340,8 @@
                         <span style="color: red; font-size: 5.5px; font-weight: bold;" >(An ISO {{ $data['iso_no'] }} Certified Company)</span>
                     </div>
                     <ul class="details-box">
-                        <li><span class="label">Father's Name</span><span class="value">:
+                        <!-- 🔥 Yahan Hardcoded 'Father's Name' hata kar $data['relation_label'] add kiya hai 🔥 -->
+                        <li><span class="label">{{ $data['relation_label'] }}</span><span class="value">:
                                 {{ $data['father_name'] }}</span></li>
                         <li><span class="label">Date of Birth:</span><span class="value">: {{ $data['dob'] }}</span>
                         </li>

@@ -588,6 +588,9 @@
                 }
 
                 dataTableInstance = $('#hierarchyTable').DataTable({
+                    language: {
+        infoFiltered: ""
+    },
                     data: allMappingsData,
                     pageLength: 20,
                     lengthChange: false,

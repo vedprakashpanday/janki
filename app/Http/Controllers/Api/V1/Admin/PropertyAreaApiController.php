@@ -11,8 +11,7 @@ class PropertyAreaApiController extends Controller
     public function index(Request $request)
     {
         $context = $this->getGlobalContext();
-        $query = PropertyArea::with(['company', 'branch', 'category.propertyType.phase']);
-
+       $query = PropertyArea::with(['company', 'branch', 'project', 'category.propertyType.phase']);
         if (!$context->is_god) {
             $query->where('company_id', $context->company_id);
             if (!$context->is_director && $context->branch_id) {
@@ -48,8 +47,11 @@ class PropertyAreaApiController extends Controller
             'property_category_id' => 'required|array',
             'property_category_id.*' => 'integer',
             'area_name' => 'required|string|max:255',
-            'measurement_unit' => 'nullable|string|max:50'
-        ]);
+            'measurement_unit' => 'nullable|string|max:50',
+    'front' => 'required|numeric',
+    'length' => 'required|numeric'
+]);
+        
 
         $hasDirect = $context->is_god || in_array('p_area_add_direct', $context->permissions);
         $status = $hasDirect ? 'active' : 'pending';
@@ -66,7 +68,10 @@ class PropertyAreaApiController extends Controller
             PropertyArea::create([
                 'company_id' => $cat->company_id,
                 'branch_id' => $cat->branch_id,
+                'project_id' => $cat->project_id, // 👈 Project ID added
                 'property_category_id' => $cat->id,
+                'front' => $request->front,
+                'length' => $request->length,
                 'area_name' => $request->area_name,
                 'measurement_unit' => $request->measurement_unit ?? 'Sq Ft',
                 'status' => $status,
@@ -89,12 +94,32 @@ class PropertyAreaApiController extends Controller
             return response()->json(['success' => false, 'message' => 'Unauthorized Scope!'], 403);
         }
 
-        $request->validate(['area_name' => 'required|string|max:255', 'measurement_unit' => 'nullable|string|max:50']);
-        $area->update(['area_name' => $request->area_name, 'measurement_unit' => $request->measurement_unit ?? 'Sq Ft']);
+        $request->validate([
+            'property_category_id' => 'required|array',
+            'front'=>'required|numeric', 
+            'length'=>'required|numeric', 
+            'area_name' => 'required|string|max:255', 
+            'measurement_unit' => 'nullable|string|max:50',
+            'status' => 'sometimes|in:active,inactive,pending' // 👈 Status
+        ]);
+
+        $catId = $request->property_category_id[0] ?? null;
+        $category = \App\Models\PropertyCategory::find($catId);
+
+        $area->update([
+            'company_id' => $category ? $category->company_id : $area->company_id,
+            'branch_id' => $category ? $category->branch_id : $area->branch_id,
+            'project_id' => $category ? $category->project_id : $area->project_id, // 👈 Project ID updated
+            'property_category_id' => $category ? $category->id : $area->property_category_id,
+            'front' => $request->front, 
+            'length' => $request->length, 
+            'area_name' => $request->area_name, 
+            'measurement_unit' => $request->measurement_unit ?? 'Sq Ft',
+            'status' => $request->has('status') ? $request->status : $area->status // 👈 Status updated
+        ]);
 
         return response()->json(['success' => true, 'message' => 'Updated successfully.']);
     }
-
     public function destroy($id) { PropertyArea::findOrFail($id)->delete(); return response()->json(['success' => true, 'message' => 'Deleted successfully.']); }
     public function bulkDelete(Request $request) { PropertyArea::whereIn('id', $request->ids)->delete(); return response()->json(['success' => true, 'message' => 'Deleted successfully!']); }
     public function approve($id) { PropertyArea::findOrFail($id)->update(['status' => 'active']); return response()->json(['success' => true, 'message' => 'Approved!']); }
@@ -110,7 +135,7 @@ class PropertyAreaApiController extends Controller
         $context = $this->getGlobalContext();
         if (!$context) return abort(401, 'Unauthorized Access.');
 
-        $query = PropertyArea::with(['company', 'branch', 'category.propertyType.phase']);
+        $query = PropertyArea::with(['company', 'branch', 'project', 'category.propertyType.phase']);
         if (!$context->is_god) {
             $query->where('company_id', $context->company_id);
             if (!$context->is_director && $context->branch_id) $query->where('branch_id', $context->branch_id);
@@ -133,7 +158,7 @@ class PropertyAreaApiController extends Controller
         $context = $this->getGlobalContext();
         if (!$context) return abort(401, 'Unauthorized Access.');
 
-        $query = PropertyArea::with(['company', 'branch', 'category.propertyType.phase']);
+        $query = PropertyArea::with(['company', 'branch', 'project', 'category.propertyType.phase']);
         if (!$context->is_god) {
             $query->where('company_id', $context->company_id);
             if (!$context->is_director && $context->branch_id) $query->where('branch_id', $context->branch_id);

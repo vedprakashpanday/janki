@@ -7,6 +7,10 @@ use Illuminate\Http\Request;
 use App\Models\TelecallerAllocation;
 use App\Models\Task;
 use Illuminate\Support\Facades\DB;
+use App\Mail\DailyTelecallerReportMail;
+use Illuminate\Support\Facades\Mail;
+use Barryvdh\DomPDF\Facade\Pdf;
+use Carbon\Carbon;
 
 class TelecallingController extends Controller
 {
@@ -138,27 +142,15 @@ class TelecallingController extends Controller
                               ->whereMonth('telecaller_allocations.called_at', $month);
                     }
                 } 
-                else {
-                    // All Status => Mixed Logic
+              else {
+                    // 🔥 FIX: Ab 'All Status' me mixed logic nahi chalega.
+                    // Task assignment hamesha 'created_at' par hota hai, isliye yeh filter 
+                    // EXACT task target se match karega aur data nahi badhayega.
                     if ($filterDate) {
-                        $mainQ->where(function($dateQ) use ($filterDate) {
-                            $dateQ->whereDate('telecaller_allocations.called_at', $filterDate)
-                                  ->orWhere(function($pendingQ) use ($filterDate) {
-                                      $pendingQ->whereNull('telecaller_allocations.called_at')
-                                               ->whereDate('telecaller_allocations.created_at', $filterDate);
-                                  })
-                                  ->orWhereDate('telecaller_allocations.followup_date', $filterDate);
-                        });
+                        $mainQ->whereDate('telecaller_allocations.created_at', $filterDate);
                     } elseif ($filterMonth) {
-                        $mainQ->where(function($dateQ) use ($year, $month) {
-                            $dateQ->whereYear('telecaller_allocations.called_at', $year)
-                                  ->whereMonth('telecaller_allocations.called_at', $month)
-                                  ->orWhere(function($pendingQ) use ($year, $month) {
-                                      $pendingQ->whereNull('telecaller_allocations.called_at')
-                                               ->whereYear('telecaller_allocations.created_at', $year)
-                                               ->whereMonth('telecaller_allocations.created_at', $month);
-                                  });
-                        });
+                        $mainQ->whereYear('telecaller_allocations.created_at', $year)
+                              ->whereMonth('telecaller_allocations.created_at', $month);
                     }
                 }
             });
@@ -284,52 +276,56 @@ class TelecallingController extends Controller
         ]);
     }
 
-   // ======================================================================
-    // 2. UPDATE FEEDBACK & PROGRESS BAR (With Smart Late Call Algorithm)
+  // ======================================================================
+    // 2. UPDATE FEEDBACK & PROGRESS BAR (With Asynchronous Background Job)
     // ======================================================================
     public function updateFeedback(Request $request, $id)
     {
-        // 🔥 NAYA: time aur duration ko mandatory validate karna
         $request->validate([
             'call_status' => 'required|string',
             'calling_time' => 'required',
-            'calling_duration' => 'required|integer|min:1'
+            'call_mins' => 'required|integer|min:0',
+            'call_secs' => 'required|integer|min:0|max:59',
         ]);
 
         DB::beginTransaction();
         try {
-           $allocation = TelecallerAllocation::select(
-                'id', 'customer_id', 'task_id', 'assignee_id', 'assignee_type', 'call_status', 'remark'
-            )->with(['customer' => function($q) {
-                $q->select('id', 'alternate_no', 'email', 'address', 'dob', 'anniversary_date', 'status', 'budget', 'interested_for', 'followup_date', 'followup_month', 'remark', 'called_by', 'assigned_telecaller', 'preferred_location', 'mobile');
-            }])->findOrFail($id);
-
             $user = auth()->user();
             $now = now();
             $todayStr = $now->toDateString();
 
-            // =========================================================
-            // 🧠 THE "LATE CALLING" ALGORITHM (Step 4 Logic)
-            // =========================================================
-            $isLate = false;
-            $lateByMinutes = 0;
-            
-            // User ka time aaj ki date ke saath merge kiya
-            $callingTime = \Carbon\Carbon::parse($todayStr . ' ' . $request->calling_time);
-            
-            // 1. Current Call Buffer Check (Calling Time + Duration + 1 Min)
-            $expectedEndTime = $callingTime->copy()->addMinutes((int)$request->calling_duration)->addMinute();
-            
-            // Agar system time expected time se 20 seconds se bhi zyada aage hai
-            if ($now->greaterThan($expectedEndTime->copy()->addSeconds(20))) {
-                $isLate = true;
-                $lateByMinutes += $now->diffInMinutes($expectedEndTime);
+            // 1. Get the allocation sent by frontend
+            $passedAllocation = TelecallerAllocation::with('customer')->findOrFail($id);
+
+            // 🔥 BUG FIX: Agar customer ka AAJ koi naya allocation bana hai, toh USEY update karo, purane ko nahi!
+            $allocation = TelecallerAllocation::where('customer_id', $passedAllocation->customer_id)
+                ->where('assignee_id', $user->id)
+                ->whereDate('created_at', $todayStr)
+                ->orderBy('id', 'desc')
+                ->first();
+
+            // Agar aaj ka nahi mila (say real backdate update hai), toh purana hi le lo
+            if (!$allocation) {
+                $allocation = $passedAllocation;
             }
 
-            // 2. Gap From Previous Call Check
+            $startOfDay = $now->copy()->startOfDay();
+            $endOfDay = $now->copy()->endOfDay();
+            $totalSeconds = ($request->call_mins * 60) + $request->call_secs;
+            
+            $isLate = false;
+            $lateByMinutes = 0;
+            $callingTime = \Carbon\Carbon::parse($todayStr . ' ' . $request->calling_time);
+            $expectedEndTime = $callingTime->copy()->addMinutes((int)$request->calling_duration)->addMinute();
+            
+            if ($now->greaterThan($expectedEndTime->copy()->addSeconds(20))) {
+                $isLate = true;
+                $lateByMinutes += abs((int) $expectedEndTime->diffInMinutes($now)); 
+            }
+
             $lastCall = TelecallerAllocation::where('assignee_id', $allocation->assignee_id)
                 ->where('assignee_type', $allocation->assignee_type)
-                ->whereDate('called_at', $todayStr)
+                ->whereBetween('called_at', [$startOfDay, $endOfDay]) 
                 ->where('id', '!=', $allocation->id)
                 ->whereNotNull('called_at')
                 ->latest('called_at')
@@ -337,19 +333,16 @@ class TelecallingController extends Controller
 
             if ($lastCall) {
                 $lastCallTime = \Carbon\Carbon::parse($lastCall->called_at);
-                // Last call ke baad 1 min ka gap allowed hai
                 $expectedNextCallTime = $lastCallTime->copy()->addMinute();
-                
                 if ($callingTime->greaterThan($expectedNextCallTime)) {
                     $isLate = true;
-                    $gapLate = $callingTime->diffInMinutes($expectedNextCallTime);
+                    $gapLate = abs((int) $expectedNextCallTime->diffInMinutes($callingTime));
                     $lateByMinutes += $gapLate;
                 }
             }
-            // =========================================================
 
-           // 🔥 Allocation table update (Naye columns ke sath)
-           $allocation->update([
+            // 🔥 ONLY UPDATE ALLOCATION TABLE (Ultra Fast)
+            $allocation->update([
                 'call_status'      => $request->call_status,
                 'interested_for'   => $request->interested_for,
                 'budget'           => $request->budget,
@@ -360,17 +353,34 @@ class TelecallingController extends Controller
                 'anniversary_date' => $request->anniversary_date,
                 'preferred_location' => $request->preferred_location,
                 'remark'           => $request->remark,
-                'state'            => $request->state,              // 🆕
-                'calling_time'     => $request->calling_time,       // 🆕
-                'calling_duration' => $request->calling_duration,   // 🆕
-                'is_late'          => $isLate ? 1 : 0,              // 🆕
-                'late_by_minutes'  => $lateByMinutes,               // 🆕
+                'state'            => $request->state,
+                'calling_time'     => $request->calling_time,
+                'calling_duration' => $totalSeconds,
+                'is_late'          => $isLate ? 1 : 0,
+                'late_by_minutes'  => $lateByMinutes,
                 'called_at'        => $now, 
             ]);
 
-            // 🔥 Customer Master table update (State ke sath)
-            if ($allocation->customer) {
-                $allocation->customer->update([
+            DB::commit();
+
+            // ================================================================
+            // 🔥 DISPATCH HEAVY TASKS TO BACKGROUND JOB
+            // ================================================================
+            $jobData = [
+                'customer_id'      => $allocation->customer_id,
+                'assignee_id'      => $allocation->assignee_id,
+                'assignee_type'    => $allocation->assignee_type,
+                'user_id'          => $user->id,
+                'user_name'        => $user->name ?? $user->full_name ?? 'Telecaller',
+                'user_member_id'   => $user->member_id ?? $user->id,
+                'user_class'       => get_class($user),
+                'is_late'          => $isLate,
+                'late_by_minutes'  => $lateByMinutes,
+                'phone'            => $allocation->customer ? $allocation->customer->mobile : 'N/A',
+                'time_formatted'   => \Carbon\Carbon::parse($request->calling_time)->format('h:i A'),
+                'calling_duration' => ceil($totalSeconds / 60),
+                // Heavy Master Table Data
+                'customer_data'    => [
                     'alternate_no'        => $request->alternate_no, 
                     'email'               => $request->email,        
                     'address'             => $request->address,      
@@ -383,65 +393,16 @@ class TelecallingController extends Controller
                     'followup_date'       => $request->followup_date,
                     'followup_month'      => $request->followup_month,
                     'remark'              => $request->remark,
-                    'state'               => $request->state,       // 🆕
-                    'called_by'           => $user->name ?? $user->full_name ?? 'Telecaller',
-                    'assigned_telecaller' => $user->member_id ?? $user->id,
-                ]);
-            }
+                    'state'               => $request->state,
+                ]
+            ];
 
-            // 🔥 BACKLOG & TODAY PROGRESS TRACKING (260/250 SUPPORT)
-            $achievedCount = TelecallerAllocation::where('assignee_id', $allocation->assignee_id)
-                ->where('assignee_type', $allocation->assignee_type)
-                ->whereDate('called_at', $todayStr) 
-                ->whereNotIn('call_status', ['Pending', 'pending', 'Pending status'])
-                ->count();
+            // Send success immediately, run everything else in background
+            \App\Jobs\UpdateTaskProgressJob::dispatch($jobData)->afterResponse();
 
-            $todayTask = Task::where('assignee_id', $allocation->assignee_id)
-                ->where('assignee_type', $allocation->assignee_type)
-                ->whereDate('created_at', $todayStr)
-                ->first();
-
-            if ($todayTask) {
-                $todayTask->achieved_count = $achievedCount; 
-                
-                if ($todayTask->achieved_count >= $todayTask->target_count && $todayTask->status !== 'Completed') {
-                    $todayTask->status = 'Completed';
-                    \App\Models\TaskProgressLog::create([
-                        'task_id' => $todayTask->id,
-                        'actor_type' => get_class($user),
-                        'actor_id' => $user->id,
-                        'log_type' => 'progress_update',
-                        'message_or_remark' => "🎉 Target Met or Overachieved! Total calls completed today: {$achievedCount}.",
-                        'entries_completed' => 0
-                    ]);
-                } elseif ($todayTask->status === 'Pending' && $achievedCount > 0) {
-                    $todayTask->status = 'In-Progress';
-                }
-                
-                $todayTask->save();
-
-                // 🔥 THE MAGIC: Agar Telecaller Late hua hai, toh uske personal task me log ban jayega!
-                if ($isLate) {
-                    $phone = $allocation->customer ? $allocation->customer->mobile : 'N/A';
-                    $timeFormatted = \Carbon\Carbon::parse($request->calling_time)->format('h:i A');
-                    
-                    \App\Models\TaskProgressLog::create([
-                        'task_id' => $todayTask->id,
-                        'actor_type' => get_class($user),
-                        'actor_id' => $user->id,
-                        'log_type' => 'late_call_alert', // Naya tag late calls ke liye
-                        'message_or_remark' => "🚨 Late Alert: Customer {$phone} ki details update karne me {$lateByMinutes} mins ki deri ki gayi. (Call: {$timeFormatted}, Dur: {$request->calling_duration}m)",
-                        'entries_completed' => 0
-                    ]);
-                }
-            }
-
-            DB::commit();
-            
             return response()->json([
                 'success' => true, 
-                'message' => 'Feedback saved successfully!',
-                'today_achieved' => $achievedCount
+                'message' => 'Feedback saved successfully!'
             ]);
 
         } catch (\Exception $e) {
@@ -450,33 +411,77 @@ class TelecallingController extends Controller
         }
     }
 
+    
     // ==========================================
     // 3. DYNAMIC PROVIDER LIST API
     // ==========================================
-   public function getAvailableProviders(Request $request)
-    {
-        $query = DB::table('interested_customers')
-            ->where('entry_status', 'active') 
-            ->whereNotNull('provider_id')
-            ->where('provider_id', '!=', '');
+  public function getAvailableProviders(Request $request)
+{
+    $query = DB::table('interested_customers')
+        ->where('entry_status', 'active') 
+        ->where(function($q) {
+            $q->whereNotNull('provider_id')->where('provider_id', '!=', '')
+              ->orWhereNotNull('provider_name')->where('provider_name', '!=', '');
+        });
 
-        // 🔥 NAYA: Agar request member portal se aayi hai, to sirf usi member ke providers
-        if ($request->filled('member_id')) {
-            $query->where('is_member', 1)
-                  ->where('member_id', $request->member_id);
-        } else {
-            $query->whereIn('status', ['Pending', 'pending', 'Pending status', 'General', 'general']);
-        }
-
-        $providers = $query->select('provider_id as id', 'provider_name as name')
-            ->distinct()
-            ->get();
-
-        return response()->json([
-            'success' => true,
-            'data' => $providers
-        ]);
+    if ($request->filled('member_id')) {
+        $query->where('is_member', 1)
+              ->where('member_id', $request->member_id);
+    } else {
+        $query->whereIn('status', ['Pending', 'pending', 'Pending status', 'General', 'general']);
     }
+
+    // Provider ID aur Name dono ko club karke unique list nikalna taaki data na chute
+    $providers = $query->select(
+            DB::raw('COALESCE(provider_id, provider_name) as id'),
+            DB::raw('COALESCE(provider_name, provider_id) as name')
+        )
+        ->distinct()
+        ->get();
+
+    return response()->json([
+        'success' => true,
+        'data' => $providers
+    ]);
+}
+
+  public function getProviderStats(Request $request, $providerId)
+{
+    // Provider ID ya Provider Name dono se match karke saara data fetch karega (~700 accurate total)
+    $query = \App\Models\InterestedCustomer::where(function($q) use ($providerId) {
+        $q->where('provider_id', $providerId)
+          ->orWhere('provider_name', $providerId);
+        
+        // Agar ID di hai toh usse jude naam ko bhi include karo
+        $names = \App\Models\InterestedCustomer::where('provider_id', $providerId)->pluck('provider_name')->unique()->filter();
+        foreach($names as $name) {
+            $q->orWhere('provider_name', $name);
+        }
+        
+        // Agar Name diya hai toh usse judi ID ko bhi include karo
+        $ids = \App\Models\InterestedCustomer::where('provider_name', $providerId)->pluck('provider_id')->unique()->filter();
+        foreach($ids as $id) {
+            $q->orWhere('provider_id', $id);
+        }
+    });
+
+    $total = (clone $query)->count();
+    
+    // Aapke bataye mutabik: is_assigned = 1 matlab assign ho chuka hai
+    $assigned = (clone $query)->where('is_assigned', 1)->count();
+    
+    // is_assigned = 0 matlab abhi baki hai
+    $remaining = (clone $query)->where('is_assigned', 0)->count();
+
+    return response()->json([
+        'success' => true,
+        'data' => [
+            'total'     => $total,
+            'assigned'  => $assigned,
+            'remaining' => $remaining
+        ]
+    ]);
+}
 
     // ==========================================
     // 4. PRINT REPORT FUNCTION
@@ -598,26 +603,25 @@ class TelecallingController extends Controller
         return view('employee.print_calling_report', compact('allocations', 'company', 'branch'));
     }
 
-   // ======================================================================
+// ======================================================================
     // 5. SUMMARY DATA ARRAYS (STRICT FULLY SYNCED LOGIC FIXED)
     // ======================================================================
-    private function getSummaryDataArray($request, $isPrint = false)
+   private function getSummaryDataArray($request, $isPrint = false)
     {
         $empId = ($request->filled('emp_id') && $request->emp_id !== 'undefined' && $request->emp_id !== 'null') ? $request->emp_id : auth()->id();
         $empType = ($request->filled('emp_type') && $request->emp_type !== 'undefined' && $request->emp_type !== 'null') ? $request->emp_type : 'App\\Models\\Employee';
         
-        // 🔥 Aapke bataye gaye specifically required columns (koi extra column nahi)
         $query = \App\Models\TelecallerAllocation::select(
             'id', 'customer_id', 'assignee_id', 'assignee_type', 
             'call_status', 'assigned_status', 'remark', 
-            'created_at', 'called_at', 'is_rollover'
+            'created_at', 'called_at', 'is_rollover', 'calling_duration', 'is_late', 'calling_time', 'preferred_location'
         )
-        ->with(['customer:id,cust_name,mobile,refer_by'])
+        ->with(['customer:id,cust_name,mobile,refer_by,address,preferred_location']) // 🔥 address add kiya
         ->where('assignee_id', $empId)
         ->where('assignee_type', $empType);
 
         // ==========================================
-        // 🔥 A. INDEPENDENT STATUS FILTER (Strict Match)
+        // A. INDEPENDENT STATUS FILTER
         // ==========================================
         $fStatus = $request->filled('call_status') ? trim($request->call_status) : 'all';
         $leadType = $request->filled('lead_type') ? $request->lead_type : 'all';
@@ -638,7 +642,7 @@ class TelecallingController extends Controller
         }
 
         // ==========================================
-        // 🔥 B. INDEPENDENT NEW DATE FILTERS
+        // B. INDEPENDENT DATE FILTERS
         // ==========================================
         if ($request->filled('followup_date_filter')) {
             $fDate = date('Y-m-d', strtotime($request->followup_date_filter));
@@ -649,21 +653,19 @@ class TelecallingController extends Controller
             $query->whereDate('called_at', $cDate);
         }
 
-        // ==========================================================
-        // 🔥 C. EXACT DATE / MONTH LOGIC (Fixed to whereDate/whereYear)
-        // ==========================================================
+        // ==========================================
+        // C. EXACT DATE / MONTH LOGIC
+        // ==========================================
         $isFilterApplied = $request->boolean('is_filter');
         $filterDate = $request->filled('date') ? date('Y-m-d', strtotime($request->date)) : null;
         $filterMonth = $request->filled('month') ? $request->month : null;
 
-        // Fallback: Agar koi bhi filter na ho toh aaj ki date
         if (!$isFilterApplied && empty($filterDate) && empty($filterMonth) && !$request->filled('followup_date_filter') && !$request->filled('called_at_filter')) {
             $filterDate = now()->toDateString();
         }
 
         if (!empty($filterDate) || !empty($filterMonth)) {
             $query->where(function ($mainQ) use ($fStatus, $filterDate, $filterMonth) {
-                
                 $year = $filterMonth ? date('Y', strtotime($filterMonth)) : null;
                 $month = $filterMonth ? date('m', strtotime($filterMonth)) : null;
 
@@ -671,37 +673,28 @@ class TelecallingController extends Controller
                     if ($filterDate) {
                         $mainQ->whereDate('created_at', $filterDate);
                     } elseif ($filterMonth) {
-                        $mainQ->whereYear('created_at', $year)
-                              ->whereMonth('created_at', $month);
+                        $mainQ->whereYear('created_at', $year)->whereMonth('created_at', $month);
                     }
                 } 
                 elseif ($fStatus !== 'all') {
                     if ($filterDate) {
                         $mainQ->whereDate('called_at', $filterDate);
                     } elseif ($filterMonth) {
-                        $mainQ->whereYear('called_at', $year)
-                              ->whereMonth('called_at', $month);
+                        $mainQ->whereYear('called_at', $year)->whereMonth('called_at', $month);
                     }
                 } 
                 else {
                     if ($filterDate) {
                         $mainQ->where(function($dateQ) use ($filterDate) {
-                            $dateQ->whereDate('called_at', $filterDate)
-                                  ->orWhere(function($pendingQ) use ($filterDate) {
-                                      $pendingQ->whereNull('called_at')
-                                               ->whereDate('created_at', $filterDate);
-                                  })
-                                  ->orWhereDate('followup_date', $filterDate);
+                            $dateQ->whereDate('created_at', $filterDate)->orWhereDate('called_at', $filterDate);
                         });
                     } elseif ($filterMonth) {
-                        $mainQ->where(function($dateQ) use ($year, $month) {
-                            $dateQ->whereYear('called_at', $year)
-                                  ->whereMonth('called_at', $month)
-                                  ->orWhere(function($pendingQ) use ($year, $month) {
-                                      $pendingQ->whereNull('called_at')
-                                               ->whereYear('created_at', $year)
-                                               ->whereMonth('created_at', $month);
-                                  });
+                         $mainQ->where(function($dateQ) use ($year, $month) {
+                            $dateQ->where(function($q) use ($year, $month) {
+                                $q->whereYear('created_at', $year)->whereMonth('created_at', $month);
+                            })->orWhere(function($q) use ($year, $month) {
+                                $q->whereYear('called_at', $year)->whereMonth('called_at', $month);
+                            });
                         });
                     }
                 }
@@ -720,30 +713,123 @@ class TelecallingController extends Controller
         ];
 
         foreach ($allStatuses as $st) {
-            $summary[$st] = ['assigned' => 0, 'called' => 0, 'left' => 0];
+            $summary[$st] = ['assigned' => 0, 'called' => 0, 'left' => 0, 'backdate_called' => 0];
         }
 
         $freshInterestedCustomers = []; 
         $oldInterestedCustomers = []; 
         $othersInterestedCustomers = []; 
-        $hotStatuses = ['interested', 'interested call', 'highly interested', 'site visit scheduled', 'site visit scheduled call', 'site visit done', 'site visit done call'];
+        $completedCalls = []; // 🔥 Naya array saari completed calls ke liye
+        $blankLocationCalls = [];
+        
+        $hotStatuses = ['interested', 'interested call', 'highly interested', 'site visit scheduled', 'site visit scheduled call', 'site visit done', 'site visit done call'];     
+
+        $checkDate = $filterDate ?: now()->toDateString();
+        $checkMonth = $filterMonth ?: null;
+
+        $extraStats = [
+            'total_duration_sec' => 0,
+            'total_late_calls' => 0,
+            'total_connected' => 0,
+            'total_calls_made' => 0
+        ];
 
         foreach ($allocations as $alloc) {
             $rawStatus = trim($alloc->call_status); 
             $status = (empty($rawStatus) || in_array(strtolower($rawStatus), ['pending', 'pending status'])) ? 'Pending' : $rawStatus;
 
             if (!isset($summary[$status])) {
-                $summary[$status] = ['assigned' => 0, 'called' => 0, 'left' => 0];
+                $summary[$status] = ['assigned' => 0, 'called' => 0, 'left' => 0, 'backdate_called' => 0];
             }
             
-            $summary[$status]['assigned']++;
+            $created_at = \Carbon\Carbon::parse($alloc->created_at);
+            $called_at = $alloc->called_at ? \Carbon\Carbon::parse($alloc->called_at) : null;
             
-            if (in_array(strtolower($status), ['pending', 'pending status'])) {
-                $summary[$status]['left']++;
+            $isCreatedMatch = false;
+            $isCalledMatch = false;
+
+            if ($filterMonth) {
+                $isCreatedMatch = ($created_at->format('Y-m') === $filterMonth);
+                $isCalledMatch = ($called_at && $called_at->format('Y-m') === $filterMonth);
             } else {
-                $summary[$status]['called']++;
+                $isCreatedMatch = ($created_at->format('Y-m-d') === $checkDate);
+                $isCalledMatch = ($called_at && $called_at->format('Y-m-d') === $checkDate);
             }
 
+            if ($isCreatedMatch) {
+                $summary[$status]['assigned']++;
+                if (!$called_at) {
+                    $summary[$status]['left']++;
+                } else {
+                    if ($isCalledMatch) {
+                        $summary[$status]['called']++;
+                    } else { 
+                        $summary[$status]['left']++;
+                    }
+                }
+            } 
+            elseif ($isCalledMatch && !$isCreatedMatch) {
+                if (!in_array(strtolower($status), ['pending', 'pending status'])) {
+                    $summary[$status]['backdate_called']++;
+                }
+            }
+
+           // Duration & Metrics Calculation
+            if ($isCalledMatch) {
+                $extraStats['total_duration_sec'] += (int) $alloc->calling_duration;
+                $extraStats['total_calls_made']++; 
+                
+                if ($alloc->is_late) {
+                    $extraStats['total_late_calls']++;
+                }
+                
+                $conStatuses = ['connected', 'interested', 'highly interested', 'site visit scheduled', 'followup required', 'price discussion', 'call back requested','not interested','lost lead','on hold', 'price discussion','site visit done call','booking done','follow up'];
+                if (in_array(strtolower($status), $conStatuses)) {
+                    $extraStats['total_connected']++;
+                }
+
+                // 🔥 NAYA FILTER: In statuses par blank location check nahi chalega
+                $excludedBlankLocStatuses = [
+                    'not answering call',
+                    'not reachable',
+                    "number doesn't exists call",
+                    'busy',
+                    'switched off',
+                    'dnd/call rejected',
+                    'incoming call not available'
+                ];
+
+                // 🔥 UPDATED CONDITION: Status exclude list me NAHI hona chahiye, aur Location blank ho
+                $loc = $alloc->preferred_location ?? ($alloc->customer->preferred_location ?? null);
+                $custAddress = $alloc->customer->address ?? null;
+
+                if (!in_array(strtolower($status), $excludedBlankLocStatuses) && empty(trim($loc))) {
+                    $blankLocationCalls[] = [
+                        'name' => $alloc->customer->cust_name ?? 'N/A',
+                        'address' => !empty(trim($custAddress)) ? $custAddress : 'N/A', 
+                        'remark' => $alloc->remark ?? '-'
+                    ];
+                }
+
+                // Har completed call ki details table ke liye
+                if ($alloc->customer) {
+                    $durSecs = (int) $alloc->calling_duration;
+                    $durMins = floor($durSecs / 60);
+                    $remSecs = $durSecs % 60;
+                    $durStr = ($durMins > 0 ? "{$durMins}m " : "") . "{$remSecs}s";
+
+                    $completedCalls[] = [
+                        'name' => $alloc->customer->cust_name,
+                        'refer_by' => $alloc->customer->refer_by ?? 'N/A',
+                        'call_status' => $status,
+                        'calling_time' => $alloc->calling_time ? date('h:i A', strtotime($alloc->calling_time)) : 'N/A',
+                        'call_duration' => $durStr ?: '0s',
+                        'remark' => $alloc->remark ?? '-'
+                    ];
+                }
+            }
+
+            // Hot Leads Logic
             if ($alloc->customer && in_array(strtolower($status), $hotStatuses)) {
                 $dataToPush = [
                     'name' => $alloc->customer->cust_name,
@@ -753,20 +839,24 @@ class TelecallingController extends Controller
                     'old_status' => $alloc->assigned_status ?? 'N/A',
                     'remark' => $alloc->remark
                 ];
-
-                if ($alloc->is_rollover == 1) {
-                    $oldInterestedCustomers[] = $dataToPush;
-                } else {
-                    $freshInterestedCustomers[] = $dataToPush;
-                }
+                if ($alloc->is_rollover == 1) $oldInterestedCustomers[] = $dataToPush;
+                else $freshInterestedCustomers[] = $dataToPush;
             }
         }
 
-        return [
+        $actualDurationSecs = $extraStats['total_duration_sec'];
+        $entryTimeSecs = $extraStats['total_calls_made'] * 60; 
+        $totalTimeSecs = $actualDurationSecs + $entryTimeSecs;
+        $extraStats['total_time_sec'] = $totalTimeSecs;
+
+       return [
             'summary' => $summary, 
             'fresh_interested' => $freshInterestedCustomers, 
             'old_interested' => $oldInterestedCustomers,
             'others_interested' => $othersInterestedCustomers, 
+            'completed_calls' => $completedCalls, 
+            'blank_location_calls' => $blankLocationCalls, // 🔥 Pass kar diya
+            'extra_stats' => $extraStats, 
             'empId' => $empId, 
             'empType' => $empType
         ];
@@ -786,7 +876,7 @@ class TelecallingController extends Controller
         ]);
     }
 
-    public function printSummary(Request $request)
+ public function printSummary(Request $request)
     {
         $data = $this->getSummaryDataArray($request, true);
         $employee = null; $company = null; $branch = null;
@@ -795,10 +885,18 @@ class TelecallingController extends Controller
             if ($employee) { $company = $employee->company; $branch = $employee->branch; }
         }
         return view('admin.telecalling.summary_print', [
-            'summary' => $data['summary'], 'employee' => $employee, 
-            'company' => $company, 'branch' => $branch, 'request' => $request, 'interestedCustomers' => $data['fresh_interested']
+            'summary' => $data['summary'], 
+            'employee' => $employee, 
+            'company' => $company, 
+            'branch' => $branch, 
+            'request' => $request, 
+            'completedCalls' => $data['completed_calls'],
+            'blankLocationCalls' => $data['blank_location_calls'], // 🔥 Added here
+            'interestedCustomers' => array_merge($data['fresh_interested'], $data['old_interested'], $data['others_interested']), 
+            'extraStats' => $data['extra_stats'] 
         ]);
     }
+
 
     public function fixBlunder(Request $request)
     {
@@ -1000,4 +1098,123 @@ public function debugTodayStats()
         ]);
     }
 
+   // ======================================================================
+    // SEND DAILY REPORT EMAIL (Summary + PDF Attachments)
+    // ======================================================================
+    public function sendDailyReportEmail(Request $request)
+    {
+        $request->validate([
+            'email_to' => 'required|email'
+        ]);
+
+        $date = $request->date ?? now()->format('Y-m-d');
+        $displayDate = Carbon::parse($date)->format('d/m/Y');
+        
+        // Sirf unhi active employees ko lein jinki aaj koi allocation hai ya entry hai
+        $today = now()->toDateString();
+        $assigneeIds = \App\Models\TelecallerAllocation::whereDate('created_at', $today)
+            ->orWhereDate('called_at', $today)
+            ->pluck('assignee_id')
+            ->unique();
+
+        $telecallers = \App\Models\Employee::whereIn('id', $assigneeIds)
+            ->where('emp_status', 'active')
+            ->get();
+
+        $globalAssigned = 0;
+        $globalCalled = 0;
+        $globalConnected = 0;
+        $globalLeft = 0;
+        
+        $individualSummary = "";
+        $pdfAttachments = [];
+
+        // 2. Har Telecaller ke liye loop chalayein
+        foreach ($telecallers as $emp) {
+            
+            // Ek custom request banayenge jisme is employee ki details hongi
+            $customReq = new Request([
+                'emp_id' => $emp->id,
+                'emp_type' => get_class($emp),
+                'date' => $date,
+                'is_filter' => 1
+            ]);
+
+            // Aapke existing function se data extract kar rahe hain
+            $data = $this->getSummaryDataArray($customReq, true);
+
+            $summary = $data['summary'];
+            $completedCalls = $data['completed_calls'];
+            $blankLocationCalls = $data['blank_location_calls'];
+            $extraStats = $data['extra_stats'];
+            
+            // Teeno type ki hot leads ko ek single array me merge karna 
+            $interestedCustomers = array_merge($data['fresh_interested'], $data['old_interested'], $data['others_interested']);
+
+            // 3. Email ki body ke liye totals calculate karein
+            $empAssigned = 0; 
+            $empCalled = 0; 
+            $empLeft = 0;
+            
+            foreach($summary as $s) {
+                $empAssigned += $s['assigned'] ?? 0;
+                $empCalled += $s['called'] ?? 0;
+                $empLeft += $s['left'] ?? 0;
+            }
+            $empConnected = $extraStats['total_connected'] ?? 0;
+
+            // Global (Sabhi telecallers ka mila kar) total add karein
+            $globalAssigned += $empAssigned;
+            $globalCalled += $empCalled;
+            $globalConnected += $empConnected;
+            $globalLeft += $empLeft;
+
+            // Email me likhne ke liye is telecaller ka ek line ka text banayein
+            $individualSummary .= "🔹 {$emp->full_name} ({$emp->member_id}):\n";
+            $individualSummary .= "   Assigned: {$empAssigned} | Called: {$empCalled} | Connected: {$empConnected} | Pending: {$empLeft}\n\n";
+
+            // 4. PDF GENERATE KAREIN 
+           $pdf = Pdf::loadView('admin.telecalling.summary_print', [
+    'employee' => $emp,
+    'summary' => $summary,
+    'completedCalls' => $completedCalls,
+    'interestedCustomers' => $interestedCustomers,
+    'blankLocationCalls' => $blankLocationCalls,
+    'extraStats' => $extraStats,
+    'company' => $emp->company ?? null,
+    'branch' => $emp->branch ?? null,
+    'request' => (object)['date' => $date],
+    'is_pdf' => true // 🔥 Yeh line add karni hai taaki pata chale PDF ban raha hai
+]);
+
+            // PDF ko array me attach karein
+            $fileName = str_replace(' ', '_', $emp->full_name) . '_Report_' . $date . '.pdf';
+            $pdfAttachments[] = [
+                'data' => $pdf->output(),
+                'filename' => $fileName
+            ];
+        }
+
+        // 5. Email ki Main Text Body Prepare karein 
+        $finalSummaryText = "📊 **TODAY's OVERALL SUMMARY** 📊\n";
+        $finalSummaryText .= "Total Assigned: $globalAssigned\n";
+        $finalSummaryText .= "Total Called: $globalCalled\n";
+        $finalSummaryText .= "Total Connected: $globalConnected\n";
+        $finalSummaryText .= "Total Left (Pending): $globalLeft\n";
+        $finalSummaryText .= "----------------------------------------\n\n";
+        $finalSummaryText .= "👤 **INDIVIDUAL TELECALLER STATS** 👤\n\n";
+        $finalSummaryText .= $individualSummary;
+
+        // 6. Mail Bhej dein
+        Mail::to($request->email_to)->send(new DailyTelecallerReportMail($finalSummaryText, $pdfAttachments, $displayDate));
+
+        return back()->with('success', 'Email sent successfully with ' . count($pdfAttachments) . ' attached PDFs!');
+    }
+
+    public function showEmailSender()
+    {
+        // Yahan 'reports.email_sender' us blade file ka path hai 
+        // jahan aapne wo UI banaya hai
+        return view('admin.reports.email_sender'); 
+    }
 }

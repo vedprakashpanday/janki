@@ -1096,6 +1096,9 @@
 
             // 🔥 DATATABLES INITIALIZATION 🔥
             let table = $('#customerTable').DataTable({
+                 language: {
+        infoFiltered: ""
+    },
                 processing: true,
                 serverSide: true,
                 pageLength: currentMobileLimit,

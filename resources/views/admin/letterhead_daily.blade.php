@@ -202,6 +202,29 @@
             </div>
         </div>
     </div>
+
+    <!-- Hidden File Input for Signed Copy Upload -->
+    <input type="file" id="signedFileInput" accept=".pdf,.jpg,.jpeg,.png" style="display: none;">
+    <input type="hidden" id="uploadLetterheadId">
+
+   <!-- 🔥 EXACT PRINT PREVIEW MODAL -->
+    <div class="modal fade" id="viewLetterheadModal" tabindex="-1">
+        <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content shadow border-0">
+                <div class="modal-header bg-light border-bottom">
+                    <h5 class="modal-title fw-bold text-dark"><i class="fas fa-eye text-primary me-2"></i> Print Preview</h5>
+                    <button type="button" class="btn-close shadow-none" data-bs-dismiss="modal"></button>
+                </div>
+                <!-- Note: p-0 lagaya hai taaki iframe fit aaye -->
+                <div class="modal-body p-0 bg-white" id="viewLetterheadContent">
+                    <!-- Content dynamically yahan aayega -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+
+
 @endsection
 
 @push('scripts')
@@ -314,6 +337,9 @@
 
             // === 4. DATATABLE (DAILY VIEW) ===
             table = $('#lhTable').DataTable({
+                 language: {
+        infoFiltered: ""
+    },
                 ajax: { 
                     url: '/api/v1/letterheads?filter=daily', // 🔥 ONLY DAILY DATA
                     dataSrc: function(json) { renderMobileCards(json.data); return json.data; }
@@ -346,12 +372,16 @@
                         data: null, className: 'text-end',
                         render: function(row) {
                             let btns = `<button class="btn btn-sm btn-light text-success me-1 print-btn secured-item" data-permission="letterhead_print" data-id="${row.id}"><i class="fas fa-print"></i></button>`;
+
+                            btns += `<button class="btn btn-sm btn-light text-primary me-1 view-btn secured-item" data-permission="letterhead_view" data-id="${row.id}" title="View Document"><i class="fas fa-eye"></i></button>`;
                             
                             btns += `<button class="btn btn-sm btn-light text-primary me-1 edit-btn secured-item" data-permission="letterhead_edit" data-id="${row.id}"><i class="fas fa-edit"></i></button>`;
+                            btns += `<button class="btn btn-sm btn-light text-warning me-1 upload-btn secured-item" data-permission="letterhead_edit" data-id="${row.id}" title="Upload Signed Copy"><i class="fas fa-cloud-upload-alt"></i></button>`;
                             
                             btns += `<button class="btn btn-sm btn-light text-danger me-1 delete-btn secured-item" data-permission="letterhead_delete" data-id="${row.id}"><i class="fas fa-trash-alt"></i></button>`;
                             // NAYA: Send Button
                             btns += `<button class="btn btn-sm btn-light text-info me-1 send-btn secured-item" data-permission="letterhead_send" data-id="${row.id}" title="Send Notice"><i class="fas fa-paper-plane"></i></button>`;
+
                             
                             if(row.status === 'pending') {
                                 btns += `<button class="btn btn-sm btn-success me-1 approve-btn secured-item" data-permission="letterhead_appr" data-id="${row.id}" title="Approve"><i class="fas fa-check-circle"></i></button>`;
@@ -386,8 +416,10 @@
                             </div>
                             <div class="small text-dark mb-3"><b>Assigned:</b> ${item.emp_code || 'N/A'}</div>
                             <div class="pt-2 border-top d-flex flex-wrap gap-2">
+                                <button class="btn btn-sm btn-light text-primary fw-bold flex-fill view-btn secured-item" data-permission="letterhead_view" data-id="${item.id}" title="View"><i class="fas fa-eye"></i></button>
+                                <button class="btn btn-sm btn-light text-warning fw-bold flex-fill upload-btn secured-item" data-permission="letterhead_edit" data-id="${item.id}" title="Upload Signed Copy"><i class="fas fa-cloud-upload-alt"></i></button>
                                 <button class="btn btn-sm btn-light text-success fw-bold flex-fill print-btn secured-item" data-permission="letterhead_print" data-id="${item.id}"><i class="fas fa-print"></i></button>
-                               // NAYA: Send Button
+                              
                                 <button class="btn btn-sm btn-light text-info fw-bold flex-fill send-btn secured-item" data-permission="letterhead_send" data-id="${item.id}"><i class="fas fa-paper-plane"></i></button>
                                 <button class="btn btn-sm btn-light text-primary fw-bold flex-fill edit-btn secured-item" data-permission="letterhead_edit" data-id="${item.id}"><i class="fas fa-edit"></i></button>
                                 <button class="btn btn-sm btn-light text-danger fw-bold flex-fill delete-btn secured-item" data-permission="letterhead_delete" data-id="${item.id}"><i class="fas fa-trash"></i></button>
@@ -539,85 +571,130 @@
                 $.post(`/api/v1/letterheads/${$(this).data('id')}/reject`, res => { alert(res.message); table.ajax.reload(null, false); });
             });
 
-
-     // ==========================================
-            // 🔥 SEND TO NOTICE BOARD LOGIC (WITH REPLY OPTION)
             // ==========================================
-            
-            // 1. INDIVIDUAL SEND BUTTON
-            $(document).off('click', '.send-btn').on('click', '.send-btn', function(e) {
+            // 🔥 VIEW LETTERHEAD LOGIC (EXACT PRINT FORMAT)
+            // ==========================================
+            $(document).on('click', '.view-btn', function(e) {
                 e.preventDefault();
                 let id = $(this).data('id');
                 let btn = $(this);
+                let originalHtml = btn.html();
+                btn.html('<i class="fas fa-spinner fa-spin"></i>').prop('disabled', true);
 
-                Swal.fire({
-                    title: '<i class="fas fa-paper-plane text-info"></i> Send Notice',
-                    html: '<b>Do you want a reply/acknowledgment for this letterhead?</b>',
-                    showDenyButton: true,
-                    showCancelButton: true,
-                    confirmButtonText: '<i class="fas fa-check-circle"></i> Yes, Require Reply',
-                    denyButtonText: '<i class="fas fa-paper-plane"></i> No, Just Send',
-                    cancelButtonText: 'Cancel',
-                    confirmButtonColor: '#10b981', // Success Green
-                    denyButtonColor: '#0ea5e9',    // Info Blue
-                }).then((result) => {
-                    if (result.isConfirmed || result.isDenied) {
-                        let requiresReply = result.isConfirmed ? 1 : 0; // 1 for Yes, 0 for No
-                        
-                        let originalHtml = btn.html();
-                        btn.html('<i class="fas fa-spinner fa-spin"></i>').prop('disabled', true);
+                // Dynamically get the current portal (admin, employee, or member)
+                let portal = window.location.pathname.split('/')[1];
 
-                        $.ajax({
-                            url: '/api/v1/letterheads/send',
-                            type: 'POST',
-                            data: { ids: [id], requires_reply: requiresReply },
-                            success: function(res) {
-                                Swal.fire('Sent!', res.message, 'success');
-                                if(typeof table !== 'undefined') table.ajax.reload(null, false);
-                            },
-                            error: function(err) {
-                                Swal.fire('Error', err.responseJSON?.message || "Error sending notice.", 'error');
-                            },
-                            complete: function() {
-                                btn.html(originalHtml).prop('disabled', false);
+                $.ajax({
+                    url: `/api/v1/letterheads/${id}`,
+                    type: 'GET',
+                    success: function(res) {
+                        if(res.status === 'success') {
+                            let lh = res.data;
+                            
+                            // 1. Agar Signed Copy Uploaded Hai
+                            if (lh.signed_file_path) {
+                                let ext = lh.signed_file_path.split('.').pop().toLowerCase();
+                                if (ext === 'pdf') {
+                                    $('#viewLetterheadContent').html(`<iframe src="/${lh.signed_file_path}" style="width: 100%; height: 75vh; border: none;"></iframe>`);
+                                } else {
+                                    $('#viewLetterheadContent').html(`<div class="text-center p-4"><img src="/${lh.signed_file_path}" class="img-fluid rounded border shadow-sm"></div>`);
+                                }
+                            } 
+                            // 2. Agar Digital Copy Hai (Load EXACT Print Page in iframe)
+                            else {
+                                let printUrl = `/${portal}/letterheads/print/${id}`;
+                                $('#viewLetterheadContent').html(`<iframe src="${printUrl}" style="width: 100%; height: 75vh; border: none; background: #fff;"></iframe>`);
                             }
-                        });
+                            
+                            $('#viewLetterheadModal').modal('show');
+                        }
+                    },
+                    error: function() {
+                        Swal.fire('Error', 'Failed to fetch letterhead details.', 'error');
+                    },
+                    complete: function() {
+                        btn.html(originalHtml).prop('disabled', false);
                     }
                 });
             });
 
-            // 2. BULK SEND BUTTON
-            $(document).off('click', '#btnBulkSend').on('click', '#btnBulkSend', function(e) {
+    // ==========================================
+            // 🔥 UPLOAD SIGNED COPY LOGIC
+            // ==========================================
+            $(document).on('click', '.upload-btn', function(e) {
                 e.preventDefault();
-                let ids = $('.row-checkbox:checked').map(function() { return $(this).val(); }).get();
-                
-                if (ids.length === 0) {
-                    Swal.fire('Warning', 'Please select at least one letterhead.', 'warning');
+                $('#uploadLetterheadId').val($(this).data('id'));
+                $('#signedFileInput').click(); // File explorer kholo
+            });
+
+            $('#signedFileInput').on('change', function() {
+                let file = this.files[0];
+                if (!file) return;
+
+                // Max 500KB validation in frontend
+                if (file.size > 512000) {
+                    Swal.fire('File Too Large', 'Please select a file smaller than 500KB.', 'warning');
+                    this.value = ''; // Reset input
                     return;
                 }
-                
+
+                let id = $('#uploadLetterheadId').val();
+                let formData = new FormData();
+                formData.append('signed_file', file);
+
+                Swal.fire({ title: 'Uploading...', text: 'Please wait', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+
+                $.ajax({
+                    url: `/api/v1/letterheads/${id}/upload-signed`,
+                    type: 'POST',
+                    data: formData,
+                    processData: false,
+                    contentType: false,
+                    success: function(res) {
+                        Swal.fire('Uploaded!', res.message, 'success');
+                        if(typeof table !== 'undefined') table.ajax.reload(null, false);
+                    },
+                    error: function(err) {
+                        Swal.fire('Error', err.responseJSON?.message || 'Failed to upload file.', 'error');
+                    },
+                    complete: () => $('#signedFileInput').val('')
+                });
+            });
+
+            // ==========================================
+            // 🔥 SEND TO NOTICE BOARD (DUAL FORMAT)
+            // ==========================================
+            function handleSend(ids, isBulk = false) {
                 Swal.fire({
-                    title: `<i class="fas fa-paper-plane text-info"></i> Send ${ids.length} Notices`,
-                    html: '<b>Do you want a reply/acknowledgment for these letterheads?</b>',
+                    title: `<i class="fas fa-paper-plane text-info"></i> Send ${isBulk ? ids.length + ' Notices' : 'Notice'}`,
+                    html: `
+                        <p class="text-muted small mb-3">Choose how you want this to appear on the Notice Board.</p>
+                        <div class="text-start mb-3 border p-3 rounded bg-light">
+                            <div class="form-check form-switch">
+                                <input class="form-check-input" type="checkbox" id="requireReplyCheck" checked>
+                                <label class="form-check-label fw-bold text-dark" for="requireReplyCheck">Require Reply / Acknowledgment</label>
+                            </div>
+                        </div>
+                    `,
                     showDenyButton: true,
                     showCancelButton: true,
-                    confirmButtonText: '<i class="fas fa-check-circle"></i> Yes, Require Reply',
-                    denyButtonText: '<i class="fas fa-paper-plane"></i> No, Just Send',
+                    confirmButtonText: '<i class="fas fa-file-code"></i> Send Digital HTML',
+                    denyButtonText: '<i class="fas fa-file-signature"></i> Send Uploaded Copy',
                     cancelButtonText: 'Cancel',
-                    confirmButtonColor: '#10b981',
-                    denyButtonColor: '#0ea5e9',
+                    confirmButtonColor: '#10b981', // Green
+                    denyButtonColor: '#f59e0b',    // Warning/Yellow for uploaded
                 }).then((result) => {
-                    if (result.isConfirmed || result.isDenied) {
-                        let requiresReply = result.isConfirmed ? 1 : 0;
+                    let sendType = result.isConfirmed ? 'digital' : (result.isDenied ? 'uploaded' : null);
+                    
+                    if (sendType) {
+                        let requiresReply = document.getElementById('requireReplyCheck').checked ? 1 : 0;
                         
-                        let btn = $('#btnBulkSend');
-                        let originalHtml = btn.html();
-                        btn.html('<i class="fas fa-spinner fa-spin me-1"></i> Sending...').prop('disabled', true);
+                        Swal.fire({ title: 'Sending...', text: 'Dispatching notices', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
 
                         $.ajax({
                             url: '/api/v1/letterheads/send',
                             type: 'POST',
-                            data: { ids: ids, requires_reply: requiresReply },
+                            data: { ids: ids, requires_reply: requiresReply, send_type: sendType },
                             success: function(res) {
                                 Swal.fire('Sent!', res.message, 'success');
                                 if(typeof table !== 'undefined') table.ajax.reload(null, false);
@@ -626,13 +703,27 @@
                             },
                             error: function(err) {
                                 Swal.fire('Error', err.responseJSON?.message || "Error sending notices.", 'error');
-                            },
-                            complete: function() {
-                                btn.html(originalHtml).prop('disabled', false);
                             }
                         });
                     }
                 });
+            }
+
+            // Individual Send
+            $(document).off('click', '.send-btn').on('click', '.send-btn', function(e) {
+                e.preventDefault();
+                handleSend([$(this).data('id')], false);
+            });
+
+            // Bulk Send
+            $(document).off('click', '#btnBulkSend').on('click', '#btnBulkSend', function(e) {
+                e.preventDefault();
+                let ids = $('.row-checkbox:checked').map(function() { return $(this).val(); }).get();
+                if (ids.length === 0) {
+                    Swal.fire('Warning', 'Please select at least one letterhead.', 'warning');
+                    return;
+                }
+                handleSend(ids, true);
             });
 
         });

@@ -130,7 +130,7 @@ private function getDefaultEmployeeTemplate()
                     <td style="padding: 10px;"><strong>Branch:</strong> [BRANCH_NAME]</td>
                 </tr>
                 <tr>
-                    <td style="padding: 10px;" colspan="2"><strong>Address:</strong> [ADDRESS]</td>
+                    <td style="padding: 10px;" colspan="2"><strong>Address:</strong> [ADDRESS][PINCODE]</td>
                 </tr>
             </tbody>
         </table>

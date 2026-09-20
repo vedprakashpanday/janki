@@ -333,7 +333,10 @@ class EmployeeController extends Controller
            $employeeData = $request->except(['account_name', 'account_no', 'account_type', 'bank_name', 'bank_branch', 'branch', 'ifsc_code', 'is_transfer', 'transfer_old_id']);
         unset($employeeData['bank_branch']);
         unset($employeeData['branch']);
-            if ($request->marital_status !== 'Married') $employeeData['anniversary_date'] = null;
+           if ($request->marital_status !== 'Married') {
+    $employeeData['anniversary_date'] = null;
+    $employeeData['spouse_name'] = null; // YEH NAYI LINE ADD KAREIN
+}
 
             $employeeData['member_id'] = $memberId;
             $employeeData['service_id'] = $serviceId;
@@ -342,6 +345,10 @@ class EmployeeController extends Controller
             $employeeData['password'] = $password;
             $employeeData['emp_status'] = $finalStatus;
             $employeeData['role'] = $request->role ?? 'employee';
+
+            // Add the default system values for new entries
+            $employeeData['employment_stage'] = 'On Board';
+            $employeeData['weekly_off_day'] = 'Tuesday';
 
            $oldEmpForFiles = null;
             if ($request->is_transfer == '1' && $request->transfer_old_id) {
@@ -499,7 +506,10 @@ class EmployeeController extends Controller
             }
 
             if (!$hasDirect) $updateData['emp_status'] = 'pending';
-            if ($request->marital_status !== 'Married') $updateData['anniversary_date'] = null;
+           if ($request->marital_status !== 'Married') {
+    $employeeData['anniversary_date'] = null;
+    $employeeData['spouse_name'] = null; // YEH NAYI LINE ADD KAREIN
+}
 
            $fileFields = ['passport_photo', 'signature_photo', 'aadhar_pdf', 'pan_pdf', 'bank_passbook_pdf', 'driving_license_pdf', 'passport_pdf', 'tenth_pdf', 'twelfth_pdf', 'graduation_pdf', 'pg_pdf', 'other_pdf', 'nom_passport_photo', 'nom_aadhar_pdf', 'nom_pan_pdf', 'nom_bank_passbook_pdf', 'nom_driving_license_pdf', 'nom_passport_pdf', 'nom_tenth_pdf', 'nom_twelfth_pdf', 'nom_graduation_pdf', 'nom_pg_pdf', 'nom_other_pdf'];
 

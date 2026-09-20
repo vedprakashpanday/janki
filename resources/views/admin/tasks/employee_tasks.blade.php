@@ -163,45 +163,48 @@
             <div class="d-flex gap-2" id="dynamicTaskButtons"></div>
         </div>
 
-        <!-- 🔍 SEARCH-BASED TASK FILTER ROW -->
-<div class="card border-0 shadow-sm p-3 mb-3 bg-white">
-    <div class="row g-2 align-items-center">
-        <div class="col-md-3">
-            <label class="small fw-bold text-muted mb-1">Company Filter</label>
-            <select id="filterCompany" class="form-select form-select-sm border-secondary shadow-sm">
-                <option value="">All Companies</option>
-            </select>
-        </div>
-        <div class="col-md-3">
-            <label class="small fw-bold text-muted mb-1">Branch Filter</label>
-            <select id="filterBranch" class="form-select form-select-sm border-secondary shadow-sm">
-                <option value="">All Branches</option>
-            </select>
-        </div>
-        <div class="col-md-3">
-            <label class="small fw-bold text-muted mb-1">Department Filter</label>
-            <select id="filterDepartment" class="form-select form-select-sm border-secondary shadow-sm">
-                <option value="">All Departments</option>
-            </select>
-        </div>
-        <div class="col-md-3">
-            <label class="small fw-bold text-muted mb-1">Designation Filter</label>
-            <select id="filterDesignation" class="form-select form-select-sm border-secondary shadow-sm">
-                <option value="">All Designations</option>
-            </select>
-        </div>
-    </div>
-</div>
-
-        <div class="row mb-3">
-            <div class="col-md-5 col-lg-4">
-                <div class="input-group shadow-sm border border-secondary border-opacity-25 rounded-3 overflow-hidden">
-                    <span class="input-group-text bg-white border-0 text-primary"><i class="fas fa-search"></i></span>
-                    <input type="text" id="liveSearchTasks" class="form-control border-0 shadow-none ps-1"
-                        placeholder="Search by Employee or Task Title...">
+<!-- 🔥 FIX: Hide Filters and Search for Normal Employees/Members 🔥 -->
+       @if(in_array(request()->segment(1), ['admin', 'ceo', 'director']))
+            <!-- 🔍 SEARCH-BASED TASK FILTER ROW -->
+            <div class="card border-0 shadow-sm p-3 mb-3 bg-white" id="adminFilterRow">
+                <div class="row g-2 align-items-center">
+                    <div class="col-md-3">
+                        <label class="small fw-bold text-muted mb-1">Company Filter</label>
+                        <select id="filterCompany" class="form-select form-select-sm border-secondary shadow-sm">
+                            <option value="">All Companies</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="small fw-bold text-muted mb-1">Branch Filter</label>
+                        <select id="filterBranch" class="form-select form-select-sm border-secondary shadow-sm">
+                            <option value="">All Branches</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="small fw-bold text-muted mb-1">Department Filter</label>
+                        <select id="filterDepartment" class="form-select form-select-sm border-secondary shadow-sm">
+                            <option value="">All Departments</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="small fw-bold text-muted mb-1">Designation Filter</label>
+                        <select id="filterDesignation" class="form-select form-select-sm border-secondary shadow-sm">
+                            <option value="">All Designations</option>
+                        </select>
+                    </div>
                 </div>
             </div>
-        </div>
+
+            <div class="row mb-3" id="adminSearchRow">
+                <div class="col-md-5 col-lg-4">
+                    <div class="input-group shadow-sm border border-secondary border-opacity-25 rounded-3 overflow-hidden">
+                        <span class="input-group-text bg-white border-0 text-primary"><i class="fas fa-search"></i></span>
+                        <input type="text" id="liveSearchTasks" class="form-control border-0 shadow-none ps-1"
+                            placeholder="Search by Employee or Task Title...">
+                    </div>
+                </div>
+            </div>
+        @endif
 
         <div class="alert alert-danger d-flex justify-content-between align-items-center mb-3 shadow-sm py-2 px-3 secured-item"
             data-permission="task_delete" id="bulkDeleteZone" style="display: none !important;">
@@ -334,16 +337,17 @@
                                                 <option value="">-- No Phase --</option>
                                             </select>
                                         </div>
-                                        <!-- 🔥 NAYA: PROVIDER DROPDOWN + PERCENTAGE 🔥 -->
-                                        <div class="col-md-2">
-                                            <label class="small fw-bold text-muted mb-1">Provider & %</label>
-                                            <div class="input-group input-group-sm">
-                                                <select class="form-select task-provider-dropdown border-warning">
-                                                    <option value="">-- Mixed Data --</option>
-                                                </select>
-                                                <input type="number" class="form-control border-warning provider-percent-input" value="50" min="1" max="100" style="max-width: 60px;" title="Provider Assignment Percentage">
-                                            </div>
-                                        </div>
+                                       
+                                        <!-- 🔥 PROVIDER DROPDOWN + COUNT 🔥 -->
+<div class="col-md-2">
+    <label class="small fw-bold text-muted mb-1">Provider & Count</label>
+    <div class="input-group input-group-sm">
+        <select class="form-select task-provider-dropdown border-warning">
+            <option value="">-- Mixed Data --</option>
+        </select>
+        <input type="number" class="form-control border-warning provider-percent-input" value="50" min="0" style="max-width: 60px;" title="Provider Lead Count">
+    </div>
+</div>
 
                                         <!-- Count -->
                                         <div class="col-md-1">
@@ -587,14 +591,14 @@
     </div>
     <!-- 🔥 NAYA: EDIT PROVIDER DROPDOWN + PERCENTAGE 🔥 -->
     <div class="col-md-3 mt-2 mt-md-0">
-        <label class="form-label small fw-bold text-dark"><i class="fas fa-filter text-success me-1"></i> Provider & %</label>
-        <div class="input-group input-group-sm">
-            <select name="provider_id" id="editProviderSelect" class="form-select border-warning task-provider-dropdown">
-                <option value="">Loading providers...</option>
-            </select>
-            <input type="number" name="provider_percent" id="editProviderPercentInput" class="form-control border-warning" value="50" min="1" max="100" style="max-width: 70px;">
-        </div>
+    <label class="form-label small fw-bold text-dark"><i class="fas fa-filter text-success me-1"></i> Provider & Count</label>
+    <div class="input-group input-group-sm">
+        <select name="provider_id" id="editProviderSelect" class="form-select border-warning task-provider-dropdown">
+            <option value="">Loading providers...</option>
+        </select>
+        <input type="number" name="provider_percent" id="editProviderPercentInput" class="form-control border-warning" value="50" min="0" style="max-width: 70px;">
     </div>
+</div>
     <div class="col-md-3 mt-2 mt-md-0">
         <label class="form-label small fw-bold text-dark">Target Count</label>
         <input type="number" name="target_count" id="editTargetCountInput" class="form-control form-control-sm border-primary" min="0">
@@ -1048,6 +1052,20 @@
             Promise.all(promises).then(responses => {
                 Swal.fire({ icon: 'success', title: 'Tasks Dispatched!', text: 'Tasks assigned successfully.', timer: 2000, showConfirmButton: false });
                 bootstrap.Modal.getInstance(document.getElementById('assignTaskModal')).hide();
+                
+                // 🔥 NAYA: Task assign hone ke turant baad provider stats ko refresh karein
+                $('.task-provider-dropdown').each(function() {
+                    let dropdown = $(this);
+                    let providerId = dropdown.val();
+                    if (providerId) {
+                        let row = dropdown.closest('.row, form, .modal-body');
+                        let statsContainer = row.find('.provider-stats-hint');
+                        if(statsContainer.length > 0) {
+                            fetchProviderStats(providerId, statsContainer);
+                        }
+                    }
+                });
+
                 renderTasks();
             }).catch(err => {
                 Swal.fire('Error', 'Some tasks failed to assign. Please check your data.', 'error');
@@ -1247,6 +1265,9 @@
         // 🔍 TOP ROW SELECT FILTERS LOGIC (Fixed Head Office)
         // ========================================================
         function initTopFilters() {
+           // Agar dropdown nahi hai (matlab user Admin nahi hai), toh ruk jao
+            if ($('#filterCompany').length === 0) return;
+
             let ajaxConfig = (urlExt, dependFunc) => {
                 return {
                     url: apiPrefix + urlExt, dataType: 'json', delay: 250,
@@ -1255,7 +1276,7 @@
                 };
             };
 
-            $('#filterCompany').select2({ theme: 'bootstrap-5', allowClear: true, placeholder: 'All Companies', ajax: ajaxConfig('/task-dependencies/companies') });
+           $('#filterCompany').select2({ theme: 'bootstrap-5', allowClear: true, placeholder: 'All Companies', ajax: ajaxConfig('/task-dependencies/companies') });
             
             // 🔥 FIX: Branch Filter Custom Head Office Logic 🔥
             $('#filterBranch').select2({ 
@@ -1917,7 +1938,51 @@
         });
 
 
-        
+ // Function jo provider stats ko dobara fetch karega
+function fetchProviderStats(providerId, container) {
+    if (!providerId) {
+        container.html('');
+        return;
+    }
+
+    container.html(`<i class="fas fa-spinner fa-spin"></i> Loading stats...`);
+
+    $.ajax({
+        url: apiPrefix + '/provider-stats/' + providerId,
+        type: 'GET',
+        success: function(res) {
+            if(res.success) {
+                let d = res.data;
+                container.html(`
+                    <span class="text-dark fw-bold">Total:</span> ${d.total} | 
+                    <span class="text-success fw-bold">Assigned:</span> ${d.assigned} | 
+                    <span class="text-danger fw-bold">Remaining:</span> ${d.remaining}
+                `);
+            } else {
+                container.text('Failed to load stats');
+            }
+        },
+        error: function() {
+            container.text('Error fetching stats');
+        }
+    });
+}
+
+// Dropdown change hone par trigger ho
+$(document).on('change', '.task-provider-dropdown, #providerSelect, #editProviderSelect', function() {
+    let providerId = $(this).val();
+    let row = $(this).closest('.row, form, .modal-body');
+    let statsContainer = row.find('.provider-stats-hint');
+
+    if (statsContainer.length === 0) {
+        $(this).closest('.input-group, .col-md-2, .col-md-3').append(`
+            <div class="provider-stats-hint small text-muted mt-1" style="font-size: 11px;"></div>
+        `);
+        statsContainer = row.find('.provider-stats-hint');
+    }
+
+    fetchProviderStats(providerId, statsContainer);
+});
 
 
 

@@ -111,6 +111,16 @@
             color: #b91c1c;
         }
 
+        .day-ed {
+            border-color: #94a3b8;
+            background: #f1f5f9;
+        }
+
+        .day-ed .status-box {
+            background: #475569;
+            color: #ffffff;
+        }
+
         /* 🔥 NAYA: Late Theme for Dashboard 🔥 */
         .day-late {
             border-color: #fbd38d;
@@ -206,8 +216,15 @@
             }
         }
 
-        .day-sl { border-color: #c7d2fe; background: #eef2ff; } 
-.day-sl .status-box { background: #e0e7ff; color: #312e81; }
+        .day-sl {
+            border-color: #c7d2fe;
+            background: #eef2ff;
+        }
+
+        .day-sl .status-box {
+            background: #e0e7ff;
+            color: #312e81;
+        }
     </style>
 
     <div class="container-fluid p-0">
@@ -215,14 +232,17 @@
             <!-- 🔥 FIX 1: w-100 lagaya jisse mobile me ye poora width lega -->
             <div class="d-flex align-items-center gap-3 w-100">
                 <div class="bg-primary bg-opacity-10 text-primary rounded-circle d-flex align-items-center justify-content-center fw-bold fs-4 shadow-sm flex-shrink-0"
-                    style="width: 50px; height: 50px; cursor: pointer; overflow: hidden; border: 2px solid var(--brand-primary);" 
+                    style="width: 50px; height: 50px; cursor: pointer; overflow: hidden; border: 2px solid var(--brand-primary);"
                     id="profileWrapper" onclick="openProfileModal()" title="View Profile">
                     <div id="profileInitial"><i class="fas fa-user"></i></div>
                 </div>
                 <div class="flex-grow-1 text-truncate">
-                    <h5 class="fw-bold mb-0 text-truncate" style="color:var(--sidebar-bg);" id="empNameDisplay">Employee Workspace</h5>
-                    <p class="text-secondary small mb-0 text-truncate"><span id="empRoleDisplay">Loading Profile...</span></p>
-                    <p class="text-muted small mb-0" style="font-size: 11px;"><strong>EMP ID:</strong> <span id="empIdDisplay">Loading...</span></p>
+                    <h5 class="fw-bold mb-0 text-truncate" style="color:var(--sidebar-bg);" id="empNameDisplay">Employee
+                        Workspace</h5>
+                    <p class="text-secondary small mb-0 text-truncate"><span id="empRoleDisplay">Loading Profile...</span>
+                    </p>
+                    <p class="text-muted small mb-0" style="font-size: 11px;"><strong>EMP ID:</strong> <span
+                            id="empIdDisplay">Loading...</span></p>
                 </div>
             </div>
             <!-- Secure Logout yahan se hata diya gaya hai -->
@@ -236,10 +256,13 @@
                     <small class="badge bg-light text-dark border" id="activeWindowDisplay">Loading Window...</small>
                 </div>
                 <div class="row align-items-end g-3">
-                    <div class="col-md-4"><input type="time" id="claimedTime" class="form-control fw-bold border-primary" required></div>
-                    <div class="col-md-4"><button class="btn btn-primary fw-bold w-100 py-2 shadow-sm" id="btnInitiatePunch"><i class="fas fa-sign-in-alt me-1"></i> Punch In</button></div>
+                    <div class="col-md-4"><input type="time" id="claimedTime" class="form-control fw-bold border-primary"
+                            required></div>
+                    <div class="col-md-4"><button class="btn btn-primary fw-bold w-100 py-2 shadow-sm"
+                            id="btnInitiatePunch"><i class="fas fa-sign-in-alt me-1"></i> Punch In</button></div>
                     <!-- 🔥 FIX 2: Naya Punch Out button -->
-                    <div class="col-md-4"><button class="btn btn-danger fw-bold w-100 py-2 shadow-sm" id="btnPunchOut" style="display: none;"><i class="fas fa-sign-out-alt me-1"></i> Punch Out</button></div>
+                    <div class="col-md-4"><button class="btn btn-danger fw-bold w-100 py-2 shadow-sm" id="btnPunchOut"
+                            style="display: none;"><i class="fas fa-sign-out-alt me-1"></i> Punch Out</button></div>
                 </div>
             </div>
         </div>
@@ -405,29 +428,33 @@
     </div>
 
     <div class="modal fade" id="profilePhotoModal" tabindex="-1" aria-hidden="true">
-            <div class="modal-dialog modal-dialog-centered modal-sm">
-                <div class="modal-content border-0 shadow-lg" style="border-radius: 15px;">
-                    <div class="modal-header bg-light">
-                        <h6 class="modal-title fw-bold text-primary"><i class="fas fa-user-circle me-2"></i> User Profile</h6>
-                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        <div class="modal-dialog modal-dialog-centered modal-sm">
+            <div class="modal-content border-0 shadow-lg" style="border-radius: 15px;">
+                <div class="modal-header bg-light">
+                    <h6 class="modal-title fw-bold text-primary"><i class="fas fa-user-circle me-2"></i> User Profile</h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body text-center p-4 bg-white">
+                    <img id="zoomedProfilePhoto" src="" alt="Profile"
+                        class="img-fluid rounded-circle shadow mb-3 d-none"
+                        style="width: 130px; height: 130px; object-fit: cover; border: 4px solid var(--brand-primary);">
+                    <div id="zoomedProfileInitial"
+                        class="rounded-circle bg-primary bg-opacity-10 text-primary d-flex align-items-center justify-content-center mx-auto mb-3 fw-bold shadow d-none"
+                        style="width: 130px; height: 130px; font-size: 50px; border: 4px solid var(--brand-primary);">
                     </div>
-                    <div class="modal-body text-center p-4 bg-white">
-                        <img id="zoomedProfilePhoto" src="" alt="Profile" class="img-fluid rounded-circle shadow mb-3 d-none" style="width: 130px; height: 130px; object-fit: cover; border: 4px solid var(--brand-primary);">
-                        <div id="zoomedProfileInitial" class="rounded-circle bg-primary bg-opacity-10 text-primary d-flex align-items-center justify-content-center mx-auto mb-3 fw-bold shadow d-none" style="width: 130px; height: 130px; font-size: 50px; border: 4px solid var(--brand-primary);">
-                        </div>
-                        <h5 class="fw-bold text-dark mb-1" id="modalEmpName"></h5>
-                        <p class="text-muted small mb-3" id="modalEmpRole"></p>
-                        
-                        <div class="d-flex justify-content-center gap-2">
-                            <button type="button" class="btn btn-secondary btn-sm fw-bold px-3" data-bs-dismiss="modal">Close</button>
-                            <a href="/employee/my-profile" class="btn btn-primary btn-sm fw-bold px-3"><i class="fas fa-user-edit me-1"></i> My Profile</a>
-                        </div>
+                    <h5 class="fw-bold text-dark mb-1" id="modalEmpName"></h5>
+                    <p class="text-muted small mb-3" id="modalEmpRole"></p>
+
+                    <div class="d-flex justify-content-center gap-2">
+                        <button type="button" class="btn btn-secondary btn-sm fw-bold px-3"
+                            data-bs-dismiss="modal">Close</button>
+                        <a href="/employee/my-profile" class="btn btn-primary btn-sm fw-bold px-3"><i
+                                class="fas fa-user-edit me-1"></i> My Profile</a>
                     </div>
                 </div>
             </div>
         </div>
-
-
+    </div>
 @endsection
 
 @push('scripts')
@@ -444,13 +471,16 @@
             let today = new Date();
             $('#monthSelector').val(`${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`);
 
-       $.ajax({
+            $.ajax({
                 url: '/api/v1/employee/auth/me',
                 type: 'GET',
-                headers: { 'Authorization': 'Bearer ' + empToken },
+                headers: {
+                    'Authorization': 'Bearer ' + empToken
+                },
                 success: function(res) {
                     $('#empNameDisplay').text(res.data.name);
-                    let roleString = (res.data.designation_name || 'Employee') + ' | ' + (res.data.department_name || 'General Dept');
+                    let roleString = (res.data.designation_name || 'Employee') + ' | ' + (res.data
+                        .department_name || 'General Dept');
                     $('#empRoleDisplay').text(roleString);
                     $('#empIdDisplay').text(res.data.member_id || res.data.id || 'N/A');
 
@@ -462,10 +492,12 @@
                     let photoUrl = res.data.passport_photo || res.data.profile_photo;
                     if (photoUrl) {
                         // Agar photo hai toh choti aur badi dono jagah image lagao
-                        $('#profileInitial').html(`<img src="${photoUrl}" style="width: 100%; height: 100%; object-fit: cover;">`);
+                        $('#profileInitial').html(
+                            `<img src="${photoUrl}" style="width: 100%; height: 100%; object-fit: cover;">`
+                            );
                         $('#zoomedProfilePhoto').attr('src', photoUrl).removeClass('d-none');
                         $('#zoomedProfileInitial').addClass('d-none');
-                    } else if(res.data.name) {
+                    } else if (res.data.name) {
                         // Agar photo nahi hai toh naam ka pehla akshar dikhao
                         let initial = res.data.name.charAt(0).toUpperCase();
                         $('#profileInitial').html('<b>' + initial + '</b>');
@@ -480,11 +512,12 @@
                 $('#profilePhotoModal').modal('show');
             };
             let globalTimeWindow = null;
+            let globalEarlyOffActive = false;
 
             function fetchDashboardData(month, year) {
                 $('#calendarGrid').html(
                     '<div class="text-center py-5 text-muted col-span-7" style="grid-column: span 7;"><i class="fas fa-spinner fa-spin me-2"></i> Fetching Live Records...</div>'
-                    );
+                );
                 $.ajax({
                     url: `/api/v1/employee/dashboard-data?month=${month}&year=${year}`,
                     type: 'GET',
@@ -495,6 +528,10 @@
                         if (res && res.stats) {
                             updateStats(res.stats);
                             renderCalendar(res.month, res.year, res.daily_data);
+                            
+                            // 🔥 NAYA: Early off status save kar rahe hain
+                            globalEarlyOffActive = res.is_early_off || false; 
+                            
                             if (res.time_window) {
                                 globalTimeWindow = res.time_window;
                                 checkTimeWindowAndToggleUI();
@@ -506,7 +543,7 @@
                 });
             }
 
-           function updateStats(stats) {
+            function updateStats(stats) {
                 if (!stats) return;
                 $('#statPresent').text(stats.present || 0);
                 $('#statAbsent').text(stats.absent || 0);
@@ -517,9 +554,11 @@
                 $('#statFine').text(stats.fine_amount ? parseFloat(stats.fine_amount).toFixed(2) : "0.00");
             }
 
-      window.showDayDetails = function(dateStr, inTime, outTime, status, remark, workedTime, extraTime) {
+            window.showDayDetails = function(dateStr, inTime, outTime, status, remark, workedTime, extraTime) {
                 let displayDate = new Date(dateStr).toLocaleString('en-IN', {
-                    day: 'numeric', month: 'short', year: 'numeric'
+                    day: 'numeric',
+                    month: 'short',
+                    year: 'numeric'
                 });
 
                 let statusBadgeColor = 'bg-secondary';
@@ -529,7 +568,7 @@
                 else if (status === 'lt') statusBadgeColor = 'bg-warning text-dark'; // Custom for SweetAlert
                 else if (status === 'leave' || status === 'cl') statusBadgeColor = 'bg-info text-dark';
 
-             let cleanStatus = status === 'lt' ? 'LATE IN (LT)' : status.replace('_', ' ').toUpperCase();
+                let cleanStatus = status === 'lt' ? 'LATE IN (LT)' : status.replace('_', ' ').toUpperCase();
 
                 Swal.fire({
                     title: `<strong class="text-primary">${displayDate}</strong>`,
@@ -540,6 +579,7 @@
                                 <span class="badge ${statusBadgeColor} border">${cleanStatus}</span>
                             </div>
                             <!-- 🔥 NAYA: 4 Box wala naya Grid -->
+                           <!-- 🔥 NAYA: 4 Box wala naya Grid (Extra Time ke sath) -->
                             <div class="row g-2 mb-3">
                                 <div class="col-6"><div class="p-2 border rounded bg-success bg-opacity-10 text-success text-center"><i class="fas fa-sign-in-alt"></i><br>In: <strong>${inTime}</strong></div></div>
                                 <div class="col-6"><div class="p-2 border rounded bg-danger bg-opacity-10 text-danger text-center"><i class="fas fa-sign-out-alt"></i><br>Out: <strong>${outTime}</strong></div></div>
@@ -571,7 +611,7 @@
 
                 for (let day = 1; day <= daysInMonth; day++) {
                     let dateStr =
-                    `${yIndex}-${String(mIndex + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+                        `${yIndex}-${String(mIndex + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
                     let record = dailyData[dateStr] || {
                         status: 'future'
                     };
@@ -580,49 +620,66 @@
                     let safeRemark = (record.remark || 'No specific note.').replace(/'/g, "\\'").replace(/"/g,
                         "&quot;");
 
-                  // 🔥 NAYA: record.extra_time function me pass kiya gaya
+                    // 🔥 NAYA: record.extra_time function me pass kiya gaya
                     let infoBtn = '';
-                    if (record.remark && record.status !== 'future' && record.status !== 'n_a' && record.status !== 'off' && record.status !== 'holiday') {
-                        infoBtn = `<div class="mt-1 text-center"><button class="btn btn-sm btn-outline-info py-0 px-1 w-100" style="font-size:10px; border-radius:4px;" onclick="showDayDetails('${dateStr}', '${record.login_time || '--:--'}', '${record.logout_time || '--:--'}', '${record.status}', '${safeRemark}', '${record.worked_time || '--:--'}', '${record.extra_time || '0h 0m'}')"><i class="fas fa-eye"></i><span class="d-none d-md-inline"> Details</span></button></div>`;
+                    if (record.remark && record.status !== 'future' && record.status !== 'n_a' && record.status !==
+                        'off' && record.status !== 'holiday') {
+                        infoBtn =
+                            `<div class="mt-1 text-center"><button class="btn btn-sm btn-outline-info py-0 px-1 w-100" style="font-size:10px; border-radius:4px;" onclick="showDayDetails('${dateStr}', '${record.login_time || '--:--'}', '${record.logout_time || '--:--'}', '${record.status}', '${safeRemark}', '${record.worked_time || '--:--'}', '${record.extra_time || '0h 0m'}')"><i class="fas fa-eye"></i><span class="d-none d-md-inline"> Details</span></button></div>`;
                     } else if (record.status === 'off' || record.status === 'holiday') {
-                        infoBtn = `<div class="mt-1 text-center text-muted" style="font-size:9px; font-weight:bold;">${record.remark}</div>`;
+                        infoBtn =
+                            `<div class="mt-1 text-center text-muted" style="font-size:9px; font-weight:bold;">${record.remark}</div>`;
                     }
                     if (record.status === 'n_a') {
                         boxClass = 'day-off';
-                        statusHtml = `<div class="status-box bg-NA border"><span class="d-none d-md-inline">- (Before Join)</span><span class="d-inline d-md-none fw-bold">-</span></div>`;
+                        statusHtml =
+                            `<div class="status-box bg-NA border"><span class="d-none d-md-inline">- (Before Join)</span><span class="d-inline d-md-none fw-bold">-</span></div>`;
                     } else if (record.status === 'future') {
                         boxClass = 'day-future day-off';
-                        statusHtml = `<div class="status-box bg-NA border"><span class="d-none d-md-inline">${record.remark || '-'}</span><span class="d-inline d-md-none fw-bold">-</span></div>`;
+                        statusHtml =
+                            `<div class="status-box bg-NA border"><span class="d-none d-md-inline">${record.remark || '-'}</span><span class="d-inline d-md-none fw-bold">-</span></div>`;
                     } else if (record.status === 'off') {
                         boxClass = 'day-off';
-                        statusHtml = `<div class="status-box"><span class="d-none d-md-inline"><i class="fas fa-bed"></i> Weekly Off</span><span class="d-inline d-md-none fw-bold">WO</span></div>`;
+                        statusHtml =
+                            `<div class="status-box"><span class="d-none d-md-inline"><i class="fas fa-bed"></i> Weekly Off</span><span class="d-inline d-md-none fw-bold">WO</span></div>`;
                     } else if (record.status === 'present') {
                         boxClass = 'day-present';
                         // 🔥 FIX: Removed .time-box HTML from here entirely
-                        statusHtml = `<div class="status-box"><span class="d-none d-md-inline"><i class="fas fa-check-square"></i> Present</span><span class="d-inline d-md-none fw-bold">P</span></div>`;
-                    } else if (record.status === 'sl') {
-                        boxClass = 'day-sl'; 
-                        statusHtml = `<div class="status-box"><span class="d-none d-md-inline"><i class="fas fa-user-clock"></i> Short Leave</span><span class="d-inline d-md-none fw-bold">SL</span></div>`;
+                        statusHtml =
+                            `<div class="status-box"><span class="d-none d-md-inline"><i class="fas fa-check-square"></i> Present</span><span class="d-inline d-md-none fw-bold">P</span></div>`;
+                    } else if (record.status === 'extra_day') {
+                        boxClass = 'day-ed';
+                        statusHtml = `<div class="status-box bg-dark text-white"><span class="d-none d-md-inline"><i class="fas fa-briefcase"></i> Extra Day</span><span class="d-inline d-md-none fw-bold">ED</span></div>`;
+                    }  
+                    else if (record.status === 'sl') {
+                        boxClass = 'day-sl';
+                        statusHtml =
+                            `<div class="status-box"><span class="d-none d-md-inline"><i class="fas fa-user-clock"></i> Short Leave</span><span class="d-inline d-md-none fw-bold">SL</span></div>`;
                     } else if (record.status === 'lt') {
                         boxClass = 'day-late';
-                        statusHtml = `<div class="status-box"><span class="d-none d-md-inline"><i class="fas fa-clock"></i> Late In</span><span class="d-inline d-md-none fw-bold">LT</span></div>`;
+                        statusHtml =
+                            `<div class="status-box"><span class="d-none d-md-inline"><i class="fas fa-clock"></i> Late In</span><span class="d-inline d-md-none fw-bold">LT</span></div>`;
                     } else if (record.status === 'half_day') {
                         boxClass = 'day-halfday';
-                        statusHtml = `<div class="status-box"><span class="d-none d-md-inline"><i class="fas fa-adjust"></i> Half Day</span><span class="d-inline d-md-none fw-bold">HD</span></div>`;
+                        statusHtml =
+                            `<div class="status-box"><span class="d-none d-md-inline"><i class="fas fa-adjust"></i> Half Day</span><span class="d-inline d-md-none fw-bold">HD</span></div>`;
                     } else if (record.status === 'cl' || record.status === 'leave') {
                         boxClass = 'day-cl';
-                        statusHtml = `<div class="status-box"><span class="d-none d-md-inline"><i class="fas fa-umbrella-beach"></i> ${record.status === 'cl' ? 'CL Taken' : 'On Leave'}</span><span class="d-inline d-md-none fw-bold">${record.status === 'cl' ? 'CL' : 'L'}</span></div>`;
+                        statusHtml =
+                            `<div class="status-box"><span class="d-none d-md-inline"><i class="fas fa-umbrella-beach"></i> ${record.status === 'cl' ? 'CL Taken' : 'On Leave'}</span><span class="d-inline d-md-none fw-bold">${record.status === 'cl' ? 'CL' : 'L'}</span></div>`;
                     } else if (record.status === 'holiday') {
                         boxClass = 'day-holiday';
-                        statusHtml = `<div class="status-box"><span class="d-none d-md-inline"><i class="fas fa-star"></i> Holiday</span><span class="d-inline d-md-none fw-bold">HO</span></div>`;
+                        statusHtml =
+                            `<div class="status-box"><span class="d-none d-md-inline"><i class="fas fa-star"></i> Holiday</span><span class="d-inline d-md-none fw-bold">HO</span></div>`;
                     } else if (record.status === 'absent') {
                         boxClass = 'day-absent';
-                        statusHtml = `<div class="status-box"><span class="d-none d-md-inline"><i class="fas fa-times-square"></i> Absent</span><span class="d-inline d-md-none fw-bold">A</span></div>`;
+                        statusHtml =
+                            `<div class="status-box"><span class="d-none d-md-inline"><i class="fas fa-times-square"></i> Absent</span><span class="d-inline d-md-none fw-bold">A</span></div>`;
                     }
 
                     let isToday = (dateStr ===
                             `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
-                            ) ? 'border: 2px solid var(--brand-primary); box-shadow: 0 0 10px rgba(0,0,0,0.15);' :
+                        ) ? 'border: 2px solid var(--brand-primary); box-shadow: 0 0 10px rgba(0,0,0,0.15);' :
                         '';
                     calHtml +=
                         `<div class="cal-day ${boxClass}" style="${isToday}"><div><div class="cal-date">${day}</div>${statusHtml}</div>${infoBtn}</div>`;
@@ -638,7 +695,7 @@
                     if (todayRec.status === 'present') {
                         $('#todayStatusIcon').attr('class',
                             'rounded-circle bg-success text-white d-flex justify-content-center align-items-center shadow-sm'
-                            ).text('P');
+                        ).text('P');
                         $('#todayStatusText').attr('class', 'ms-1 fw-bold text-success').text('(Present)');
                         $('#todayInTime').text(todayRec.login_time || '--:--');
                         $('#todayOutTime').text(todayRec.logout_time || '--:--');
@@ -646,7 +703,7 @@
                     } else if (todayRec.status === 'lt') { // 🔥 NAYA
                         $('#todayStatusIcon').attr('class',
                             'rounded-circle text-white d-flex justify-content-center align-items-center shadow-sm'
-                            ).css('background', '#dd6b20').text('LT');
+                        ).css('background', '#dd6b20').text('LT');
                         $('#todayStatusText').attr('class', 'ms-1 fw-bold').css('color', '#dd6b20').text(
                             '(Late In)');
                         $('#todayInTime').text(todayRec.login_time || '--:--');
@@ -655,7 +712,7 @@
                     } else if (todayRec.status === 'half_day') {
                         $('#todayStatusIcon').attr('class',
                             'rounded-circle bg-warning text-white d-flex justify-content-center align-items-center shadow-sm'
-                            ).text('H');
+                        ).text('H');
                         $('#todayStatusText').attr('class', 'ms-1 fw-bold text-warning').text('(Half Day)');
                         $('#todayInTime').text(todayRec.login_time || '--:--');
                         $('#todayOutTime').text(todayRec.logout_time || '--:--');
@@ -663,23 +720,25 @@
                     } else {
                         $('#todayStatusIcon').attr('class',
                             'rounded-circle bg-secondary text-white d-flex justify-content-center align-items-center shadow-sm'
-                            ).text('-');
+                        ).text('-');
                         $('#todayStatusText').text('');
                         $('#todayTimeBox').hide();
                     }
                 }
             }
 
-          function checkTimeWindowAndToggleUI() {
+         function checkTimeWindowAndToggleUI() {
                 if (!globalTimeWindow) return;
                 let now = new Date();
-                let currentTimeStr = now.getHours().toString().padStart(2, '0') + ':' + now.getMinutes().toString().padStart(2, '0');
-                
+                let currentTimeStr = now.getHours().toString().padStart(2, '0') + ':' + now.getMinutes().toString()
+                    .padStart(2, '0');
+
                 let loginStart = globalTimeWindow.login_start.substring(0, 5);
                 let loginEnd = globalTimeWindow.login_end.substring(0, 5);
                 let logoutStart = globalTimeWindow.logout_start.substring(0, 5);
-                
-                $('#activeWindowDisplay').text(`IN: ${loginStart}-${loginEnd} | OUT after: ${logoutStart}`);
+                let logoutEnd = globalTimeWindow.logout_end ? globalTimeWindow.logout_end.substring(0, 5) : '23:59';
+
+                $('#activeWindowDisplay').text(`IN: ${loginStart}-${loginEnd} | OUT: ${logoutStart}-${logoutEnd}`);
                 $('#attendancePanel').show();
 
                 if (currentTimeStr >= loginStart && currentTimeStr <= loginEnd) {
@@ -691,48 +750,87 @@
                     $('#btnInitiatePunch').hide();
                 }
 
-                // 🔥 NAYA: Punch Out sirf logout_start time ke baad dikhega 🔥
-                if (currentTimeStr >= logoutStart) {
-                    $('#btnPunchOut').show();
-                } else {
-                    $('#btnPunchOut').hide();
-                }
-            }
-
-            // Purane $('#btnLogout').click(...) ko isse replace karein
-            $('#btnPunchOut').click(function(e) {
-                e.preventDefault();
-                Swal.fire({ title: 'Punching Out...', text: 'Fetching out location...', allowOutsideClick: false, didOpen: () => { Swal.showLoading(); } });
-
-                let geoOptions = { enableHighAccuracy: true, timeout: 7000, maximumAge: 0 };
-                if (navigator.geolocation) {
-                    navigator.geolocation.getCurrentPosition(
-                        function(pos) { executePunchOut(pos.coords.latitude, pos.coords.longitude); },
-                        function(err) { executePunchOut(null, null); }, geoOptions
-                    );
-                } else { executePunchOut(null, null); }
-            });
-
-            function executePunchOut(lat, lng) {
-                let payload = { panel_id: currentPanelId };
-                if (lat && lng) { payload.latitude = lat; payload.longitude = lng; }
-
-                $.ajax({
-                    url: '/api/v1/employee/logout', // Humne backend me ise update kar diya hai
-                    type: 'POST',
-                    headers: { 'Authorization': 'Bearer ' + empToken },
-                    data: payload,
-                    success: function(res) {
-                        Swal.fire('Success', 'Punched Out Recorded!', 'success');
-                        let curMonth = $('#monthSelector').val().split('-');
-                        fetchDashboardData(curMonth[1], curMonth[0]);
-                    },
-                    error: function() {
-                        Swal.fire('Error', 'Punch Out Failed', 'error');
+               // 🔥 Yahan par change karna hai (Lagbhag line 570 ke aaspaas)
+                    if (globalEarlyOffActive || (currentTimeStr >= logoutStart && currentTimeStr <= logoutEnd)) {
+                        // Agar early off declare ho gaya YA normal logout ka time aa gaya
+                        $('#btnPunchOut').show().parent().find('.missed-out-text').remove();
+                        
+                        // UI mein text bhi change kar sakte hain
+                        if (globalEarlyOffActive) {
+                            $('#activeWindowDisplay').text('EARLY DUTY OFF ACTIVE - You can punch out');
+                            $('#activeWindowDisplay').removeClass('bg-light text-dark').addClass('bg-warning text-dark border-warning');
+                        }
+                    } else if (currentTimeStr > logoutEnd) {
+                        $('#btnPunchOut').hide();
+                        if ($('#btnPunchOut').parent().find('.missed-out-text').length === 0) {
+                            $('#btnPunchOut').parent().append('<div class="missed-out-text text-danger fw-bold small text-center mt-1"><i class="fas fa-times-circle"></i> Missed Punch-Out Time</div>');
+                        }
+                    } else {
+                        $('#btnPunchOut').hide();
                     }
-                });
             }
+            
+        $('#btnPunchOut').click(function(e) {
+    e.preventDefault();
+    Swal.fire({
+        title: 'Punching Out...',
+        text: 'Fetching out location...',
+        allowOutsideClick: false,
+        didOpen: () => {
+            Swal.showLoading();
+        }
+    });
 
+    let geoOptions = {
+        enableHighAccuracy: true,
+        timeout: 7000,
+        maximumAge: 0
+    };
+    
+    if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
+            function(pos) {
+                // Location milne par executePunchOut call hoga
+                executePunchOut(pos.coords.latitude, pos.coords.longitude);
+            },
+            function(err) {
+                Swal.fire('Location Error', 'Punch Out ke liye Location permission allow karna zaroori hai!', 'error');
+            }, 
+            geoOptions
+        );
+    } else {
+        Swal.fire('Error', 'Aapka browser location support nahi karta.', 'error');
+    }
+});
+
+// 🔥 Ye function define hona zaroori hai jisse reference error na aaye
+function executePunchOut(lat, lng) {
+    let payload = {
+        panel_id: currentPanelId
+    };
+    if (lat && lng) {
+        payload.latitude = lat;
+        payload.longitude = lng;
+    }
+
+    $.ajax({
+        url: '/api/v1/employee/logout',
+        type: 'POST',
+        headers: {
+            'Authorization': 'Bearer ' + empToken
+        },
+        data: payload,
+        success: function(res) {
+            Swal.fire('Success', 'Punched Out Recorded!', 'success');
+            let curMonth = $('#monthSelector').val().split('-');
+            fetchDashboardData(curMonth[1], curMonth[0]);
+        },
+        error: function(xhr) {
+            let msg = xhr.responseJSON ? xhr.responseJSON.message : 'Punch Out Failed';
+            Swal.fire('Error', msg, 'error');
+        }
+    });
+}
             $('#btnInitiatePunch').click(function() {
                 let claimedVal = $('#claimedTime').val();
                 if (!claimedVal) return Swal.fire('Warning', 'Select time.', 'warning');
@@ -755,21 +853,41 @@
                 $('#proofModal').modal('hide');
             });
 
-           // Punch In Location Config
+            // Punch In Location Config
             function executePunchAPI(claimedTimeStr, reason = null, files = []) {
-                Swal.fire({ title: 'Recording...', didOpen: () => { Swal.showLoading(); } });
-                let formData = new FormData(); formData.append('panel_id', currentPanelId); formData.append('claimed_time', claimedTimeStr);
-                if (reason) formData.append('reason', reason); files.forEach((file) => formData.append('proof_images[]', file));
-                
+                Swal.fire({
+                    title: 'Recording...',
+                    didOpen: () => {
+                        Swal.showLoading();
+                    }
+                });
+                let formData = new FormData();
+                formData.append('panel_id', currentPanelId);
+                formData.append('claimed_time', claimedTimeStr);
+                if (reason) formData.append('reason', reason);
+                files.forEach((file) => formData.append('proof_images[]', file));
+
                 // 🔥 NAYA: High Accuracy & Timeout
-                let geoOptions = { enableHighAccuracy: true, timeout: 7000, maximumAge: 0 };
+                let geoOptions = {
+                    enableHighAccuracy: true,
+                    timeout: 7000,
+                    maximumAge: 0
+                };
                 if (navigator.geolocation) {
                     navigator.geolocation.getCurrentPosition(
-                        function(pos) { formData.append('latitude', pos.coords.latitude); formData.append('longitude', pos.coords.longitude); sendData(formData); },
-                        function(err) { sendData(formData); },
+                        function(pos) {
+                            formData.append('latitude', pos.coords.latitude);
+                            formData.append('longitude', pos.coords.longitude);
+                            sendData(formData);
+                        },
+                        function(err) {
+                            sendData(formData);
+                        },
                         geoOptions
                     );
-                } else { sendData(formData); }
+                } else {
+                    sendData(formData);
+                }
             }
 
             // 👇 YE WALA FUNCTION MISSING THA, ISE ADD KAREIN 👇
@@ -777,7 +895,9 @@
                 $.ajax({
                     url: '/api/v1/employee/mark-attendance',
                     type: 'POST',
-                    headers: { 'Authorization': 'Bearer ' + empToken },
+                    headers: {
+                        'Authorization': 'Bearer ' + empToken
+                    },
                     data: formData,
                     processData: false,
                     contentType: false,
@@ -800,23 +920,12 @@
                     fetchDashboardData(parts[1], parts[0]);
                 }
             });
-          // Punch Out Location Config
-            // $('#btnLogout').click(function(e) {
-            //     e.preventDefault();
-            //     Swal.fire({ title: 'Securely Logging Out...', text: 'Fetching your punch-out location...', allowOutsideClick: false, didOpen: () => { Swal.showLoading(); } });
-
-            //     let geoOptions = { enableHighAccuracy: true, timeout: 7000, maximumAge: 0 };
-            //     if (navigator.geolocation) {
-            //         navigator.geolocation.getCurrentPosition(
-            //             function(pos) { executeLogout(pos.coords.latitude, pos.coords.longitude); },
-            //             function(err) { executeLogout(null, null); },
-            //             geoOptions
-            //         );
-            //     } else { executeLogout(null, null); }
-            // });
+           
 
             function executeLogout(lat, lng) {
-                let payload = { panel_id: currentPanelId };
+                let payload = {
+                    panel_id: currentPanelId
+                };
                 if (lat && lng) {
                     payload.latitude = lat;
                     payload.longitude = lng;
@@ -825,7 +934,9 @@
                 $.ajax({
                     url: '/api/v1/employee/logout',
                     type: 'POST',
-                    headers: { 'Authorization': 'Bearer ' + empToken },
+                    headers: {
+                        'Authorization': 'Bearer ' + empToken
+                    },
                     data: payload,
                     success: function(res) {
                         if (typeof window.performNormalLogout === 'function') {
@@ -836,8 +947,12 @@
                         }
                     },
                     error: function() {
-                        if (typeof window.performNormalLogout === 'function') window.performNormalLogout();
-                        else { localStorage.clear(); window.location.href = '/employee/login'; }
+                        if (typeof window.performNormalLogout === 'function') window
+                            .performNormalLogout();
+                        else {
+                            localStorage.clear();
+                            window.location.href = '/employee/login';
+                        }
                     }
                 });
             }

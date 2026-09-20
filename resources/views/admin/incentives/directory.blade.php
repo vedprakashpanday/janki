@@ -522,6 +522,9 @@
         // ==========================================
         function initDataTable() {
             dataTable = $('#incentiveTable').DataTable({
+                 language: {
+        infoFiltered: ""
+    },
                 processing: true,
                 serverSide: true,
                 ajax: {

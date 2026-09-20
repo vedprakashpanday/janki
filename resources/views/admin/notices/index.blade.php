@@ -512,6 +512,9 @@
     function initDataTable() {
         let isMobile = $(window).width() < 768;
         table = $('#noticesTable').DataTable({
+            language: {
+        infoFiltered: ""
+    },
             processing: true,
             serverSide: false,
             responsive: false,

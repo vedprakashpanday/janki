@@ -34,6 +34,7 @@
         <thead>
             <tr>
                 <th>S.No.</th>
+                <th>Project Name</th>
                 <th>Type Name</th>
                 <th>Phase Name</th>
                 <th>Branch / Location</th>
@@ -44,6 +45,7 @@
             @forelse($propertyTypes as $key => $type)
             <tr>
                 <td>{{ $key + 1 }}</td>
+                <td>{{ $type->project ? $type->project->project_name : 'N/A' }}</td>
                 <td class="fw-bold">{{ $type->type_name }}</td>
                 <td>{{ $type->phase ? $type->phase->phase_name : 'N/A' }}</td>
                 <td>{{ $type->branch ? $type->branch->branch_name : 'Head Office' }}</td>

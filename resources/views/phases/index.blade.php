@@ -20,7 +20,6 @@
             .bulk-action-bar.mobile-floating {
                 position: fixed;
                 bottom: 80px;
-                /* Aapke mobile bottom nav ke theek upar */
                 left: 5%;
                 right: 5%;
                 z-index: 1050;
@@ -93,6 +92,7 @@
                                 <th>Phase Name</th>
                                 <th>Company</th>
                                 <th>Branch</th>
+                                <th>Project</th>
                                 <th>Location</th>
                                 <th class="text-end pe-4">Actions</th>
                             </tr>
@@ -113,6 +113,7 @@
         </div>
     </div>
 
+    <!-- Modal -->
     <div class="modal fade" id="phaseDetailsModal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content border-0 shadow">
@@ -121,22 +122,27 @@
                     <button type="button" class="btn-close shadow-none" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body">
-              <div class="text-center mb-3">
-                        <img id="modalPhaseImage" src="" class="img-fluid rounded shadow-sm d-none"
-                            style="max-height: 200px;">
+
+                    <!-- 🔥 UPDATED: Multiple Images Container 🔥 -->
+                    <div class="text-center mb-3">
+                        <div id="modalPhaseImagesContainer" class="d-flex flex-wrap justify-content-center gap-2"></div>
                     </div>
-                    <!-- NAYA: Button to view map -->
-                    <a href="#" id="modalKhatiyanMap" target="_blank" class="btn btn-outline-info btn-sm w-100 mb-3 d-none">
+
+                    <a href="#" id="modalKhatiyanMap" target="_blank"
+                        class="btn btn-outline-info btn-sm w-100 mb-3 d-none">
                         <i class="fas fa-map"></i> View Base Map / Khatiyan
                     </a>
+
                     <div class="row mb-2">
                         <div class="col-6"><small class="text-muted d-block">Company</small><strong
                                 id="modalComp"></strong></div>
                         <div class="col-6"><small class="text-muted d-block">Branch</small><strong
                                 id="modalBranch"></strong></div>
                     </div>
+
                     <h6 class="fw-bold text-primary mb-1 mt-3">Location:</h6>
                     <p id="modalPhaseLocation" class="text-muted small"></p>
+
                     <h6 class="fw-bold text-primary mb-1">Description:</h6>
                     <p id="modalPhaseDesc" class="text-muted small" style="white-space: pre-wrap;"></p>
 
@@ -156,7 +162,7 @@
             let currentPortal = "{{ request()->segment(1) }}";
             $('#addPhaseBtn').attr('href', '/' + currentPortal + '/phases/create');
 
-            let globalPhasesData = []; // Store data for Excel Export
+            let globalPhasesData = [];
 
             function loadPhases() {
                 $.ajax({
@@ -175,9 +181,11 @@
                             res.data.forEach((phase) => {
                                 let companyName = phase.company ? phase.company.company_name :
                                     'N/A';
-                                let branchName = phase.branch ? phase.branch.branch_name :
-                                'N/A';
-                                let imageUrl = phase.phase_image ? `/${phase.phase_image}` : '';
+                                let branchName = phase.branch ? phase.branch.branch_name : 'Head Office';
+                                let projectName = phase.project ? phase.project.project_name : 'N/A';
+                                // Raw string use karein JSON parsing ke liye
+                                let safeImg = phase.phase_image ? phase.phase_image.replace(
+                                    /'/g, "&#39;") : '';
 
                                 let safeDesc = (phase.phase_details || '').replace(/"/g,
                                     '&quot;');
@@ -195,17 +203,18 @@
                                     <td class="fw-medium text-dark search-target">${phase.phase_name}</td>
                                     <td class="search-target"><span class="badge bg-light text-dark border">${companyName}</span></td>
                                     <td class="search-target"><span class="badge bg-light text-dark border">${branchName}</span></td>
+                                    <td class="search-target"><span class="badge bg-info text-dark border">${projectName}</span></td>
                                     <td class="search-target text-truncate" style="max-width: 150px;">${phase.phase_location}</td>
                                     <td class="text-end pe-4">
                                         <button class="btn btn-sm btn-light text-primary view-details-btn p-1 px-2" 
                                                 data-name="${phase.phase_name}" data-loc="${safeLoc}" 
-                                                data-desc="${safeDesc}" data-img="${imageUrl}" data-map="${safeMap}"
+                                                data-desc="${safeDesc}" data-img='${safeImg}' data-map="${safeMap}"
                                                 data-comp="${companyName}" data-branch="${branchName}" data-kmap="${mapUrl}">
                                                 <i class="fas fa-eye"></i>
                                             </button>
                                         <a href="/${currentPortal}/phases/${phase.id}/edit" class="btn btn-sm btn-light text-warning me-1" title="Edit Phase">
-    <i class="fas fa-edit"></i> Edit
-</a>
+                                            <i class="fas fa-edit"></i> Edit
+                                        </a>
                                     </td>
                                 </tr>
                             `;
@@ -220,17 +229,19 @@
                                                 <input type="checkbox" class="form-check-input row-checkbox shadow-none me-2" value="${phase.id}" style="width: 18px; height: 18px;">
                                                 <h6 class="mb-0 fw-bold text-dark search-target">${phase.phase_name}</h6>
                                             </div>
-                                            <button class="btn btn-sm btn-light text-primary view-details-btn p-1 px-2" 
-                                                data-name="${phase.phase_name}" data-loc="${safeLoc}" 
-                                                data-desc="${safeDesc}" data-img="${imageUrl}" data-map="${safeMap}"
-                                                data-comp="${companyName}" data-branch="${branchName}">
-                                                <i class="fas fa-eye"></i>
-                                            </button>
-                                            <a href="/${currentPortal}/phases/${phase.id}/edit" class="btn btn-sm btn-light text-warning p-1 px-2 me-1" title="Edit">
-    <i class="fas fa-edit"></i>
-</a>
+                                            <div>
+                                                <button class="btn btn-sm btn-light text-primary view-details-btn p-1 px-2" 
+                                                    data-name="${phase.phase_name}" data-loc="${safeLoc}" 
+                                                    data-desc="${safeDesc}" data-img='${safeImg}' data-map="${safeMap}"
+                                                    data-comp="${companyName}" data-branch="${branchName}" data-kmap="${mapUrl}">
+                                                    <i class="fas fa-eye"></i>
+                                                </button>
+                                                <a href="/${currentPortal}/phases/${phase.id}/edit" class="btn btn-sm btn-light text-warning p-1 px-2 me-1" title="Edit">
+                                                    <i class="fas fa-edit"></i>
+                                                </a>
+                                            </div>
                                         </div>
-                                        <div class="small mb-1 search-target"><i class="fas fa-building text-muted me-1"></i> ${companyName} | ${branchName}</div>
+                                        <div class="small mb-1 search-target"><i class="fas fa-building text-muted me-1"></i> ${companyName} | ${branchName} | <strong class="text-info">${projectName}</strong></div>
                                         <div class="small text-muted search-target text-truncate"><i class="fas fa-map-marker-alt me-1"></i> ${phase.phase_location}</div>
                                     </div>
                                 </div>
@@ -245,7 +256,7 @@
                                 '<div class="text-center py-4 text-muted bg-white rounded shadow-sm">No phases found.</div>'
                                 );
                         }
-                        updateBulkActionBar(); // Reset bar on load
+                        updateBulkActionBar();
                     }
                 });
             }
@@ -253,25 +264,20 @@
             loadPhases();
 
             // --- CHECKBOX & BULK ACTION LOGIC ---
-
-            // Master Checkbox (Desktop)
             $(document).on('change', '#masterCheckbox', function() {
                 let isChecked = $(this).prop('checked');
-                // Check only visible rows (helps if search is active)
                 $('.data-row:visible .row-checkbox').prop('checked', isChecked);
                 updateBulkActionBar();
             });
 
-            // Individual Checkbox Click
             $(document).on('change', '.row-checkbox', function() {
                 updateBulkActionBar();
             });
 
-            // Select All Button (Mobile & Desktop)
             $('#selectAllBtn').on('click', function() {
                 let allChecked = $('.data-row:visible .row-checkbox:checked').length === $(
                     '.data-row:visible .row-checkbox').length;
-                $('.data-row:visible .row-checkbox').prop('checked', !allChecked); // Toggle
+                $('.data-row:visible .row-checkbox').prop('checked', !allChecked);
                 $('#masterCheckbox').prop('checked', !allChecked);
                 updateBulkActionBar();
             });
@@ -298,7 +304,7 @@
                         $(this).show();
                     } else {
                         $(this).hide();
-                        $(this).find('.row-checkbox').prop('checked', false); // Uncheck hidden rows
+                        $(this).find('.row-checkbox').prop('checked', false);
                     }
                 });
                 updateBulkActionBar();
@@ -312,11 +318,9 @@
                 }
 
                 let csvContent = "data:text/csv;charset=utf-8,";
-                csvContent += "Phase Name,Company,Branch,Location,Details\n"; // Headers
+                csvContent += "Phase Name,Company,Branch,Location,Details\n";
 
-                // Only export visible rows based on search
                 $('.data-row:visible').each(function() {
-                    // Determine if it's desktop or mobile row to extract text properly
                     if ($(this).is('tr')) {
                         let pName = $(this).find('td:eq(1)').text().trim().replace(/,/g, " ");
                         let comp = $(this).find('td:eq(2)').text().trim().replace(/,/g, " ");
@@ -335,7 +339,7 @@
                 document.body.removeChild(link);
             });
 
-            // --- VIEW MODAL LOGIC ---
+            // --- VIEW MODAL LOGIC (Multiple Images) ---
             $(document).on('click', '.view-details-btn', function() {
                 let btn = $(this);
                 $('#modalPhaseName').text(btn.data('name'));
@@ -344,20 +348,37 @@
                 $('#modalPhaseLocation').text(btn.data('loc'));
                 $('#modalPhaseDesc').text(btn.data('desc'));
 
-                let img = btn.data('img');
-                if (img) {
-                    $('#modalPhaseImage').attr('src', img).removeClass('d-none');
-                } else {
-                    $('#modalPhaseImage').addClass('d-none');
+                // 🔥 IMAGE LOGIC 🔥
+                let imgData = btn.data('img');
+                let imagesContainer = $('#modalPhaseImagesContainer');
+                imagesContainer.empty();
+
+                if (imgData) {
+                    let images = [];
+                    try {
+                        let parsed = typeof imgData === 'string' ? JSON.parse(imgData) : imgData;
+                        images = Array.isArray(parsed) ? parsed : [imgData];
+                    } catch (e) {
+                        images = [imgData]; // Fallback for old single strings
+                    }
+
+                    images.forEach(i => {
+                        if (i && i.trim() !== '') {
+                            imagesContainer.append(`
+                                <img src="/${i}" class="img-fluid rounded shadow-sm" style="max-height: 150px; width: auto; border: 1px solid #ddd;">
+                            `);
+                        }
+                    });
                 }
 
+                // Maps Logic
                 let map = btn.data('map');
                 if (map) {
                     $('#modalPhaseMap').attr('href', map).removeClass('d-none');
                 } else {
                     $('#modalPhaseMap').addClass('d-none');
                 }
-                
+
                 let kmap = btn.data('kmap');
                 if (kmap) {
                     $('#modalKhatiyanMap').attr('href', kmap).removeClass('d-none');
@@ -372,7 +393,6 @@
             // --- BULK DELETE LOGIC ---
             $('#deleteSelectedBtn').on('click', function() {
                 let selectedIds = [];
-                // Get unique selected IDs (since we have both table and card checkboxes in DOM)
                 $('.data-row:visible .row-checkbox:checked').each(function() {
                     let val = $(this).val();
                     if (!selectedIds.includes(val)) selectedIds.push(val);
@@ -390,12 +410,11 @@
                     confirmButtonText: 'Yes, delete them!'
                 }).then((result) => {
                     if (result.isConfirmed) {
-                        // Start Loading
                         $('#deleteSelectedBtn').prop('disabled', true).html(
                             '<div class="spinner-border spinner-border-sm"></div>');
 
                         $.ajax({
-                            url: '/api/v1/phases/bulk-delete', // Apko ye API route backend me banana hoga
+                            url: '/api/v1/phases/bulk-delete',
                             type: 'POST',
                             data: {
                                 ids: selectedIds
@@ -403,7 +422,7 @@
                             success: function(res) {
                                 Swal.fire('Deleted!',
                                     'Selected phases have been deleted.', 'success');
-                                loadPhases(); // Reload data
+                                loadPhases();
                                 $('#deleteSelectedBtn').prop('disabled', false).html(
                                     '<i class="fas fa-trash"></i> <span class="d-none d-sm-inline">Delete</span>'
                                     );

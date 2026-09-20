@@ -53,6 +53,7 @@
                 <th>Area</th>
                 <th>Category</th>
                 <th>Type</th>
+                <th>Project Name</th>
                 <th>Phase Name</th>
                 <th>Branch / Location</th>
                 <th>Status</th>
@@ -68,6 +69,7 @@
                     <td>{{ $rate->area && $rate->area->category ? $rate->area->category->category_name : 'N/A' }}</td>
                     <td>{{ $rate->area && $rate->area->category && $rate->area->category->propertyType ? $rate->area->category->propertyType->type_name : 'N/A' }}
                     </td>
+                    <td>{{ $rate->project ? $rate->project->project_name : 'N/A' }}</td>
                     <td>{{ $rate->area && $rate->area->category && $rate->area->category->propertyType && $rate->area->category->propertyType->phase ? $rate->area->category->propertyType->phase->phase_name : 'N/A' }}
                     </td>
                     <td>{{ $rate->branch ? $rate->branch->branch_name : 'Head Office' }}</td>

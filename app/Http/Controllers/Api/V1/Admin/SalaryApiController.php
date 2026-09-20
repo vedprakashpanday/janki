@@ -12,22 +12,18 @@ use App\Models\FinePenalty;
 use App\Models\TravelAllowance;
 use App\Models\EmployeeLoan;
 use App\Models\EmployeeLoanRepayment;
+use App\Models\SiteVisit;
+use App\Models\SiteVisitSetting;
+use Illuminate\Support\Facades\Mail;
+use App\Mail\SalaryFinalizedMail;
 
 class SalaryApiController extends Controller
 {
     // ==============================================================
-    // 1. CALCULATE DATA FOR WIZARD (ADVANCED 30-DAY FIXED & PRORATED)
+    // CORE HELPER: CALCULATE SALARY FOR ANY SINGLE EMPLOYEE
     // ==============================================================
-    public function calculateData(Request $request)
+    private function getSalaryCalculations($employee, $monthStr)
     {
-        $request->validate([
-            'employee_id' => 'required|exists:adm_regist,id',
-            'month'       => 'required|date_format:Y-m'
-        ]);
-
-        $employee = Employee::find($request->employee_id);
-        $monthStr = $request->month;
-
         $startDate = Carbon::parse($monthStr . '-01')->startOfMonth();
         $endDate = Carbon::parse($monthStr . '-01')->endOfMonth();
         $todayStr = Carbon::today()->format('Y-m-d');
@@ -54,9 +50,7 @@ class SalaryApiController extends Controller
         $holidays = [];
         foreach ($holidaysList as $holiday) {
             $period = \Carbon\CarbonPeriod::create($holiday->start_date, $holiday->end_date ?? $holiday->start_date);
-            foreach ($period as $dt) {
-                $holidays[] = $dt->format('Y-m-d');
-            }
+            foreach ($period as $dt) { $holidays[] = $dt->format('Y-m-d'); }
         }
 
         $empLeaves = \App\Models\LeaveApplication::where('user_id', $employee->id)
@@ -65,19 +59,20 @@ class SalaryApiController extends Controller
             ->where('approved_end_datetime', '>=', $startDate->format('Y-m-d 00:00:00'))->get();
 
         $dates = [];
-        for ($d = $startDate->copy(); $d->lte($endDate); $d->addDay()) {
-            $dates[] = $d->copy();
-        }
+        for ($d = $startDate->copy(); $d->lte($endDate); $d->addDay()) { $dates[] = $d->copy(); }
 
         $rawRecords = [];
         $dailySalaries = [];
         $lateCount = 0;
         $totalMonthlyBase = 0;
-        $joinDate = $employee->created_at ? Carbon::parse($employee->created_at)->startOfDay() : Carbon::parse('2000-01-01');
+       // 🌟 NAYA LOGIC: Actual Joining Date Fetch Karega 🌟
+        $firstService = \App\Models\ServiceRecord::where('user_id', $employee->id)->orderBy('joining_date', 'asc')->first();
+        if ($firstService && $firstService->joining_date) {
+            $joinDate = Carbon::parse($firstService->joining_date)->startOfDay();
+        } else {
+            $joinDate = $employee->created_at ? Carbon::parse($employee->created_at)->startOfDay() : Carbon::parse('2000-01-01');
+        }
 
-        // ==========================================
-        // LOOP 1: Determine Daily Status
-        // ==========================================
         foreach ($dates as $dateObj) {
             $dStr = $dateObj->format('Y-m-d');
             $isTuesday = $dateObj->isTuesday();
@@ -91,9 +86,7 @@ class SalaryApiController extends Controller
                     $leave = $record->date_of_leaving ? Carbon::parse($record->date_of_leaving)->format('Y-m-d') : '9999-12-31';
                     return $dStr >= $join && $dStr <= $leave;
                 })->last();
-                if ($validRecord) {
-                    $dailySalary = $validRecord->current_salary ?? $latestSalary;
-                }
+                if ($validRecord) { $dailySalary = $validRecord->current_salary ?? $latestSalary; }
             }
             $dailySalaries[$dStr] = $dailySalary;
             $totalMonthlyBase += $dailySalary; 
@@ -107,110 +100,67 @@ class SalaryApiController extends Controller
                 $lStart = Carbon::parse($leave->approved_start_datetime)->format('Y-m-d');
                 $lEnd = Carbon::parse($leave->approved_end_datetime)->format('Y-m-d');
                 if ($dStr >= $lStart && $dStr <= $lEnd) {
-                    $onLeave = true;
-                    $isPaidLeave = $leave->is_paid_leave == 1;
+                    $onLeave = true; $isPaidLeave = $leave->is_paid_leave == 1;
                     if ($leave->application_type === 'Short Leave') $leaveType = 'SL';
                     break;
                 }
             }
 
-            if ($dateObj->lt($joinDate)) {
-                $status = 'N/A';
-            } elseif ($corrections->has($dStr)) {
-                $corr = $corrections->get($dStr);
-                $status = $corr->corrected_status;
+            // PURANA: if ($dateObj->lt($joinDate)) { $status = 'N/A';
+            if ($dateObj->lt($joinDate)) { $status = 'A'; // 🔥 FIX: Joining se pehle ke din direct Absent (A) mark honge
+            } elseif ($corrections->has($dStr)) { $status = $corrections->get($dStr)->corrected_status;
             } elseif ($attendances->has($dStr)) {
                 $att = $attendances->get($dStr);
-                if ($isTuesday || $isHoliday) {
-                    $status = 'ED';
+                if ($isTuesday || $isHoliday) { $status = 'ED';
                 } elseif (!empty($att->login_time) && empty($att->logout_time)) {
                     if ($dStr === $todayStr) {
                         $isLateToday = false;
                         if ($empWindow) {
                             $lateLimit = !empty($empWindow->late_time) ? Carbon::parse($dStr . ' ' . $empWindow->late_time) : Carbon::parse($dStr . ' ' . $empWindow->login_start)->addMinutes(60);
-                            if (Carbon::parse($dStr . ' ' . $att->login_time)->gt($lateLimit)) {
-                                $isLateToday = true;
-                            }
-                        } elseif ($att->is_late_punch) {
-                            $isLateToday = true;
-                        }
-                        if ($onLeave && $leaveType === 'SL') {
-                            $status = 'SL';
-                        } elseif ($isLateToday) {
-                            $status = 'LT';
-                        } else {
-                            $status = 'P';
-                        }
-                    } else {
-                        $status = 'HD';
-                    }
-                } elseif (empty($att->login_time) && !empty($att->logout_time)) {
-                    $status = 'HD';
-                } elseif (empty($att->login_time) && empty($att->logout_time)) {
-                    $status = 'A';
+                            if (Carbon::parse($dStr . ' ' . $att->login_time)->gt($lateLimit)) { $isLateToday = true; }
+                        } elseif ($att->is_late_punch) { $isLateToday = true; }
+                        
+                        if ($onLeave && $leaveType === 'SL') $status = 'SL';
+                        elseif ($isLateToday) $status = 'LT';
+                        else $status = 'P';
+                    } else { $status = 'HD'; }
+                } elseif (empty($att->login_time) && !empty($att->logout_time)) { $status = 'HD';
+                } elseif (empty($att->login_time) && empty($att->logout_time)) { $status = 'A';
                 } else {
                     $isLateToday = false;
                     if ($empWindow) {
                         $lateLimit = !empty($empWindow->late_time) ? Carbon::parse($dStr . ' ' . $empWindow->late_time) : Carbon::parse($dStr . ' ' . $empWindow->login_start)->addMinutes(60);
-                        if (Carbon::parse($dStr . ' ' . $att->login_time)->gt($lateLimit)) {
-                            $isLateToday = true;
-                        }
-                    } elseif ($att->is_late_punch) {
-                        $isLateToday = true;
-                    }
+                        if (Carbon::parse($dStr . ' ' . $att->login_time)->gt($lateLimit)) { $isLateToday = true; }
+                    } elseif ($att->is_late_punch) { $isLateToday = true; }
+                    
                     $minHoursRaw = $empWindow ? $empWindow->min_working_hours : 8.25;
                     $minHours = (strpos((string)$minHoursRaw, ':') !== false) ? (int)explode(':', $minHoursRaw)[0] + ((int)explode(':', $minHoursRaw)[1] / 60) : (float)$minHoursRaw;
                     $in = Carbon::parse($dStr . ' ' . $att->login_time);
                     $out = Carbon::parse($dStr . ' ' . $att->logout_time);
                     $diffSeconds = $out->timestamp - $in->timestamp;
-                    if ($diffSeconds < 0) {
-                        $out->addDay();
-                        $diffSeconds = $out->timestamp - $in->timestamp;
-                    }
+                    if ($diffSeconds < 0) { $out->addDay(); $diffSeconds = $out->timestamp - $in->timestamp; }
+                    
                     $workedHours = $diffSeconds / 3600;
                     $isShortHours = ($workedHours < $minHours);
                     if ($onLeave && $leaveType === 'SL') $isShortHours = false;
-                    if ($isShortHours) {
-                        $status = 'HD';
-                    } elseif ($onLeave && $leaveType === 'SL') {
-                        $status = 'SL';
-                    } elseif ($isLateToday) {
-                        $status = 'LT';
-                    } else {
-                        $status = 'P';
-                    }
+                    
+                    if ($isShortHours) $status = 'HD';
+                    elseif ($onLeave && $leaveType === 'SL') $status = 'SL';
+                    elseif ($isLateToday) $status = 'LT';
+                    else $status = 'P';
                 }
             } elseif ($onLeave) {
-                if ($leaveType === 'SL' && !$isFuture && $dStr < $todayStr) {
-                    $status = 'A';
-                } else {
-                    if ($leaveType === 'SL') {
-                        $status = 'SL';
-                    } else {
-                        $status = $isPaidLeave ? 'PL' : 'L';
-                    }
-                }
-            } elseif ($isFuture) {
-                $status = 'N/A';
+                if ($leaveType === 'SL' && !$isFuture && $dStr < $todayStr) $status = 'A';
+                else $status = ($leaveType === 'SL') ? 'SL' : ($isPaidLeave ? 'PL' : 'L');
+            } elseif ($isFuture) { $status = 'N/A';
             } else {
-                if ($isTuesday) $status = 'WO';
-                elseif ($isHoliday) $status = 'HO';
-                else $status = 'A';
+                if ($isTuesday) $status = 'WO'; elseif ($isHoliday) $status = 'HO'; else $status = 'A';
             }
 
-            if ($status === 'LT') {
-                $lateCount++;
-                if ($lateCount % 3 == 0) {
-                    $status = 'A';
-                }
-            }
-
+            if ($status === 'LT') { $lateCount++; if ($lateCount % 3 == 0) $status = 'A'; }
             $rawRecords[$dStr] = $status;
         }
 
-        // ==========================================
-        // LOOP 2: Apply Rules (CL Fix logic included)
-        // ==========================================
         $stats = ['P' => 0, 'A' => 0, 'HD' => 0, 'L' => 0, 'PL' => 0, 'CL' => 0, 'SL' => 0, 'ED' => 0, 'LT' => 0, 'WO' => 0, 'HO' => 0, 'N/A' => 0];
 
         $cl_available = 1; 
@@ -226,38 +176,19 @@ class SalaryApiController extends Controller
             if ($currStatus === 'WO' || $currStatus === 'HO') {
                 $prevStatus = ($i > 0) ? $rawRecords[$dates[$i - 1]->format('Y-m-d')] : 'P';
                 $nextStatus = ($i < count($dates) - 1) ? $rawRecords[$dates[$i + 1]->format('Y-m-d')] : 'P';
-                if (in_array($prevStatus, ['A', 'L', 'SL']) && in_array($nextStatus, ['A', 'L', 'SL'])) {
-                    $currStatus = 'A'; 
-                }
+                if (in_array($prevStatus, ['A', 'L', 'SL']) && in_array($nextStatus, ['A', 'L', 'SL'])) { $currStatus = 'A'; }
             }
 
-            // 🔥 FIX: Check both Leave ('L') and Absent ('A') for CL conversion
-            if (in_array($currStatus, ['L', 'A']) && $cl_available > 0) {
-                $currStatus = 'CL';
-                $cl_available--;
-            }
+            if (in_array($currStatus, ['L', 'A']) && $cl_available > 0) { $currStatus = 'CL'; $cl_available--; }
+            if (isset($stats[$currStatus])) { $stats[$currStatus]++; }
 
-            if (isset($stats[$currStatus])) {
-                $stats[$currStatus]++;
-            }
-
-            if (in_array($currStatus, ['P', 'LT', 'CL', 'PL', 'WO', 'HO'])) {
-                $calculatedRegularSalary += $perDayRate;
-            } elseif (in_array($currStatus, ['HD', 'SL'])) {
-                $calculatedRegularSalary += ($perDayRate * 0.5);
-                $totalDeductionAmount += ($perDayRate * 0.5);
-            } elseif (in_array($currStatus, ['A', 'L', 'N/A'])) {
-                $totalDeductionAmount += $perDayRate;
-            } elseif ($currStatus === 'ED') {
-                $edSalary += $perDayRate; 
-            }
+            if (in_array($currStatus, ['P', 'LT', 'CL', 'PL', 'WO', 'HO'])) { $calculatedRegularSalary += $perDayRate;
+            } elseif (in_array($currStatus, ['HD', 'SL'])) { $calculatedRegularSalary += ($perDayRate * 0.5); $totalDeductionAmount += ($perDayRate * 0.5);
+            } elseif (in_array($currStatus, ['A', 'L', 'N/A'])) { $totalDeductionAmount += $perDayRate;
+            } elseif ($currStatus === 'ED') { $edSalary += $perDayRate; }
         }
 
         $averageMonthlySalary = $totalMonthlyBase / $daysInMonth; 
-
-        // ----------------------------------------------------
-        // 🔥 STRICT 30-DAY PAYROLL MATH
-        // ----------------------------------------------------
         $totalDeductionDays = $stats['A'] + $stats['L'] + $stats['N/A'] + ($stats['HD'] * 0.5) + ($stats['SL'] * 0.5);
         $finalRegularDays = 30 - $totalDeductionDays;
         if ($finalRegularDays < 0) $finalRegularDays = 0; 
@@ -269,14 +200,12 @@ class SalaryApiController extends Controller
         $actualSalary = $finalRegularSalary + $edSalary; 
         if ($actualSalary < 0) $actualSalary = 0;
 
-        // Fines
         $fines = FinePenalty::where('employee_id', $employee->id)->where('status', 'Approved')->whereBetween('date', [$startDate->format('Y-m-d'), $endDate->format('Y-m-d')])->get();
         $totalFineAmount = 0;
         foreach ($fines as $fine) {
             $totalFineAmount += ($fine->fine_rupees ?? 0) + ($fine->penalty_rupees ?? 0) + (($fine->fine_days ?? 0) * ($averageMonthlySalary / 30)) + (($fine->penalty_days ?? 0) * ($averageMonthlySalary / 30));
         }
 
-        // TA & Loans
         $totalTA = TravelAllowance::where('employee_id', $employee->id)->where('status', 'active')->whereBetween('ta_date', [$startDate->format('Y-m-d'), $endDate->format('Y-m-d')])->sum('approved_amount');
         
         $activeLoan = EmployeeLoan::where('employee_id', $employee->member_id)->where('status', 'active')->orderBy('id', 'asc')->first();
@@ -290,44 +219,396 @@ class SalaryApiController extends Controller
             }
         }
 
-        // Incentives
         $pendingIncentives = DB::table('incentives')
             ->where('emp_id', $employee->member_id)
             ->whereIn('incentive_status', ['pending', 'active'])
             ->whereBetween('created_at', [$startDate->format('Y-m-d 00:00:00'), $endDate->format('Y-m-d 23:59:59')])
             ->sum('left');
 
-        return response()->json([
-            'status' => 'success',
-            'data' => [
-                'base_salary'      => round($averageMonthlySalary),
-                'per_day_salary'   => round($averageMonthlySalary / 30),
-                'latest_per_day'   => round($latestSalary / 30),
-                'attendance'       => [
-                    'present'     => $stats['P'],
-                    'absent'      => $stats['A'],
-                    'half_day'    => $stats['HD'],
-                    'late_punch'  => $stats['LT'],
-                    'leaves'      => $stats['L'],
-                    'cl'          => $stats['CL'],
-                    'paid_leaves' => $stats['PL'],
-                    'short_leaves'=> $stats['SL'],
-                    'week_offs'   => $stats['WO'],
-                    'holidays'    => $stats['HO'],
-                    'extra_days'  => $stats['ED'],
-                    'payable_days'=> $payableDays
-                ],
-                'actual_salary'    => round($actualSalary),
-                'total_fine'       => round($totalFineAmount),
-                'total_ta'         => round($totalTA),
-                'active_loan'      => $activeLoan ? ['id' => $activeLoan->id, 'remaining_amount' => round($remainingLoan), 'default_cut' => round($defaultLoanDeduction)] : null,
-                'total_pending_incentive' => round($pendingIncentives) 
-            ]
-        ]);
+        // 🔥 FIXED TIERED SITE VISIT LOGIC 🔥
+        $activeVisits = SiteVisit::where('employee_id', $employee->id)
+            ->where('status', 'active')
+            ->whereBetween('visit_date', [$startDate->format('Y-m-d'), $endDate->format('Y-m-d')])
+            ->orderBy('visit_date', 'asc') 
+            ->get();
+
+        $totalVisitCount = $activeVisits->count();
+        $siteVisitAmount = 0;
+
+        if ($totalVisitCount > 0) {
+            $visitNumber = 1;
+            foreach ($activeVisits as $visit) {
+                $setting = SiteVisitSetting::where('min_visits', '<=', $visitNumber)
+                    ->where(function ($q) use ($visitNumber) {
+                        $q->whereNull('max_visits')->orWhere('max_visits', '>=', $visitNumber);
+                    })
+                    ->where('start_date', '<=', $visit->visit_date)
+                    ->orderBy('start_date', 'desc')
+                    ->first();
+
+                if ($setting) {
+                    $siteVisitAmount += $setting->amount;
+                }
+                $visitNumber++; 
+            }
+        }
+
+        return [
+            'base_salary'      => round($averageMonthlySalary),
+            'per_day_salary'   => round($averageMonthlySalary / 30),
+            'latest_per_day'   => round($latestSalary / 30),
+            'attendance'       => [
+                'present'     => $stats['P'],
+                'absent'      => $stats['A'],
+                'half_day'    => $stats['HD'],
+                'late_punch'  => $stats['LT'],
+                'leaves'      => $stats['L'],
+                'cl'          => $stats['CL'],
+                'paid_leaves' => $stats['PL'],
+                'short_leaves'=> $stats['SL'],
+                'week_offs'   => $stats['WO'],
+                'holidays'    => $stats['HO'],
+                'extra_days'  => $stats['ED'],
+                'payable_days'=> $payableDays
+            ],
+            'actual_salary'    => round($actualSalary),
+            'total_fine'       => round($totalFineAmount),
+            'total_ta'         => round($totalTA),
+            'active_loan'      => $activeLoan ? ['id' => $activeLoan->id, 'remaining_amount' => round($remainingLoan), 'default_cut' => round($defaultLoanDeduction)] : null,
+            'total_pending_incentive' => round($pendingIncentives),
+            'site_visit_amount'=> round($siteVisitAmount),
+            'site_visit_count' => $totalVisitCount
+        ];
     }
 
     // ==============================================================
-    // 2. STORE FINALIZED SALARY
+    // 2. WIZARD: SINGLE EMPLOYEE DATA PREVIEW
+    // ==============================================================
+    public function calculateData(Request $request)
+    {
+        $request->validate([
+            'employee_id' => 'required|exists:adm_regist,id',
+            'month'       => 'required|date_format:Y-m'
+        ]);
+        $employee = Employee::find($request->employee_id);
+        
+        return response()->json([
+            'status' => 'success',
+            'data' => $this->getSalaryCalculations($employee, $request->month)
+        ]);
+    }
+
+   // ==============================================================
+    // 3. BATCH PREVIEW (AUTO-CALCULATE BRANCH)
+    // ==============================================================
+    public function previewBranchSalaries(Request $request)
+    {
+        $request->validate([
+            'company_id' => 'required',
+            'month'      => 'required|date_format:Y-m'
+        ]);
+
+        $month = $request->month;
+        
+        $query = Employee::where('company_id', $request->company_id);
+
+        // 1. Branch Handle (Including 'HO' logic)
+        if (!empty($request->branch_id)) {
+            if ($request->branch_id === 'HO' || $request->branch_id === 'null') {
+                $query->whereNull('branch_id');
+            } else {
+                $query->where('branch_id', $request->branch_id);
+            }
+        }
+
+        // 2. Extra Filters Handle
+        if (!empty($request->department_id)) {
+            $query->where('department_id', $request->department_id);
+        }
+        if (!empty($request->designation_id)) {
+            $query->where('designation_id', $request->designation_id);
+        }
+        if (!empty($request->employee_id)) {
+            $query->where('id', $request->employee_id);
+        }
+
+        // 3. Get Active Employees
+        $employees = $query->whereIn('emp_status', ['active', 'Active'])->get();
+
+        $previewData = [];
+        $startDate = Carbon::parse($month . '-01')->startOfMonth()->format('Y-m-d');
+        $endDate = Carbon::parse($month . '-01')->endOfMonth()->format('Y-m-d');
+
+        foreach ($employees as $emp) {
+            $existing = Salary::where('employee_id', $emp->id)->where('salary_month', $month)->first();
+            $activeLoan = EmployeeLoan::where('employee_id', $emp->member_id)->where('status', 'active')->latest('id')->first();
+            $loanBal = $activeLoan ? $activeLoan->remaining_amount : 0;
+
+            // 🔥 NAYA: Site Visit Count for that Month
+            $svCount = SiteVisit::where('employee_id', $emp->id)
+                ->where('status', 'active')
+                ->whereBetween('visit_date', [$startDate, $endDate])
+                ->count();
+
+            if ($existing) {
+                $previewData[] = [
+                    'is_saved'       => true,
+                    'db_id'          => $existing->id,
+                    'employee_id'    => $emp->id,
+                    'emp_code'       => $emp->member_id,
+                    'name'           => $emp->full_name,
+                    'base_salary'    => $existing->base_salary,
+                    'actual_salary'  => $existing->actual_salary,
+                    'present'        => $existing->present_days,
+                    'payable_days'   => $existing->total_payable_days ?? 0, // 🔥 NAYA ADD KIYA
+                    'absent'         => $existing->absent_days,
+                  
+                    'hd'             => $existing->half_days,
+                    'l'              => $existing->paid_leaves,
+                    'cl'             => $existing->cl,
+                    'sl'             => $existing->short_leaves,
+                    'wo'             => $existing->week_offs,
+                    'h'              => $existing->holidays,
+                    'ed'             => $existing->extra_days,
+                    'sv_amount'      => $existing->site_visit_amount ?? 0,
+                    'sv_count'       => $svCount, // 🔥 FIX: Yahan SV Count Bheja
+                    'incentive'      => $existing->incentive_added,
+                    'fine'           => $existing->fine_deduction,
+                    'loan_cut'       => $existing->loan_deduction,
+                    'loan_bal'       => $loanBal, // 🔥 FIX: Yahan add kar diya
+                    'ta'             => $existing->travel_allowance_added,
+                    'payable'        => $existing->net_payable_salary,
+                    'status'         => $existing->status,
+                ];
+            } else {
+                $calc = $this->getSalaryCalculations($emp, $month); 
+                $defaultLoanCut = $calc['active_loan'] ? $calc['active_loan']['default_cut'] : 0;
+                $netPayable = ($calc['actual_salary'] + ($calc['site_visit_amount'] ?? 0) + ($calc['total_ta'] ?? 0)) - $defaultLoanCut - $calc['total_fine'];
+                if ($netPayable < 0) $netPayable = 0;
+
+                $previewData[] = [
+                    'is_saved'       => false,
+                    'db_id'          => null,
+                    'employee_id'    => $emp->id,
+                    'emp_code'       => $emp->member_id,
+                    'name'           => $emp->full_name,
+                    'base_salary'    => $calc['base_salary'],
+                    'actual_salary'  => $calc['actual_salary'],
+                    'present'        => $calc['attendance']['present'],
+                    'payable_days'   => $calc['attendance']['payable_days'], // 🔥 NAYA ADD KIYA
+                    'absent'         => $calc['attendance']['absent'],
+                    'hd'             => $calc['attendance']['half_day'],
+                    'l'              => $calc['attendance']['leaves'],
+                    'cl'             => $calc['attendance']['cl'],
+                    'sl'             => $calc['attendance']['short_leaves'],
+                    'wo'             => $calc['attendance']['week_offs'],
+                    'h'              => $calc['attendance']['holidays'],
+                    'ed'             => $calc['attendance']['extra_days'],
+                    'sv_amount'      => $calc['site_visit_amount'] ?? 0,
+                    'sv_count'       => $calc['site_visit_count'] ?? 0, // 🔥 FIX: Wizard Wala Count
+                    'incentive'      => 0,
+                    'fine'           => $calc['total_fine'],
+                    'loan_cut'       => $defaultLoanCut,
+                    'loan_bal'       => $loanBal, // 🔥 Yahan pehle se tha
+                    'ta'             => $calc['total_ta'] ?? 0,
+                    'payable'        => $netPayable,
+                    'status'         => 'draft',
+                ];
+            }
+        }
+
+        return response()->json(['status' => 'success', 'data' => $previewData]);
+    }
+
+   
+   // ==============================================================
+    // 4. BULK SAVE & FINALIZE API
+    // ==============================================================
+    public function bulkStore(Request $request)
+    {
+        $request->validate([
+            'action'     => 'required|in:save,finalize',
+            'salaries'   => 'required|array',
+            'month'      => 'required|date_format:Y-m',
+            'company_id' => 'required' // Frontend se ab explicitly aa raha hai
+        ]);
+
+        $status = $request->action === 'finalize' ? 'active' : 'pending';
+        $month = $request->month;
+        $user = auth()->user();
+        
+        DB::beginTransaction();
+        try {
+            foreach ($request->salaries as $sal) {
+                // Agar status pehle se active (finalized) hai toh use chhedna nahi hai
+                if (isset($sal['status']) && $sal['status'] === 'active') {
+                    continue;
+                }
+
+                $employee = Employee::find($sal['employee_id']);
+                if (!$employee) continue;
+
+                // Total Payable Days calculate karna wapas (Draft data se)
+                $dedDays = $sal['absent'] + $sal['l'] + ($sal['hd'] * 0.5) + ($sal['sl'] * 0.5);
+                $regDays = 30 - $dedDays; if ($regDays < 0) $regDays = 0;
+                $payableDays = $regDays + $sal['ed'];
+
+                $salaryRecord = Salary::updateOrCreate(
+                    [
+                        'employee_id'  => $employee->id, 
+                        'salary_month' => $month
+                    ],
+                    [
+                        'company_id'             => $employee->company_id,
+                        'branch_id'              => $employee->branch_id,
+                        'department_id'          => $employee->department_id,
+                        'designation_id'         => $employee->designation_id,
+                        
+                        'base_salary'            => $sal['base_salary'],
+                        'per_day_salary'         => round($sal['base_salary'] / 30),
+                        
+                        'present_days'           => $sal['present'],
+                        'absent_days'            => $sal['absent'],
+                        'half_days'              => $sal['hd'],
+                        'paid_leaves'            => $sal['l'],
+                        'cl'                     => $sal['cl'],
+                        'short_leaves'           => $sal['sl'],
+                        'week_offs'              => $sal['wo'],
+                        'holidays'               => $sal['h'],
+                        'extra_days'             => $sal['ed'],
+                        'total_payable_days'     => $payableDays,
+                        
+                        'actual_salary'          => $sal['actual_salary'],
+                        'travel_allowance_added' => $sal['ta'],
+                        'incentive_added'        => $sal['incentive'], 
+                        'site_visit_amount'      => $sal['sv_amount'], 
+                        'fine_deduction'         => $sal['fine'],
+                        'loan_deduction'         => $sal['loan_cut'],
+                        'net_payable_salary'     => $sal['payable'],
+                        
+                        'left_amount'            => $sal['payable'],
+                        'status'                 => $status,
+                        'created_by'             => $user ? $user->id : null,
+                        'approved_by'            => ($status === 'active') ? ($user ? $user->id : null) : null,
+                    ]
+                );
+
+                // 🔥 DEDUCTIONS LOGIC (SIRF JAB FINALIZE HO RAHA HO) 🔥
+                if ($status === 'active') {
+                    // 1. Loan Repayment
+                    if ($sal['loan_cut'] > 0) {
+                        $activeLoan = EmployeeLoan::where('employee_id', $employee->member_id)->where('status', 'active')->orderBy('id', 'asc')->first();
+                        if ($activeLoan) {
+                            $existsRepayment = EmployeeLoanRepayment::where('salary_id', $salaryRecord->id)->first();
+                            if (!$existsRepayment) {
+                                EmployeeLoanRepayment::create([
+                                    'employee_loan_id' => $activeLoan->id,
+                                    'salary_id'        => $salaryRecord->id,
+                                    'salary_month'     => $month,
+                                    'deduction_date'   => now()->format('Y-m-d'),
+                                    'amount_deducted'  => $sal['loan_cut'],
+                                ]);
+                                $activeLoan->paid_amount += $sal['loan_cut'];
+                                $activeLoan->remaining_amount -= $sal['loan_cut'];
+                                if ($activeLoan->remaining_amount <= 0) { $activeLoan->status = 'settled'; }
+                                $activeLoan->save();
+                            }
+                        }
+                    }
+
+                    // 2. Incentive Deduction (FIFO)
+                    $amountToDistribute = $sal['incentive'] ?? 0;
+                    if ($amountToDistribute > 0) {
+                        $startDate = Carbon::parse($month . '-01')->startOfMonth()->format('Y-m-d 00:00:00');
+                        $endDate = Carbon::parse($month . '-01')->endOfMonth()->format('Y-m-d 23:59:59');
+
+                        $incentives = DB::table('incentives')
+                            ->where('emp_id', $employee->member_id)
+                            ->whereIn('incentive_status', ['pending', 'active'])
+                            ->whereBetween('created_at', [$startDate, $endDate])
+                            ->orderBy('id', 'asc')
+                            ->get();
+
+                        foreach ($incentives as $inc) {
+                            if ($amountToDistribute <= 0) break;
+                            $payableForThisRow = min($inc->left, $amountToDistribute);
+                            
+                            $newPaid = $inc->paid + $payableForThisRow;
+                            $newTotalPaid = $inc->total_paid + $payableForThisRow;
+                            $newLeft = $inc->left - $payableForThisRow;
+                            $newTotalLeft = $inc->total_left - $payableForThisRow;
+                            $newStatus = $newLeft <= 0 ? 'calculated' : 'active';
+
+                            DB::table('incentives')->where('id', $inc->id)->update([
+                                'paid' => $newPaid, 'total_paid' => $newTotalPaid,
+                                'left' => $newLeft, 'total_left' => $newTotalLeft,
+                                'incentive_status' => $newStatus, 'updated_at' => now()
+                            ]);
+                            $amountToDistribute -= $payableForThisRow;
+                        }
+                    }
+                }
+            }
+            DB::commit();
+
+            // 🔥 STEP 5 LOGIC: FINALIZE HONE PAR PDF BANAYEIN AUR 9 PM EMAIL SCHEDULE KAREIN 🔥
+            if ($status === 'active') {
+                
+                // 🔥 NAYA FIX: Direct request se ID lena aur Company/Branch load karna
+                $companyId = $request->company_id;
+                $branchId = $request->branch_id;
+
+                $finalSalariesQuery = Salary::with(['employee', 'company', 'branch'])
+                                            ->where('salary_month', $month)
+                                            ->where('company_id', $companyId);
+                                            
+                if (!empty($branchId) && $branchId !== 'HO' && $branchId !== 'null') {
+                    $finalSalariesQuery->where('branch_id', $branchId);
+                } else {
+                    $finalSalariesQuery->whereNull('branch_id');
+                }
+                
+                $finalSalaries = $finalSalariesQuery->get();
+
+                // 🔥 NAYA FIX: View ke liye $isPending set karna
+                $isPending = false; 
+
+                // PDF Generate karo
+                $pdf = \PDF::loadView('admin.salaries.pdf_register_pure', compact('finalSalaries', 'month', 'isPending'))
+                           ->setPaper('a4', 'landscape');
+                
+                $fileName = 'Salary_Register_' . $month . '_' . time() . '.pdf';
+            
+                $pdfDirectory = public_path('pdfs');
+                if (!file_exists($pdfDirectory)) {
+                    mkdir($pdfDirectory, 0777, true);
+                }
+                
+                file_put_contents($pdfDirectory . '/' . $fileName, $pdf->output());
+
+                $sendAt = Carbon::today()->setTime(21, 0, 0);
+                if (now()->gt($sendAt)) { 
+                    $sendAt->addDay(); 
+                }
+
+                Mail::to('ved526543@gmail.com')->later($sendAt, new SalaryFinalizedMail($fileName, $month));
+
+                return response()->json([
+                    'status' => 'success', 
+                    'message' => 'Salaries Finalized! PDF Generated & Email Scheduled for 9:00 PM.'
+                ]);
+            }
+
+            return response()->json(['status' => 'success', 'message' => 'Salaries Saved as Pending Successfully!']);
+            
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return response()->json(['status' => 'error', 'message' => $e->getMessage()], 500);
+        }
+    }
+
+    // ==============================================================
+    // 4. STORE FINALIZED SALARY (SINGLE WIZARD - REMAINS UNCHANGED FOR NOW)
     // ==============================================================
     public function store(Request $request)
     {
@@ -363,6 +644,7 @@ class SalaryApiController extends Controller
             'travel_allowance_added' => 'required|numeric',
             'net_payable_salary'     => 'required|numeric',
             'incentive_added'        => 'nullable|numeric', 
+            'site_visit_amount'      => 'nullable|numeric', 
         ]);
 
       DB::beginTransaction();
@@ -401,11 +683,11 @@ class SalaryApiController extends Controller
                 'actual_salary'          => round($request->actual_salary),
                 'travel_allowance_added' => round($request->travel_allowance_added ?? 0),
                 'incentive_added'        => round($request->incentive_added ?? 0), 
+                'site_visit_amount'      => round($request->site_visit_amount ?? 0), 
                 'fine_deduction'         => round($request->fine_deduction ?? 0),
                 'loan_deduction'         => round($request->loan_deduction ?? 0),
                 'net_payable_salary'     => round($request->net_payable_salary),
                 
-                // Trackers for Voucher system
                 'paid_amount'            => 0,
                 'left_amount'            => round($request->net_payable_salary),
                 'salary_payment_type'    => 'none',
@@ -418,7 +700,6 @@ class SalaryApiController extends Controller
                 'approved_by'            => ($isGodMode || $hasDirect) && $user ? $user->id : null,
             ]);
 
-            // LOAN DEDUCTION LOGIC
             if ($request->loan_deduction > 0 && $request->active_loan_id) {
                 $loan = EmployeeLoan::find($request->active_loan_id);
                 if ($loan && $loan->status === 'active') {
@@ -437,7 +718,6 @@ class SalaryApiController extends Controller
                 }
             }
 
-            // FIFO INCENTIVE DISTRIBUTION LOGIC
             $amountToDistribute = $request->incentive_added ?? 0;
             
             if ($amountToDistribute > 0) {
@@ -484,18 +764,33 @@ class SalaryApiController extends Controller
     }
 
     // ==============================================================
-    // 3. FETCH DATA FOR DATATABLE
+    // 5. FETCH DATA FOR DATATABLE
     // ==============================================================
     public function index(Request $request)
     {
         $context = $this->getGlobalContext();
         $query = Salary::with(['employee', 'department', 'designation']);
 
+        // Role based restriction
         if (!$context->is_god) {
             $query->where('company_id', $context->company_id);
-            if ($context->is_employee && $context->branch_id) { $query->where('branch_id', $context->branch_id); }
+            if ($context->is_employee && $context->branch_id) {
+                $query->where('branch_id', $context->branch_id);
+            }
         }
 
+        // 🌟 FIX 1: 'HO' logic applied perfectly for ALL roles 🌟
+        if ($request->filled('branch_id')) {
+            if ($request->branch_id === 'HO' || $request->branch_id === 'null') {
+                $query->whereNull('branch_id');
+            } else {
+                $query->where('branch_id', $request->branch_id);
+            }
+        }
+
+        // Apply other dropdown filters
+        if ($request->filled('company_id')) $query->where('company_id', $request->company_id);
+        if ($request->filled('department_id')) $query->where('department_id', $request->department_id);
         if ($request->filled('month')) $query->where('salary_month', $request->month);
         if ($request->filled('employee_id')) $query->where('employee_id', $request->employee_id);
 
@@ -507,16 +802,18 @@ class SalaryApiController extends Controller
         $salaries = $query->orderBy('id', 'desc')->get();
 
         $data = $salaries->map(function ($s) {
-            // 🔥 NAYA: Calculate Current Loan Balance for Datatable
+            
+            // 🌟 FIX 2: Pending records ke liye direct Active Loan table se balance 🌟
             $loanBal = 0;
-            if ($s->loan_deduction > 0) {
+            if ($s->status === 'active' && $s->loan_deduction > 0) {
                 $rep = EmployeeLoanRepayment::where('salary_id', $s->id)->first();
                 if ($rep) {
                     $l = EmployeeLoan::find($rep->employee_loan_id);
                     if ($l) { $loanBal = $l->remaining_amount; }
                 }
             } else {
-                $l = EmployeeLoan::where('employee_id', $s->employee->member_id)->where('status', 'active')->first();
+                // Pending me current active loan uthayega
+                $l = EmployeeLoan::where('employee_id', $s->employee->member_id)->where('status', 'active')->latest('id')->first();
                 if ($l) { $loanBal = $l->remaining_amount; }
             }
 
@@ -526,19 +823,20 @@ class SalaryApiController extends Controller
                 'name'        => $s->employee->full_name ?? '-',
                 'month'       => Carbon::parse($s->salary_month)->format('M Y'),
                 'present'     => $s->present_days,
+                'payable_days'=> $s->total_payable_days ?? 0,
                 'absent'      => $s->absent_days,
-                'hd'          => $s->half_days,
-                'l'           => $s->paid_leaves, 
-                'cl'          => $s->cl,
-                'sl'          => $s->short_leaves,
+                'hd'          => $s->half_days, // ALREADY THA
+                'l'           => $s->paid_leaves, // ALREADY THA
+                'sl'          => $s->short_leaves, // ALREADY THA
                 'wo'          => $s->week_offs,
                 'h'           => $s->holidays,
                 'ed'          => $s->extra_days,
                 'actual'      => $s->actual_salary,
                 'fine'        => $s->fine_deduction,
                 'loan'        => $s->loan_deduction,
-                'loan_bal'    => $loanBal, // Output balance
+                'loan_bal'    => $loanBal, 
                 'ta'          => $s->travel_allowance_added,
+                'sv_amount'   => $s->site_visit_amount ?? 0, 
                 'payable'     => $s->net_payable_salary,
                 'status'      => $s->status,
             ];
@@ -548,9 +846,9 @@ class SalaryApiController extends Controller
     }
 
     // ==============================================================
-    // 4. PRINT REGISTER / EXPORT LOGIC
+    // 6. PRINT REGISTER / EXPORT LOGIC
     // ==============================================================
-    public function printRegister(Request $request)
+ public function printRegister(Request $request)
     {
         if (!auth()->check() && $request->has('token')) {
             $accessToken = \Laravel\Sanctum\PersonalAccessToken::findToken($request->token);
@@ -562,38 +860,35 @@ class SalaryApiController extends Controller
 
         if (!$user) { abort(401, 'Unauthorized Access! Token missing or invalid.'); }
 
-        $userPerms = [];
-        if (method_exists($user, 'getAllPermissions')) {
-            try { $userPerms = $user->getAllPermissions()->pluck('name')->toArray(); } catch (\Exception $e) {}
-        } elseif ($context && isset($context->permissions)) {
-            $userPerms = $context->permissions;
+        $isGodMode = ($context && $context->is_god) || in_array(strtolower($user->email ?? ''), ['admin@jankivilla.com', 'superadmin@example.com', 'vedprakash@infoera.in']);
+
+        $query = Salary::with(['employee', 'department', 'designation']);
+
+        // 🔥 PRINT QUERY FIX: Priority given to Request Parameters 🔥
+        $filterCompany = $request->filled('company_id') ? $request->company_id : ($context->company_id ?? null);
+        if ($filterCompany) { $query->where('company_id', $filterCompany); }
+
+        if ($request->filled('branch_id')) {
+            if ($request->branch_id === 'HO' || $request->branch_id === 'null') {
+                $query->whereNull('branch_id');
+            } else {
+                $query->where('branch_id', $request->branch_id);
+            }
+        } elseif (!$isGodMode && $context->is_employee && $context->branch_id) {
+            $query->where('branch_id', $context->branch_id);
         }
 
-        $developerEmails = ['admin@jankivilla.com', 'superadmin@example.com', 'vedprakash@infoera.in'];
-        $isGodMode = ($context && $context->is_god) || in_array(strtolower($user->email ?? ''), $developerEmails);
-
-        if (!$isGodMode && !in_array('emp_salary_print', $userPerms) && !in_array('emp_salary_export', $userPerms)) {
-            abort(403, 'Unauthorized action.');
-        }
-
-       $query = Salary::with(['employee', 'department', 'designation']);
-
-        $reqCompany = $request->filled('company_id') ? $request->company_id : ($context->company_id ?? null);
-        $reqBranch = $request->filled('branch_id') ? $request->branch_id : ($context->branch_id ?? null);
-
-        if (!$isGodMode) {
-            if ($reqCompany) { $query->where('company_id', $reqCompany); }
-            if ($context->is_employee && $reqBranch) { $query->where('branch_id', $reqBranch); }
-        }
-
-        if ($request->filled('month')) $query->where('salary_month', $request->month);
-        if ($request->filled('company_id')) $query->where('company_id', $request->company_id);
-        if ($request->filled('branch_id')) $query->where('branch_id', $request->branch_id);
         if ($request->filled('department_id')) $query->where('department_id', $request->department_id);
         if ($request->filled('employee_id')) $query->where('employee_id', $request->employee_id);
+        if ($request->filled('month')) $query->where('salary_month', $request->month);
 
         $salaries = $query->orderBy('id', 'desc')->get();
 
+        // Check if fully Finalized
+        $isFinalized = $salaries->count() > 0 && $salaries->whereIn('status', ['pending', 'draft', 'PENDING'])->count() === 0;
+        $isPending = !$isFinalized;
+
+        // Export to Excel Logic
         if ($request->export === 'excel') {
             $monthName = $request->filled('month') ? date('F_Y', strtotime($request->month . '-01')) : 'All_Months';
             $fileName = "Salary_Register_" . $monthName . ".csv";
@@ -606,28 +901,26 @@ class SalaryApiController extends Controller
                 "Expires"             => "0"
             ];
 
-            // Added L.Bal Column
-            $columns = ['S.N.', 'EMP Code', 'Name', 'P', 'A', 'HD', 'L', 'CL', 'SL', 'WO', 'H', 'ED', 'Base Salary', 'Actual Salary', 'Incentive', 'Fine', 'L.Cut', 'L.Bal', 'TA', 'Net Payable'];
+            $columns = ['S.N.', 'EMP Code', 'Name', 'P', 'A', 'HD', 'L', 'CL', 'SL', 'WO', 'H', 'ED', 'Base Salary', 'Actual Salary', 'Incentive', 'S.V.', 'Fine', 'L.Cut', 'L.Bal', 'TA', 'Net Payable'];
 
             $callback = function () use ($salaries, $columns) {
                 $file = fopen('php://output', 'w');
                 fputcsv($file, $columns);
                 foreach ($salaries as $key => $sal) {
                     
-                    // Fetch Loan Balance for Excel
                     $loanBal = 0;
-                    if ($sal->loan_deduction > 0) {
+                    if ($sal->status === 'active' && $sal->loan_deduction > 0) {
                         $rep = EmployeeLoanRepayment::where('salary_id', $sal->id)->first();
                         if ($rep) { $l = EmployeeLoan::find($rep->employee_loan_id); if ($l) { $loanBal = $l->remaining_amount; } }
                     } else {
-                        $l = EmployeeLoan::where('employee_id', $sal->employee->member_id)->where('status', 'active')->first();
+                        $l = EmployeeLoan::where('employee_id', $sal->employee->member_id)->latest('id')->first();
                         if ($l) { $loanBal = $l->remaining_amount; }
                     }
 
                     fputcsv($file, [
                         $key + 1, $sal->employee->member_id ?? '-', $sal->employee->full_name ?? '-',
                         $sal->present_days, $sal->absent_days, $sal->half_days, $sal->paid_leaves, $sal->cl, $sal->short_leaves, $sal->week_offs, $sal->holidays, $sal->extra_days,
-                        $sal->base_salary, $sal->actual_salary, $sal->incentive_added, $sal->fine_deduction, $sal->loan_deduction, $loanBal, $sal->travel_allowance_added, $sal->net_payable_salary
+                        $sal->base_salary, $sal->actual_salary, $sal->incentive_added, ($sal->site_visit_amount ?? 0), $sal->fine_deduction, $sal->loan_deduction, $loanBal, $sal->travel_allowance_added, $sal->net_payable_salary
                     ]);
                 }
                 fclose($file);
@@ -636,9 +929,8 @@ class SalaryApiController extends Controller
             return response()->stream($callback, 200, $headers);
         }
 
-        $companyId = $request->filled('company_id') ? $request->company_id : ($context->company_id ?? 1);
-        $branchId = $request->filled('branch_id') ? $request->branch_id : ($context->branch_id ?? null);
-        $company = \App\Models\Company::find($companyId);
+      $company = \App\Models\Company::find($filterCompany ?? 1);
+        $branchId = ($request->filled('branch_id') && $request->branch_id !== 'HO' && $request->branch_id !== 'null') ? $request->branch_id : ($context->branch_id ?? null);
         $branch = $branchId ? \App\Models\Branch::find($branchId) : null;
 
         $preparedBy = ($user->full_name ?? $user->name) . " (" . ($user->member_id ?? $user->id) . ")";
@@ -647,11 +939,10 @@ class SalaryApiController extends Controller
         $ceo = DB::table('super_admins')->where('status', 'active')->first();
         $authorizedSignatory = $ceo ? $ceo->full_name . " (" . $ceo->ceo_id . ")" : "Authorized Signatory";
 
-        return view('admin.salaries.print', compact('salaries', 'company', 'branch', 'preparedBy', 'checkedBy', 'authorizedSignatory', 'request'));
+        return view('admin.salaries.print', compact('salaries', 'company', 'branch', 'preparedBy', 'checkedBy', 'authorizedSignatory', 'request', 'isFinalized', 'isPending'));
     }
-
     // ==============================================================
-    // 5. DELETE & BULK DELETE ACTIONS
+    // 7. DELETE & BULK DELETE ACTIONS
     // ==============================================================
     public function destroy($id)
     {
@@ -697,7 +988,7 @@ class SalaryApiController extends Controller
     }
 
     // ==============================================================
-    // 6. INDIVIDUAL SALARY SLIP PRINT
+    // 8. INDIVIDUAL SALARY SLIP PRINT
     // ==============================================================
     public function printSlip($id)
     {
@@ -712,7 +1003,8 @@ class SalaryApiController extends Controller
             'medical'   => $gross * 0.08,
             'other_allow' => $gross * 0.36,
             'ta'        => $salary->travel_allowance_added,
-            'gross_earn'=> $gross + $salary->travel_allowance_added,
+            'site_visit'=> $salary->site_visit_amount ?? 0, 
+            'gross_earn'=> $gross + $salary->travel_allowance_added + ($salary->site_visit_amount ?? 0), 
             
             'pf'  => 0, 'esi' => 0, 'other_deduc' => $salary->fine_deduction,
             'advance' => $salary->loan_deduction,
@@ -723,4 +1015,119 @@ class SalaryApiController extends Controller
 
         return view('admin.salaries.salary_slip', compact('salary', 'breakup', 'loans'));
     }
+
+   
+   // ==============================================================
+    // NAYA: FETCH SINGLE SAVED SALARY FOR EDITING
+    // ==============================================================
+    public function showSavedSalary($id)
+    {
+        // 🔥 FIX: Removed undefined 'employee.activeLoan' relationship 🔥
+        $salary = Salary::with(['employee'])->findOrFail($id);
+        
+        $activeLoan = EmployeeLoan::where('employee_id', $salary->employee->member_id)->latest('id')->first();
+        $loanBal = $activeLoan ? $activeLoan->remaining_amount : 0;
+
+        // 🔥 NAYA: Exact Count Fetching
+        $startDate = Carbon::parse($salary->salary_month . '-01')->startOfMonth()->format('Y-m-d');
+        $endDate = Carbon::parse($salary->salary_month . '-01')->endOfMonth()->format('Y-m-d');
+        $svCount = SiteVisit::where('employee_id', $salary->employee_id)
+                ->where('status', 'active')
+                ->whereBetween('visit_date', [$startDate, $endDate])
+                ->count();
+
+        return response()->json([
+            'status' => 'success',
+            'data' => [
+                'db_id'          => $salary->id,
+                'employee_id'    => $salary->employee_id,
+                'emp_code'       => $salary->employee->member_id,
+                'name'           => $salary->employee->full_name,
+                'base_salary'    => $salary->base_salary,
+                'actual_salary'  => $salary->actual_salary,
+                'present'        => $salary->present_days,
+                'payable_days'   => $salary->total_payable_days ?? 0, // 🔥 NAYA ADD KIYA
+                'absent'         => $salary->absent_days,
+                'hd'             => $salary->half_days,
+                'l'              => $salary->paid_leaves,
+                'cl'             => $salary->cl,
+                'sl'             => $salary->short_leaves,
+                'wo'             => $salary->week_offs,
+                'h'              => $salary->holidays,
+                'ed'             => $salary->extra_days,
+                'sv_amount'      => $salary->site_visit_amount ?? 0,
+                'sv_count'       => $svCount, // 🔥 FIX
+                'incentive'      => $salary->incentive_added,
+                'fine'           => $salary->fine_deduction,
+                'loan_cut'       => $salary->loan_deduction,
+                'loan_bal'       => $loanBal,
+                'ta'             => $salary->travel_allowance_added,
+                'payable'        => $salary->net_payable_salary,
+                'status'         => $salary->status,
+                'month'          => Carbon::parse($salary->salary_month)->format('Y-m'),
+            ]
+        ]);
+    }
+
+    // ==============================================================
+    // 🌟 NAYA: UPDATE SAVED SALARY (DB RECORD EDIT)
+    // ==============================================================
+    public function updateSavedSalary(Request $request, $id)
+    {
+        DB::beginTransaction();
+        try {
+            $salary = Salary::findOrFail($id);
+            
+            // Agar Salary Active hai, toh purana loan deduction reverse karna padega 
+            // warna employee ka loan balance galat ho jayega
+            if ($salary->status === 'active' && $salary->loan_deduction > 0) {
+                $repayment = EmployeeLoanRepayment::where('salary_id', $salary->id)->first();
+                if ($repayment) {
+                    $loan = EmployeeLoan::find($repayment->employee_loan_id);
+                    if ($loan) {
+                        $loan->paid_amount -= $repayment->amount_deducted;
+                        $loan->remaining_amount += $repayment->amount_deducted;
+                        $loan->status = 'active';
+                        $loan->save();
+                        $repayment->delete();
+                    }
+                }
+            }
+
+            // Update record
+            $salary->update([
+                'actual_salary'      => $request->actual_salary,
+                'fine_deduction'     => $request->fine_deduction,
+                'loan_deduction'     => $request->loan_deduction,
+                'incentive_added'    => $request->incentive_added,
+                'net_payable_salary' => $request->net_payable_salary,
+                'left_amount'        => $request->net_payable_salary,
+            ]);
+
+            // Agar Salary Active hai, toh naya loan cut wapas EMI me daalo
+            if ($salary->status === 'active' && $request->loan_deduction > 0) {
+                $activeLoan = EmployeeLoan::where('employee_id', $salary->employee->member_id)->where('status', 'active')->orderBy('id', 'asc')->first();
+                if ($activeLoan) {
+                    EmployeeLoanRepayment::create([
+                        'employee_loan_id' => $activeLoan->id,
+                        'salary_id'        => $salary->id,
+                        'salary_month'     => $salary->salary_month,
+                        'deduction_date'   => now()->format('Y-m-d'),
+                        'amount_deducted'  => $request->loan_deduction,
+                    ]);
+                    $activeLoan->paid_amount += $request->loan_deduction;
+                    $activeLoan->remaining_amount -= $request->loan_deduction;
+                    if ($activeLoan->remaining_amount <= 0) { $activeLoan->status = 'settled'; }
+                    $activeLoan->save();
+                }
+            }
+
+            DB::commit();
+            return response()->json(['status' => 'success', 'message' => 'Salary Updated Successfully!']);
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return response()->json(['status' => 'error', 'message' => $e->getMessage()], 500);
+        }
+    }
+
 }

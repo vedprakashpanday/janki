@@ -296,6 +296,13 @@ $members = $query->orderByRaw("CAST(SUBSTRING_INDEX(member_id, '/', -1) AS UNSIG
         $data['mem_status'] = $request->mem_status ?? 'On Board';
         $data['grade'] = $request->grade ?? null;
 
+        // 🔥 NAYA: Add default Weekly Off and Marital status check
+        $data['weekly_off_day'] = 'Tuesday'; 
+        if ($request->marital_status !== 'Married') {
+            $data['date_of_anniversary'] = null;
+            $data['spouse_name'] = null;
+        }
+
         $firstName = explode(' ', $request->member_name)[0];
         $namePart = ucfirst(strtolower(substr($firstName, 0, 3)));
         $aadharPart = substr(preg_replace('/\D/', '', $request->aadhar_number ?? '0000'), -4);
@@ -493,7 +500,13 @@ $members = $query->orderByRaw("CAST(SUBSTRING_INDEX(member_id, '/', -1) AS UNSIG
         $isHO = empty($branchIdRaw) || $branchIdRaw === 'null' || str_starts_with($branchIdRaw, 'HO_');
         $branch = null;
 
-        $data = $request->except(['_token', 'member_id', '_method', 'manual_series', 'banks']);
+      $data = $request->except(['_token', 'member_id', '_method', 'manual_series', 'banks']);
+
+        // 🔥 NAYA: Unmarried hone par clear data
+        if ($request->marital_status !== 'Married') {
+            $data['date_of_anniversary'] = null;
+            $data['spouse_name'] = null;
+        }
 
         if (!$isHO) {
             $request->validate(['branch_id' => 'required|exists:branches,id']);

@@ -9,8 +9,10 @@ class PropertyArea extends Model
 {
     use HasFactory;
 
-   protected $fillable = ['company_id', 'branch_id', 'property_area_id', 'rate_amount', 'start_date', 'end_date', 'status', 'created_by'];
+  // File: app/Models/PropertyArea.php
+    protected $fillable = ['company_id', 'branch_id', 'project_id', 'property_category_id', 'front', 'length', 'area_name', 'measurement_unit', 'status', 'created_by'];
 
+    public function project() { return $this->belongsTo(Project::class, 'project_id'); }
     public function company() { return $this->belongsTo(Company::class, 'company_id'); }
     public function branch() { return $this->belongsTo(Branch::class, 'branch_id'); }
     

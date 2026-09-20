@@ -10,8 +10,8 @@ class PropertyTypeApiController extends Controller
 {
     public function index(Request $request)
     {
-        $context = $this->getGlobalContext(); // Context fetching[cite: 11]
-        $query = PropertyType::with(['company', 'branch', 'phase']);
+       $context = $this->getGlobalContext();
+        $query = PropertyType::with(['company', 'branch', 'project', 'phase']);
 
         // 🛡️ ZERO-TRUST SCOPING[cite: 11]
         if (!$context->is_god) {
@@ -71,9 +71,10 @@ class PropertyTypeApiController extends Controller
                 if (!$context->is_director && $context->branch_id && $phase->branch_id != $context->branch_id) continue;
             }
 
-            PropertyType::create([
-                'company_id' => $phase->company_id, // Phase se hi directly exact company nikal li
-                'branch_id' => $phase->branch_id,   // Phase se hi exact branch (ya HO) nikal liya
+           PropertyType::create([
+                'company_id' => $phase->company_id,
+                'branch_id' => $phase->branch_id,
+                'project_id' => $phase->project_id, // 👈 YEH NAYI LINE ADD KAREIN
                 'phase_id' => $phase->id,
                 'type_name' => $request->type_name,
                 'status' => $status,
@@ -93,7 +94,7 @@ class PropertyTypeApiController extends Controller
         ]);
     }
 
-    public function update(Request $request, $id)
+  public function update(Request $request, $id)
     {
         $context = $this->getGlobalContext();
         $propertyType = PropertyType::findOrFail($id);
@@ -103,8 +104,29 @@ class PropertyTypeApiController extends Controller
             return response()->json(['success' => false, 'message' => 'Unauthorized Scope!'], 403);
         }
 
-        $request->validate(['type_name' => 'required|string|max:255']);
-        $propertyType->update(['type_name' => $request->type_name]);
+        // 👈 Validation me status add kiya
+        $request->validate([
+            'type_name' => 'required|string|max:255',
+            'phase_id' => 'required|array',
+            'status' => 'sometimes|in:active,inactive,pending' 
+        ]);
+
+        $phaseId = $request->phase_id[0] ?? null;
+        $phase = \App\Models\Phase::find($phaseId);
+
+        if (!$phase) {
+            return response()->json(['success' => false, 'message' => 'Invalid Phase Selected!'], 400);
+        }
+
+        // 👈 Update logic me status field add kiya
+        $propertyType->update([
+            'type_name'  => $request->type_name,
+            'company_id' => $phase->company_id,
+            'branch_id'  => $phase->branch_id,
+            'project_id' => $phase->project_id, 
+            'phase_id'   => $phase->id,
+            'status'     => $request->has('status') ? $request->status : $propertyType->status,
+        ]);
 
         return response()->json(['success' => true, 'message' => 'Updated successfully.']);
     }
@@ -146,7 +168,7 @@ class PropertyTypeApiController extends Controller
         $context = $this->getGlobalContext();
         if (!$context) { return abort(401, 'Unauthorized Access - Token missing or expired.'); }
 
-        $query = PropertyType::with(['company', 'branch', 'phase']);
+        $query = PropertyType::with(['company', 'branch', 'project', 'phase']);
 
         if (!$context->is_god) {
             $query->where('company_id', $context->company_id);
@@ -175,7 +197,7 @@ class PropertyTypeApiController extends Controller
         $context = $this->getGlobalContext();
         if (!$context) { return abort(401, 'Unauthorized Access - Token missing or expired.'); }
 
-        $query = PropertyType::with(['company', 'branch', 'phase']);
+        $query = PropertyType::with(['company', 'branch', 'project', 'phase']);
 
         if (!$context->is_god) {
             $query->where('company_id', $context->company_id);

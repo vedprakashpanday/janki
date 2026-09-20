@@ -472,6 +472,9 @@
 
             // Server-Side DataTables Initialization
             dtTable = $('#directoryTable').DataTable({
+                language: {
+        infoFiltered: ""
+    },
                 processing: true,
                 serverSide: true,
                 ajax: {

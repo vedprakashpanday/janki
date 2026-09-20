@@ -309,6 +309,9 @@
             });
 
             let table = $('#entryTable').DataTable({
+                language: {
+        infoFiltered: ""
+    },
                 processing: true,
                 serverSide: true,
                 ajax: {

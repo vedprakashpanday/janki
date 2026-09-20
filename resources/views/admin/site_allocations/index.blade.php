@@ -2,7 +2,6 @@
 @section('content')
 <link rel="stylesheet" href="https://cdn.datatables.net/1.13.6/css/dataTables.bootstrap5.min.css">
 <style>
-    /* Floating Bulk Action Bar */
     #bulkActionBar {
         position: fixed;
         bottom: -100px;
@@ -20,16 +19,15 @@
         align-items: center;
     }
     #bulkActionBar.show {
-        bottom: 80px; /* Mobile bottom nav se upar */
+        bottom: 80px;
     }
     .select2-container { width: 100% !important; }
     .action-tools { margin-bottom: 5px; font-size: 12px; text-align: right; }
     .action-tools a { cursor: pointer; color: var(--brand-primary); text-decoration: none; font-weight: 600; margin-left: 10px; }
     .action-tools a:hover { text-decoration: underline; }
-    /* 🔥 Select2 Dropdown Z-Index Fix for Modal/Offcanvas 🔥 */
-.select2-container--open {
-    z-index: 999999 !important;
-}
+    .select2-container--open {
+        z-index: 999999 !important;
+    }
 </style>
 
 <div class="container-fluid">
@@ -64,7 +62,7 @@
                         <th>Company & Branch</th>
                         <th>Incharge Role</th>
                         <th>Allowed For</th>
-                        <th>Validity</th>
+                        <th>Status</th>
                         <th>Actions</th>
                     </tr>
                 </thead>
@@ -72,23 +70,20 @@
         </div>
     </div>
 
-    <div class="d-block d-md-none" id="mobileCardsContainer">
-        </div>
+    <div class="d-block d-md-none" id="mobileCardsContainer"></div>
 </div>
 
 <div class="d-none" id="formTemplate">
     <form class="setupForm">
         <input type="hidden" name="edit_id" class="edit-id-input">
 
-        <div class="row mb-3">
-            <div class="col-6">
-                <label class="form-label small text-muted">Start Date</label>
-                <input type="date" name="start_date" class="form-control form-control-sm">
-            </div>
-            <div class="col-6">
-                <label class="form-label small text-muted">End Date</label>
-                <input type="date" name="end_date" class="form-control form-control-sm">
-            </div>
+        <!-- 🔥 Status Dropdown for Edit Mode -->
+        <div class="mb-3 status-field-container d-none">
+            <label class="form-label small text-muted">Allocation Status</label>
+            <select name="status" class="form-select form-select-sm">
+                <option value="active">Active</option>
+                <option value="inactive">Inactive</option>
+            </select>
         </div>
 
         <div class="mb-3">
@@ -98,8 +93,7 @@
                     <a class="compSelectAll">Select All</a> | <a class="compClearAll text-danger">Clear</a>
                 </div>
             </div>
-            <select name="company_ids[]" class="form-select select2-multiple company-select" multiple required>
-            </select>
+            <select name="company_ids[]" class="form-select select2-multiple company-select" multiple required></select>
         </div>
 
         <div class="mb-3">
@@ -109,8 +103,7 @@
                     <a class="branchSelectAll">Select All</a> | <a class="branchClearAll text-danger">Clear</a>
                 </div>
             </div>
-            <select name="branch_ids[]" class="form-select select2-multiple branch-select" multiple required>
-            </select>
+            <select name="branch_ids[]" class="form-select select2-multiple branch-select" multiple required></select>
             <small class="text-muted" style="font-size:10px;">Head Office is represented as 'HO' or empty branch.</small>
         </div>
 
@@ -121,8 +114,7 @@
                     <a class="empSelectAll">Select All</a> | <a class="empClearAll text-danger">Clear</a>
                 </div>
             </div>
-            <select name="employee_ids[]" class="form-select select2-multiple employee-select" multiple required>
-            </select>
+            <select name="employee_ids[]" class="form-select select2-multiple employee-select" multiple required></select>
         </div>
 
         <div class="mb-3">
@@ -133,11 +125,11 @@
                 </div>
             </div>
             <select name="incharge_types[]" class="form-select select2-tags role-select" multiple required>
-    <option value="Site Supervisor">Site Supervisor</option>
-    <option value="Site Incharge">Site Incharge</option>
-    <option value="Site Guard">Site Guard</option>
-    <option value="Site Project Manager">Site Project Manager</option>
-</select>
+                <option value="Site Supervisor">Site Supervisor</option>
+                <option value="Site Incharge">Site Incharge</option>
+                <option value="Site Guard">Site Guard</option>
+                <option value="Site Project Manager">Site Project Manager</option>
+            </select>
         </div>
 
         <div class="mb-4">
@@ -160,7 +152,6 @@
         <button type="submit" class="btn btn-primary w-100 btnSaveSetup">Save & Assign</button>
     </form>
 </div>
-
 
 <div class="modal fade" id="desktopModal" tabindex="-1">
     <div class="modal-dialog">
@@ -187,8 +178,8 @@
 @push('scripts')
 <script src="https://cdn.datatables.net/1.13.6/js/jquery.dataTables.min.js"></script>
 <script src="https://cdn.datatables.net/1.13.6/js/dataTables.bootstrap5.min.js"></script>
-
 <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+
 <script>
 $(document).ready(function() {
     let table;
@@ -206,11 +197,12 @@ $(document).ready(function() {
             $activeFormContainer.html(formHtml);
             $('#mobileOffcanvas').offcanvas('show');
         }
-        $activeFormContainer.find('.edit-id-input').val(''); // Naya entry hai toh empty
+        $activeFormContainer.find('.edit-id-input').val('');
+        $activeFormContainer.find('.status-field-container').addClass('d-none'); // Hide status on create
         initFormLogic();
     });
 
-    // 🔥 FIX: Edit data pas karne ka logic
+   // 🔥 FIX: Edit data aur Employee loading ko synchronous/reliable banaya hai
     function initFormLogic(editData = null) {
         $activeFormContainer.find('.select2-multiple').select2({ placeholder: "Select options", allowClear: true });
         $activeFormContainer.find('.select2-tags').select2({ tags: true, tokenSeparators: [','] });
@@ -218,6 +210,32 @@ $(document).ready(function() {
         let $companySelect = $activeFormContainer.find('.company-select');
         let $branchSelect = $activeFormContainer.find('.branch-select');
         let $employeeSelect = $activeFormContainer.find('.employee-select');
+
+      // Employees fetch karne ka naya function jo directly site departments se filter karega
+        function loadEmployees(companyId, branchId, selectedEmpId = null) {
+            let url = `/api/v1/site-allocations/employees?company_id=${companyId}`;
+            if(branchId) {
+                url += `&branch_id=${branchId}`;
+            }
+
+            $.get(url, function(res) {
+                let options = '';
+                if (res.data && res.data.length > 0) {
+                    res.data.forEach(e => { 
+                        options += `<option value="${e.id}">${e.full_name} (${e.member_id})</option>`; 
+                    });
+                } else {
+                    options = `<option value="" disabled>No Site Employees Found in this Branch/Company</option>`;
+                }
+                $employeeSelect.html(options);
+                
+                if (selectedEmpId) {
+                    $employeeSelect.val([selectedEmpId]).trigger('change');
+                } else {
+                    $employeeSelect.trigger('change');
+                }
+            });
+        }
 
         // Load Companies
         $.get('/api/v1/get-active-companies', function(res) {
@@ -229,53 +247,49 @@ $(document).ready(function() {
                 $companySelect.val([editData.company_id]).trigger('change');
             } else if(res.data.length === 1) {
                 $companySelect.val([res.data[0].id]).trigger('change');
-                if(!window.userGodMode) $companySelect.attr('readonly', true).css('pointer-events', 'none');
             }
         });
 
-        // Load Branches 
+        // Load Branches when company changes
         $companySelect.on('change', function() {
             let compIds = $(this).val(); 
             if(!compIds || compIds.length === 0) {
                 $branchSelect.html('').trigger('change'); 
-                $employeeSelect.html('').trigger('change'); return;
+                $employeeSelect.html('').trigger('change'); 
+                return;
             }
             $.get(`/api/v1/branches?company_ids=${compIds.join(',')}`, function(res) {
                 let options = '<option value="HO">Head Office (No Branch)</option>'; 
-                res.data.forEach(b => { options += `<option value="${b.id}">${b.branch_name}</option>`; });
+                if(res.data) {
+                    res.data.forEach(b => { options += `<option value="${b.id}">${b.branch_name}</option>`; });
+                }
                 $branchSelect.html(options);
                 
                 if (editData) {
-                    $branchSelect.val([editData.branch_id === null ? 'HO' : editData.branch_id]).trigger('change');
+                    let targetBranch = editData.branch_id === null ? 'HO' : editData.branch_id;
+                    $branchSelect.val([targetBranch]).trigger('change');
                 } else {
-                    $branchSelect.trigger('change');
+                    $branchSelect.val(['HO']).trigger('change');
                 }
             });
         });
 
-        // Load Employees 
+        // Load Employees when branch changes
         $branchSelect.on('change', function() {
             let compIds = $companySelect.val();
-            let branchIds = $(this).val() || [];
+            let branchId = $(this).val();
             if(!compIds || compIds.length === 0) return;
 
-            let url = `/api/v1/employees?company_ids=${compIds.join(',')}`;
-            let validBranchIds = branchIds.filter(id => id !== 'HO');
-            if(validBranchIds.length > 0) url += `&branch_ids=${validBranchIds.join(',')}`;
-
-            $.get(url, function(res) {
-                let options = '';
-                res.data.forEach(e => { options += `<option value="${e.id}">${e.full_name} (${e.member_id})</option>`; });
-                $employeeSelect.html(options);
-                
-                if (editData) {
-                    $employeeSelect.val([editData.employee_id]).trigger('change');
-                    editData = null; // Auto-fill complete, stop loop
-                }
-            });
+            let compId = Array.isArray(compIds) ? compIds[0] : compIds;
+            let targetEmpId = editData ? editData.employee_id : null;
+            
+            loadEmployees(compId, branchId, targetEmpId);
+            
+            // Ek baar editData use ho gaya toh usko null kar do taaki dobara trigger na ho
+            if(editData) editData = null; 
         });
 
-        // Action Buttons Select All
+        // Action Buttons Select All / Clear
         $activeFormContainer.find('.compSelectAll').click(() => { $companySelect.find('option').prop("selected", true); $companySelect.trigger("change"); });
         $activeFormContainer.find('.compClearAll').click(() => { $companySelect.val(null).trigger("change"); });
         $activeFormContainer.find('.branchSelectAll').click(() => { $branchSelect.find('option').prop("selected", true); $branchSelect.trigger("change"); });
@@ -287,14 +301,14 @@ $(document).ready(function() {
         $activeFormContainer.find('.catSelectAll').click(() => { let s = $activeFormContainer.find('.category-select'); s.find('option').prop("selected", true); s.trigger("change"); });
         $activeFormContainer.find('.catClearAll').click(() => { $activeFormContainer.find('.category-select').val(null).trigger("change"); });
 
-        // Save / Update Logic
+        // Save / Update Form Submission
         $activeFormContainer.find('.setupForm').on('submit', function(e) {
             e.preventDefault();
             let formData = $(this).serializeArray();
             let editId = $activeFormContainer.find('.edit-id-input').val();
             
             let url = editId ? '/api/v1/site-allocations/' + editId : '/api/v1/site-allocations';
-            if (editId) formData.push({name: '_method', value: 'PUT'}); // 🔥 PUT method for Laravel
+            if (editId) formData.push({name: '_method', value: 'PUT'});
             
             Swal.fire({ title: 'Saving...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
             $.ajax({
@@ -308,9 +322,9 @@ $(document).ready(function() {
             });
         });
     }
-
-    // 🔥 DataTable Initialization (Fixed to `site_*`)
+    // DataTable Initialization
     table = $('#allocationTable').DataTable({
+        language: { infoFiltered: "" },
         processing: true, serverSide: true,
         ajax: { url: '/api/v1/site-allocations' },
         columns: [
@@ -322,7 +336,9 @@ $(document).ready(function() {
             }},
             { data: 'incharge_types', render: function(data) { return data ? data.map(d => `<span class="badge bg-primary me-1">${d}</span>`).join('') : '-'; } },
             { data: 'allowed_categories', render: function(data) { return data ? data.map(d => `<span class="badge bg-info text-dark me-1">${d}</span>`).join('') : '-'; } },
-            { data: 'start_date', render: function(data, type, row) { return `<small>${data || 'Any'} to ${row.end_date || 'Any'}</small>`; } },
+            { data: 'status', render: function(data) { 
+                return data === 'active' ? '<span class="badge bg-success">Active</span>' : '<span class="badge bg-danger">Inactive</span>'; 
+            }},
             { 
                 data: 'id', orderable: false,
                 render: function(data, type, row) {
@@ -332,8 +348,7 @@ $(document).ready(function() {
                         buttons += `<button class="btn btn-sm btn-danger me-1 secured-item" data-permission="site_rej" title="Reject"><i class="fas fa-times"></i></button>`;
                     }
                     buttons += `<button class="btn btn-sm btn-light text-primary me-1 secured-item btn-edit-allocation" data-id="${data}" data-permission="site_edit" title="Edit"><i class="fas fa-edit"></i></button>`;
-                   // 🔥 Naya Code: (Isse replace karein)
-buttons += `<a href="/site-allocations/print/${data}" target="_blank" class="btn btn-sm btn-light text-success secured-item" data-permission="sites_print" title="Print Allocation Letter"><i class="fas fa-print"></i></a>`;
+                    buttons += `<a href="/site-allocations/print/${data}" target="_blank" class="btn btn-sm btn-light text-success secured-item" data-permission="sites_print" title="Print Allocation Letter"><i class="fas fa-print"></i></a>`;
                     return buttons;
                 }
             }
@@ -341,7 +356,6 @@ buttons += `<a href="/site-allocations/print/${data}" target="_blank" class="btn
         drawCallback: function() { window.applyPermissions(); }
     });
 
-    // 🔥 Mobile Cards Logic (Fixed `site_*` and `data-id`)
     function loadMobileCards() {
         if ($(window).width() >= 768) return;
         $.get('/api/v1/site-allocations?length=20', function(res) {
@@ -350,6 +364,7 @@ buttons += `<a href="/site-allocations/print/${data}" target="_blank" class="btn
                 let branchStr = item.branch ? item.branch.branch_name : '<span class="badge bg-secondary">Head Office</span>';
                 let roles = item.incharge_types ? item.incharge_types.map(r => `<span class="badge bg-primary me-1">${r}</span>`).join('') : '';
                 let cats = item.allowed_categories ? item.allowed_categories.map(c => `<span class="badge bg-info text-dark me-1">${c}</span>`).join('') : '';
+                let statusBadge = item.status === 'active' ? '<span class="badge bg-success">Active</span>' : '<span class="badge bg-danger">Inactive</span>';
                 
                 html += `
                 <div class="card border-0 shadow-sm mb-3">
@@ -359,6 +374,7 @@ buttons += `<a href="/site-allocations/print/${data}" target="_blank" class="btn
                                 <input type="checkbox" class="form-check-input row-checkbox" value="${item.id}">
                                 <div><h6 class="mb-0 fw-bold">${item.employee?.full_name || 'N/A'}</h6><small class="text-muted">${item.employee?.member_id || ''}</small></div>
                             </div>
+                            <div>${statusBadge}</div>
                         </div>
                         <div class="mb-2 small"><strong>Company:</strong> ${item.company?.company_name || 'N/A'}<br><strong>Branch:</strong> ${branchStr}</div>
                         <div class="mb-2">${roles}</div><div class="mb-3">${cats}</div>
@@ -374,7 +390,7 @@ buttons += `<a href="/site-allocations/print/${data}" target="_blank" class="btn
     }
     loadMobileCards();
 
-    // 🔥 Edit Button Action
+    // Edit Button Action
     $(document).on('click', '.btn-edit-allocation', function() {
         let id = $(this).data('id');
         if(!id) return;
@@ -390,16 +406,16 @@ buttons += `<a href="/site-allocations/print/${data}" target="_blank" class="btn
                 $activeFormContainer = $('#mobileOffcanvasBody'); $activeFormContainer.html(formHtml); $('#mobileOffcanvas').offcanvas('show');
             }
             
-            // Set IDs & Dates
+            // Set IDs & Status
             $activeFormContainer.find('.edit-id-input').val(data.id);
-            $activeFormContainer.find('[name="start_date"]').val(data.start_date ? data.start_date.split('T')[0] : '');
-            $activeFormContainer.find('[name="end_date"]').val(data.end_date ? data.end_date.split('T')[0] : '');
+            $activeFormContainer.find('.status-field-container').removeClass('d-none'); // Show status on edit
+            $activeFormContainer.find('[name="status"]').val(data.status);
             
             // Select2 Tags Auto-fill
             $activeFormContainer.find('.role-select').val(data.incharge_types).trigger('change');
             $activeFormContainer.find('.category-select').val(data.allowed_categories).trigger('change');
 
-            // Boot up Cascading Dropdowns
+            // Boot up Cascading Dropdowns with editData
             initFormLogic(data);
         });
     });

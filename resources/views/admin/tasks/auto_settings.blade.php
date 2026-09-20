@@ -249,12 +249,12 @@
                                     value="0" min="0">
                             </div>
                   <div class="col-md-3 target-fields d-none mt-2">
-    <label class="form-label small fw-bold text-muted">Lead Provider & %</label>
+    <label class="form-label small fw-bold text-muted">Lead Provider & Count</label>
     <div class="input-group input-group-sm">
         <select name="provider_id" id="providerSelect" class="form-select shadow-none border-primary">
             <option value="">-- Mixed Data --</option>
         </select>
-        <input type="number" name="provider_percent" class="form-control border-primary shadow-none" value="50" min="1" max="100" style="max-width: 65px;" title="Provider Allocation %">
+        <input type="number" name="provider_percent" class="form-control border-primary shadow-none" value="50" min="0" style="max-width: 65px;" title="Provider Lead Count">
     </div>
 </div>
                             <div class="col-md-12 target-fields d-none mt-2">
@@ -349,12 +349,12 @@
                                     class="form-control shadow-none" min="0">
                             </div>
 <div class="col-md-3 edit-target-fields d-none mt-2">
-    <label class="form-label small fw-bold text-muted">Lead Provider & %</label>
+    <label class="form-label small fw-bold text-muted">Lead Provider & Count</label>
     <div class="input-group input-group-sm">
         <select name="provider_id" id="editProviderSelect" class="form-select shadow-none border-warning task-provider-dropdown">
             <option value="">Loading providers...</option>
         </select>
-        <input type="number" name="provider_percent" id="editProviderPercent" class="form-control shadow-none border-warning" value="50" min="1" max="100" style="max-width: 65px;">
+        <input type="number" name="provider_percent" id="editProviderPercent" class="form-control shadow-none border-warning" value="50" min="0" style="max-width: 65px;">
     </div>
 </div>
                             <div class="col-md-12 edit-target-fields d-none">
@@ -915,6 +915,53 @@ function loadUsers() {
                     }
                 });
             }
+
+
+    // Function jo provider stats ko dobara fetch karega
+function fetchProviderStats(providerId, container) {
+    if (!providerId) {
+        container.html('');
+        return;
+    }
+
+    container.html(`<i class="fas fa-spinner fa-spin"></i> Loading stats...`);
+
+    $.ajax({
+        url: apiPrefix + '/provider-stats/' + providerId,
+        type: 'GET',
+        success: function(res) {
+            if(res.success) {
+                let d = res.data;
+                container.html(`
+                    <span class="text-dark fw-bold">Total:</span> ${d.total} | 
+                    <span class="text-success fw-bold">Assigned:</span> ${d.assigned} | 
+                    <span class="text-danger fw-bold">Remaining:</span> ${d.remaining}
+                `);
+            } else {
+                container.text('Failed to load stats');
+            }
+        },
+        error: function() {
+            container.text('Error fetching stats');
+        }
+    });
+}
+
+// Dropdown change hone par trigger ho
+$(document).on('change', '.task-provider-dropdown, #providerSelect, #editProviderSelect', function() {
+    let providerId = $(this).val();
+    let row = $(this).closest('.row, form, .modal-body');
+    let statsContainer = row.find('.provider-stats-hint');
+
+    if (statsContainer.length === 0) {
+        $(this).closest('.input-group, .col-md-2, .col-md-3').append(`
+            <div class="provider-stats-hint small text-muted mt-1" style="font-size: 11px;"></div>
+        `);
+        statsContainer = row.find('.provider-stats-hint');
+    }
+
+    fetchProviderStats(providerId, statsContainer);
+});
             
             // Page load hone par api call karein
             loadAvailableProviders();

@@ -12,12 +12,12 @@
     <x-print-header :company="$company" :branch="$branch" />
     <div class="text-center mb-4 mt-2"><h4 class="text-decoration-underline fw-bold">PROPERTY UNITS & PLOTS</h4><p class="mb-0 text-muted">Generated on: {{ now()->format('d-M-Y h:i A') }}</p></div>
     <table class="table table-bordered table-sm">
-        <thead><tr><th>S.No.</th><th>Unit/Plot No.</th><th>Category</th><th>Area</th><th>East</th><th>West</th><th>North</th><th>South</th><th>Status</th></tr></thead>
-        <tbody>
+       <thead><tr><th>S.No.</th><th>Unit/Plot No.</th><th>Project & Phase</th><th>Category</th><th>Area</th><th>East</th><th>West</th><th>North</th><th>South</th><th>Status</th></tr></thead> <tbody>
             @forelse($propertyUnits as $key => $unit)
             <tr>
                 <td>{{ $key + 1 }}</td>
                 <td class="fw-bold text-primary">{{ $unit->unit_number }}</td>
+                <td><strong class="text-info">{{ $unit->project ? $unit->project->project_name : 'N/A' }}</strong><br><small>{{ $unit->phase ? $unit->phase->phase_name : 'N/A' }}</small></td>
                 <td>{{ $unit->category ? $unit->category->category_name : 'N/A' }}</td>
                 <td>{{ $unit->area ? $unit->area->area_name . ' ' . $unit->area->measurement_unit : 'N/A' }}</td>
                 <td>{{ $unit->boundaries['east'] ?? '-' }}</td>

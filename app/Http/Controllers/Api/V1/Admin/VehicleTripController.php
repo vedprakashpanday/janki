@@ -48,15 +48,9 @@ class VehicleTripController extends Controller
             $date = $request->entry_date;
 
             // 🔥 PERFECT ALLOCATION LOGIC (No designation_name needed)
-            $allocation = SiteAllocation::where('employee_id', $user->id)
-                ->where('status', 'active')
-                ->where(function ($q) use ($date) {
-                    $q->whereNull('start_date')->orWhere('start_date', '<=', $date);
-                })
-                ->where(function ($q) use ($date) {
-                    $q->whereNull('end_date')->orWhere('end_date', '>=', $date);
-                })
-                ->first();
+            $allocation = \App\Models\SiteAllocation::where('employee_id', $userId) // dhyan rakhein ki variable ka naam wahi ho jo pehle tha (jaise $userId ya $employeeId)
+    ->where('status', 'active')
+    ->first();
 
             $supervisor_id = null;
             $pm_id = null;
@@ -144,15 +138,9 @@ class VehicleTripController extends Controller
             $employeeRecord = Employee::find($actualUserId);
             $memberIdToPrint = $employeeRecord ? ($employeeRecord->member_id ?? $employeeRecord->id) : '';
 
-            $allocation = SiteAllocation::where('employee_id', $actualUserId)
-                ->where('status', 'active')
-                ->where(function ($q) use ($date) {
-                    $q->whereNull('start_date')->orWhere('start_date', '<=', $date);
-                })
-                ->where(function ($q) use ($date) {
-                    $q->whereNull('end_date')->orWhere('end_date', '>=', $date);
-                })
-                ->first();
+            $allocation = \App\Models\SiteAllocation::where('employee_id', $userId) // dhyan rakhein ki variable ka naam wahi ho jo pehle tha (jaise $userId ya $employeeId)
+    ->where('status', 'active')
+    ->first();
 
             if ($allocation && is_array($allocation->incharge_types)) {
                 if (in_array('Site Supervisor', $allocation->incharge_types)) {

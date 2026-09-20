@@ -106,6 +106,20 @@
         /* 🔥 NAYA: SL (Short Leave) Color 🔥 */
         .bg-SL { background-color: #e0e7ff; color: #3730a3; border: 1px solid #3730a3; }
 
+        /* 🔥 NAYA: Desktop Sticky Matrix CSS 🔥 */
+        @media (min-width: 1200px) {
+            .table-responsive { max-height: 70vh; overflow-y: auto; overflow-x: auto; }
+            #matrixThead th { position: sticky; top: 0; z-index: 10; border-bottom: 2px solid #D69E2E !important; }
+            
+            /* Sticky Header First 2 Columns */
+            #matrixThead th.sticky-col-1 { left: 0; z-index: 12; background-color: #1A365D; border-right: 1px solid rgba(255,255,255,0.2); }
+            #matrixThead th.sticky-col-2 { left: 40px; z-index: 12; background-color: #1A365D; border-right: 2px solid #D69E2E; }
+            
+            /* Sticky Body First 2 Columns */
+            #matrixTbody td.sticky-col-1 { position: sticky; left: 0; z-index: 9; background-color: #f8f9fa; border-right: 1px solid #dee2e6; }
+            #matrixTbody td.sticky-col-2 { position: sticky; left: 40px; z-index: 9; background-color: #f8f9fa; border-right: 2px solid #D69E2E; }
+        }
+
     </style>
 
     <div class="container-fluid p-0">
@@ -481,8 +495,11 @@
 
                 function renderDesktopTable(matrix, dates) {
                     if (!matrix || matrix.length === 0) return;
+                   // Purane headHtml string ko replace karein:
                     let headHtml =
-                        `<tr><th class="py-3" style="min-width:250px; background-color:#1A365D; color:#fff;">Employee Identity</th>`;
+                        `<tr>
+                            <th class="py-3 text-center sticky-col-1" style="min-width:40px; width:40px; background-color:#1A365D; color:#fff;">#</th>
+                            <th class="py-3 sticky-col-2" style="min-width:250px; background-color:#1A365D; color:#fff;">Employee Identity</th>`;
 
                     let holidayMap = {};
                     dates.forEach(d => {
@@ -521,13 +538,18 @@
                         <th class="text-center bg-info text-white" title="Extra Hours">EH</th> </tr>`;
                     $('#matrixThead').html(headHtml);
 
-                    let bodyHtml = '';
+                  let bodyHtml = '';
+                    let slNo = 1; // 🔥 NAYA COUNTER 🔥
                     matrix.forEach(row => {
                         let emp = row.employee;
                         let stats = row.stats;
+                        
+                        // 🔥 FIX: Sl No Cell & Sticky Classes added 🔥
                         bodyHtml +=
-                            `<tr class="emp-search-row"><td class="bg-light"><div class="fw-bold text-primary">${emp.name}</div><div class="text-muted" style="font-size:10.5px;">EMP: <span class="fw-bold">${emp.member_id}</span> | ${emp.department}</div></td>`;
-
+                            `<tr class="emp-search-row">
+                                <td class="text-center align-middle fw-bold text-muted sticky-col-1">${slNo++}</td>
+                                <td class="bg-light sticky-col-2"><div class="fw-bold text-primary">${emp.name}</div><div class="text-muted" style="font-size:10.5px;">EMP: <span class="fw-bold">${emp.member_id}</span> | ${emp.designation}</div></td>`;
+                                
                         dates.forEach(d => {
                             let dayData = row.dates[d];
                             let isPending = dayData.verification_status === 'pending';

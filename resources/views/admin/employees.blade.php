@@ -412,7 +412,7 @@
                                             class="form-control auto-fill-field" placeholder="Enter Full Name" required>
                                     </div>
                                     <div class="col-md-4">
-                                        <label class="form-label small fw-bold">S/O, D/O, Spouse's Name</label>
+                                        <label class="form-label small fw-bold">S/O, D/O</label>
                                         <input type="text" name="father_spouse_name" id="father_spouse_name"
                                             class="form-control auto-fill-field">
                                     </div>
@@ -453,10 +453,15 @@
                                         </div>
                                     </div>
                                     <div class="col-md-4" id="doa_container" style="display:none;">
-                                        <label class="form-label small fw-bold text-danger">Date of Anniversary</label>
-                                        <input type="date" name="anniversary_date" id="anniversary_date"
-                                            class="form-control auto-fill-field border-danger">
-                                    </div>
+    <label class="form-label small fw-bold text-danger">Date of Anniversary</label>
+    <input type="date" name="anniversary_date" id="anniversary_date" class="form-control auto-fill-field border-danger">
+</div>
+
+<!-- 🔥 NAYA SPOUSE NAME FIELD YAHAN ADD KAREIN 🔥 -->
+<div class="col-md-4" id="spouse_name_container" style="display:none;">
+    <label class="form-label small fw-bold text-primary">Spouse's Name</label>
+    <input type="text" name="spouse_name" id="spouse_name" class="form-control auto-fill-field border-primary" placeholder="Enter Spouse Name">
+</div>
                                     <div class="col-md-4">
                                         <label class="form-label small fw-bold">Nationality<span
                                                 class="text-danger">*</span></label>
@@ -693,9 +698,9 @@
                                             accept=".pdf"></div>
                                 </div>
 
-                                <h6 class="fw-bold mb-3 border-bottom pb-2" style="color: var(--brand-primary);">Service
+                                <h6 class="fw-bold mb-3 border-bottom pb-2 service-status-section" style="color: var(--brand-primary);">Service
                                     Status & Stage</h6>
-                                <div class="row g-3">
+                                <div class="row g-3 service-status-section">
                                     <div class="col-md-3">
                                         <label class="form-label small fw-bold">System Status <span
                                                 class="text-danger">*</span></label>
@@ -728,6 +733,37 @@
                                             <option value="Rehired">Rehired</option>
                                         </select>
                                     </div>
+
+                                    <!-- New Weekly Off Day Column -->
+   <!-- Pehle se maujood Weekly Off Column -->
+    <div class="col-md-3">
+        <label class="form-label small fw-bold text-primary">Weekly Off Day</label>
+        <select class="form-select border-primary auto-fill-field" name="weekly_off_day" id="weekly_off_day">
+            <option value="Sunday">Sunday</option>
+            <option value="Monday">Monday</option>
+            <option value="Tuesday" selected>Tuesday</option>
+            <option value="Wednesday">Wednesday</option>
+            <option value="Thursday">Thursday</option>
+            <option value="Friday">Friday</option>
+            <option value="Saturday">Saturday</option>
+        </select>
+    </div>
+
+    <!-- 🔥 NAYE DATE RANGE FIELDS 🔥 -->
+    <div class="col-md-3">
+        <label class="form-label small fw-bold text-primary">Off Day From</label>
+        <input type="date" name="weekly_off_start_date" id="weekly_off_start_date" class="form-control border-primary auto-fill-field">
+    </div>
+
+    <div class="col-md-3">
+        <label class="form-label small fw-bold text-primary">Off Day To <span class="text-muted" style="font-size:10px;">(Optional)</span></label>
+        <input type="date" name="weekly_off_end_date" id="weekly_off_end_date" class="form-control border-primary auto-fill-field">
+    </div>
+
+    <div class="col-md-3 leave-fields" style="display:none;">
+        <label class="form-label small fw-bold text-danger">Date of Leaving (D.O.L)</label>
+        <input type="date" name="d_o_l" id="d_o_l" class="form-control border-danger auto-fill-field">
+    </div>
 
                                     <div class="col-md-3 leave-fields" style="display:none;">
                                         <label class="form-label small fw-bold text-danger">Date of Leaving (D.O.L)</label>
@@ -1130,6 +1166,10 @@ if (!canViewTable) {
                 $('#transferSectionCard').show();
                 $('#is_transfer_toggle').prop('checked', false).trigger('change');
 
+                // Hide Service section and enforce employee role on insert
+    $('.service-status-section').hide();
+    $('#m_role').val('employee');
+
                 $('#m_company_id, #m_branch_id, #m_department_id, #designation_input').empty().trigger(
                     'change');
 
@@ -1262,6 +1302,9 @@ let tableButtons = [];
             // 🔥 AJAX DATATABLE (Fix: Always set time_scope to 'today') 🔥
             // ==========================================
             table = $('#empTable').DataTable({
+                 language: {
+        infoFiltered: ""
+    },
                 serverSide: true,
                 autoWidth: false,
                 ajax: {
@@ -1512,6 +1555,8 @@ let tableButtons = [];
                         $('#edit_id').val(emp.id);
                         $('#form_method').val('PUT');
                         $('#transferSectionCard').hide();
+
+                        $('.service-status-section').show();
 
                         // 1. Fill basic text/select inputs
                         Object.keys(emp).forEach(key => {
@@ -2283,14 +2328,16 @@ let tableButtons = [];
             }
             $('#full_name, #aadhar_no').on('keyup change', generatePassword);
 
-            $(document).on('click change', 'input[name="marital_status"]', function() {
-                if ($('#m_married').is(':checked')) {
-                    $('#doa_container').slideDown(200);
-                } else {
-                    $('#doa_container').slideUp(200);
-                    $('#anniversary_date').val('');
-                }
-            });
+           $(document).on('click change', 'input[name="marital_status"]', function() {
+    if ($('#m_married').is(':checked')) {
+        // Married hone par Anniversary Date aur Spouse Name dono show honge
+        $('#doa_container, #spouse_name_container').slideDown(200);
+    } else {
+        // Unmarried hone par dono hide honge aur field clear ho jayega
+        $('#doa_container, #spouse_name_container').slideUp(200);
+        $('#anniversary_date, #spouse_name').val('');
+    }
+});
 
             $('#addBankRowBtn').on('click', function() {
                 let newRow = $('.bank-row:first').clone();

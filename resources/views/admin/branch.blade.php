@@ -449,6 +449,9 @@
             $('#mobileExcelBtn').removeClass('d-none');
         }
                 table = $('#branchesTable').DataTable({
+                     language: {
+        infoFiltered: ""
+    },
                     order: [],
                     pageLength: 10,
                     ajax: {

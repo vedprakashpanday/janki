@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Http\Controllers\Api\V1\Admin;
+namespace App\Http\Controllers\Api\V1\Admin; 
 
 use App\Http\Controllers\Controller;
 use App\Models\PropertyCategory;
@@ -11,7 +11,7 @@ class PropertyCategoryApiController extends Controller
     public function index(Request $request)
     {
         $context = $this->getGlobalContext();
-        $query = PropertyCategory::with(['company', 'branch', 'propertyType.phase']);
+        $query = PropertyCategory::with(['company', 'branch', 'project', 'propertyType.phase']);
 
         if (!$context->is_god) {
             $query->where('company_id', $context->company_id);
@@ -62,9 +62,10 @@ class PropertyCategoryApiController extends Controller
                 if (!$context->is_director && $context->branch_id && $type->branch_id != $context->branch_id) continue;
             }
 
-            PropertyCategory::create([
+           PropertyCategory::create([
                 'company_id' => $type->company_id,
                 'branch_id' => $type->branch_id,
+                'project_id' => $type->project_id, // 👈 Project ID added
                 'property_type_id' => $type->id,
                 'category_name' => $request->category_name,
                 'status' => $status,
@@ -78,7 +79,7 @@ class PropertyCategoryApiController extends Controller
         return response()->json(['success' => true, 'message' => $hasDirect ? "Property Category saved for {$insertedCount} type(s)!" : 'Request submitted.']);
     }
 
-    public function update(Request $request, $id)
+   public function update(Request $request, $id)
     {
         $context = $this->getGlobalContext();
         $category = PropertyCategory::findOrFail($id);
@@ -87,8 +88,27 @@ class PropertyCategoryApiController extends Controller
             return response()->json(['success' => false, 'message' => 'Unauthorized Scope!'], 403);
         }
 
-        $request->validate(['category_name' => 'required|string|max:255']);
-        $category->update(['category_name' => $request->category_name]);
+        $request->validate([
+            'category_name' => 'required|string|max:255',
+            'property_type_id' => 'required|array',
+            'status' => 'sometimes|in:active,inactive,pending' // 👈 Status validation
+        ]);
+
+        $typeId = $request->property_type_id[0] ?? null;
+        $type = \App\Models\PropertyType::find($typeId);
+
+        if (!$type) {
+            return response()->json(['success' => false, 'message' => 'Invalid Property Type!'], 400);
+        }
+
+        $category->update([
+            'category_name' => $request->category_name,
+            'company_id' => $type->company_id,
+            'branch_id' => $type->branch_id,
+            'project_id' => $type->project_id, // 👈 Project ID updated
+            'property_type_id' => $type->id,
+            'status' => $request->has('status') ? $request->status : $category->status
+        ]);
 
         return response()->json(['success' => true, 'message' => 'Updated successfully.']);
     }
@@ -109,7 +129,7 @@ class PropertyCategoryApiController extends Controller
         $context = $this->getGlobalContext();
         if (!$context) return abort(401, 'Unauthorized Access.');
 
-        $query = PropertyCategory::with(['company', 'branch', 'propertyType.phase']);
+        $query = PropertyCategory::with(['company', 'branch', 'project', 'propertyType.phase']);
         if (!$context->is_god) {
             $query->where('company_id', $context->company_id);
             if (!$context->is_director && $context->branch_id) $query->where('branch_id', $context->branch_id);
@@ -133,7 +153,7 @@ class PropertyCategoryApiController extends Controller
         $context = $this->getGlobalContext();
         if (!$context) return abort(401, 'Unauthorized Access.');
 
-        $query = PropertyCategory::with(['company', 'branch', 'propertyType.phase']);
+        $query = PropertyCategory::with(['company', 'branch', 'project', 'propertyType.phase']);
         if (!$context->is_god) {
             $query->where('company_id', $context->company_id);
             if (!$context->is_director && $context->branch_id) $query->where('branch_id', $context->branch_id);

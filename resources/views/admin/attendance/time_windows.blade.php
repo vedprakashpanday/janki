@@ -48,9 +48,15 @@
                 <h4 class="fw-bold mb-0 text-primary"><i class="fas fa-clock me-2"></i> Attendance Time Windows</h4>
                 <p class="text-muted small mb-0 d-none d-md-block">Manage Check-in / Check-out boundaries & Late Cutoffs.</p>
             </div>
-            <button class="btn btn-primary fw-bold shadow-sm" data-bs-toggle="modal" data-bs-target="#addModal">
-                <i class="fas fa-plus-circle me-1"></i> Add / Request
-            </button>
+            <div>
+                <!-- 🔥 NAYA: Early Duty Off Button -->
+                <button class="btn btn-warning fw-bold shadow-sm me-2 text-dark" data-bs-toggle="modal" data-bs-target="#earlyOffModal">
+                    <i class="fas fa-bell me-1"></i> Early Duty Off
+                </button>
+                <button class="btn btn-primary fw-bold shadow-sm" data-bs-toggle="modal" data-bs-target="#addModal">
+                    <i class="fas fa-plus-circle me-1"></i> Add / Request
+                </button>
+            </div>
         </div>
 
         <div class="card shadow-sm border-0 mb-3" style="border-radius: 12px; background: #fff;">
@@ -314,6 +320,38 @@
             </div>
         </div>
     </div>
+
+    <!-- EARLY DUTY OFF MODAL -->
+<div class="modal fade" id="earlyOffModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header bg-warning">
+                <h6 class="modal-title fw-bold text-dark"><i class="fas fa-bell me-2"></i> Declare Early Duty Off</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form id="earlyOffForm">
+                <div class="modal-body p-4 bg-light">
+                    <p class="small text-muted mb-3">This will allow employees of the selected location to punch out immediately without facing any minimum-hour penalty.</p>
+                    <div class="mb-3">
+                        <label class="small fw-bold text-dark">Select Location</label>
+                        <select class="form-select border-warning" id="early_location_id" required>
+                            <!-- Options JS se aayengi -->
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="small fw-bold text-dark">Select Date</label>
+                        <input type="date" class="form-control border-warning fw-bold" id="early_date" required>
+                    </div>
+                </div>
+                <div class="modal-footer bg-white border-top-0">
+                    <button type="submit" class="btn btn-warning text-dark fw-bold w-100 shadow-sm" id="btnSubmitEarlyOff">
+                        <i class="fas fa-bullhorn me-1"></i> Announce & Notify Employees
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
 @endsection
 
 @push('scripts')
@@ -712,6 +750,45 @@
                     }
                 });
             };
+
+
+            // Dropdown options populate for Early Duty Off
+$('#earlyOffModal').on('show.bs.modal', function () {
+    let today = new Date().toISOString().split('T')[0];
+    $('#early_date').val(today);
+    $('#early_location_id').html($('#filterLocation').html()); // Filter wale options copy kar liye
+});
+
+// Submit Form
+$('#earlyOffForm').submit(function(e) {
+    e.preventDefault();
+    let btn = $('#btnSubmitEarlyOff');
+    let originalText = btn.html();
+    btn.html('<i class="fas fa-spinner fa-spin"></i> Processing...').prop('disabled', true);
+
+    $.ajax({
+        url: '/api/v1/attendance-time-windows/early-off', // Ensure yeh route api.php me declareEarlyOff pe point kare
+        type: 'POST',
+        headers: { 'Authorization': 'Bearer ' + token },
+        data: {
+            date: $('#early_date').val(),
+            location_id: $('#early_location_id').val()
+        },
+        success: function(res) {
+            Swal.fire('Success!', res.message, 'success');
+            $('#earlyOffModal').modal('hide');
+            $('#earlyOffForm')[0].reset();
+        },
+        error: function(xhr) {
+            Swal.fire('Error', xhr.responseJSON ? xhr.responseJSON.message : 'Error declaring early off', 'error');
+        },
+        complete: function() {
+            btn.html(originalText).prop('disabled', false);
+        }
+    });
+});
+
+
         });
     </script>
 @endpush

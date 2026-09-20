@@ -630,6 +630,9 @@ const apiToken = localStorage.getItem('emp_token') || localStorage.getItem('admi
 
             // 1. DataTables (Server-side + Excel All Data Trick)
             let table = $('#vendorTable').DataTable({
+                language: {
+        infoFiltered: ""
+    },
                 processing: true,
                 serverSide: true,
                 ajax: {

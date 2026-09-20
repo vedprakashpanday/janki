@@ -181,10 +181,21 @@ class LetterheadController extends Controller
         return response()->json(['status' => 'success', 'message' => 'Letterhead Rejected!']);
     }
 
+  // ========================================================
+    // 🔥 APPROVE / REJECT / BULK DELETE (WITH NOTICE SYNC FIX)
+    // ========================================================
+    
     public function destroy($id)
     {
-        Letterhead::findOrFail($id)->delete();
-        return response()->json(['status' => 'success', 'message' => 'Deleted successfully']);
+        $letterhead = Letterhead::findOrFail($id);
+        
+        // 🔥 NAYA FIX: Letterhead delete hone par uska Notice bhi automatically delete hoga
+        if ($letterhead->ref_no) {
+            \App\Models\Notice::where('content', 'LIKE', '%' . $letterhead->ref_no . '%')->delete();
+        }
+        
+        $letterhead->delete();
+        return response()->json(['status' => 'success', 'message' => 'Deleted successfully from Letterheads & Notice Board']);
     }
 
     public function bulkDelete(Request $request)
@@ -194,10 +205,17 @@ class LetterheadController extends Controller
             return response()->json(['status' => 'error', 'message' => 'No letterheads selected!'], 400);
         }
 
-        Letterhead::whereIn('id', $ids)->delete();
-        return response()->json(['status' => 'success', 'message' => 'Selected letterheads deleted successfully!']);
-    }
+        // 🔥 NAYA FIX: Bulk delete me bhi sabhi notices delete honge
+        $letterheads = Letterhead::whereIn('id', $ids)->get();
+        foreach ($letterheads as $lh) {
+            if ($lh->ref_no) {
+                \App\Models\Notice::where('content', 'LIKE', '%' . $lh->ref_no . '%')->delete();
+            }
+        }
 
+        Letterhead::whereIn('id', $ids)->delete();
+        return response()->json(['status' => 'success', 'message' => 'Selected letterheads & their notices deleted successfully!']);
+    }
     // ========================================================
     // 🔥 7 TABLES SEARCH (WITH DIRECTORS & CEOS)
     // ========================================================
@@ -258,14 +276,14 @@ class LetterheadController extends Controller
     }
 
   // ========================================================
-    // 🔥 SEND TO NOTICE BOARD & SMART NOTIFICATION ROUTING
+    // 🔥 SEND TO NOTICE BOARD (WITH DUAL FORMAT FORMATTER)
     // ========================================================
     public function sendToNoticeBoard(Request $request)
     {
         try {
             $ids = $request->ids;
-            // Frontend se aane wala reply choice (default 0 agar na aaye toh)
             $requiresReply = $request->input('requires_reply', 0); 
+            $sendType = $request->input('send_type', 'digital'); // 'digital' or 'uploaded'
 
             if (empty($ids)) {
                 return response()->json(['status' => 'error', 'message' => 'No letterheads selected!'], 400);
@@ -275,9 +293,48 @@ class LetterheadController extends Controller
             $sentCount = 0;
 
             foreach ($letterheads as $letterhead) {
+                // ==========================================
+                // 🔥 SMART CONTENT FORMATTER
+                // ==========================================
+                $noticeContent = '';
+
+                if ($sendType === 'uploaded') {
+                    if (empty($letterhead->signed_file_path)) {
+                        return response()->json(['status' => 'error', 'message' => "No signed copy uploaded for Ref: {$letterhead->ref_no}. Please upload it first."], 400);
+                    }
+                    
+                    $fileUrl = asset($letterhead->signed_file_path);
+                    $ext = strtolower(pathinfo($letterhead->signed_file_path, PATHINFO_EXTENSION));
+                    
+                    if ($ext === 'pdf') {
+                        $noticeContent = '<iframe src="' . $fileUrl . '" style="width: 100%; height: 75vh; border: none; border-radius: 8px;"></iframe>';
+                    } else {
+                        $noticeContent = '<div class="text-center"><img src="' . $fileUrl . '" class="img-fluid rounded border shadow-sm" alt="Signed Letterhead"></div>';
+                    }
+                } else {
+                    // DIGITAL HTML FORMAT (With Ref No, Date, and Note)
+                   // DIGITAL HTML FORMAT (Perfect Alignment for Letterhead)
+                    $formattedDate = \Carbon\Carbon::parse($letterhead->letter_date)->format('d/m/Y');
+                    $subjectText = strtoupper($letterhead->subject ?: 'OFFICIAL COMMUNICATION');
+                    
+                    $header = '<div class="letterhead-wrapper">
+                                <div style="display: flex; justify-content: space-between; margin-bottom: 25px; font-family: Arial, sans-serif; font-weight: bold; font-size: 15px; color: #000;">
+                                    <div>Ref No : ' . $letterhead->ref_no . '</div>
+                                    <div>Date : ' . $formattedDate . '</div>
+                                </div>
+                                <div style="text-align: center; margin-bottom: 25px;">
+                                    <h3 style="text-decoration: underline; font-weight: bold; color: #000; margin: 0; display: inline-block;">' . $subjectText . '</h3>
+                                </div>
+                               </div>';
+                    
+                    $footer = '<div style="margin-top: 50px; padding-top: 15px; border-top: 2px dashed #cbd5e1; font-size: 13px; color: #64748b; text-align: justify; font-family: Arial, sans-serif;">
+                                <strong>Note:</strong> This document is issued strictly for the use of authorized company employees/members only. It shall not be deemed legally valid or enforceable without the physical signature of an authorized signatory and the official company seal.
+                               </div>';
+                    
+                    $noticeContent = $header . $letterhead->message . $footer;
+                }
+
                 $empCode = strtolower(trim($letterhead->emp_code));
-                
-                // Skip if Manual (no specific target)
                 if ($empCode === 'manual') continue;
 
                 $targetAudience = 'individual';
@@ -285,7 +342,7 @@ class LetterheadController extends Controller
                 $entityId = null;
                 $notifyUsers = collect();
 
-                // 1. Audience & User Mapping Logic 
+                // Audience Mapping Logic
                 if ($empCode === 'all employees' || $empCode === 'all') {
                     $targetAudience = 'employee';
                     $notifyUsers = \App\Models\Employee::where('emp_status', 'active')->get();
@@ -299,47 +356,34 @@ class LetterheadController extends Controller
                     $targetAudience = 'super_admin';
                     $notifyUsers = \App\Models\SuperAdmin::where('status', 'active')->get();
                 } else {
-                    // Specific Individual
                     $targetAudience = 'individual';
                     $entityId = $letterhead->emp_code;
                     
-                    // Cascade search to find Exact User Model & assign entity_type
                     $user = \App\Models\Employee::where('member_id', $letterhead->emp_code)->first();
-                    if ($user) {
-                        $entityType = 'employee';
-                        $notifyUsers->push($user);
-                    } else {
+                    if ($user) { $entityType = 'employee'; $notifyUsers->push($user); }
+                    else {
                         $user = \App\Models\Member::where('member_id', $letterhead->emp_code)->first();
-                        if ($user) {
-                            $entityType = 'member';
-                            $notifyUsers->push($user);
-                        } else {
+                        if ($user) { $entityType = 'member'; $notifyUsers->push($user); }
+                        else {
                             $user = \App\Models\Customer::where('customer_id', $letterhead->emp_code)->first();
-                            if ($user) {
-                                $entityType = 'customer';
-                                $notifyUsers->push($user);
-                            } else {
+                            if ($user) { $entityType = 'customer'; $notifyUsers->push($user); }
+                            else {
                                 $user = \App\Models\Director::where('director_id', $letterhead->emp_code)->first();
-                                if ($user) {
-                                    $entityType = 'director';
-                                    $notifyUsers->push($user);
-                                } else {
+                                if ($user) { $entityType = 'director'; $notifyUsers->push($user); }
+                                else {
                                     $user = \App\Models\SuperAdmin::where('ceo_id', $letterhead->emp_code)->first();
-                                    if ($user) {
-                                        $entityType = 'super_admin';
-                                        $notifyUsers->push($user);
-                                    }
+                                    if ($user) { $entityType = 'super_admin'; $notifyUsers->push($user); }
                                 }
                             }
                         }
                     }
                 }
 
-                // 2. Create Notice Record
+                // Create Notice Record
                 $notice = \App\Models\Notice::create([
                     'title' => $letterhead->subject ?: 'Official Letterhead - ' . $letterhead->ref_no,
                     'notice_date' => $letterhead->letter_date,
-                    'content' => $letterhead->message,
+                    'content' => $noticeContent, // 🔥 Formatted Content Goes Here
                     'target_audience' => $targetAudience,
                     'entity_type' => $entityType,
                     'entity_id' => $entityId,
@@ -348,28 +392,20 @@ class LetterheadController extends Controller
                     'target_branch_id' => $letterhead->branch_id,
                     'status' => 'active',
                     'created_by' => auth()->id() ?? 1,
-                    // 🔥 DIALOG WALI VALUE YAHAN BIND HOGI
                     'requires_reply' => $requiresReply 
                 ]);
 
-                // 3. Smart Notification Dispatcher (Direct DB insert)
+                // Notification Dispatcher
                 $now = now();
                 $notificationsData = [];
 
                 foreach ($notifyUsers as $nu) {
                     $modelType = get_class($nu);
-                    
-                    // SMART URL ROUTING BASED ON MODEL TYPE
-                    $userPortalUrl = '/admin/my-notices'; // Default Fallback
-                    if ($modelType === 'App\Models\Employee') {
-                        $userPortalUrl = '/employee/my-notices';
-                    } elseif ($modelType === 'App\Models\Member') {
-                        $userPortalUrl = '/member/my-notices';
-                    } elseif ($modelType === 'App\Models\Customer') {
-                        $userPortalUrl = '/customer/my-notices';
-                    } elseif ($modelType === 'App\Models\Director' || $modelType === 'App\Models\SuperAdmin') {
-                        $userPortalUrl = '/admin/my-notices';
-                    }
+                    $userPortalUrl = '/admin/my-notices'; 
+                    if ($modelType === 'App\Models\Employee') $userPortalUrl = '/employee/my-notices';
+                    elseif ($modelType === 'App\Models\Member') $userPortalUrl = '/member/my-notices';
+                    elseif ($modelType === 'App\Models\Customer') $userPortalUrl = '/customer/my-notices';
+                    elseif ($modelType === 'App\Models\Director' || $modelType === 'App\Models\SuperAdmin') $userPortalUrl = '/admin/my-notices';
 
                     $notificationsData[] = [
                         'id' => \Illuminate\Support\Str::uuid()->toString(),
@@ -395,13 +431,12 @@ class LetterheadController extends Controller
                         \Illuminate\Support\Facades\DB::table('notifications')->insert($chunk);
                     }
                 }
-
                 $sentCount++;
             }
 
             return response()->json([
                 'status' => 'success', 
-                'message' => "Successfully sent {$sentCount} letterhead(s) to the Notice Board!"
+                'message' => "Successfully dispatched {$sentCount} letterhead(s) to the Notice Board!"
             ]);
 
         } catch (\Exception $e) {
@@ -411,6 +446,7 @@ class LetterheadController extends Controller
             ], 500);
         }
     }
+
     public function printPreview($id)
     {
         $letterhead = \App\Models\Letterhead::with('branch', 'company')->findOrFail($id);
@@ -520,4 +556,48 @@ class LetterheadController extends Controller
 
         return view('admin.print_letterhead', compact('records', 'companyForHeader', 'branchForHeader'));
     }
+
+    // ========================================================
+    // 🔥 UPLOAD SIGNED COPY (PDF/JPG/PNG) - MAX 500KB
+    // ========================================================
+    public function uploadSignedCopy(Request $request, $id)
+    {
+        // 512 KB = approx 500KB limit
+        $request->validate([
+            'signed_file' => 'required|mimes:pdf,jpg,jpeg,png|max:512', 
+        ], [
+            'signed_file.max' => 'File size must not exceed 500 KB.',
+            'signed_file.mimes' => 'Only PDF, JPG, or PNG files are allowed.'
+        ]);
+
+        $letterhead = \App\Models\Letterhead::findOrFail($id);
+
+        if ($request->hasFile('signed_file')) {
+            $file = $request->file('signed_file');
+            $filename = 'signed_' . $id . '_' . time() . '.' . $file->getClientOriginalExtension();
+            
+            // Create folder if not exists
+            $destinationPath = public_path('uploads/letterheads/signed');
+            if (!file_exists($destinationPath)) {
+                mkdir($destinationPath, 0777, true);
+            }
+
+            $file->move($destinationPath, $filename);
+            
+            // DB Update
+            $letterhead->update(['signed_file_path' => 'uploads/letterheads/signed/' . $filename]);
+
+            return response()->json([
+                'status' => 'success', 
+                'message' => 'Signed copy uploaded successfully!', 
+                'path' => asset($letterhead->signed_file_path)
+            ]);
+        }
+
+        return response()->json(['status' => 'error', 'message' => 'No file selected!'], 400);
+    }
+
+
+
+
 }

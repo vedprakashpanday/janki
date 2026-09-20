@@ -13,30 +13,23 @@ use Illuminate\Support\Facades\DB;
 class SiteEntryController extends Controller
 {
  // 🔥 FIX 1: Admin Tab Fix
-    public function getAllowedCategories()
+public function getAllowedCategories()
     {
         $context = $this->getGlobalContext();
-        $today = now()->format('Y-m-d');
         
-        // God Mode & Admin ko "Vehicle Trip Slip" pakka dikhega
+        // God Mode & Admin ko saari categories dikhengi
         if ($context->is_god || $context->is_director || in_array(auth()->user()->email, ['admin@jankivilla.com'])) {
             $fallbackAllocation = \App\Models\SiteAllocation::latest()->first(); 
             return response()->json([
                 'status' => 'success', 
-                // Ye array update kiya hai taaki Project Name hate aur Trip Slip dikhe
                 'data' => ['Labour', 'Construction Equipment Vehicle', 'Goods Carrier', 'Material', 'Other Expenses', 'Vehicle Trip Slip'],
                 'allocation_id' => $fallbackAllocation ? $fallbackAllocation->id : 1
             ]);
         }
 
+        // 🔥 FIX: Start date aur End date ki queries yahan se hata di gayi hain
         $allocation = \App\Models\SiteAllocation::where('employee_id', auth()->user()->id)
-            ->where('status', 'active')
-            ->where(function($q) use ($today) {
-                $q->whereNull('start_date')->orWhere('start_date', '<=', $today);
-            })
-            ->where(function($q) use ($today) {
-                $q->whereNull('end_date')->orWhere('end_date', '>=', $today);
-            })
+            ->where('status', 'active') // ⚠️ Dhyan dein: Allocation ka status 'active' hona zaroori hai
             ->latest() 
             ->first();
 

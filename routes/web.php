@@ -6,6 +6,8 @@ use App\Http\Controllers\Admin\CompanyWebController;
 use App\Http\Controllers\Admin\CustomerWebController;
 use App\Http\Controllers\Api\V1\Admin\InterestedCustomerController;
 use App\Http\Controllers\Api\V1\Admin\MemberController;
+use App\Http\Controllers\Api\V1\Employee\TelecallingController;
+
 
 
 
@@ -20,12 +22,11 @@ use App\Http\Controllers\Api\V1\Admin\MemberController;
 // ==========================================
 // 1. PUBLIC ROUTES & REDIRECTS
 // ==========================================
+
 Route::get('/', function () {
-  //return view('coming_soon');
     return view('welcome');
 });
 
-// Naye About Pages ke routes yahan add karein
 Route::get('/about-company', function () {
     return view('about-company'); 
 })->name('about.company');
@@ -34,6 +35,14 @@ Route::get('/about-director', function () {
     return view('about-director');
 })->name('about.director');
 
+// 🔥 NAYE PUBLIC ROUTES FOR PRIVACY & TERMS 🔥
+Route::get('/privacy-policy', function () {
+    return view('privacy'); 
+})->name('privacy.policy');
+
+Route::get('/terms', function () {
+    return view('terms'); 
+})->name('terms.conditions');
 Route::get('/employee-print', [\App\Http\Controllers\Api\V1\Admin\EmployeeController::class, 'printPage'])->name('employee.print');
 
 Route::get('/adm', function () {
@@ -175,17 +184,45 @@ Route::get('/interested-leads', function () {
         return view('admin.member_designations');
     })->name('member_designations');
 
-    Route::get('/agents', function () {
-        return view('admin.agent');
-    })->name('agents');
+    // Daily View (Current Date)
+Route::get('/agents', function () {
+    return view('admin.agent_daily', ['view_type' => 'daily']);
+})->name('agents.index');
 
-    Route::get('/landowners', function () {
-        return view('admin.landowners');
-    })->name('landowners');
+// Directory View (All Time)
+Route::get('/agents-directory', function () {
+    return view('admin.agent_directory', ['view_type' => 'directory']);
+})->name('agents.directory');
 
+    // Daily View (Current Date)
+Route::get('/landowners', function () {
+    return view('admin.landowners.index', ['view_type' => 'daily']);
+})->name('landowners.index');
+
+// Directory View (All Time)
+Route::get('/landowners-directory', function () {
+    return view('admin.landowners.directory', ['view_type' => 'directory']);
+})->name('landowners.directory');
+
+// Single Row Print Route
+Route::get('/landowners/print/{id}', [\App\Http\Controllers\Api\V1\Admin\LandownerController::class, 'printPreview'])->name('landowners.print');
+
+// 🔥 NAYA: List (Puri Table) Print Route 🔥
+Route::get('/landowners/print-list', [\App\Http\Controllers\Api\V1\Admin\LandownerController::class, 'printList'])->name('landowners.print_list');
+
+   // 🟢 Vendors / Landowners UI Routes
+    
+    // 1. Daily View (Sirf current date ka data)
     Route::get('/vendors', function () {
-        return view('admin.vendors');
-    })->name('vendors');
+        // Hum resources/views/admin/vendors/ folder me index.blade.php banayenge
+        return view('admin.vendors.index'); 
+    })->name('vendors.index');
+
+    // 2. Directory View (All-time data)
+    Route::get('/vendors-directory', function () {
+        // Same folder me directory.blade.php banayenge
+        return view('admin.vendors.directory'); 
+    })->name('vendors.directory');
 
     // 🟢 HR & Users
     Route::get('/employees', function () {
@@ -503,7 +540,9 @@ Route::get('/debug-stats', [App\Http\Controllers\Api\V1\Employee\TelecallingCont
 Route::get('/property-categories/print', [\App\Http\Controllers\Api\V1\Admin\PropertyCategoryApiController::class, 'printPreview'])->name('property_categories.print');
 Route::get('/property-categories/export', [\App\Http\Controllers\Api\V1\Admin\PropertyCategoryApiController::class, 'exportExcel'])->name('property_categories.export');
 
-
+Route::get('/map-entities', function () { 
+    return view('admin.map_entities.index'); 
+})->name('map_entities.index');
 
 
 Route::get('/property-areas', function () { return view('admin.property_areas.index'); })->name('property_areas.index');
@@ -557,6 +596,87 @@ Route::get('/stocks/print', [\App\Http\Controllers\Api\V1\Admin\StockApiControll
     })->name('stock_entry');
 
   Route::get('/signatory-master', [\App\Http\Controllers\Admin\SignatoryMasterWebController::class, 'index'])->name('admin.signatory_master');
+
+Route::get('/property-sub-types', function () { return view('admin.property_sub_types.index'); })->name('property_sub_types.index');
+
+
+// 🟢 BOOKING MODULE UI
+Route::get('/bookings/create', function () {
+    return view('admin.bookings.create'); 
+})->name('bookings.create');
+
+// 🔥 YEH NAYI LINE ADD KARNI HAI 🔥
+Route::get('/bookings/convert', function () {
+    return view('admin.bookings.convert'); 
+})->name('bookings.convert');
+
+Route::get('/bookings', function () {
+    return view('admin.bookings.index');
+});
+
+// 1. Daily View (Today's Data Only)
+    Route::get('/payments/collect', function() { 
+        return view('admin.payments.collect', ['view_type' => 'daily']); 
+    })->name('payments.collect');
+
+    // 2. Directory View (All-Time Data)
+    Route::get('/payments/directory', function() { 
+        return view('admin.payments.collect', ['view_type' => 'directory']); 
+    })->name('payments.directory');
+
+// 3. 🔥 THE MISSING PRINT ROUTE 🔥
+    Route::get('/payments/print/{id}', [\App\Http\Controllers\Api\V1\Admin\PaymentApiController::class, 'printPreview'])->name('payments.print');
+
+Route::get('/customer-passbook', function () {
+    return view('admin.payments.passbook'); 
+})->name('customer_passbook');
+
+
+Route::get('/financial-rules', function () {
+    return view('admin.financial_rules.index'); 
+})->name('financial_rules');
+
+
+    
+// routes/web.php
+Route::get('/role-manager/privileged-access', function () {
+    return view('admin.role_manager.privileged_access');
+})->name('roles.privileged_access');
+
+
+// Project UI Routes
+Route::get('/projects', [\App\Http\Controllers\Admin\ProjectWebController::class, 'index'])->name('projects.index');
+Route::get('/projects/print', [\App\Http\Controllers\Admin\ProjectWebController::class, 'print'])->name('projects.print');
+
+Route::get('/reports/email-sender', [TelecallingController::class, 'showEmailSender'])->name('reports.email_sender');
+Route::post('/reports/send-email-now', [TelecallingController::class, 'sendDailyReportEmail'])->name('reports.send_email_now');
+
+Route::get('/my-alerts', function () {
+    return view('employee.my_alerts');
+});
+
+
+// Travel Allowance Export & Print Routes
+Route::get('travel-allowances/export-excel', [\App\Http\Controllers\Api\V1\Admin\TravelAllowanceApiController::class, 'exportExcel']);
+Route::get('travel-allowances/print-report', [\App\Http\Controllers\Api\V1\Admin\TravelAllowanceApiController::class, 'printReport']);
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 

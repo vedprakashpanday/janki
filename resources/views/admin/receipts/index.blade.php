@@ -390,6 +390,9 @@
 
         function initDataTablesEngine() {
             $('#receiptsDataTable').DataTable({
+                language: {
+        infoFiltered: ""
+    },
                 processing: true,
                 serverSide: true,
                 responsive: false,

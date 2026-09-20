@@ -10,8 +10,8 @@ class PropertyChargeApiController extends Controller
 {
     public function index(Request $request)
     {
-        $context = $this->getGlobalContext();
-        $query = PropertyCharge::with(['company', 'branch', 'phase']);
+        $context = $this->getGlobalContext(); 
+        $query = PropertyCharge::with(['company', 'branch', 'project', 'phase.project']);
 
         if (!$context->is_god) {
             $query->where('company_id', $context->company_id);
@@ -62,6 +62,7 @@ class PropertyChargeApiController extends Controller
             PropertyCharge::create([
                 'company_id' => $phase->company_id,
                 'branch_id' => $phase->branch_id,
+                'project_id' => $phase->project_id,
                 'phase_id' => $phase->id,
                 'charge_name' => $request->charge_name,
                 'charge_percentage' => $request->charge_percentage,
@@ -75,7 +76,7 @@ class PropertyChargeApiController extends Controller
         return response()->json(['success' => true, 'message' => $hasDirect ? "Charge saved for {$insertedCount} phase(s)!" : 'Request submitted.']);
     }
 
-    public function update(Request $request, $id)
+   public function update(Request $request, $id)
     {
         $context = $this->getGlobalContext();
         $charge = PropertyCharge::findOrFail($id);
@@ -84,10 +85,15 @@ class PropertyChargeApiController extends Controller
 
         $request->validate([
             'charge_name' => 'required|string|max:255',
-            'charge_percentage' => 'required|numeric|min:0|max:100'
+            'charge_percentage' => 'required|numeric|min:0|max:100',
+            'status' => 'sometimes|in:active,inactive,pending'
         ]);
         
-        $charge->update($request->only(['charge_name', 'charge_percentage']));
+        $charge->update([
+            'charge_name' => $request->charge_name,
+            'charge_percentage' => $request->charge_percentage,
+            'status' => $request->has('status') ? $request->status : $charge->status
+        ]);
         return response()->json(['success' => true, 'message' => 'Updated successfully.']);
     }
 
@@ -101,7 +107,7 @@ class PropertyChargeApiController extends Controller
         if ($request->has('token')) { $token = \Laravel\Sanctum\PersonalAccessToken::findToken($request->token); if ($token) auth()->setUser($token->tokenable); }
         $context = $this->getGlobalContext(); if (!$context) return abort(401, 'Unauthorized Access.');
 
-        $query = PropertyCharge::with(['company', 'branch', 'phase']);
+        $query = PropertyCharge::with(['company', 'branch', 'project', 'phase.project']);
         if (!$context->is_god) { $query->where('company_id', $context->company_id); if (!$context->is_director && $context->branch_id) $query->where('branch_id', $context->branch_id); }
 
         $propertyCharges = $query->latest()->get();
@@ -115,7 +121,7 @@ class PropertyChargeApiController extends Controller
         if ($request->has('token')) { $token = \Laravel\Sanctum\PersonalAccessToken::findToken($request->token); if ($token) auth()->setUser($token->tokenable); }
         $context = $this->getGlobalContext(); if (!$context) return abort(401, 'Unauthorized Access.');
 
-        $query = PropertyCharge::with(['company', 'branch', 'phase']);
+        $query = PropertyCharge::with(['company', 'branch', 'project', 'phase.project']);
         if (!$context->is_god) { $query->where('company_id', $context->company_id); if (!$context->is_director && $context->branch_id) $query->where('branch_id', $context->branch_id); }
 
         $propertyCharges = $query->latest()->get();

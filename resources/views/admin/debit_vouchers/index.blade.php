@@ -554,6 +554,9 @@
 
                 // DataTable Initialization with Scoping & RBAC Buttons
                 table = $('#dvDataTable').DataTable({
+                     language: {
+        infoFiltered: ""
+    },
                     processing: true,
                     serverSide: true,
                     ajax: {

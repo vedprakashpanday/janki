@@ -483,6 +483,9 @@
             }
 
             dataTable = $('#bankDetailsTable').DataTable({
+                language: {
+        infoFiltered: ""
+    },
                 ajax: {
                     url: apiUrl,
                     dataSrc: ''

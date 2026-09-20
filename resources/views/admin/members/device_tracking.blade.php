@@ -319,6 +319,9 @@
                 }
 
                 exportTable = $('#hiddenExportTable').DataTable({
+                    language: {
+        infoFiltered: ""
+    },
                     dom: 'B', // Only Buttons, No Search/Pagination Needed here
                     buttons: [{
                             extend: 'excelHtml5',

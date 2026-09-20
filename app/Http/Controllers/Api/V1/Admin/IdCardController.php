@@ -144,13 +144,34 @@ class IdCardController extends Controller
             // Agar designation_id null hai but purana text designation majood hai toh usko fallback bana do
             $designationName = $userArr['designation'];
         }
+// 🔥 NAYA FIX: Female aur Married check karke Spouse Name aur Label decide karo 🔥
+        $gender = strtolower(trim($userArr['gender'] ?? ''));
+        $maritalStatus = strtolower(trim($userArr['marital_status'] ?? ''));
         
+        $relationLabel = "Father's Name";
+        // Default father name setup
+        $relationName = $isEmployee ? ($userArr['father_spouse_name'] ?? '') : ($userArr['so_do_name'] ?? $userArr['father_spouse_name'] ?? '');
+
+        // LOGIC: Agar gender 'female' hai YA spouse_name me koi data enter kiya gaya hai, aur status 'married' hai
+        if (($gender === 'female' || !empty($userArr['spouse_name'])) && $maritalStatus === 'married') {
+            
+            $relationLabel = "Spouse's Name";
+            
+            // Jo naya column database me banaya hai wahan se naam uthayega
+            if (!empty($userArr['spouse_name'])) {
+                $relationName = $userArr['spouse_name'];
+            }
+        }
+
         $data = [
             'id' => $id,
             'name' => $isEmployee ? ($userArr['full_name'] ?? '') : ($userArr['member_name'] ?? $userArr['full_name'] ?? ''),
-            'father_name' => $isEmployee ? ($userArr['father_spouse_name'] ?? '') : ($userArr['so_do_name'] ?? $userArr['father_spouse_name'] ?? ''),
-            'designation' => $designationName, // 🔥 Updated Variable Passed Here
+            // 👇 Yahan Naya relationLabel aur relationName set ho raha hai
+            'relation_label' => $relationLabel,
+            'father_name' => $relationName,
+            'designation' => $designationName,
             'dob' => $isEmployee ? ($userArr['dob'] ?? '') : ($userArr['dob'] ?? $userArr['date_of_birth'] ?? ''),
+            // ID cards parameters omitted for security
             'aadhar' => $isEmployee ? ($userArr['aadhar_no'] ?? '') : ($userArr['aadhar_no'] ?? $userArr['aadhar_number'] ?? ''),
             'blood_group' => $userArr['blood_group'] ?? 'N/A',
             'photo' => $userArr['passport_photo'] ?? $userArr['photo'] ?? null,

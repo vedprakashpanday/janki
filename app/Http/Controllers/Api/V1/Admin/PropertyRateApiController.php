@@ -11,7 +11,7 @@ class PropertyRateApiController extends Controller
     public function index(Request $request)
     {
         $context = $this->getGlobalContext();
-        $query = PropertyRate::with(['company', 'branch', 'area.category.propertyType.phase']);
+        $query = PropertyRate::with(['company', 'branch', 'project','area.category.propertyType.phase']);
 
         if (!$context->is_god) {
             $query->where('company_id', $context->company_id);
@@ -64,10 +64,12 @@ class PropertyRateApiController extends Controller
                 if (!$context->is_director && $context->branch_id && $area->branch_id != $context->branch_id) continue;
             }
 
-            PropertyRate::create([
+         PropertyRate::create([
                 'company_id' => $area->company_id,
                 'branch_id' => $area->branch_id,
+                'project_id' => $area->project_id, // 👈 Project ID added
                 'property_area_id' => $area->id,
+                'property_sub_type_id' => $request->property_sub_type_id,
                 'rate_amount' => $request->rate_amount,
                 'start_date' => $request->start_date,
                 'end_date' => $request->end_date,
@@ -82,7 +84,7 @@ class PropertyRateApiController extends Controller
         return response()->json(['success' => true, 'message' => $hasDirect ? "Rate saved for {$insertedCount} area(s)!" : 'Request submitted.']);
     }
 
-    public function update(Request $request, $id)
+   public function update(Request $request, $id)
     {
         $context = $this->getGlobalContext();
         $rate = PropertyRate::findOrFail($id);
@@ -92,15 +94,26 @@ class PropertyRateApiController extends Controller
         }
 
         $request->validate([
+            'property_area_id' => 'required|array', // Area edit handling
             'rate_amount' => 'required|numeric|min:0',
             'start_date' => 'required|date',
-            'end_date' => 'nullable|date|after_or_equal:start_date'
+            'end_date' => 'nullable|date|after_or_equal:start_date',
+            'status' => 'sometimes|in:active,inactive,pending' // 👈 Status added
         ]);
         
+        $areaId = $request->property_area_id[0] ?? null;
+        $area = \App\Models\PropertyArea::find($areaId);
+
         $rate->update([
+            'company_id' => $area ? $area->company_id : $rate->company_id,
+            'branch_id' => $area ? $area->branch_id : $rate->branch_id,
+            'project_id' => $area ? $area->project_id : $rate->project_id, // 👈 Project updated
+            'property_area_id' => $area ? $area->id : $rate->property_area_id,
+            'property_sub_type_id' => $request->property_sub_type_id, 
             'rate_amount' => $request->rate_amount,
             'start_date' => $request->start_date,
-            'end_date' => $request->end_date
+            'end_date' => $request->end_date,
+            'status' => $request->has('status') ? $request->status : $rate->status // 👈 Status updated
         ]);
 
         return response()->json(['success' => true, 'message' => 'Updated successfully.']);
@@ -121,7 +134,9 @@ class PropertyRateApiController extends Controller
         $context = $this->getGlobalContext();
         if (!$context) return abort(401, 'Unauthorized Access.');
 
-        $query = PropertyRate::with(['company', 'branch', 'area.category.propertyType.phase']);
+        $query = PropertyRate::with(['company', 'branch', 'project', 'area.category.propertyType.phase']);
+
+       
         if (!$context->is_god) {
             $query->where('company_id', $context->company_id);
             if (!$context->is_director && $context->branch_id) $query->where('branch_id', $context->branch_id);
@@ -144,7 +159,7 @@ class PropertyRateApiController extends Controller
         $context = $this->getGlobalContext();
         if (!$context) return abort(401, 'Unauthorized Access.');
 
-        $query = PropertyRate::with(['company', 'branch', 'area.category.propertyType.phase']);
+       $query = PropertyRate::with(['company', 'branch', 'project', 'area.category.propertyType.phase']);
         if (!$context->is_god) {
             $query->where('company_id', $context->company_id);
             if (!$context->is_director && $context->branch_id) $query->where('branch_id', $context->branch_id);

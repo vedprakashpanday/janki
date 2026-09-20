@@ -16,10 +16,10 @@ class Phase extends Model
         'phase_location', 
         'phase_details', 
         'phase_image',
-        'khatiyan_map', // 🔥 YEH LINE ADD KARNI HAI 🔥
+        'khatiyan_map', 
         'phase_google_map_url', 
         'status', 
-        'created_by'
+        'created_by', 'project_id'
     ];
 
     // Aap apne Company aur Branch models ke sath relationships yahan define kar sakte hain
@@ -32,4 +32,12 @@ class Phase extends Model
     {
         return $this->belongsTo(Branch::class, 'branch_id');
     }
+
+    public function project()
+{
+    return $this->belongsTo(Project::class, 'project_id');
+}
+
+
+
 }

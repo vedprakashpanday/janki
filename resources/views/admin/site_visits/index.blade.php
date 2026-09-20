@@ -537,6 +537,9 @@
             if (window.innerWidth >= 768) {
                 if (dataTable) dataTable.destroy();
                 dataTable = $('#desktopTable').DataTable({
+                    language: {
+        infoFiltered: ""
+    },
                     processing: true, serverSide: true,
                     ajax: {
                         url: '/api/v1/site-visits',

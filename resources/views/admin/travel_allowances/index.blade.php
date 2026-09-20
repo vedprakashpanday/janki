@@ -68,61 +68,79 @@
             </button>
         </div>
 
-  <!-- 🔥 TOP FILTERS SECTION (Zero Trust Compatible - Hidden by Default) 🔥 -->
-        <div class="card border-0 shadow-sm mb-4 bg-white" id="adminTopFilters" style="display: none;">
-            <div class="card-body p-3">
-                <h6 class="fw-bold text-primary mb-3"><i class="fas fa-filter"></i> Advanced Filters (Type min 3 letters)</h6>
-                <div class="row g-2 align-items-end">
-                    
-                    <div class="col-md-2 position-relative">
-                        <label class="small text-muted fw-bold">Company</label>
-                        <input type="text" class="form-control form-control-sm search-input" id="search_company" placeholder="Type Company...">
-                        <input type="hidden" id="filter_company_id">
-                        <ul class="dropdown-menu w-100 autocomplete-dropdown shadow-sm" id="suggest_company"></ul>
-                    </div>
-
-                    <div class="col-md-2 position-relative">
-                        <label class="small text-muted fw-bold">Branch</label>
-                        <input type="text" class="form-control form-control-sm search-input" id="search_branch" placeholder="Type Branch...">
-                        <input type="hidden" id="filter_branch_id">
-                        <ul class="dropdown-menu w-100 autocomplete-dropdown shadow-sm" id="suggest_branch"></ul>
-                    </div>
-
-                    <div class="col-md-2 position-relative">
-                        <label class="small text-muted fw-bold">Department</label>
-                        <input type="text" class="form-control form-control-sm search-input" id="search_department" placeholder="Type Dept...">
-                        <input type="hidden" id="filter_department_id">
-                        <ul class="dropdown-menu w-100 autocomplete-dropdown shadow-sm" id="suggest_department"></ul>
-                    </div>
-
-                    <div class="col-md-2 position-relative">
-                        <label class="small text-muted fw-bold">Designation</label>
-                        <input type="text" class="form-control form-control-sm search-input" id="search_designation" placeholder="Type Desig...">
-                        <input type="hidden" id="filter_designation_id">
-                        <ul class="dropdown-menu w-100 autocomplete-dropdown shadow-sm" id="suggest_designation"></ul>
-                    </div>
-
-                    <div class="col-md-2 position-relative">
-                        <label class="small text-muted fw-bold">Employee</label>
-                        <input type="text" class="form-control form-control-sm search-input" id="search_employee" placeholder="Type Emp Name/ID...">
-                        <input type="hidden" id="filter_employee_id">
-                        <ul class="dropdown-menu w-100 autocomplete-dropdown shadow-sm" id="suggest_employee"></ul>
-                    </div>
-
-                    <div class="col-md-1">
-                        <label class="small text-muted fw-bold">Month</label>
-                        <input type="month" class="form-control form-control-sm" id="filter_month">
-                    </div>
-
-                    <div class="col-md-1">
-                        <button class="btn btn-primary btn-sm w-100 fw-bold" id="applyFilterBtn">
-                            <i class="fas fa-check"></i> Apply
-                        </button>
-                    </div>
-
-                </div>
+<!-- Top Filters Section (Visible for Admin, Approvers, and Users with Print/Export Permissions) -->
+<div class="card border-0 shadow-sm mb-4 bg-white" id="adminTopFilters" style="display: none;">
+    <div class="card-body p-3">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <h6 class="fw-bold text-primary mb-0"><i class="fas fa-filter"></i> Advanced Filters & Reports</h6>
+            <div class="d-flex gap-2">
+                <button class="btn btn-success btn-sm fw-bold" id="exportExcelBtn">
+                    <i class="fas fa-file-excel"></i> Export Excel
+                </button>
+                <button class="btn btn-dark btn-sm fw-bold" id="printReportBtn">
+                    <i class="fas fa-print"></i> Print Report
+                </button>
             </div>
         </div>
+        
+        <div class="row g-2 align-items-end">
+            <!-- 1. Company Filter -->
+            <div class="col-md-2 position-relative">
+                <label class="small text-muted fw-bold">Company</label>
+                <input type="text" class="form-control form-control-sm" id="search_company" placeholder="Type company...">
+                <input type="hidden" id="filter_company_id">
+                <ul class="dropdown-menu w-100 autocomplete-dropdown shadow-sm" id="suggest_company" style="max-height: 200px; overflow-y: auto;"></ul>
+            </div>
+
+            <!-- 2. Branch Filter -->
+            <div class="col-md-2 position-relative">
+                <label class="small text-muted fw-bold">Branch</label>
+                <input type="text" class="form-control form-control-sm" id="search_branch" placeholder="Type branch...">
+                <input type="hidden" id="filter_branch_id">
+                <ul class="dropdown-menu w-100 autocomplete-dropdown shadow-sm" id="suggest_branch" style="max-height: 200px; overflow-y: auto;"></ul>
+            </div>
+
+            <!-- 3. Department Filter -->
+            <div class="col-md-2 position-relative">
+                <label class="small text-muted fw-bold">Department</label>
+                <input type="text" class="form-control form-control-sm" id="search_department" placeholder="Type department...">
+                <input type="hidden" id="filter_department_id">
+                <ul class="dropdown-menu w-100 autocomplete-dropdown shadow-sm" id="suggest_department" style="max-height: 200px; overflow-y: auto;"></ul>
+            </div>
+
+            <!-- 4. Designation Filter -->
+            <div class="col-md-2 position-relative">
+                <label class="small text-muted fw-bold">Designation</label>
+                <input type="text" class="form-control form-control-sm" id="search_designation" placeholder="Type designation...">
+                <input type="hidden" id="filter_designation_id">
+                <ul class="dropdown-menu w-100 autocomplete-dropdown shadow-sm" id="suggest_designation" style="max-height: 200px; overflow-y: auto;"></ul>
+            </div>
+
+            <!-- 5. Employee Filter -->
+            <div class="col-md-2 position-relative">
+                <label class="small text-muted fw-bold">Employee</label>
+                <input type="text" class="form-control form-control-sm" id="search_employee" placeholder="Type employee...">
+                <input type="hidden" id="filter_employee_id">
+                <ul class="dropdown-menu w-100 autocomplete-dropdown shadow-sm" id="suggest_employee" style="max-height: 200px; overflow-y: auto;"></ul>
+            </div>
+
+            <!-- 6. Month Filter -->
+            <div class="col-md-2">
+                <label class="small text-muted fw-bold">Month (Optional)</label>
+                <input type="month" class="form-control form-control-sm" id="filter_month">
+            </div>
+
+            <div class="col-md-12 mt-2 text-end">
+                <button class="btn btn-outline-secondary btn-sm fw-bold px-3" id="resetFilterBtn">
+                    <i class="fas fa-redo"></i> Reset Filters
+                </button>
+                <button class="btn btn-primary btn-sm fw-bold px-4" id="applyFilterBtn">
+                    <i class="fas fa-check"></i> Apply Filter
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
         
         <!-- 🔥 DYNAMIC SUMMARY SECTION (Hidden by default) 🔥 -->
         <div class="row mb-4" id="summarySection" style="display: none;">
@@ -325,20 +343,29 @@
         let totalPages = 1;
         let searchTimer;
 
-        $(document).ready(function() {
+      $(document).ready(function() {
             loadData(1);
             setupDropdowns();
-           // 🔥 NAYA: Zero Trust Client-Side Admin Check 🔥
+            
             let isSuperAdmin = window.userGodMode === true;
-            let hasApprovePerm = Array.isArray(window.userPerms) && window.userPerms.includes('ta_appr');
-            let isPortalAdmin = portal === 'admin'; // Portal URL based check
+            let hasAdminPerms = Array.isArray(window.userPerms) && (
+                window.userPerms.includes('ta_appr') || 
+                window.userPerms.includes('ta_rej') || 
+                window.userPerms.includes('ta_print') || 
+                window.userPerms.includes('ta_export')
+            );
+            let isPortalAdmin = portal === 'admin';
 
-            // Agar user ke paas rights hain toh hi filter section dikhayein aur uski JS load karein
-            if (isSuperAdmin || hasApprovePerm || isPortalAdmin) {
+            if (isSuperAdmin || hasAdminPerms || isPortalAdmin) {
                 $('#adminTopFilters').show();
                 setupTopFilters(); 
             }
-
+            
+            $('#resetFilterBtn').on('click', function() {
+                $('#search_company, #search_branch, #search_department, #search_designation, #search_employee, #filter_company_id, #filter_branch_id, #filter_department_id, #filter_designation_id, #filter_employee_id, #filter_month').val('');
+                loadData(1);
+                $('#matrixSummaryCard').slideUp();
+            });
             $('#taForm').on('submit', function(e) {
                 e.preventDefault();
                 saveTA();
@@ -490,13 +517,34 @@
                 let records = res.data; 
                 window.taDataList = records;
 
-                if (f_month !== '') {
-                    $('#sumApplied').text(`₹${parseFloat(res.summary.total_applied || 0).toFixed(2)}`);
-                    $('#sumApproved').text(`₹${parseFloat(res.summary.total_approved || 0).toFixed(2)}`);
-                    $('#summarySection').slideDown();
-                } else {
-                    $('#summarySection').slideUp();
-                }
+                if (res.summary && res.summary.employee_breakdown) {
+    let breakdown = res.summary.employee_breakdown;
+    let matrixHtml = '';
+    let gApplied = 0;
+    let gApproved = 0;
+
+    if (breakdown.length > 0) {
+        breakdown.forEach(row => {
+            gApplied += parseFloat(row.total_applied || 0);
+            gApproved += parseFloat(row.total_approved || 0);
+            matrixHtml += `
+                <tr>
+                    <td>${row.company_name}</td>
+                    <td>${row.branch_name}</td>
+                    <td>${row.employee_name}</td>
+                    <td>₹${parseFloat(row.total_applied).toFixed(2)}</td>
+                    <td>₹${parseFloat(row.total_approved).toFixed(2)}</td>
+                </tr>
+            `;
+        });
+        $('#matrixTableBody').html(matrixHtml);
+        $('#grandTotalApplied').text(`₹${gApplied.toFixed(2)}`);
+        $('#grandTotalApproved').text(`₹${gApproved.toFixed(2)}`);
+        $('#matrixSummaryCard').slideDown();
+    } else {
+        $('#matrixSummaryCard').slideUp();
+    }
+}
 
                 totalPages = res.last_page || 1;
                 $('#paginationInfo').text(`Showing Page ${currentPage} of ${totalPages}`);
@@ -1012,5 +1060,14 @@
         function printTA(id) {
             window.open(`/${portal}/travel-allowances/print/${id}`, '_blank');
         }
+        $('#exportExcelBtn').on('click', function() {
+    let params = `?company_id=${$('#filter_company_id').val()}&branch_id=${$('#filter_branch_id').val()}&department_id=${$('#filter_department_id').val()}&designation_id=${$('#filter_designation_id').val()}&employee_id=${$('#filter_employee_id').val()}&month=${$('#filter_month').val()}`;
+    window.location.href = `/admin/travel-allowances/export-excel${params}`;
+});
+
+$('#printReportBtn').on('click', function() {
+    let params = `?company_id=${$('#filter_company_id').val()}&branch_id=${$('#filter_branch_id').val()}&department_id=${$('#filter_department_id').val()}&designation_id=${$('#filter_designation_id').val()}&employee_id=${$('#filter_employee_id').val()}&month=${$('#filter_month').val()}`;
+    window.open(`/admin/travel-allowances/print-report${params}`, '_blank');
+});
     </script>
 @endpush

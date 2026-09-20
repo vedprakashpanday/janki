@@ -59,25 +59,6 @@
             flex-direction: column;
             gap: 10px;
         }
-
-        .salary-card {
-            border-radius: 12px;
-            border-left: 4px solid var(--brand-primary);
-            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
-        }
-
-        .salary-card .metric {
-            font-size: 11px;
-            color: #64748b;
-            text-transform: uppercase;
-            font-weight: bold;
-        }
-
-        .salary-card .val {
-            font-size: 14px;
-            font-weight: 900;
-            color: #0f172a;
-        }
     </style>
 
     <div class="container-fluid p-0">
@@ -91,310 +72,113 @@
             </div>
         </div>
 
+        <!-- 1. FILTER SECTION -->
         <div class="card shadow-sm border-0 mb-4 secured-item" data-permission="emp_salary_view"
             style="border-radius: 12px;">
             <div class="card-body p-3">
                 <form id="salaryFilterForm" class="row g-2 align-items-end">
-                    <div class="col-md-2"><label class="small fw-bold text-muted mb-1">Company</label><select
-                            class="form-select form-select-sm select2-dynamic" id="filter_company" name="company_id">
+                    <div class="col-md-2">
+                        <label class="small fw-bold text-muted mb-1">Company <span class="text-danger">*</span></label>
+                        <select class="form-select form-select-sm select2-dynamic" id="filter_company" name="company_id"
+                            required>
                             <option value="">Select Company</option>
-                        </select></div>
-                    <div class="col-md-2"><label class="small fw-bold text-muted mb-1">Branch</label><select
-                            class="form-select form-select-sm select2-dynamic" id="filter_branch" name="branch_id" disabled>
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="small fw-bold text-muted mb-1">Branch</label>
+                        <select class="form-select form-select-sm select2-dynamic" id="filter_branch" name="branch_id"
+                            disabled>
                             <option value="">Select Branch</option>
-                        </select></div>
-                    <div class="col-md-2"><label class="small fw-bold text-muted mb-1">Department</label><select
-                            class="form-select form-select-sm select2-dynamic" id="filter_department" name="department_id"
-                            disabled>
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="small fw-bold text-muted mb-1">Department</label>
+                        <select class="form-select form-select-sm select2-dynamic" id="filter_department"
+                            name="department_id" disabled>
                             <option value="">Select Department</option>
-                        </select></div>
-                    <div class="col-md-2"><label class="small fw-bold text-muted mb-1">Designation</label><select
-                            class="form-select form-select-sm select2-dynamic" id="filter_designation" name="designation_id"
-                            disabled>
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="small fw-bold text-muted mb-1">Designation</label>
+                        <select class="form-select form-select-sm select2-dynamic" id="filter_designation"
+                            name="designation_id" disabled>
                             <option value="">Select Designation</option>
-                        </select></div>
-                    <div class="col-md-2"><label class="small fw-bold text-muted mb-1">Employee <span
-                                class="text-danger">*</span></label><select
-                            class="form-select form-select-sm select2-dynamic" id="filter_employee" name="employee_id"
-                            disabled required>
-                            <option value="">Select Employee</option>
-                        </select></div>
-                    <div class="col-md-1"><label class="small fw-bold text-muted mb-1">Month <span
-                                class="text-danger">*</span></label><input type="month"
-                            class="form-control form-control-sm border-warning fw-bold" id="filter_month"
-                            value="{{ date('Y-m') }}" required></div>
-                    <div class="col-md-1 text-end"><button type="button" class="btn btn-primary btn-sm w-100 fw-bold"
-                            id="btnInitiateCalculation" title="Initiate Calculation"><i
-                                class="fas fa-calculator"></i></button></div>
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="small fw-bold text-muted mb-1">Employee (Optional)</label>
+                        <select class="form-select form-select-sm select2-dynamic" id="filter_employee" name="employee_id"
+                            disabled>
+                            <option value="">All Employees</option>
+                        </select>
+                    </div>
+                    <div class="col-md-1">
+                        <label class="small fw-bold text-muted mb-1">Month <span class="text-danger">*</span></label>
+                        <input type="month" class="form-control form-control-sm border-warning fw-bold" id="filter_month"
+                            name="month" value="{{ date('Y-m') }}" required>
+                    </div>
+                    <div class="col-md-1 text-end">
+                        <button type="button" class="btn btn-primary btn-sm w-100 fw-bold" id="btnInitiateCalculation"
+                            title="Generate Branch Register">
+                            <i class="fas fa-cogs"></i>
+                        </button>
+                    </div>
                 </form>
             </div>
         </div>
 
-        <div id="calculationWorkspace" class="d-none mb-4">
-            <h5 class="fw-bold text-dark mb-3"><i class="fas fa-cogs me-2"></i> Salary Calculation Wizard</h5>
-            <div class="row g-3">
-                <!-- STEP 1 -->
-                <div class="col-md-12">
-                    <div class="card step-card active p-3" id="step1_card">
-                        <div class="d-flex justify-content-between align-items-center mb-2">
-                            <h6 class="fw-bold text-primary m-0">Step 1: Attendance Verification</h6><span
-                                class="badge bg-light text-dark border">Base Salary: ₹<span
-                                    id="disp_base_salary">0</span></span>
-                        </div>
-                        <div class="row mt-2 g-2">
-                            <div class="col">
-                                <div class="val-box">
-                                    <div class="title">P</div>
-                                    <div class="amount text-success" id="disp_present">0</div>
-                                </div>
-                            </div>
-                            <div class="col">
-                                <div class="val-box">
-                                    <div class="title">LT</div>
-                                    <div class="amount" style="color: #dd6b20;" id="disp_lt">0</div>
-                                </div>
-                            </div>
-                            <div class="col">
-                                <div class="val-box">
-                                    <div class="title">A</div>
-                                    <div class="amount text-danger" id="disp_absent">0</div>
-                                </div>
-                            </div>
-                            <div class="col">
-                                <div class="val-box">
-                                    <div class="title">HD</div>
-                                    <div class="amount text-warning" id="disp_hd">0</div>
-                                </div>
-                            </div>
-                            <div class="col">
-                                <div class="val-box">
-                                    <div class="title">SL</div>
-                                    <div class="amount text-primary" id="disp_sl">0</div>
-                                </div>
-                            </div>
-                            <div class="col">
-                                <div class="val-box border-danger">
-                                    <div class="title text-danger">Unpaid (L)</div>
-                                    <div class="amount text-danger" id="disp_leaves">0</div>
-                                </div>
-                            </div>
-                            <div class="col">
-                                <div class="val-box">
-                                    <div class="title">CL</div>
-                                    <div class="amount text-info" id="disp_cl">0</div>
-                                </div>
-                            </div>
-                            <div class="col">
-                                <div class="val-box">
-                                    <div class="title">Paid (PL)</div>
-                                    <div class="amount text-success" id="disp_pl">0</div>
-                                </div>
-                            </div>
-                            <div class="col">
-                                <div class="val-box">
-                                    <div class="title">WO</div>
-                                    <div class="amount text-secondary" id="disp_wo">0</div>
-                                </div>
-                            </div>
-                            <div class="col">
-                                <div class="val-box">
-                                    <div class="title">HO</div>
-                                    <div class="amount text-secondary" id="disp_ho">0</div>
-                                </div>
-                            </div>
-                        </div>
-                        <div class="row mt-3 g-2 align-items-center">
-                            <div class="col-md-2">
-                                <div class="val-box bg-dark text-white border-dark">
-                                    <div class="title text-light">System ED</div>
-                                    <div class="amount text-white" id="disp_sys_ed">0</div>
-                                </div>
-                            </div>
-                            <div class="col-md-4">
-                                <div class="val-box border-primary bg-white shadow-sm">
-                                    <div class="title text-primary">Total Payable Days</div>
-                                    <div class="amount text-primary fs-4" id="disp_payable_days">0</div>
-                                </div>
-                            </div>
-                            <div class="col-md-6 d-flex justify-content-end align-items-center ms-auto">
-                                <div class="form-check form-switch me-3 mt-1"><input class="form-check-input"
-                                        type="checkbox" id="toggle_ed"><label class="form-check-label fw-bold"
-                                        for="toggle_ed">Want to reward paid days?</label></div>
-                                <input type="number" class="form-control text-center border-dark fw-bold d-none"
-                                    style="width: 120px;" id="input_ed_days" placeholder="Reward Days" min="0"
-                                    step="0.5">
-                            </div>
-                        </div>
-                        <div class="d-flex justify-content-between align-items-center mt-3 pt-2 border-top">
-                            <h6 class="m-0 fw-bold">Actual Salary Generated: <span class="text-success fs-5">₹<span
-                                        id="calc_actual_salary">0</span></span></h6><button
-                                class="btn btn-primary btn-sm fw-bold px-4 step-btn" id="btnStep1Next">Confirm Attendances
-                                <i class="fas fa-arrow-right ms-1"></i></button>
-                        </div>
-                    </div>
+        <!-- 2. TEMP SALARY REGISTER (NEW BATCH UI) -->
+        <div class="card shadow-sm border-0 mb-4 d-none" id="tempRegisterContainer"
+            style="border-radius: 12px; border-top: 4px solid var(--brand-primary) !important;">
+            <div class="card-header bg-white pt-3 pb-2">
+                <h6 class="fw-bold m-0 text-primary"><i class="fas fa-users-cog me-2"></i> Temp Salary Register
+                    (Auto-Calculated)</h6>
+            </div>
+            <div class="card-body p-2">
+                <div class="table-responsive d-none d-md-block">
+                    <table class="table table-bordered table-hover table-sm align-middle text-center mb-0"
+                        id="tempRegisterTable" style="font-size: 11.5px;">
+                        <thead class="bg-light">
+                            <tr>
+                                <th>EMP Code</th>
+                                <th class="text-start" style="max-width: 140px;">Name</th>
+                                <th class="text-success">P</th>
+                                <th class="text-danger">A</th>
+                                <th class="text-warning">HD</th>
+                                <th class="text-secondary">L</th>
+                                <th class="text-primary">SL</th>
+                                <th class="text-dark">ED</th>
+                                <th>Actual(₹)</th>
+                                <th class="text-success">S.V.(₹)</th>
+                                <th class="text-info">Inc.(₹)</th>
+                                <th class="text-danger">L.Cut(₹)</th>
+                                <th>TA(₹)</th>
+                                <th class="fw-bold text-primary">Net Pay(₹)</th>
+                                <th>Status</th>
+                                <th style="width: 80px;">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tempRegisterBody">
+                            <!-- JS will populate rows here -->
+                        </tbody>
+                    </table>
                 </div>
-
-                <!-- STEP 2 -->
-                <div class="col-md-12">
-                    <div class="card step-card p-3" id="step2_card">
-                        <div class="d-flex justify-content-between align-items-center mb-2">
-                            <h6 class="fw-bold text-danger m-0">Step 2: Fines & Penalties (Auto-Deducted)</h6>
-                            <div class="form-check form-switch"><input class="form-check-input" type="checkbox"
-                                    id="toggle_fine"><label class="form-check-label small fw-bold"
-                                    for="toggle_fine">Adjust Fine Manually?</label></div>
-                        </div>
-                        <div class="row align-items-center mt-2">
-                            <div class="col-md-8 text-muted small"><i class="fas fa-info-circle"></i> System automatically
-                                fetched approved fines. Toggle switch to modify.</div>
-                            <div class="col-md-4">
-                                <div class="input-group input-group-sm"><span
-                                        class="input-group-text bg-danger text-white fw-bold">Deduct ₹</span><input
-                                        type="number" class="form-control fw-bold text-danger" id="input_fine_amount"
-                                        value="0" min="0" readonly></div>
-                            </div>
-                        </div>
-                        <div class="text-end mt-3 pt-2 border-top"><button
-                                class="btn btn-danger btn-sm fw-bold px-4 step-btn" id="btnStep2Next">Confirm Fine
-                                Deduction <i class="fas fa-arrow-right ms-1"></i></button></div>
-                    </div>
-                </div>
-
-                <!-- STEP 3: Hybrid Loan Logic -->
-                <div class="col-md-12">
-                    <div class="card step-card p-3" id="step3_card">
-                        <div class="d-flex justify-content-between align-items-center mb-2">
-                            <h6 class="fw-bold text-warning m-0">Step 3: Loans & Advances Deduction</h6>
-                        </div>
-                        <div class="row align-items-center mt-2" id="loan_calculation_area">
-                            <input type="hidden" id="hidden_active_loan_id">
-                            <div class="col-md-3">
-                                <div class="val-box border-warning">
-                                    <div class="title text-warning">Active Loan Remaining</div>
-                                    <div class="amount">₹<span id="disp_remaining_loan">0</span></div>
-                                </div>
-                            </div>
-                            <div class="col-md-3"><label class="small fw-bold text-muted">Deduct via Percentage
-                                    (%)</label>
-                                <input type="number" class="form-control form-control-sm text-center fw-bold"
-                                    id="input_loan_percentage" placeholder="Base Salary %" value="0" min="0"
-                                    max="100">
-                            </div>
-                            <div class="col-md-3"><label class="small fw-bold text-muted">Deduct Fixed Amount (₹)</label>
-                                <input type="number" class="form-control form-control-sm text-center fw-bold"
-                                    id="input_loan_fixed" placeholder="Direct amount" value="0" min="0">
-                            </div>
-                            <div class="col-md-3"><label class="small fw-bold text-muted">Total EMI Deduction (₹)</label>
-                                <input type="number"
-                                    class="form-control form-control-sm text-center fw-bold text-danger bg-light"
-                                    id="input_loan_deduction_amount" value="0" min="0" readonly>
-                            </div>
-                        </div>
-                        <div class="text-end mt-3 pt-2 border-top"><button
-                                class="btn btn-warning btn-sm fw-bold px-4 text-dark step-btn" id="btnStep3Next">Verify
-                                Incentives <i class="fas fa-arrow-right ms-1"></i></button></div>
-                    </div>
-                </div>
-
-                <!-- STEP 4 -->
-                <div class="col-md-12">
-                    <div class="card step-card p-3" id="step4_card">
-                        <div class="d-flex justify-content-between align-items-center mb-2">
-                            <h6 class="fw-bold text-info m-0">Step 4: Pending Incentives</h6>
-                            <div class="form-check form-switch"><input class="form-check-input" type="checkbox"
-                                    id="toggle_incentive"><label class="form-check-label small fw-bold"
-                                    for="toggle_incentive">Want to give incentive?</label></div>
-                        </div>
-                        <div class="row align-items-center mt-2">
-                            <div class="col-md-4">
-                                <div class="val-box border-info">
-                                    <div class="title text-info">Total Pending Incentive</div>
-                                    <div class="amount">₹<span id="disp_pending_incentive">0</span></div>
-                                </div>
-                            </div>
-                            <div class="col-md-8 d-none" id="incentive_input_area">
-                                <label class="small fw-bold text-muted">How much you want to give?</label>
-                                <div class="input-group"><span class="input-group-text bg-info text-white fw-bold">Add
-                                        ₹</span><input type="number" class="form-control fw-bold text-info"
-                                        id="input_incentive_amount" value="0" min="0"></div>
-                            </div>
-                        </div>
-                        <div class="text-end mt-3 pt-2 border-top"><button
-                                class="btn btn-info btn-sm fw-bold px-4 text-white step-btn" id="btnStep4Next">Configure
-                                PF/ESI <i class="fas fa-arrow-right ms-1"></i></button></div>
-                    </div>
-                </div>
-
-                <!-- STEP 5: PF/ESI Default Open -->
-                <div class="col-md-12">
-                    <div class="card step-card p-3" id="step5_card">
-                        <div class="d-flex justify-content-between align-items-center mb-2">
-                            <h6 class="fw-bold text-secondary m-0">Step 5: Statutory Deductions (PF / ESI)</h6>
-                        </div>
-                        <!-- 🔥 Default Visible, No Toggle Required -->
-                        <div class="row align-items-center mt-2" id="pf_esi_input_area">
-                            <div class="col-md-12 text-muted small mb-2"><i class="fas fa-info-circle"></i> Default is set
-                                to 0. You can apply deductions directly below if required.</div>
-                            <div class="col-md-4">
-                                <label class="small fw-bold text-muted">PF Deduction (₹)</label>
-                                <div class="input-group input-group-sm">
-                                    <span class="input-group-text bg-secondary text-white fw-bold">₹</span>
-                                    <input type="number" class="form-control fw-bold" id="input_pf_amount"
-                                        value="0" min="0">
-                                </div>
-                            </div>
-                            <div class="col-md-4">
-                                <label class="small fw-bold text-muted">ESI Deduction (₹)</label>
-                                <div class="input-group input-group-sm">
-                                    <span class="input-group-text bg-secondary text-white fw-bold">₹</span>
-                                    <input type="number" class="form-control fw-bold" id="input_esi_amount"
-                                        value="0" min="0">
-                                </div>
-                            </div>
-                        </div>
-                        <div class="text-end mt-3 pt-2 border-top">
-                            <button class="btn btn-secondary btn-sm fw-bold px-4 text-white step-btn"
-                                id="btnStep5Next">Review Summary <i class="fas fa-arrow-right ms-1"></i></button>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- STEP 6 -->
-                <div class="col-md-12">
-                    <div class="card step-card p-3 bg-light" id="step6_card">
-                        <h6 class="fw-bold text-success mb-3 text-center border-bottom pb-2">Final Salary Summary</h6>
-                        <div class="row justify-content-center text-center">
-                            <div class="col-md-2"><small class="fw-bold text-muted d-block">Actual Salary</small><span
-                                    class="fs-6 fw-bold">₹<span id="summary_actual">0</span></span></div>
-                            <div class="col-md-1"><i class="fas fa-minus text-danger mt-3"></i></div>
-                            <div class="col-md-2"><small class="fw-bold text-danger d-block">All Deductions</small><span
-                                    class="fs-6 fw-bold text-danger">₹<span id="summary_deductions">0</span></span></div>
-                            <div class="col-md-1"><i class="fas fa-plus text-success mt-3"></i></div>
-                            <div class="col-md-2"><small class="fw-bold text-success d-block">TA Added</small><span
-                                    class="fs-6 fw-bold text-success">₹<span id="summary_ta">0</span></span></div>
-                            <div class="col-md-1"><i class="fas fa-plus text-info mt-3"></i></div>
-                            <div class="col-md-2"><small class="fw-bold text-info d-block">Incentive</small><span
-                                    class="fs-6 fw-bold text-info">₹<span id="summary_incentive">0</span></span></div>
-                        </div>
-                        <div class="text-center mt-4 mb-3">
-                            <h4 class="fw-bold mb-1">Net Payable: <span
-                                    class="text-success bg-white px-3 py-1 border rounded shadow-sm">₹<span
-                                        id="summary_net_payable">0</span></span></h4>
-                        </div>
-                        <div class="form-group mb-3"><label class="small fw-bold text-muted">Remarks (Optional)</label>
-                            <textarea class="form-control form-control-sm border-secondary" id="input_remarks" rows="2"></textarea>
-                        </div>
-                        <div class="text-center mt-2 pt-3 border-top"><button
-                                class="btn btn-success btn-lg fw-bold px-5 shadow" id="btnFinalizeSalary"><i
-                                    class="fas fa-check-circle me-1"></i> Finalize Salary</button></div>
-                    </div>
+                <div id="tempMobileCards" class="d-block d-md-none row g-3 mt-1"></div>
+                <div class="d-flex justify-content-end gap-3 mt-3 p-2 bg-light rounded border d-none" id="bulkActionArea">
+                    <button class="btn btn-warning fw-bold text-dark px-4 shadow-sm" onclick="submitBulkData('save')">
+                        <i class="fas fa-save me-2"></i> Save as Pending
+                    </button>
+                    <button class="btn btn-success fw-bold px-4 shadow-sm" onclick="submitBulkData('finalize')">
+                        <i class="fas fa-paper-plane me-2"></i> Finalize & Email
+                    </button>
                 </div>
             </div>
         </div>
 
-        <!-- 4. Generated Salaries List -->
+        <!-- 3. MAIN DB SALARY LIST (PAST RECORDS) -->
         <div class="card shadow-sm border-0 secured-item" data-permission="emp_salary_view" style="border-radius: 12px;">
             <div class="card-header bg-white border-0 pt-3 pb-0 d-flex justify-content-between">
-                <h6 class="fw-bold text-secondary m-0"><i class="fas fa-list me-2"></i> Salary Register (Filtered Month)
+                <h6 class="fw-bold text-secondary m-0"><i class="fas fa-list me-2"></i> Saved Salary Records (Database)
                 </h6>
             </div>
             <div class="card-body">
@@ -405,15 +189,18 @@
                             <tr>
                                 <th class="text-center"><input type="checkbox" id="selectAllDesktop"></th>
                                 <th>EMP Code</th>
-                                <th>Name</th>
+                                <th style="max-width: 140px;">Name</th>
                                 <th title="Present" class="text-success">P</th>
                                 <th title="Absent" class="text-danger">A</th>
+                                <th title="Half Day" class="text-warning">HD</th>
                                 <th title="Leave" class="text-secondary">L</th>
+                                <th title="Short Leave" class="text-primary">SL</th>
                                 <th title="Extra Days" class="text-dark">ED</th>
-                                <th class="text-end">Actual (₹)</th>
-                                <th class="text-end text-danger">L.Cut (₹)</th>
-                                <th class="text-end text-danger">L.Bal (₹)</th>
-                                <th class="text-end text-primary fw-bold">Payable (₹)</th>
+                                <th class="text-end">Actual(₹)</th>
+                                <th class="text-end text-success">S.V.(₹)</th>
+                                <th class="text-end text-danger">L.Cut(₹)</th>
+                                <th class="text-end text-danger">L.Bal(₹)</th>
+                                <th class="text-end text-primary fw-bold">Payable(₹)</th>
                                 <th class="text-center">Status</th>
                                 <th class="text-center" style="width: 120px;">Actions</th>
                             </tr>
@@ -421,7 +208,7 @@
                         <tbody></tbody>
                     </table>
                 </div>
-                <div id="mobileCardsContainer" class="d-md-none row g-3"></div>
+                <div id="savedMobileCards" class="d-block d-md-none row g-3 mt-1"></div>
             </div>
         </div>
 
@@ -431,20 +218,311 @@
             <button class="btn btn-danger shadow rounded-circle p-3 secured-item" data-permission="emp_salary_delete"
                 id="btnBulkDelete" title="Delete Selected"><i class="fas fa-trash-alt"></i></button>
         </div>
+    </div>
 
+    <!-- 🌟 MODAL FOR EDITING SALARY WIZARD 🌟 -->
+    <div class="modal fade" id="wizardModal" data-bs-backdrop="static" tabindex="-1">
+        <div class="modal-dialog modal-xl modal-dialog-scrollable">
+            <div class="modal-content border-0 shadow-lg">
+                <div class="modal-header bg-light border-0">
+                    <h5 class="modal-title fw-bold text-primary"><i class="fas fa-user-edit me-2"></i> Edit Employee
+                        Salary: <span id="modalEmpName" class="text-dark"></span></h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body bg-light pt-3">
+
+                    <div id="calculationWorkspace" class="row g-3">
+                        <!-- STEP 1 -->
+                        <div class="col-md-12">
+                            <div class="card step-card active p-3" id="step1_card">
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <h6 class="fw-bold text-primary m-0">Step 1: Attendance Verification</h6><span
+                                        class="badge bg-light text-dark border">Base Salary: ₹<span
+                                            id="disp_base_salary">0</span></span>
+                                </div>
+                                <div class="row mt-2 g-2">
+                                    <div class="col">
+                                        <div class="val-box">
+                                            <div class="title">P</div>
+                                            <div class="amount text-success" id="disp_present">0</div>
+                                        </div>
+                                    </div>
+                                    <div class="col">
+                                        <div class="val-box">
+                                            <div class="title">LT</div>
+                                            <div class="amount" style="color: #dd6b20;" id="disp_lt">0</div>
+                                        </div>
+                                    </div>
+                                    <div class="col">
+                                        <div class="val-box">
+                                            <div class="title">A</div>
+                                            <div class="amount text-danger" id="disp_absent">0</div>
+                                        </div>
+                                    </div>
+                                    <div class="col">
+                                        <div class="val-box">
+                                            <div class="title">HD</div>
+                                            <div class="amount text-warning" id="disp_hd">0</div>
+                                        </div>
+                                    </div>
+                                    <div class="col">
+                                        <div class="val-box">
+                                            <div class="title">SL</div>
+                                            <div class="amount text-primary" id="disp_sl">0</div>
+                                        </div>
+                                    </div>
+                                    <div class="col">
+                                        <div class="val-box border-danger">
+                                            <div class="title text-danger">Unpaid (L)</div>
+                                            <div class="amount text-danger" id="disp_leaves">0</div>
+                                        </div>
+                                    </div>
+                                    <div class="col">
+                                        <div class="val-box">
+                                            <div class="title">CL</div>
+                                            <div class="amount text-info" id="disp_cl">0</div>
+                                        </div>
+                                    </div>
+                                    <div class="col">
+                                        <div class="val-box">
+                                            <div class="title">Paid (PL)</div>
+                                            <div class="amount text-success" id="disp_pl">0</div>
+                                        </div>
+                                    </div>
+                                    <div class="col">
+                                        <div class="val-box">
+                                            <div class="title">WO</div>
+                                            <div class="amount text-secondary" id="disp_wo">0</div>
+                                        </div>
+                                    </div>
+                                    <div class="col">
+                                        <div class="val-box">
+                                            <div class="title">HO</div>
+                                            <div class="amount text-secondary" id="disp_ho">0</div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="row mt-3 g-2 align-items-center">
+                                    <div class="col-md-2">
+                                        <div class="val-box bg-dark text-white border-dark">
+                                            <div class="title text-light">System ED</div>
+                                            <div class="amount text-white" id="disp_sys_ed">0</div>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <div class="val-box border-primary bg-white shadow-sm">
+                                            <div class="title text-primary">Total Payable Days</div>
+                                            <div class="amount text-primary fs-4" id="disp_payable_days">0</div>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-6 d-flex justify-content-end align-items-center ms-auto">
+                                        <div class="form-check form-switch me-3 mt-1"><input class="form-check-input"
+                                                type="checkbox" id="toggle_ed"><label class="form-check-label fw-bold"
+                                                for="toggle_ed">Want to reward paid days?</label></div>
+                                        <input type="number" class="form-control text-center border-dark fw-bold d-none"
+                                            style="width: 120px;" id="input_ed_days" placeholder="Reward Days"
+                                            min="0" step="0.5">
+                                    </div>
+                                </div>
+                                <div class="d-flex justify-content-between align-items-center mt-3 pt-2 border-top">
+                                    <h6 class="m-0 fw-bold">Actual Salary Generated: <span
+                                            class="text-success fs-5">₹<span id="calc_actual_salary">0</span></span></h6>
+                                    <button class="btn btn-primary btn-sm fw-bold px-4 step-btn" id="btnStep1Next">Confirm
+                                        Attendances <i class="fas fa-arrow-right ms-1"></i></button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- STEP 2 -->
+                        <div class="col-md-12">
+                            <div class="card step-card p-3" id="step2_card">
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <h6 class="fw-bold text-danger m-0">Step 2: Fines & Penalties (Auto-Deducted)</h6>
+                                    <div class="form-check form-switch"><input class="form-check-input" type="checkbox"
+                                            id="toggle_fine"><label class="form-check-label small fw-bold"
+                                            for="toggle_fine">Adjust Fine Manually?</label></div>
+                                </div>
+                                <div class="row align-items-center mt-2">
+                                    <div class="col-md-8 text-muted small"><i class="fas fa-info-circle"></i> System
+                                        automatically fetched approved fines. Toggle switch to modify.</div>
+                                    <div class="col-md-4">
+                                        <div class="input-group input-group-sm"><span
+                                                class="input-group-text bg-danger text-white fw-bold">Deduct ₹</span><input
+                                                type="number" class="form-control fw-bold text-danger"
+                                                id="input_fine_amount" value="0" min="0" readonly></div>
+                                    </div>
+                                </div>
+                                <div class="text-end mt-3 pt-2 border-top"><button
+                                        class="btn btn-danger btn-sm fw-bold px-4 step-btn" id="btnStep2Next">Confirm Fine
+                                        Deduction <i class="fas fa-arrow-right ms-1"></i></button></div>
+                            </div>
+                        </div>
+
+                        <!-- STEP 3: Hybrid Loan Logic -->
+                        <div class="col-md-12">
+                            <div class="card step-card p-3" id="step3_card">
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <h6 class="fw-bold text-warning m-0">Step 3: Loans & Advances Deduction</h6>
+                                </div>
+                                <div class="row align-items-center mt-2" id="loan_calculation_area">
+                                    <input type="hidden" id="hidden_active_loan_id">
+                                    <div class="col-md-3">
+                                        <div class="val-box border-warning">
+                                            <div class="title text-warning">Active Loan Remaining</div>
+                                            <div class="amount">₹<span id="disp_remaining_loan">0</span></div>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-3"><label class="small fw-bold text-muted">Deduct via Percentage
+                                            (%)</label>
+                                        <input type="number" class="form-control form-control-sm text-center fw-bold"
+                                            id="input_loan_percentage" placeholder="Base Salary %" value="0"
+                                            min="0" max="100">
+                                    </div>
+                                    <div class="col-md-3"><label class="small fw-bold text-muted">Deduct Fixed Amount
+                                            (₹)</label>
+                                        <input type="number" class="form-control form-control-sm text-center fw-bold"
+                                            id="input_loan_fixed" placeholder="Direct amount" value="0"
+                                            min="0">
+                                    </div>
+                                    <div class="col-md-3"><label class="small fw-bold text-muted">Total EMI Deduction
+                                            (₹)</label>
+                                        <input type="number"
+                                            class="form-control form-control-sm text-center fw-bold text-danger bg-light"
+                                            id="input_loan_deduction_amount" value="0" min="0" readonly>
+                                    </div>
+                                </div>
+                                <div class="text-end mt-3 pt-2 border-top"><button
+                                        class="btn btn-warning btn-sm fw-bold px-4 text-dark step-btn"
+                                        id="btnStep3Next">Verify Incentives & Payouts <i
+                                            class="fas fa-arrow-right ms-1"></i></button></div>
+                            </div>
+                        </div>
+
+                        <!-- STEP 4 -->
+                        <div class="col-md-12">
+                            <div class="card step-card p-3" id="step4_card">
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <h6 class="fw-bold text-info m-0">Step 4: Pending Incentives & Site Visit Payouts</h6>
+                                    <div class="form-check form-switch"><input class="form-check-input" type="checkbox"
+                                            id="toggle_incentive"><label class="form-check-label small fw-bold"
+                                            for="toggle_incentive">Want to give Extra incentive?</label></div>
+                                </div>
+                                <div class="row align-items-center mt-2">
+                                    <div class="col-md-4">
+                                        <div class="val-box border-success">
+                                            <div class="title text-success" id="title_sv_payout">Site Visit Payout</div>
+                                            <div class="amount text-success">₹<span id="disp_sv_amount">0</span></div>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <div class="val-box border-info">
+                                            <div class="title text-info">Total Pending Incentive</div>
+                                            <div class="amount">₹<span id="disp_pending_incentive">0</span></div>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-4 d-none" id="incentive_input_area">
+                                        <label class="small fw-bold text-muted">How much extra you want to give?</label>
+                                        <div class="input-group"><span
+                                                class="input-group-text bg-info text-white fw-bold">Add ₹</span><input
+                                                type="number" class="form-control fw-bold text-info"
+                                                id="input_incentive_amount" value="0" min="0"></div>
+                                    </div>
+                                </div>
+                                <div class="text-end mt-3 pt-2 border-top"><button
+                                        class="btn btn-info btn-sm fw-bold px-4 text-white step-btn"
+                                        id="btnStep4Next">Configure PF/ESI <i
+                                            class="fas fa-arrow-right ms-1"></i></button></div>
+                            </div>
+                        </div>
+
+                        <!-- STEP 5 -->
+                        <div class="col-md-12">
+                            <div class="card step-card p-3" id="step5_card">
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <h6 class="fw-bold text-secondary m-0">Step 5: Statutory Deductions (PF / ESI)</h6>
+                                </div>
+                                <div class="row align-items-center mt-2" id="pf_esi_input_area">
+                                    <div class="col-md-12 text-muted small mb-2"><i class="fas fa-info-circle"></i>
+                                        Default is set to 0. You can apply deductions directly below if required.</div>
+                                    <div class="col-md-4">
+                                        <label class="small fw-bold text-muted">PF Deduction (₹)</label>
+                                        <div class="input-group input-group-sm"><span
+                                                class="input-group-text bg-secondary text-white fw-bold">₹</span><input
+                                                type="number" class="form-control fw-bold" id="input_pf_amount"
+                                                value="0" min="0"></div>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="small fw-bold text-muted">ESI Deduction (₹)</label>
+                                        <div class="input-group input-group-sm"><span
+                                                class="input-group-text bg-secondary text-white fw-bold">₹</span><input
+                                                type="number" class="form-control fw-bold" id="input_esi_amount"
+                                                value="0" min="0"></div>
+                                    </div>
+                                </div>
+                                <div class="text-end mt-3 pt-2 border-top"><button
+                                        class="btn btn-secondary btn-sm fw-bold px-4 text-white step-btn"
+                                        id="btnStep5Next">Review Summary <i class="fas fa-arrow-right ms-1"></i></button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- STEP 6 -->
+                        <div class="col-md-12">
+                            <div class="card step-card p-3 bg-white" id="step6_card">
+                                <h6 class="fw-bold text-success mb-3 text-center border-bottom pb-2">Final Salary Summary
+                                </h6>
+                                <div class="row justify-content-center text-center align-items-center">
+                                    <div class="col-md-2"><small class="fw-bold text-muted d-block">Actual
+                                            Salary</small><span class="fs-6 fw-bold">₹<span
+                                                id="summary_actual">0</span></span></div>
+                                    <div class="col-md-1"><i class="fas fa-minus text-danger mt-3"></i></div>
+                                    <div class="col-md-2"><small class="fw-bold text-danger d-block">All
+                                            Deductions</small><span class="fs-6 fw-bold text-danger">₹<span
+                                                id="summary_deductions">0</span></span></div>
+                                    <div class="col-md-1"><i class="fas fa-plus text-success mt-3"></i></div>
+                                    <div class="col-md-1"><small class="fw-bold text-success d-block">TA</small><span
+                                            class="fs-6 fw-bold text-success">₹<span id="summary_ta">0</span></span></div>
+                                    <div class="col-md-1"><i class="fas fa-plus text-success mt-3"></i></div>
+                                    <div class="col-md-1"><small class="fw-bold text-success d-block">S.V.</small><span
+                                            class="fs-6 fw-bold text-success">₹<span id="summary_sv">0</span></span></div>
+                                    <div class="col-md-1"><i class="fas fa-plus text-info mt-3"></i></div>
+                                    <div class="col-md-2"><small class="fw-bold text-info d-block">Incentive</small><span
+                                            class="fs-6 fw-bold text-info">₹<span id="summary_incentive">0</span></span>
+                                    </div>
+                                </div>
+                                <div class="text-center mt-4 mb-3">
+                                    <h4 class="fw-bold mb-1">Net Payable: <span
+                                            class="text-success bg-white px-3 py-1 border rounded shadow-sm">₹<span
+                                                id="summary_net_payable">0</span></span></h4>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+                <div class="modal-footer border-0 bg-white">
+                    <button type="button" class="btn btn-success w-100 fw-bold py-2 shadow-sm" id="btnModalUpdate"
+                        onclick="handleModalUpdate()"><i class="fas fa-check-circle me-1"></i> Update to Temp
+                        Register</button>
+                </div>
+            </div>
+        </div>
     </div>
 @endsection
 
 @push('scripts')
     <script src="https://cdn.datatables.net/1.13.6/js/jquery.dataTables.min.js"></script>
     <script src="https://cdn.datatables.net/1.13.6/js/dataTables.bootstrap5.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
     <script>
         $(document).ready(function() {
             let adminToken = localStorage.getItem('admin_token') || localStorage.getItem('emp_token');
-            let calculationCache = {};
+            let masterSalaryData = [];
+            let currentEditingIndex = null;
+            let currentBaseSalary = 0; // for modal recalculations
+            let currentTA = 0; // 🔥 NAYA FIX
+            let currentSV = 0;
 
-            // Dropdowns ...
+            // Dropdowns (Company, Branch, Dept, Desig)
             $.ajax({
                 url: '/api/v1/task-dependencies/companies',
                 type: 'GET',
@@ -554,8 +632,8 @@
             });
             $('#filter_designation').change(function() {
                 let desigId = $(this).val();
-                $('#filter_employee').html('<option value="">Select Employee</option>').prop('disabled',
-                    true);
+                $('#filter_employee').html('<option value="">All Employees</option>').prop('disabled',
+                    false);
                 if (desigId) {
                     $.ajax({
                         url: '/api/v1/task-dependencies/employees',
@@ -567,7 +645,7 @@
                             designation_ids: desigId
                         },
                         success: function(res) {
-                            let options = '<option value="">Select Employee</option>';
+                            let options = '<option value="">All Employees</option>';
                             let data = res.data || res;
                             if (Array.isArray(data)) {
                                 data.forEach(emp => {
@@ -581,103 +659,233 @@
                 }
             });
 
-            // INITIATE CALC
+            // 1. GENERATE BRANCH REGISTER API CALL
             $('#btnInitiateCalculation').click(function() {
-                let empId = $('#filter_employee').val();
+                let compId = $('#filter_company').val();
                 let month = $('#filter_month').val();
-                if (!empId || !month) return Swal.fire('Warning', 'Select Employee and Month!', 'warning');
+                if (!compId || !month) return Swal.fire('Warning',
+                    'Select Company and Month to generate register!', 'warning');
+
                 Swal.fire({
-                    title: 'Fetching Data...',
+                    title: 'Auto-Calculating Branch...',
+                    text: 'Please wait...',
+                    allowOutsideClick: false,
+                    didOpen: () => {
+                        Swal.showLoading();
+                    }
+                });
+
+                $.ajax({
+                    url: '/api/v1/salaries/preview-branch',
+                    type: 'POST',
+                    headers: {
+                        'Authorization': 'Bearer ' + adminToken
+                    },
+                    data: $('#salaryFilterForm').serialize(),
+                    success: function(res) {
+                        Swal.close();
+                        if (res.status === 'success') {
+                            masterSalaryData = res.data;
+                            renderTempTable();
+                            $('#tempRegisterContainer').removeClass('d-none');
+                        }
+                    },
+                    error: function() {
+                        Swal.fire('Error', 'Failed to generate branch data', 'error');
+                    }
+                });
+            });
+
+            // RENDER TEMP TABLE
+            // 🌟 RENDER TEMP TABLE & MOBILE CARDS 🌟
+            function renderTempTable() {
+                let html = '';
+                let mobileHtml = '';
+
+                if (masterSalaryData.length === 0) {
+                    html =
+                        '<tr><td colspan="13" class="text-danger fw-bold py-4">No active employees found for this selection.</td></tr>';
+                    mobileHtml =
+                        '<div class="col-12 text-center text-danger fw-bold py-3">No active employees found.</div>';
+                    $('#bulkActionArea').addClass('d-none');
+                } else {
+                    masterSalaryData.forEach((row, index) => {
+                        let badge = row.status === 'active' ? 'success' : (row.status === 'pending' ?
+                            'warning text-dark' : 'secondary');
+                        let actionBtn = row.is_saved && row.status === 'active' ?
+                            `<span class="badge bg-success shadow-sm"><i class="fas fa-check"></i> Finalized</span>` :
+                            `<button class="btn btn-sm btn-outline-primary shadow-sm" onclick="openWizardModal(${index})"><i class="fas fa-edit"></i> Edit</button>`;
+
+                        // Desktop Table Row (Name ki width fix aur L, SL, HD add)
+                        html += `<tr>
+                            <td>${row.emp_code}</td>
+                            <td class="text-start fw-bold text-dark text-truncate" style="max-width: 140px;" title="${row.name}">${row.name}</td>
+                            <td class="text-success fw-bold" title="Payable Days">${row.payable_days}</td>
+                            <td class="text-danger">${row.absent}</td>
+                            <td class="text-warning">${row.hd}</td>
+                            <td class="text-secondary">${row.l}</td>
+                            <td class="text-primary">${row.sl}</td>
+                            <td class="text-dark">${row.ed}</td>
+                            <td>${row.actual_salary}</td><td class="text-success fw-bold">${row.sv_amount}</td><td class="text-info">${row.incentive}</td>
+                            <td class="text-danger">${row.loan_cut}</td><td>${row.ta}</td><td class="fw-bold text-primary fs-6">${row.payable}</td>
+                            <td><span class="badge bg-${badge}">${row.status.toUpperCase()}</span></td><td>${actionBtn}</td>
+                        </tr>`;
+
+                        // Mobile Card UI (Stats row me sab dikhana)
+                        mobileHtml += `
+                        <div class="col-12">
+                            <div class="card border-0 shadow-sm p-3 border-start border-4 border-${badge === 'warning text-dark' ? 'warning' : badge}">
+                                <div class="d-flex justify-content-between border-bottom pb-2 mb-2">
+                                    <div><span class="fw-bold text-primary">${row.name}</span> <br><small class="text-muted">${row.emp_code}</small></div>
+                                    <div class="text-end"><span class="badge bg-${badge}">${row.status.toUpperCase()}</span><br><h6 class="fw-bold mt-1 mb-0 text-dark">₹${row.payable}</h6></div>
+                                </div>
+                                <div class="row text-center mb-2" style="font-size:11px;">
+                                    <div class="col-2" title="Payable Days"><strong>P:</strong> <span class="text-success">${row.payable_days}</span></div>
+                                    <div class="col-2"><strong>A:</strong> <span class="text-danger">${row.absent}</span></div>
+                                    <div class="col-2"><strong>HD:</strong> <span class="text-warning">${row.hd}</span></div>
+                                    <div class="col-2"><strong>L:</strong> <span class="text-secondary">${row.l}</span></div>
+                                    <div class="col-2"><strong>SL:</strong> <span class="text-primary">${row.sl}</span></div>
+                                    <div class="col-2"><strong>ED:</strong> <span class="text-dark">${row.ed}</span></div>
+                                </div>
+                                <div class="text-end">${actionBtn}</div>
+                            </div>
+                        </div>`;
+                    });
+
+                    let hasDrafts = masterSalaryData.some(r => r.status === 'draft' || r.status === 'pending');
+                    if (hasDrafts) $('#bulkActionArea').removeClass('d-none');
+                    else $('#bulkActionArea').addClass('d-none');
+                }
+
+                $('#tempRegisterBody').html(html);
+                $('#tempMobileCards').html(mobileHtml);
+            }
+
+            // 🌟 NAYA: MISSING EDIT VARIABLES & FUNCTIONS FIX 🌟
+            let isEditingDB = false;
+            let editingDbId = null;
+
+            window.openWizardModal = function(index) {
+                isEditingDB = false;
+                currentEditingIndex = index;
+                let d = masterSalaryData[index];
+
+                $('#btnModalUpdate').html('<i class="fas fa-check-circle me-1"></i> Update to Temp Register')
+                    .removeClass('btn-danger').addClass('btn-success');
+                fillModalData(d);
+            };
+
+            // 🌟 FIX: Added AJAX with Authorization Header 🌟
+            window.editSavedSalary = function(id) {
+                Swal.fire({
+                    title: 'Loading...',
                     allowOutsideClick: false,
                     didOpen: () => {
                         Swal.showLoading();
                     }
                 });
                 $.ajax({
-                    url: '/api/v1/salaries/calculate',
-                    type: 'POST',
+                    // 🔥 FIX: Naya Conflict-Free URL 🔥
+                    url: '/api/v1/saved-salaries/fetch/' + id,
+                    type: 'GET',
                     headers: {
                         'Authorization': 'Bearer ' + adminToken
-                    },
-                    data: {
-                        employee_id: empId,
-                        month: month
                     },
                     success: function(res) {
                         Swal.close();
                         if (res.status === 'success') {
-                            calculationCache = res.data;
-                            $('#disp_base_salary').text(calculationCache.base_salary);
-                            $('#disp_present').text(calculationCache.attendance.present);
-                            $('#disp_absent').text(calculationCache.attendance.absent);
-                            $('#disp_leaves').text(calculationCache.attendance.leaves);
-                            $('#disp_cl').text(calculationCache.attendance.cl);
-                            $('#disp_pl').text(calculationCache.attendance.paid_leaves);
-                            $('#disp_sl').text(calculationCache.attendance.short_leaves);
-                            $('#disp_hd').text(calculationCache.attendance.half_day);
-                            $('#disp_lt').text(calculationCache.attendance.late_punch);
-                            $('#disp_wo').text(calculationCache.attendance.week_offs);
-                            $('#disp_ho').text(calculationCache.attendance.holidays);
-                            $('#disp_sys_ed').text(calculationCache.attendance.extra_days);
-                            $('#disp_payable_days').text(calculationCache.attendance
-                                .payable_days);
-                            $('#calc_actual_salary').text(calculationCache.actual_salary);
-
-                            $('#input_fine_amount').val(calculationCache.total_fine);
-
-                            // Load active loan remaining balance
-                            if (calculationCache.active_loan) {
-                                $('#hidden_active_loan_id').val(calculationCache.active_loan
-                                .id);
-                                $('#disp_remaining_loan').text(calculationCache.active_loan
-                                    .remaining_amount);
-                            } else {
-                                $('#hidden_active_loan_id').val('');
-                                $('#disp_remaining_loan').text('0');
-                            }
-                            $('#input_loan_percentage, #input_loan_fixed, #input_loan_deduction_amount')
-                                .val('0');
-
-                            $('#input_pf_amount, #input_esi_amount').val('0');
-
-                            $('#disp_pending_incentive').text(calculationCache
-                                .total_pending_incentive || 0);
-                            $('#toggle_incentive').prop('checked', false);
-                            $('#incentive_input_area').addClass('d-none');
-                            $('#input_incentive_amount').val(0);
-
-                            $('#input_ed_days').val('');
-                            $('#toggle_ed').prop('checked', false);
-
-                            $('#calculationWorkspace').removeClass('d-none');
-                            $('.step-card').removeClass('active completed');
-                            $('#step1_card').addClass('active');
+                            isEditingDB = true;
+                            editingDbId = res.data.db_id;
+                            $('#btnModalUpdate').html(
+                                    '<i class="fas fa-save me-1"></i> Update DB Record')
+                                .removeClass('btn-success').addClass('btn-danger');
+                            fillModalData(res.data);
                         }
+                    },
+                    error: function() {
+                        Swal.close();
+                        Swal.fire('Error',
+                            'Could not load salary data. Please check authorization.', 'error');
                     }
                 });
-            });
+            };
 
-            // RECALCULATION
+            function fillModalData(d) {
+                currentBaseSalary = parseFloat(d.base_salary) || 0;
+                currentTA = parseFloat(d.ta) || 0; // 🔥 Safe Number Conversion
+                currentSV = parseFloat(d.sv_amount) || 0; // 🔥 Safe Number Conversion
+
+                $('#modalEmpName').text(d.name + ' (' + d.emp_code + ')');
+                $('#disp_base_salary').text(d.base_salary);
+                $('#disp_present').text(d.present);
+                $('#disp_absent').text(d.absent);
+                $('#disp_hd').text(d.hd);
+                $('#disp_leaves').text(d.l);
+                $('#disp_cl').text(d.cl);
+                $('#disp_sl').text(d.sl);
+                $('#disp_wo').text(d.wo);
+                $('#disp_ho').text(d.h);
+                $('#disp_sys_ed').text(d.ed);
+
+                let dedDays = parseFloat(d.absent) + parseFloat(d.l) + (parseFloat(d.hd) * 0.5) + (parseFloat(d
+                    .sl) * 0.5);
+                let regDays = 30 - dedDays;
+                if (regDays < 0) regDays = 0;
+                $('#disp_payable_days').text(d.payable_days || 0);
+                $('#calc_actual_salary').text(d.actual_salary);
+
+                $('#input_fine_amount').val(d.fine);
+
+                // 30% LOAN LOGIC
+                $('#disp_remaining_loan').text(d.loan_bal || 0);
+                let defaultCut = Math.round(currentBaseSalary * 0.30);
+                if (d.loan_cut > 0 && d.loan_cut == defaultCut) {
+                    $('#input_loan_percentage').val(30);
+                    $('#input_loan_fixed').val(0);
+                } else {
+                    $('#input_loan_percentage').val(0);
+                    $('#input_loan_fixed').val(d.loan_cut);
+                }
+                $('#input_loan_deduction_amount').val(d.loan_cut);
+
+                // 🔥 NAYA: SV Count update karna 🔥
+                $('#title_sv_payout').text('Site Visit Payout (' + (d.sv_count || 0) + ')');
+                $('#disp_sv_amount').text(currentSV);
+                $('#input_incentive_amount').val(d.incentive);
+
+                if (d.incentive > 0) {
+                    $('#toggle_incentive').prop('checked', true);
+                    $('#incentive_input_area').removeClass('d-none');
+                } else {
+                    $('#toggle_incentive').prop('checked', false);
+                    $('#incentive_input_area').addClass('d-none');
+                }
+                $('#input_pf_amount, #input_esi_amount').val('0');
+
+                $('.step-card').removeClass('active completed');
+                $('#step1_card').addClass('active');
+                recalculateNet();
+                $('#wizardModal').modal('show');
+            }
+
             function recalculateNet() {
-                // 🔥 Precision Formula: (Payable Days / 30) * Base Salary
                 let currentPayableDays = parseFloat($('#disp_payable_days').text()) || 0;
-                let actual = Math.round((currentPayableDays / 30) * calculationCache.base_salary);
-
+                let actual = Math.round((currentPayableDays / 30) * currentBaseSalary);
                 let fine = Math.round(parseFloat($('#input_fine_amount').val()) || 0);
-                let ta = Math.round(calculationCache.total_ta || 0);
 
-                // 🔥 Hybrid Loan Math
-                let remainingLoan = calculationCache.active_loan ? Math.round(calculationCache.active_loan
-                    .remaining_amount) : 0;
+                // 🔥 Safe Global Variables Used
+                let ta = currentTA;
+                let svAmount = currentSV;
+
+                let remainingLoan = parseFloat($('#disp_remaining_loan').text()) || 0;
                 let loanPercent = parseFloat($('#input_loan_percentage').val()) || 0;
                 let loanFixed = parseFloat($('#input_loan_fixed').val()) || 0;
 
-                let pctCut = Math.round(calculationCache.base_salary * (loanPercent / 100));
+                let pctCut = Math.round(currentBaseSalary * (loanPercent / 100));
                 let totalLoanCut = pctCut + loanFixed;
                 if (totalLoanCut > remainingLoan) {
                     totalLoanCut = remainingLoan;
                 }
-
                 $('#input_loan_deduction_amount').val(totalLoanCut);
 
                 let incentiveAmount = $('#toggle_incentive').is(':checked') ? Math.round(parseFloat($(
@@ -686,68 +894,38 @@
                 let esiAmount = Math.round(parseFloat($('#input_esi_amount').val()) || 0);
 
                 let totalDeductions = fine + totalLoanCut + pfAmount + esiAmount;
-                let netPayable = Math.round((actual - totalDeductions) + ta + incentiveAmount);
+                let netPayable = Math.round((actual - totalDeductions) + ta + svAmount + incentiveAmount);
                 if (netPayable < 0) netPayable = 0;
 
                 $('#summary_actual').text(actual.toFixed(2));
                 $('#summary_deductions').text(totalDeductions.toFixed(2));
                 $('#summary_ta').text(ta.toFixed(2));
+                $('#summary_sv').text(svAmount.toFixed(2));
                 $('#summary_incentive').text(incentiveAmount.toFixed(2));
                 $('#summary_net_payable').text(netPayable.toFixed(2));
             }
-
-            // INPUT EVENTS
-            $('#toggle_ed').change(function() {
-                if ($(this).is(':checked')) {
-                    $('#input_ed_days').removeClass('d-none');
-                } else {
-                    $('#input_ed_days').addClass('d-none').val('');
-                    $('#disp_payable_days').text(calculationCache.attendance.payable_days);
-                    let baseActual = Math.round((calculationCache.attendance.payable_days / 30) *
-                        calculationCache.base_salary);
-                    $('#calc_actual_salary').text(baseActual.toFixed(2));
-                    recalculateNet();
-                }
-            });
-
-            $('#input_ed_days').on('input', function() {
-                let rewardDays = parseFloat($(this).val()) || 0;
-                let newPayableDays = calculationCache.attendance.payable_days + rewardDays;
-
-                // Naya formula applied here as well
-                let newActual = Math.round((newPayableDays / 30) * calculationCache.base_salary);
-
-                $('#disp_payable_days').text(newPayableDays);
-                $('#calc_actual_salary').text(newActual.toFixed(2));
-                recalculateNet();
-            });
+            $('#input_fine_amount, #input_loan_percentage, #input_loan_fixed, #input_incentive_amount, #input_pf_amount, #input_esi_amount')
+                .on('input', recalculateNet);
 
             $('#toggle_fine').change(function() {
                 if ($(this).is(':checked')) {
                     $('#input_fine_amount').prop('readonly', false);
                 } else {
-                    $('#input_fine_amount').prop('readonly', true).val(calculationCache.total_fine);
+                    $('#input_fine_amount').prop('readonly', true).val(isEditingDB ? 0 : masterSalaryData[
+                        currentEditingIndex].fine);
+                    recalculateNet();
                 }
-                recalculateNet();
             });
-            $('#input_fine_amount').on('input', recalculateNet);
-
-            // Loan Events
-            $('#input_loan_percentage, #input_loan_fixed').on('input', recalculateNet);
-
             $('#toggle_incentive').change(function() {
                 if ($(this).is(':checked')) {
                     $('#incentive_input_area').removeClass('d-none');
                 } else {
                     $('#incentive_input_area').addClass('d-none');
                     $('#input_incentive_amount').val(0);
+                    recalculateNet();
                 }
-                recalculateNet();
             });
-            $('#input_incentive_amount').on('input', recalculateNet);
-            $('#input_pf_amount, #input_esi_amount').on('input', recalculateNet);
 
-            // STEP NAV
             $('#btnStep1Next').click(function() {
                 $('#step1_card').removeClass('active').addClass('completed');
                 $('#step2_card').addClass('active');
@@ -770,74 +948,88 @@
                 $('#step6_card').addClass('active');
             });
 
-            // FINALIZE API
-            $('#btnFinalizeSalary').click(function() {
+            // 🌟 UNIVERSAL MODAL UPDATE HANDLER 🌟
+            window.handleModalUpdate = function() {
+                if (isEditingDB) {
+                    Swal.fire({
+                        title: 'Updating Database...',
+                        allowOutsideClick: false,
+                        didOpen: () => {
+                            Swal.showLoading();
+                        }
+                    });
+                    $.ajax({
+                        // 🔥 FIX: Naya Conflict-Free URL 🔥
+                        url: '/api/v1/saved-salaries/update/' + editingDbId,
+                        type: 'PUT',
+                        headers: {
+                            'Authorization': 'Bearer ' + adminToken
+                        },
+                        data: {
+                            actual_salary: parseFloat($('#summary_actual').text()),
+                            fine_deduction: parseFloat($('#input_fine_amount').val()) || 0,
+                            loan_deduction: parseFloat($('#input_loan_deduction_amount').val()) || 0,
+                            incentive_added: $('#toggle_incentive').is(':checked') ? (parseFloat($(
+                                '#input_incentive_amount').val()) || 0) : 0,
+                            net_payable_salary: parseFloat($('#summary_net_payable').text()),
+                        },
+                        success: function(res) {
+                            $('#wizardModal').modal('hide');
+                            Swal.fire('Updated', res.message, 'success');
+                            $('#salariesTable').DataTable().draw();
+                        }
+                    });
+                } else {
+                    let d = masterSalaryData[currentEditingIndex];
+                    d.actual_salary = parseFloat($('#summary_actual').text());
+                    d.fine = parseFloat($('#input_fine_amount').val()) || 0;
+                    d.payable_days = parseFloat($('#disp_payable_days').text()) ||
+                    0; // 🔥 NAYA: Update in local array
+                    d.loan_cut = parseFloat($('#input_loan_deduction_amount').val()) || 0;
+                    d.incentive = $('#toggle_incentive').is(':checked') ? (parseFloat($(
+                        '#input_incentive_amount').val()) || 0) : 0;
+                    d.payable = parseFloat($('#summary_net_payable').text());
+                    renderTempTable();
+                    $('#wizardModal').modal('hide');
+                    Swal.fire({
+                        icon: 'success',
+                        title: 'Row Updated',
+                        text: 'Changes applied to temp register.',
+                        timer: 1500,
+                        showConfirmButton: false
+                    });
+                }
+            };
+
+            window.submitBulkData = function(actionType) {
                 Swal.fire({
-                    title: 'Finalize Salary?',
-                    text: "Reverify data before submitting.",
-                    icon: 'warning',
-                    showCancelButton: true,
-                    confirmButtonText: 'Finalize'
+                    title: actionType === 'finalize' ? 'Finalize & Email?' : 'Save as Pending?',
+                    text: actionType === 'finalize' ? 'This will lock the salaries permanently.' : 'You can edit these later.',
+                    icon: 'warning', showCancelButton: true, confirmButtonColor: actionType === 'finalize' ? '#10b981' : '#f59e0b', confirmButtonText: 'Yes, proceed!'
                 }).then((result) => {
                     if (result.isConfirmed) {
-                        let payload = {
-                            employee_id: $('#filter_employee').val(),
-                            salary_month: $('#filter_month').val(),
-                            base_salary: calculationCache.base_salary,
-                            per_day_salary: calculationCache.per_day_salary,
-                            present_days: calculationCache.attendance.present,
-                            absent_days: calculationCache.attendance.absent,
-                            half_days: calculationCache.attendance.half_day,
-                            paid_leaves: calculationCache.attendance.leaves,
-                            short_leaves: calculationCache.attendance.short_leaves,
-                            cl: calculationCache.attendance.cl,
-                            week_offs: calculationCache.attendance.week_offs,
-                            holidays: calculationCache.attendance.holidays,
-                            extra_days: calculationCache.attendance.extra_days,
-                            reward_days: parseFloat($('#input_ed_days').val()) || 0,
-                            total_payable_days: parseFloat($('#disp_payable_days').text()) || 0,
-                            actual_salary: $('#summary_actual').text(),
-                            travel_allowance_added: parseFloat($('#summary_ta').text()) || 0,
-                            fine_deduction: parseFloat($('#input_fine_amount').val()) || 0,
-                            loan_deduction: parseFloat($('#input_loan_deduction_amount')
-                            .val()) || 0,
-                            incentive_added: $('#toggle_incentive').is(':checked') ? (
-                                parseFloat($('#input_incentive_amount').val()) || 0) : 0,
-                            net_payable_salary: $('#summary_net_payable').text(),
-                            remarks: $('#input_remarks').val(),
-                            active_loan_id: $('#hidden_active_loan_id').val()
-                        };
+                        Swal.fire({ title: 'Processing...', text: 'Updating Database...', allowOutsideClick: false, didOpen: () => { Swal.showLoading(); }});
                         $.ajax({
-                            url: '/api/v1/salaries/store',
-                            type: 'POST',
-                            headers: {
-                                'Authorization': 'Bearer ' + adminToken
+                            url: '/api/v1/salaries/bulk-store', type: 'POST', headers: { 'Authorization': 'Bearer ' + adminToken },
+                            data: { 
+                                action: actionType, 
+                                salaries: masterSalaryData, 
+                                month: $('#filter_month').val(),
+                                company_id: $('#filter_company').val(), // 🔥 FIX: Explicitly send Company ID
+                                branch_id: $('#filter_branch').val()    // 🔥 FIX: Explicitly send Branch ID
                             },
-                            data: payload,
-                            success: function(res) {
-                                Swal.fire('Success!', res.message, 'success').then(
-                            () => {
-                                    $('#calculationWorkspace').addClass(
-                                        'd-none');
-                                    salariesTable.draw();
-                                });
-                            }
+                            success: function(res) { Swal.fire('Success', res.message, 'success'); $('#btnInitiateCalculation').click(); $('#salariesTable').DataTable().draw(); },
+                            error: function(err) { Swal.fire('Error', err.responseJSON?.message || 'Something went wrong', 'error'); }
                         });
                     }
                 });
-            });
+            };
 
-            function toggleFloatingButtons() {
-                let checkedCount = $('.row-checkbox:checked').length;
-                if (checkedCount > 0) {
-                    $('#bulkActionBtns').fadeIn();
-                } else {
-                    $('#bulkActionBtns').fadeOut();
-                }
-            }
-
-            // DATATABLES
+            // 🌟 DATATABLE WITH MOBILE CARDS 🌟
             let salariesTable = $('#salariesTable').DataTable({
+                language: {
+                    infoFiltered: ""
+                },
                 processing: true,
                 serverSide: true,
                 ajax: {
@@ -854,48 +1046,27 @@
                         d.month = $('#filter_month').val();
                     }
                 },
-                columns: [{
-                        data: 'id',
-                        orderable: false,
-                        className: 'text-center',
-                        render: function(data) {
-                            return `<input type="checkbox" class="row-checkbox form-check-input border-dark" value="${data}">`;
-                        }
-                    },
-                    {
-                        data: 'emp_code'
-                    }, {
-                        data: 'name',
-                        className: 'fw-bold text-primary'
-                    },
-                    {
-                        data: 'present',
-                        className: 'text-success fw-bold'
-                    },
-                    {
-                        data: 'absent',
-                        className: 'text-danger fw-bold'
-                    },
-                    {
-                        data: 'l',
-                        className: 'text-secondary fw-bold'
-                    },
-                    {
-                        data: 'ed',
-                        className: 'text-dark fw-bold'
-                    },
-                    {
-                        data: 'actual',
-                        className: 'text-end'
-                    },
+              
+            columns: [
+                    { data: 'id', orderable: false, className: 'text-center', render: function(data) { return `<input type="checkbox" class="row-checkbox form-check-input border-dark" value="${data}">`; } },
+                    { data: 'emp_code' }, 
+                    { data: 'name', className: 'fw-bold text-primary text-truncate', render: function(data) { return `<div style="max-width: 140px; overflow: hidden; text-overflow: ellipsis;" title="${data}">${data}</div>`; } }, 
+                    { data: 'payable_days', className: 'text-success fw-bold' }, 
+                    { data: 'absent', className: 'text-danger fw-bold' },
+                    { data: 'hd', className: 'text-warning fw-bold' },
+                    { data: 'l', className: 'text-secondary fw-bold' },
+                    { data: 'sl', className: 'text-primary fw-bold' },
+                    { data: 'ed', className: 'text-dark fw-bold' },
+                    { data: 'actual', className: 'text-end' }, 
+                    { data: 'sv_amount', className: 'text-end text-success fw-bold' },
+                   
                     {
                         data: 'loan',
                         className: 'text-end text-danger fw-bold'
-                    },
-                    {
+                    }, {
                         data: 'loan_bal',
                         className: 'text-end text-danger fw-bold'
-                    }, // 🔥 Naya L.Bal UI me include ho gaya
+                    },
                     {
                         data: 'payable',
                         className: 'text-end text-primary fs-6 fw-bold'
@@ -914,105 +1085,64 @@
                         orderable: false,
                         className: 'text-center',
                         render: function(data) {
-                            return `<a href="/admin/salaries/${data}/print-slip" target="_blank" class="btn btn-sm btn-warning text-dark" title="Print Salary Slip"><i class="fas fa-print"></i></a> <button type="button" class="btn btn-sm btn-outline-info btnViewSalary" data-id="${data}" title="View"><i class="fas fa-eye"></i></button> <button type="button" class="btn btn-sm btn-danger btnDeleteSalary secured-item" data-permission="emp_salary_delete" data-id="${data}"><i class="fas fa-trash-alt"></i></button>`;
+                            let printBtn =
+                                `<a href="/admin/salaries/${data}/print-slip" target="_blank" class="btn btn-sm btn-warning text-dark"><i class="fas fa-print"></i></a>`;
+                            let editBtn =
+                                `<button type="button" class="btn btn-sm btn-outline-primary ms-1" onclick="editSavedSalary(${data})" title="Edit"><i class="fas fa-edit"></i></button>`;
+                            return printBtn + editBtn;
                         }
                     }
                 ],
                 drawCallback: function(settings) {
                     $('#selectAllDesktop').prop('checked', false);
-                    toggleFloatingButtons();
-                    if (typeof window.applyPermissions === 'function') {
-                        window.applyPermissions();
+
+                    // 🌟 NAYA: RENDER MOBILE CARDS FOR DB TABLE 🌟
+                    let api = this.api();
+                    let rows = api.rows({
+                        page: 'current'
+                    }).data();
+                    let mobileHtml = '';
+
+                    if (rows.length === 0) {
+                        mobileHtml =
+                            '<div class="col-12 text-center text-danger py-3">No saved records found.</div>';
+                    } else {
+                        rows.each(function(row) {
+                            let badge = row.status === 'active' || row.status === 'paid' ?
+                                'success' : 'warning text-dark';
+                            let printBtn =
+                                `<a href="/admin/salaries/${row.id}/print-slip" target="_blank" class="btn btn-sm btn-warning text-dark"><i class="fas fa-print"></i></a>`;
+                            let editBtn =
+                                `<button type="button" class="btn btn-sm btn-outline-primary ms-1" onclick="editSavedSalary(${row.id})" title="Edit"><i class="fas fa-edit"></i></button>`;
+
+                            mobileHtml += `
+                            <div class="col-12">
+                                <div class="card border-0 shadow-sm p-3 border-start border-4 border-${badge === 'warning text-dark' ? 'warning' : badge}">
+                                    <div class="d-flex justify-content-between border-bottom pb-2 mb-2">
+                                        <div><span class="fw-bold text-primary">${row.name}</span> <br><small class="text-muted">${row.emp_code}</small></div>
+                                        <div class="text-end"><span class="badge bg-${badge}">${row.status.toUpperCase()}</span><br><h6 class="fw-bold mt-1 mb-0 text-dark">₹${row.payable}</h6></div>
+                                    </div>
+                                    <div class="row text-center mb-2" style="font-size:11px;">
+                                        <div class="col-2" title="Payable Days"><strong>P:</strong> <span class="text-success">${row.payable_days}</span></div>
+                                        <div class="col-2"><strong>A:</strong> <span class="text-danger">${row.absent}</span></div>
+                                        <div class="col-2"><strong>HD:</strong> <span class="text-warning">${row.hd}</span></div>
+                                        <div class="col-2"><strong>L:</strong> <span class="text-secondary">${row.l}</span></div>
+                                        <div class="col-2"><strong>SL:</strong> <span class="text-primary">${row.sl}</span></div>
+                                        <div class="col-2"><strong>ED:</strong> <span class="text-dark">${row.ed}</span></div>
+                                    </div>
+                                    <div class="text-end">${printBtn} ${editBtn}</div>
+                                </div>
+                            </div>`;
+                        });
                     }
+                    $('#savedMobileCards').html(mobileHtml);
                 }
             });
-
-            $('#filter_month, #filter_employee').change(function() {
+            $('#filter_month, #filter_company, #filter_branch').change(function() {
                 salariesTable.draw();
             });
-            $(document).on('change', '.row-checkbox', function() {
-                toggleFloatingButtons();
-            });
-            $('#selectAllDesktop, #btnSelectAllFloating').click(function() {
-                let isChecked = $('#selectAllDesktop').prop('checked');
-                if (this.id === 'btnSelectAllFloating') {
-                    isChecked = !isChecked;
-                    $('#selectAllDesktop').prop('checked', isChecked);
-                }
-                $('.row-checkbox').prop('checked', isChecked);
-                toggleFloatingButtons();
-            });
 
-            $(document).on('click', '.btnViewSalary', function(e) {
-                e.preventDefault();
-                let id = $(this).data('id');
-                window.open('/admin/salaries/' + id + '/print-slip', '_blank');
-            });
-
-            $(document).on('click', '.btnDeleteSalary', function(e) {
-                e.preventDefault();
-                let id = $(this).data('id');
-                Swal.fire({
-                    title: 'Permanent Delete?',
-                    text: "This will delete salary and revert loan deductions!",
-                    icon: 'error',
-                    showCancelButton: true,
-                    confirmButtonColor: '#d33',
-                    cancelButtonColor: '#3085d6',
-                    confirmButtonText: 'Delete!'
-                }).then((result) => {
-                    if (result.isConfirmed) {
-                        $.ajax({
-                            url: '/api/v1/salaries/' + id,
-                            type: 'DELETE',
-                            headers: {
-                                'Authorization': 'Bearer ' + adminToken
-                            },
-                            success: function(res) {
-                                Swal.fire('Deleted!', res.message, 'success');
-                                salariesTable.draw();
-                            }
-                        });
-                    }
-                });
-            });
-
-            $('#btnBulkDelete').click(function() {
-                let selectedIds = [];
-                $('.row-checkbox:checked').each(function() {
-                    selectedIds.push($(this).val());
-                });
-                if (selectedIds.length === 0) return Swal.fire('Notice', 'Select at least one record.',
-                    'info');
-                Swal.fire({
-                    title: 'Bulk Delete?',
-                    text: "Deleting these records will revert all associated loan deductions.",
-                    icon: 'error',
-                    showCancelButton: true,
-                    confirmButtonColor: '#d33',
-                    cancelButtonColor: '#3085d6',
-                    confirmButtonText: 'Delete All!'
-                }).then((result) => {
-                    if (result.isConfirmed) {
-                        $.ajax({
-                            url: '/api/v1/salaries/bulk-delete',
-                            type: 'POST',
-                            headers: {
-                                'Authorization': 'Bearer ' + adminToken
-                            },
-                            data: {
-                                ids: selectedIds
-                            },
-                            success: function(res) {
-                                Swal.fire('Deleted!', res.message, 'success');
-                                $('#selectAllDesktop').prop('checked', false);
-                                salariesTable.draw();
-                            }
-                        });
-                    }
-                });
-            });
-
+            // NAYA: PRINT & EXPORT BUTTONS FIX
             $('#btnPrintSalary').click(function() {
                 window.open('/admin/salaries/print?' + $.param({
                     company_id: $('#filter_company').val() || '',
@@ -1023,6 +1153,7 @@
                     token: adminToken
                 }), '_blank');
             });
+
             $('#btnExportExcel').click(function() {
                 window.open('/admin/salaries/print?' + $.param({
                     company_id: $('#filter_company').val() || '',
@@ -1034,6 +1165,8 @@
                     token: adminToken
                 }), '_blank');
             });
+
+
         });
     </script>
 @endpush

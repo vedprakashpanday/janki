@@ -14,7 +14,7 @@ class Controller extends BaseController
     // ========================================================
     // 🔥 MASTER GLOBAL CONTEXT FUNCTION 🔥
     // ========================================================
-    public function getGlobalContext()
+   public function getGlobalContext()
     {
         $user = auth()->user();
         if (!$user) return null;
@@ -34,18 +34,26 @@ class Controller extends BaseController
             'department_id' => $user->department_id ?? null,
             'role_level'    => 'unknown',
             'profile_id'    => $user->id,
-            // 🔥 YAHAN YE NAYI LINE ADD KARNI HAI 🔥
             'permissions'   => self::getLiveActivePermissions($user)
         ];
 
-        // ----------------------------------------------------------------
-        // 1. DEVELOPER / GOD MODE — email-based bypass
-        // ----------------------------------------------------------------
+        // 🔥 NAYA FIX: Try-Catch me wrap kiya taaki 500 error aane par login par redirect na ho
+        $isPrivileged = false;
+        try {
+            $isPrivileged = \Illuminate\Support\Facades\DB::table('privileged_accesses')
+                ->where('user_id', $user->id)
+                ->exists();
+        } catch (\Exception $e) {
+            // Agar table nahi bani hai, toh crash hone ke bajaye error ignore karega
+            $isPrivileged = false; 
+        }
+
         $developerEmails = ['admin@jankivilla.com', 'superadmin@example.com', 'vedprakash@infoera.in'];
-        if (in_array($user->email ?? '', $developerEmails)) {
-            $context->is_god    = true;
-            $context->role_level = 'developer';
-            // ✅ company_id / branch_id / profile_id already set above from $user — no early return
+
+        // 1. DEVELOPER / GOD MODE / PRIVILEGED MODE
+        if (in_array($user->email ?? '', $developerEmails) || $isPrivileged) {
+            $context->is_god    = true; 
+            $context->role_level = $isPrivileged ? 'delegated_admin' : 'developer';
         }
 
         // ----------------------------------------------------------------

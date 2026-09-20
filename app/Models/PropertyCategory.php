@@ -7,9 +7,12 @@ use Illuminate\Database\Eloquent\Model;
 
 class PropertyCategory extends Model
 {
-    use HasFactory;
+    use HasFactory; 
 
-    protected $fillable = ['company_id', 'branch_id', 'property_type_id', 'category_name', 'status', 'created_by'];
+    // File: app/Models/PropertyCategory.php
+    protected $fillable = ['company_id', 'branch_id', 'project_id', 'property_type_id', 'category_name', 'status', 'created_by'];
+
+    public function project() { return $this->belongsTo(Project::class, 'project_id'); }
 
     public function company() { return $this->belongsTo(Company::class, 'company_id'); }
     public function branch() { return $this->belongsTo(Branch::class, 'branch_id'); }

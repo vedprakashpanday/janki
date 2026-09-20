@@ -592,6 +592,9 @@
 
             let dataTableMain;
             let pendingTable = $('#pendingTable').DataTable({
+                 language: {
+        infoFiltered: ""
+    },
                 pageLength: 25, 
                 dom: '<"row"f>rt<"row"ip>'
             });
@@ -655,6 +658,9 @@
                     // 🔥 VIEW PERMISSION HAI TOH DATATABLE LOAD KAREN 🔥
                     if (!$.fn.DataTable.isDataTable('#dataTableMain')) {
                         dataTableMain = $('#dataTableMain').DataTable({
+                             language: {
+        infoFiltered: ""
+    },
                             pageLength: 25,
                             lengthMenu: [ [10, 25, 50, 100, 500], [10, 25, 50, 100, "All"] ],
                             processing: true,

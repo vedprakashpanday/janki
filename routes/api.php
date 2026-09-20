@@ -40,6 +40,7 @@ use App\Http\Controllers\Api\V1\NotificationController;
 use App\Http\Controllers\Api\V1\Admin\BankDetailController;
 use App\Http\Controllers\Api\FaqController;
 use App\Http\Controllers\Api\ChatController;
+use App\Http\Controllers\WhatsAppWebhookController;
 
 
 
@@ -153,6 +154,14 @@ Route::prefix('v1')->group(function () {
             Route::get('/developer/tables', [TaskTrackingModuleController::class, 'getTables']);
             Route::post('/developer/columns', [TaskTrackingModuleController::class, 'getColumns']);
             Route::post('/developer/tracking-modules', [TaskTrackingModuleController::class, 'store']);
+
+            // Ye naya search route hai
+    Route::get('privileged-access/search', [\App\Http\Controllers\Api\V1\Admin\PrivilegedAccessController::class, 'searchUsers']);
+
+            // routes/api.php
+Route::get('privileged-access', [\App\Http\Controllers\Api\V1\Admin\PrivilegedAccessController::class, 'index']);
+Route::post('privileged-access', [\App\Http\Controllers\Api\V1\Admin\PrivilegedAccessController::class, 'store']);
+Route::delete('privileged-access/{id}', [\App\Http\Controllers\Api\V1\Admin\PrivilegedAccessController::class, 'destroy']);
         });
 
 
@@ -325,9 +334,21 @@ Route::get('/search-landowners-list', [App\Http\Controllers\Api\V1\Admin\Landown
 
           Route::apiResource('members', MemberController::class);
         Route::apiResource('member-designations', MemberDesignationController::class);
-        Route::apiResource('agents', AgentController::class);
+       // Action Modifiers & Bulk Utilities for Agents
+Route::post('agents/bulk-delete', [\App\Http\Controllers\Api\V1\Admin\AgentController::class, 'bulkDelete']);
+Route::post('agents/{id}/approve', [\App\Http\Controllers\Api\V1\Admin\AgentController::class, 'approve']);
+Route::post('agents/{id}/reject', [\App\Http\Controllers\Api\V1\Admin\AgentController::class, 'reject']);
+
+// Base API Resource (Ye line aapke paas pehle se hai, iske upar upar wale routes dalne hain)
+Route::apiResource('agents', AgentController::class);
         Route::apiResource('landowners', LandownerController::class);
-        Route::apiResource('vendors', VendorController::class);
+       // 🔥 Vendors / Landowners Custom Actions 🔥
+Route::post('vendors/bulk-delete', [\App\Http\Controllers\Api\V1\Admin\VendorController::class, 'bulkDelete']);
+Route::post('vendors/{id}/approve', [\App\Http\Controllers\Api\V1\Admin\VendorController::class, 'approve']);
+Route::post('vendors/{id}/reject', [\App\Http\Controllers\Api\V1\Admin\VendorController::class, 'reject']);
+
+// Base Resource hamesha custom routes ke neeche rahega
+Route::apiResource('vendors', \App\Http\Controllers\Api\V1\Admin\VendorController::class);
 
         // --- Finance & Vouchers ---
         Route::apiResource('salaries', SalaryController::class);
@@ -384,6 +405,7 @@ Route::post('/ledgers/{id}/status', [LedgerController::class, 'updateStatus']);
         Route::post('/interested-customers/report-employees', [\App\Http\Controllers\Api\V1\Admin\InterestedCustomerController::class, 'getReportEmployees']);
 
         Route::get('/available-providers', [\App\Http\Controllers\Api\V1\Employee\TelecallingController::class, 'getAvailableProviders']);
+        Route::get('/provider-stats/{provider_id}', [\App\Http\Controllers\Api\V1\Employee\TelecallingController::class, 'getProviderStats']);
         Route::get('/interested-customers/next-provider-id', [\App\Http\Controllers\Api\V1\Admin\InterestedCustomerController::class, 'getNextProviderId']);
         // Template download route (Web session based)
     Route::get('/interested-customers/import-template', [\App\Http\Controllers\Api\V1\Admin\InterestedCustomerController::class, 'downloadImportTemplate']);
@@ -412,6 +434,8 @@ Route::prefix('letterheads')->group(function () {
     Route::post('/bulk-delete', [\App\Http\Controllers\Api\V1\Admin\LetterheadController::class, 'bulkDelete']);
     Route::post('/{id}/approve', [\App\Http\Controllers\Api\V1\Admin\LetterheadController::class, 'approve']);
     Route::post('/{id}/reject', [\App\Http\Controllers\Api\V1\Admin\LetterheadController::class, 'reject']);
+    // Upload Signed Copy
+    Route::post('/{id}/upload-signed', [\App\Http\Controllers\Api\V1\Admin\LetterheadController::class, 'uploadSignedCopy']);
     
     // 🔥 NAYA: Send to Notice Board Route
     Route::post('/send', [\App\Http\Controllers\Api\V1\Admin\LetterheadController::class, 'sendToNoticeBoard']);
@@ -448,6 +472,7 @@ Route::apiResource('letterheads', \App\Http\Controllers\Api\V1\Admin\LetterheadC
         // --- Notices & Communications ---
         Route::apiResource('notices', \App\Http\Controllers\Api\V1\Admin\NoticeAdminController::class);
         // --- User Portal Notices API ---
+       Route::get('/my-alerts', [\App\Http\Controllers\Api\V1\Employee\NoticeApiController::class, 'getMyAlerts']);
         Route::get('/my-notices', [\App\Http\Controllers\Api\V1\Employee\NoticeApiController::class, 'index']);
         Route::get('/my-notices/{id}', [\App\Http\Controllers\Api\V1\Employee\NoticeApiController::class, 'show']);
         Route::post('/my-notices/{id}/reply', [\App\Http\Controllers\Api\V1\Employee\NoticeApiController::class, 'submitReply']);
@@ -506,6 +531,8 @@ Route::apiResource('letterheads', \App\Http\Controllers\Api\V1\Admin\LetterheadC
         // Yeh line add karni hai 👇
         Route::post('attendance-verify-punch', [\App\Http\Controllers\Api\V1\Admin\AttendanceAdminController::class, 'verifyPendingPunch']);
 
+        Route::post('/attendance-time-windows/early-off', [\App\Http\Controllers\Api\V1\Admin\AttendanceTimeWindowController::class, 'declareEarlyOff']);
+
        Route::get('attendance-time-windows/dropdown', [\App\Http\Controllers\Api\V1\Admin\AttendanceTimeWindowController::class, 'getDropdownData']);
 Route::post('attendance-time-windows/store', [\App\Http\Controllers\Api\V1\Admin\AttendanceTimeWindowController::class, 'store']);
 Route::post('attendance-time-windows/bulk-delete', [\App\Http\Controllers\Api\V1\Admin\AttendanceTimeWindowController::class, 'bulkDelete']); // 🔥 NAYA BULK DELETE ROUTE
@@ -540,6 +567,7 @@ Route::apiResource('bank-details', BankDetailController::class);
         // ====================================================================
         
         // --- Site Allocations (Admin Setup) ---
+        Route::get('site-allocations/employees', [\App\Http\Controllers\Api\V1\Admin\SiteAllocationController::class, 'getSiteEmployees']);
         Route::apiResource('site-allocations', \App\Http\Controllers\Api\V1\Admin\SiteAllocationController::class);
         Route::post('site-allocations/bulk-delete', [\App\Http\Controllers\Api\V1\Admin\SiteAllocationController::class, 'bulkDelete']);
 
@@ -601,7 +629,11 @@ Route::get('/telecalling/allocations/summary/print', [\App\Http\Controllers\Api\
 
          Route::post('salaries/calculate', [\App\Http\Controllers\Api\V1\Admin\SalaryApiController::class, 'calculateData']);
                 Route::post('salaries/store', [\App\Http\Controllers\Api\V1\Admin\SalaryApiController::class, 'store']);
-
+                Route::post('salaries/preview-branch', [App\Http\Controllers\Api\V1\Admin\SalaryApiController::class, 'previewBranchSalaries']);
+Route::post('salaries/bulk-store', [App\Http\Controllers\Api\V1\Admin\SalaryApiController::class, 'bulkStore']);
+// 🔥 NAYE CONFLICT-FREE ROUTES 🔥
+Route::get('saved-salaries/fetch/{id}', [App\Http\Controllers\Api\V1\Admin\SalaryApiController::class, 'showSavedSalary']);
+Route::put('saved-salaries/update/{id}', [App\Http\Controllers\Api\V1\Admin\SalaryApiController::class, 'updateSavedSalary']);
 Route::get('salaries', [\App\Http\Controllers\Api\V1\Admin\SalaryApiController::class, 'index']);
 
 // 👇 YEH DONO NAYE ROUTES YAHAN ADD KAREIN 👇
@@ -691,7 +723,20 @@ Route::prefix('property-dependencies')->group(function () {
     Route::get('/types/{phase_id}', [\App\Http\Controllers\Api\V1\Admin\PropertyDependencyApiController::class, 'getTypes']);
     Route::get('/categories/{type_id}', [\App\Http\Controllers\Api\V1\Admin\PropertyDependencyApiController::class, 'getCategories']);
     Route::get('/areas/{category_id}', [\App\Http\Controllers\Api\V1\Admin\PropertyDependencyApiController::class, 'getAreas']);
+    
+    // 👇 BSS YEH 1 LINE ADD KARNI HAI YAHAN 👇
+    Route::get('/phase-categories/{phase_id}', [\App\Http\Controllers\Api\V1\Admin\PropertyUnitApiController::class, 'getPhaseCategories']);
 });
+
+// =======================================================
+// 🔥 MAP ENTITIES API ROUTES 🔥
+// =======================================================
+Route::post('/map-entities/bulk-delete', [\App\Http\Controllers\Api\V1\Admin\MapEntityApiController::class, 'bulkDelete']);
+Route::post('/map-entities/{id}/approve', [\App\Http\Controllers\Api\V1\Admin\MapEntityApiController::class, 'approve']);
+Route::post('/map-entities/{id}/reject', [\App\Http\Controllers\Api\V1\Admin\MapEntityApiController::class, 'reject']);
+Route::get('/map-entities/phase-data/{phase_id}', [\App\Http\Controllers\Api\V1\Admin\MapEntityApiController::class, 'getPhaseEntities']);
+Route::apiResource('map-entities', \App\Http\Controllers\Api\V1\Admin\MapEntityApiController::class);
+
 
 // Property Type Modifiers & Bulk Actions
 Route::post('/property-types/bulk-delete', [\App\Http\Controllers\Api\V1\Admin\PropertyTypeApiController::class, 'bulkDelete']);
@@ -727,6 +772,8 @@ Route::post('/property-charges/bulk-delete', [\App\Http\Controllers\Api\V1\Admin
 Route::post('/property-charges/{id}/approve', [\App\Http\Controllers\Api\V1\Admin\PropertyChargeApiController::class, 'approve']);
 Route::post('/property-charges/{id}/reject', [\App\Http\Controllers\Api\V1\Admin\PropertyChargeApiController::class, 'reject']);
 Route::apiResource('property-charges', \App\Http\Controllers\Api\V1\Admin\PropertyChargeApiController::class);
+Route::post('/property-sub-types/bulk-delete', [\App\Http\Controllers\Api\V1\Admin\PropertySubTypeApiController::class, 'bulkDelete']);
+Route::apiResource('property-sub-types', \App\Http\Controllers\Api\V1\Admin\PropertySubTypeApiController::class);
 
 
 Route::get('/property-dependencies/charges/{phase_id}', [\App\Http\Controllers\Api\V1\Admin\PropertyUnitApiController::class, 'getPhaseCharges']);
@@ -776,6 +823,15 @@ Route::prefix('stocks/masters')->group(function () {
     Route::put('/types/{id}', [\App\Http\Controllers\Api\V1\Admin\StockMasterController::class, 'updateType']);
     Route::post('/types/bulk-delete', [\App\Http\Controllers\Api\V1\Admin\StockMasterController::class, 'bulkDeleteTypes']);
     Route::post('/types/{id}/status', [\App\Http\Controllers\Api\V1\Admin\StockMasterController::class, 'statusType']);
+    // Item Types based on category (For cascading dropdown)
+    Route::get('/types/{category_id}', [\App\Http\Controllers\Api\V1\Admin\StockMasterController::class, 'getTypesByCategory']);
+
+    // Purchase Stores
+    Route::get('/stores', [\App\Http\Controllers\Api\V1\Admin\StockMasterController::class, 'indexStores']);
+    Route::post('/stores', [\App\Http\Controllers\Api\V1\Admin\StockMasterController::class, 'storeStore']);
+    Route::put('/stores/{id}', [\App\Http\Controllers\Api\V1\Admin\StockMasterController::class, 'updateStore']);
+    Route::post('/stores/bulk-delete', [\App\Http\Controllers\Api\V1\Admin\StockMasterController::class, 'bulkDeleteStores']);
+    Route::post('/stores/{id}/status', [\App\Http\Controllers\Api\V1\Admin\StockMasterController::class, 'statusStore']);
 
     // Brands
     Route::get('/brands', [\App\Http\Controllers\Api\V1\Admin\StockMasterController::class, 'indexBrands']);
@@ -798,15 +854,29 @@ Route::prefix('stocks/masters')->group(function () {
 // ==========================================
     // DAILY STOCK ENTRY ROUTES
     // ==========================================
+   // ==========================================
+    // DAILY STOCK ENTRY ROUTES
+    // ==========================================
     Route::prefix('entry')->group(function () {
         Route::get('/employees', [\App\Http\Controllers\Api\V1\Admin\StockEntryApiController::class, 'getActiveEmployees']);
-        Route::get('/category-dependencies/{category_id}', [\App\Http\Controllers\Api\V1\Admin\StockEntryApiController::class, 'getCategoryDependencies']);
-        Route::post('/store', [\App\Http\Controllers\Api\V1\Admin\StockEntryApiController::class, 'storeStockEntry']);
-        Route::post('/bulk-delete', [\App\Http\Controllers\Api\V1\Admin\StockEntryApiController::class, 'bulkDelete']);
         
-        // 🟢 Naye Routes for DataTable & Actions 🟢
+        // 🟢 Naye Cascading Dropdown APIs
+        Route::get('/stores', [\App\Http\Controllers\Api\V1\Admin\StockEntryApiController::class, 'getStores']);
+        Route::get('/types/{category_id}', [\App\Http\Controllers\Api\V1\Admin\StockEntryApiController::class, 'getTypes']);
+        Route::get('/type-dependencies/{type_id}', [\App\Http\Controllers\Api\V1\Admin\StockEntryApiController::class, 'getTypeDependencies']);
+        
+        // 🟢 "Add on the fly" Quick Add APIs
+        Route::post('/quick-add/store', [\App\Http\Controllers\Api\V1\Admin\StockEntryApiController::class, 'quickAddStore']);
+        Route::post('/quick-add/category', [\App\Http\Controllers\Api\V1\Admin\StockEntryApiController::class, 'quickAddCategory']);
+        Route::post('/quick-add/type', [\App\Http\Controllers\Api\V1\Admin\StockEntryApiController::class, 'quickAddType']);
+        Route::post('/quick-add/brand', [\App\Http\Controllers\Api\V1\Admin\StockEntryApiController::class, 'quickAddBrand']);
+
+        // CRUD & DataTables
+        Route::post('/store', [\App\Http\Controllers\Api\V1\Admin\StockEntryApiController::class, 'storeStockEntry']);
+        Route::put('/{id}', [\App\Http\Controllers\Api\V1\Admin\StockEntryApiController::class, 'updateStockEntry']);
         Route::get('/today', [\App\Http\Controllers\Api\V1\Admin\StockEntryApiController::class, 'getTodayEntries']);
         Route::post('/{id}/status', [\App\Http\Controllers\Api\V1\Admin\StockEntryApiController::class, 'updateStatus']);
+        Route::post('/bulk-delete', [\App\Http\Controllers\Api\V1\Admin\StockEntryApiController::class, 'bulkDelete']);
     });
 
 
@@ -823,6 +893,72 @@ Route::prefix('stocks/masters')->group(function () {
     Route::get('/signatory-master/hierarchies', [\App\Http\Controllers\Api\V1\Admin\SignatoryMasterApiController::class, 'getHierarchies']);
     Route::post('/signatory-master/hierarchies', [\App\Http\Controllers\Api\V1\Admin\SignatoryMasterApiController::class, 'saveHierarchy']);
     Route::delete('/signatory-master/hierarchies/{id}', [\App\Http\Controllers\Api\V1\Admin\SignatoryMasterApiController::class, 'deleteHierarchy']);
+
+
+// =======================================================
+// 🔥 BOOKING & COMMISSION MODULE API ROUTES 🔥
+// =======================================================
+Route::prefix('bookings')->group(function () {
+    Route::get('/cadre-designations', [\App\Http\Controllers\Api\V1\Admin\BookingApiController::class, 'getCadreDesignations']);
+    Route::get('/customers', [\App\Http\Controllers\Api\V1\Admin\BookingApiController::class, 'getCustomers']);
+    Route::get('/emi-plans/{phase_id}', [\App\Http\Controllers\Api\V1\Admin\BookingApiController::class, 'getEmiPlans']);
+    Route::post('/store', [\App\Http\Controllers\Api\V1\Admin\BookingApiController::class, 'storeBooking']);
+    // 🔥 NAYI LINE: Token Data Fetch API 🔥
+    Route::get('/token-details/{id}', [\App\Http\Controllers\Api\V1\Admin\BookingApiController::class, 'getTokenDetails']);
+    // 🔥 YEH NAYI LINE ADD KAREIN: Token ko Allotment me convert karne ke liye 🔥
+    Route::post('/convert-to-allotment', [\App\Http\Controllers\Api\V1\Admin\BookingApiController::class, 'convertToAllotment']);
+    
+    // 🔥 Naye Multi-Feature Routes 🔥
+    Route::get('/members', [\App\Http\Controllers\Api\V1\Admin\BookingApiController::class, 'getActiveMembers']);
+    Route::get('/sub-types/{category_id}', [\App\Http\Controllers\Api\V1\Admin\BookingApiController::class, 'getSubTypes']);
+    Route::post('/calculate-multi-discount', [\App\Http\Controllers\Api\V1\Admin\BookingApiController::class, 'calculateMultiCadreDiscount']);
+    Route::post('/calculate-live-price', [\App\Http\Controllers\Api\V1\Admin\BookingApiController::class, 'calculateLivePrice']);
+});
+
+Route::get('/bookings', [\App\Http\Controllers\Api\V1\Admin\BookingApiController::class, 'index']);
+Route::post('/bookings/{id}/cancel', [\App\Http\Controllers\Api\V1\Admin\BookingApiController::class, 'cancelBooking']);
+
+
+Route::prefix('payments')->group(function () {
+    Route::get('/', [\App\Http\Controllers\Api\V1\Admin\PaymentApiController::class, 'index']);
+    Route::get('/pending-customers', [\App\Http\Controllers\Api\V1\Admin\PaymentApiController::class, 'getPendingCustomers']);
+    
+    // 🔥 YAHAN YE NAYI LINE ADD KAREIN 🔥
+    Route::get('/form-dependencies', [\App\Http\Controllers\Api\V1\Admin\PaymentApiController::class, 'getFormDependencies']); 
+    
+    Route::get('/booking-details/{booking_id}', [\App\Http\Controllers\Api\V1\Admin\PaymentApiController::class, 'getBookingDetails']);
+    Route::post('/store', [\App\Http\Controllers\Api\V1\Admin\PaymentApiController::class, 'store']);
+    Route::get('/passbook-data/{passbook_no}', [\App\Http\Controllers\Api\V1\Admin\PaymentApiController::class, 'getPassbookData']);
+    Route::post('/cancel/{id}', [\App\Http\Controllers\Api\V1\Admin\PaymentApiController::class, 'cancelReceipt']);
+});
+
+
+
+Route::prefix('financial-rules')->group(function () {
+    Route::get('/offers', [\App\Http\Controllers\Api\V1\Admin\FinancialRuleApiController::class, 'getOffers']);
+    Route::post('/offers', [\App\Http\Controllers\Api\V1\Admin\FinancialRuleApiController::class, 'storeOffer']);
+    Route::delete('/offers/{id}', [\App\Http\Controllers\Api\V1\Admin\FinancialRuleApiController::class, 'deleteOffer']);
+
+    Route::get('/penalties', [\App\Http\Controllers\Api\V1\Admin\FinancialRuleApiController::class, 'getPenalties']);
+    Route::post('/penalties', [\App\Http\Controllers\Api\V1\Admin\FinancialRuleApiController::class, 'storePenalty']);
+    Route::delete('/penalties/{id}', [\App\Http\Controllers\Api\V1\Admin\FinancialRuleApiController::class, 'deletePenalty']);
+});
+
+
+Route::prefix('projects')->group(function () {
+    Route::get('/get-branches/{company_id}', [\App\Http\Controllers\Api\V1\Admin\ProjectApiController::class, 'getBranchesWithHeadOffice']);
+    Route::post('/bulk-delete', [\App\Http\Controllers\Api\V1\Admin\ProjectApiController::class, 'bulkDelete']);
+    Route::post('/{id}/approve', [\App\Http\Controllers\Api\V1\Admin\ProjectApiController::class, 'approve']);
+    Route::post('/{id}/reject', [\App\Http\Controllers\Api\V1\Admin\ProjectApiController::class, 'reject']);
+});
+Route::apiResource('projects', \App\Http\Controllers\Api\V1\Admin\ProjectApiController::class);
+// Branch select hone par Projects laane ke liye
+Route::get('/projects/get-by-branch/{branch_id?}', [\App\Http\Controllers\Api\V1\Admin\ProjectApiController::class, 'getProjectsByBranch']);
+
+// Project select hone par Phases laane ke liye (Ye aage Property forms me kaam aayega)
+Route::get('/phases/get-by-project/{project_id}', [\App\Http\Controllers\Api\V1\Admin\PhaseApiController::class, 'getPhasesByProject']);
+
+
 
 
 
@@ -1025,3 +1161,7 @@ Route::get('/cleanup-bad-allocations', function() {
 Route::get('/telecalling/today-stats', [App\Http\Controllers\Api\V1\Employee\TelecallingController::class, 'getTodayStats']);
 
 Route::get('/sync-legacy-allocations', [App\Http\Controllers\Api\V1\Employee\TelecallingController::class, 'syncLegacyData']);
+
+// Ekdum file ke end mein (Public API for Meta)
+Route::get('/whatsapp/webhook', [\App\Http\Controllers\WhatsAppWebhookController::class, 'verify']);
+Route::post('/whatsapp/webhook', [\App\Http\Controllers\WhatsAppWebhookController::class, 'receive']);

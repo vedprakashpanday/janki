@@ -466,6 +466,9 @@
             // if (!apiToken) window.location.href = '/login';
 
             let table = $('#directorTable').DataTable({
+                 language: {
+        infoFiltered: ""
+    },
                 processing: true,
                 serverSide: true,
                 ajax: {

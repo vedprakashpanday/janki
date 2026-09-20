@@ -66,7 +66,6 @@
             font-size: 13px;
         }
 
-        /* 🔥 Naya CSS Abbreviations ke liye 🔥 */
         .legend-box {
             margin-top: 35px;
             padding-top: 8px;
@@ -82,11 +81,12 @@
 <body onload="window.print()" class="landscape-mode">
 
     <div class="container-fluid py-3">
-        <!-- Header Component -->
         <x-print-header :company="$company" :branch="$branch" />
 
-        <h5 class="text-center fw-bold mt-3 text-uppercase">
+        <!-- 🌟 TITLE ME PENDING STATUS LOGIC 🌟 -->
+       <h5 class="text-center fw-bold mt-3 text-uppercase">
             SALARY REGISTER FOR THE MONTH OF {{ date('F Y', strtotime($request->month . '-01')) }}
+            @if(!$isFinalized) <span class="text-danger">(PENDING)</span> @endif
         </h5>
 
         <table class="table table-bordered text-center" style="font-size: 10px;">
@@ -108,6 +108,7 @@
                     <th>Base(₹)</th>
                     <th>Actual(₹)</th>
                     <th>Inc.(₹)</th>
+                    <th class="text-success">S.V.(₹)</th>
                     <th>Fine(₹)</th>
                     <th>L.Cut(₹)</th>
                     <th class="text-danger">L.Bal(₹)</th>
@@ -122,7 +123,6 @@
                         <td>{{ $sal->employee->member_id ?? '-' }}</td>
                         <td class="text-start fw-bold">{{ $sal->employee->full_name ?? '-' }}</td>
                         <td>{{ $sal->designation->designation_name ?? '-' }}</td>
-
                         <td class="text-success fw-bold">{{ $sal->present_days }}</td>
                         <td class="text-danger fw-bold">{{ $sal->absent_days }}</td>
                         <td class="text-warning">{{ $sal->half_days }}</td>
@@ -132,42 +132,28 @@
                         <td class="text-muted">{{ $sal->week_offs }}</td>
                         <td class="text-info">{{ $sal->holidays }}</td>
                         <td class="text-dark fw-bold">{{ $sal->extra_days }}</td>
-
                         <td>{{ number_format($sal->base_salary, 2) }}</td>
                         <td>{{ number_format($sal->actual_salary, 2) }}</td>
                         <td class="text-info">{{ number_format($sal->incentive_added, 2) }}</td>
+                        <td class="text-success">{{ number_format($sal->site_visit_amount ?? 0, 2) }}</td>
                         <td class="text-danger">{{ number_format($sal->fine_deduction, 2) }}</td>
 
-                        <!-- L.Cut and L.Bal Logic -->
+                        <!-- 🌟 ACCURATE LOAN BALANCE LOGIC 🌟 -->
                         @php
-                            $loanBal = 0;
-                            if ($sal->loan_deduction > 0) {
-                                $rep = \App\Models\EmployeeLoanRepayment::where('salary_id', $sal->id)->first();
-                                if ($rep) {
-                                    $l = \App\Models\EmployeeLoan::find($rep->employee_loan_id);
-                                    if ($l) {
-                                        $loanBal = $l->remaining_amount;
-                                    }
-                                }
-                            } else {
-                                $l = \App\Models\EmployeeLoan::where('employee_id', $sal->employee->member_id)
-                                    ->where('status', 'active')
-                                    ->first();
-                                if ($l) {
-                                    $loanBal = $l->remaining_amount;
-                                }
-                            }
+                            $activeLoan = \App\Models\EmployeeLoan::where('employee_id', $sal->employee->member_id)
+                                ->latest('id')
+                                ->first();
+                            $loanBal = $activeLoan ? $activeLoan->remaining_amount : 0;
                         @endphp
 
                         <td class="text-danger">{{ number_format($sal->loan_deduction, 2) }}</td>
                         <td class="text-danger fw-bold">{{ number_format($loanBal, 2) }}</td>
-
                         <td class="text-success">{{ number_format($sal->travel_allowance_added, 2) }}</td>
                         <td class="fw-bold text-primary">{{ number_format($sal->net_payable_salary, 2) }}</td>
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="21" class="text-center">No salary records found for this criteria.</td>
+                        <td colspan="22" class="text-center">No salary records found for this criteria.</td>
                     </tr>
                 @endforelse
             </tbody>
@@ -177,6 +163,7 @@
                     <td>{{ number_format($salaries->sum('base_salary'), 2) }}</td>
                     <td>{{ number_format($salaries->sum('actual_salary'), 2) }}</td>
                     <td class="text-info">{{ number_format($salaries->sum('incentive_added'), 2) }}</td>
+                    <td class="text-success">{{ number_format($salaries->sum('site_visit_amount'), 2) }}</td>
                     <td class="text-danger">{{ number_format($salaries->sum('fine_deduction'), 2) }}</td>
                     <td class="text-danger">{{ number_format($salaries->sum('loan_deduction'), 2) }}</td>
                     <td class="text-danger">-</td>
@@ -186,8 +173,7 @@
             </tfoot>
         </table>
 
-        <!-- DYNAMIC DIGITAL SIGNATURE FOOTER -->
-        <div class="footer-sigs">
+       <div class="footer-sigs">
             <div class="sig-block">
                 <div class="digital-sign">{{ $preparedBy }}</div>
                 <div class="sig-line">Prepared / Approved By</div>
@@ -197,34 +183,26 @@
                 <div class="sig-line">Checked By</div>
             </div>
             <div class="sig-block">
-                <div class="digital-sign">{{ $authorizedSignatory }}</div>
+                <div class="digital-sign">
+                    <!-- 🌟 CEO SIGNATURE TABHI DIKHEGA JAB 100% FINALIZED HO 🌟 -->
+                    @if($isFinalized)
+                        {{ $authorizedSignatory }}
+                    @endif
+                </div>
                 <div class="sig-line">Authorized Signatory</div>
             </div>
         </div>
-
-        <!-- 🔥 NAYA: ABBREVIATIONS SECTION 🔥 -->
         <div class="legend-box">
             <strong>*Abbreviations:</strong>
-            <strong>P</strong> - Present |
-            <strong>A</strong> - Absent |
-            <strong>HD</strong> - Half Day |
-            <strong>L</strong> - Leave (Unpaid) |
-            <strong>CL</strong> - Casual Leave |
-            <strong>SL</strong> - Short Leave |
-            <strong>WO</strong> - Week Off |
-            <strong>H</strong> - Holiday |
-            <strong>ED</strong> - Extra Day(s) |
-            <strong>Base</strong> - Base Salary |
-            <strong>Actual</strong> - Actual Salary |
-            <strong>Inc.</strong> - Incentive |
-            <strong>L.Cut</strong> - Loan Deduction |
-            <strong>L.Bal</strong> - Loan Balance |
-            <strong>T.A.</strong> - Travel Allowance |
-            <strong>Net Pay</strong> - Net Payable Salary
+            <strong>P</strong> - Present | <strong>A</strong> - Absent | <strong>HD</strong> - Half Day |
+            <strong>L</strong> - Leave (Unpaid) | <strong>CL</strong> - Casual Leave | <strong>SL</strong> - Short Leave
+            | <strong>WO</strong> - Week Off | <strong>H</strong> - Holiday | <strong>ED</strong> - Extra Day(s)<br>
+            <strong>Base</strong> - Base Salary | <strong>Actual</strong> - Actual Salary | <strong>Inc.</strong> -
+            Incentive | <strong>S.V.</strong> - Site Visit Payout | <strong>L.Cut</strong> - Loan Deduction |
+            <strong>L.Bal</strong> - Loan Balance | <strong>T.A.</strong> - Travel Allowance | <strong>Net Pay</strong>
+            - Net Payable Salary
         </div>
-
     </div>
-
 </body>
 
 </html>

@@ -167,7 +167,7 @@
     </div>
 
     <div class="modal fade" id="leaveApplicationModal" tabindex="-1" data-bs-backdrop="static">
-        <div class="modal-dialog modal-lg">
+        <div class="modal-dialog modal-xl">
             <div class="modal-content">
                 <div class="modal-header bg-light">
                     <h5 class="modal-title" id="leaveModalTitle">Apply for Leave / Request</h5>
@@ -347,7 +347,7 @@
     </div>
 
     <div class="modal fade" id="viewApplicationModal" tabindex="-1">
-        <div class="modal-dialog modal-lg">
+        <div class="modal-dialog modal-xl">
             <div class="modal-content border-0 shadow-lg">
                 <div class="modal-header bg-dark text-white p-2">
                     <h5 class="modal-title fs-6"><i class="fas fa-file-alt me-2"></i> Application Document View</h5>

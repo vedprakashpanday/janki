@@ -243,9 +243,7 @@
 
         <div class="tab-content">
             <div class="tab-pane fade show active" id="activeLeadsList">
-                <!-- 🔥 YAHAN ADD KAREIN: Mobile Cards Container 🔥 -->
                 <div class="row d-lg-none mt-3" id="mobileCardsContainer"></div>
-                <!-- ----------------------------------------------- -->
                 <div class="card border-0 shadow-sm mb-4 d-none d-lg-block">
                     <div class="card-body p-3 table-responsive">
                         <table id="dataTableMain" class="table table-hover table-custom w-100">
@@ -270,9 +268,7 @@
             </div>
 
             <div class="tab-pane fade" id="pendingApprovalList">
-                <!-- 🔥 YAHAN ADD KAREIN: Mobile Cards Container 🔥 -->
                 <div class="row d-lg-none mt-3" id="mobileCardsContainer"></div>
-                <!-- ----------------------------------------------- -->
                 <div class="card border-0 shadow-sm mb-4 d-none d-lg-block">
                     <div class="card-body p-3 table-responsive">
                         <table id="pendingTable" class="table table-hover table-custom w-100">
@@ -508,10 +504,7 @@
         <span id="countValue" class="fw-bold lh-1" style="font-size: 14px;">0</span>
     </div>
 
-
-<!-- Naya Import Modal -->
 <style>
-    /* 🔥 Inputs ko visible banane ke liye custom styling 🔥 */
     #importModal .form-control {
         border: 1px solid #6c757d !important;
         background-color: #f8f9fa !important;
@@ -526,7 +519,6 @@
 </style>
 
 <div class="modal fade" id="importModal" tabindex="-1" aria-hidden="true">
-    <!-- 🔥 YAHAN modal-lg ADD KIYA HAI WIDTH BADHANE KE LIYE 🔥 -->
     <div class="modal-dialog modal-lg modal-dialog-centered">
         <div class="modal-content border-0 shadow-lg">
             <div class="modal-header bg-light border-bottom">
@@ -545,7 +537,6 @@
                         </div>
                         
                         <div class="col-md-6">
-                            <!-- 🔥 Branch ab optional hai kyunki HO default hoga 🔥 -->
                             <label class="small fw-bold text-muted mb-1">Branch (Optional)</label>
                             <select name="branch_id" id="importBranch" class="form-select shadow-none">
                                 <option value="">Select Branch...</option>
@@ -592,7 +583,6 @@
 
 @endsection
 
-
 @push('scripts')
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
     <script src="https://cdn.datatables.net/1.13.6/js/jquery.dataTables.min.js"></script>
@@ -603,12 +593,11 @@
     <script>
         $(document).ready(function() {
             let apiPrefix = '/api/v1';
-          // 👇🔥 YAHAN SE NAYA CODE ADD KAREN (sysContext ERROR FIX) 🔥👇
             let sysContext = null;
             $.ajax({
                 url: '/api/v1/context',
                 type: 'GET',
-                async: false, // Script ko rok kar pehle context load karega
+                async: false,
                 success: function(res) {
                     sysContext = res;
                 }
@@ -621,7 +610,6 @@
                 
             let isAdmin = sysContext ? (sysContext.is_god || ['developer', 'ceo', 'admin'].includes(authRole)) : false,
                 isDirector = sysContext ? sysContext.is_director : false;
-            // 👆🔥 YAHAN TAK 🔥👆
 
             let listData = [],
                 pendingData = [];
@@ -629,14 +617,13 @@
             let dataTableMain;
             let pendingTable;
 
-            // ====== EXPORT FILTERED DATA ======
             window.downloadFilteredExcel = function() {
                 let btn = $('#filterForm button.btn-success');
                 let originalText = btn.html();
                 btn.html('<i class="fas fa-spinner fa-spin me-1"></i> Downloading...');
 
                 let params = new URLSearchParams({
-                    type: 'interested', // Backend ko batane ke liye
+                    type: 'interested',
                     from_date: $('#r_from').val(),
                     to_date: $('#r_to').val(),
                     followup_month: $('#r_month').val(),
@@ -666,12 +653,11 @@
                 });
             };
 
-            // 1. Initialize Select2 for Import Modal
     function initImportSelect2(elementId, url, dataCallback) {
         $('#' + elementId).select2({
             theme: 'bootstrap-5',
             width: '100%',
-            minimumInputLength: 3, // 3-letter type karte hi search
+            minimumInputLength: 3,
             dropdownParent: $('#importModal'),
             ajax: {
                 url: apiPrefix + url,
@@ -690,16 +676,14 @@
         });
     }
 
-    // Company Search
     initImportSelect2('importCompany', '/task-dependencies/companies', function(params) {
         return { search: params.term };
     });
 
- // 🔥 CUSTOM Branch Search (Always shows Head Office by default) 🔥
     $('#importBranch').select2({
         theme: 'bootstrap-5',
         width: '100%',
-        minimumInputLength: 0, // 0 kiya taaki click karte hi options dikhein
+        minimumInputLength: 0,
         dropdownParent: $('#importModal'),
         ajax: {
             url: apiPrefix + '/task-dependencies/branches',
@@ -712,15 +696,12 @@
                 let mappedBranches = $.map(data.data, function(item) {
                     return { id: item.id, text: item.branch_name };
                 });
-                
-                // Hamesha sabse upar "Head Office" add kar do (value blank/null)
                 mappedBranches.unshift({ id: '', text: '🏢 -- Head Office (Default) --' });
-                
                 return { results: mappedBranches };
             }
         }
     });
-    // Member Search (Depends on Company & Branch)
+
     initImportSelect2('importMember', '/task-dependencies/members', function(params) {
         return { 
             search: params.term, 
@@ -729,7 +710,6 @@
         };
     });
 
-    // Reset dependents when parent changes
     $('#importCompany').on('change', function() {
         $('#importBranch, #importMember').empty().val(null).trigger('change');
     });
@@ -737,7 +717,6 @@
         $('#importMember').empty().val(null).trigger('change');
     });
 
-    // 2. Member Toggle Logic
     $('#importIsMember').on('change', function() {
         if ($(this).is(':checked')) {
             $('#importMemberDiv').removeClass('d-none');
@@ -748,7 +727,6 @@
         }
     });
 
-    // Reset form on modal close
     $('#importModal').on('hidden.bs.modal', function () {
         $('#importForm')[0].reset();
         $('#importCompany, #importBranch, #importMember').empty().val(null).trigger('change');
@@ -756,15 +734,11 @@
         $('#importMember').prop('required', false);
     });
 
-          // ====== INITIAL DATA & SERVER-SIDE TABLE LOAD ======
             function loadAllData() {
-                // 🔥 View Permission Check (Bypass for Admin/CEO)
                 let p = (sysContext && sysContext.permissions) ? sysContext.permissions : (window.userPerms || []);
-                // 'interested' ya 'general' kisi ek ki bhi view permission ho
                 let hasView = isAdmin || p.includes('interested_leads_view') || p.includes('general_leads_view');
 
                 if (!hasView) {
-                    // Agar permission nahi hai to UI hide karo
                     $('.card.d-none.d-lg-block').hide(); 
                     $('#mobileCardsContainer').hide();
                     $('#mobileSearch').hide();
@@ -776,9 +750,11 @@
                     }
                 } 
                 else {
-                    // 1. MAIN TABLE KO SERVER-SIDE BANANA (Permission hai tabhi chalega)
                     if (!$.fn.DataTable.isDataTable('#dataTableMain')) {
                         dataTableMain = $('#dataTableMain').DataTable({
+                             language: {
+        infoFiltered: ""
+    },
                             pageLength: 25, 
                             lengthMenu: [[10, 25, 50, 100, 500], [10, 25, 50, 100, "All"]],
                             processing: true,
@@ -826,7 +802,6 @@
                                     });
                                 }
                             }] : [],
-                            // 🔥 NAYA: MOBILE CARDS GENERATOR 🔥
                             drawCallback: function(settings) {
                                 let api = this.api();
                                 let rows = api.rows({page:'current'}).data();
@@ -867,9 +842,8 @@
                     } else {
                         dataTableMain.ajax.reload(null, false);
                     }
-                } // End of hasView Check
+                }
 
-                // 2. BACKGROUND DATA LOAD (Counters, Reports & Pending Table ke liye)
                 $.ajax({
                     url: '/api/v1/interested-customers?type=interested',
                     type: 'GET',
@@ -898,14 +872,12 @@
 
                        let dlHtml = '';
                         
-                        // 1. Regular Employees List
                         if(res.staff_list) {
                             res.staff_list.forEach(s => {
                                 dlHtml += `<option value="${s.staff_id}">${s.name} (${s.role})</option>`;
                             });
                         }
 
-                        // 2. 🔥 NAYA: Custom Refer By List (Jo manually type kiye gaye the)
                         if (res.custom_refers && res.custom_refers.length > 0) {
                             res.custom_refers.forEach(ref => {
                                 dlHtml += `<option value="${ref}">${ref} (Custom)</option>`;
@@ -914,7 +886,7 @@
 
                         $('#staffDataList').html(dlHtml);
 
-                        if(hasView) renderPendingTable(); // Sirf agar permission ho tabhi pending table render karein
+                        if(hasView) renderPendingTable();
 
                         if ($('#f_company option').length <= 1) loadCompanies();
                         else applyCompanyLocks();
@@ -930,6 +902,9 @@
                     $('#pendingTable').DataTable().clear().rows.add(pendingData).draw(false);
                 } else {
                     pendingTable = $('#pendingTable').DataTable({
+                         language: {
+        infoFiltered: ""
+    },
                         data: pendingData,
                         pageLength: 25,
                         deferRender: true,
@@ -951,7 +926,6 @@
                 }
             }
 
-            // ====== DEPENDENCY LOADERS ======
             function loadCompanies() {
                 $.ajax({
                     url: '/api/v1/get-active-companies',
@@ -997,7 +971,6 @@
                 });
             }
 
-            // ====== MODAL LOGIC ======
             window.openModal = function(type, id = null) {
                 window.formMode = type.includes('add') ? 'add' : 'edit';
                 $('#custForm')[0].reset();
@@ -1091,7 +1064,6 @@
                 });
             });
 
-            // ====== ACTIONS & WORKFLOW ======
             window.processWorkflow = function(id, status) {
                 $.ajax({
                     url: `/api/v1/interested-customers/${id}/status`,
@@ -1143,7 +1115,6 @@
                 });
             });
 
-            // ====== MOBILE NUMBER DUPLICATE CHECK ======
             $('#f_mob').on('keyup', function() {
                 let mobile = $(this).val();
                 let excludeId = $('#edit_id').val();
@@ -1168,38 +1139,6 @@
                 }
             });
 
-            // // ====== LIVE BACKGROUND REFRESH (SMOOTH POLLING) ======
-            // if (!window.liveUpdateStarted) {
-            //     window.liveUpdateStarted = true;
-            //     setInterval(function() {
-            //         $.ajax({
-            //             url: '/api/v1/interested-customers?type=interested',
-            //             type: 'GET',
-            //             headers: { "Accept": "application/json" },
-            //             success: function(liveRes) {
-            //                 if (liveRes.today_count !== undefined) {
-            //                     $('#countValue').text(liveRes.today_count);
-            //                 }
-            //                 if (isAdmin || isDirector) {
-            //                     pendingData = liveRes.pending_requests || [];
-            //                     // Refresh DataTable quietly ONLY if no selection is made
-            //                     if (window.selectedIds.length === 0) {
-            //                         if ($.fn.DataTable.isDataTable('#dataTableMain')) {
-            //                             $('#dataTableMain').DataTable().ajax.reload(null, false);
-            //                         }
-            //                         if ($.fn.DataTable.isDataTable('#pendingTable')) {
-            //                             $('#pendingTable').DataTable().clear().rows.add(pendingData).draw(false);
-            //                         }
-            //                     }
-            //                 }
-            //             }
-            //         });
-            //     }, 10000); // 10 sec interval
-            // }
-
-            // =========================================================
-            // BULLETPROOF BULK SELECTION & DELETE LOGIC
-            // =========================================================
             $(document).off('change', '.row-checkbox');
             $('#checkAllDesktop').off('change');
 
@@ -1226,7 +1165,6 @@
                 window.toggleFloatingBar();
             });
 
-            // SERVER-SIDE SELECT ALL: Sirf wahi select karega jo current page par dikh rahe hain
             $('#checkAllDesktop').on('change', function() {
                 let isChecked = $(this).is(':checked');
                 $('.row-checkbox').prop('checked', isChecked);
@@ -1253,7 +1191,6 @@
             };
 
             $('#dataTableMain').on('draw.dt', function () {
-                // Check if all current page checkboxes are in selectedIds array
                 let allChecked = true;
                 let visibleBoxes = $('.row-checkbox');
                 
@@ -1302,7 +1239,6 @@
                 });
             };
 
-            // ====== ADVANCED REPORTING UI ======
             window.reportData = { company: [], branch: [], dept: [], emp: [] };
 
             $('.multi-inp').on('change', function() {
@@ -1441,22 +1377,17 @@
                 });
             };
 
-            // Fix Tab Switch alignment
             $('button[data-bs-toggle="tab"]').on('shown.bs.tab', function(e) {
                 $.fn.dataTable.tables({ visible: true, api: true }).columns.adjust();
             });
 
-           // =========================================================
-            // 🔥 UPDATED EXCEL IMPORT LOGIC (For New Modal) 🔥
-            // =========================================================
             const expectedHeaders = ['cust_name', 'mobile', 'email', 'address', 'remark', 'status', 'assigned_telecaller', 'reference', 'refer_by'];
 
-            // 1. Direct Modal Open
             $('#selectFileBtn').off('click').on('click', function() {
                 $('#importModal').modal('show');
             });
 
-            // 2. Form Submit Logic (Includes SheetJS parsing & Chunking)
+        // 2. Form Submit Logic (Includes SheetJS parsing & Chunking)
             $('#importForm').on('submit', function(e) {
                 e.preventDefault();
                 
@@ -1487,16 +1418,7 @@
                         return;
                     }
                     
-                    let actualHeaders = Object.keys(excelData[0]);
-                    let isValid = expectedHeaders.every(h => actualHeaders.includes(h));
-                    
-                    if (!isValid) {
-                        Swal.fire('Format Mismatch!', 'Please download the Template first. Columns must match exactly!', 'error');
-                        btn.html(originalText).prop('disabled', false);
-                        return;
-                    }
-
-                    // Get Provider ID & Start Import Process
+                    // 🔥 STEP 1: Pehle Backend se naya Provider ID mangwao (Ek file ke liye ek baar)
                     btn.html('<i class="fas fa-spinner fa-spin me-2"></i> Generating ID...');
                     
                     $.ajax({
@@ -1504,6 +1426,7 @@
                         type: 'GET',
                         success: function(res) {
                             if(res.status === 'success') {
+                                // 🔥 STEP 2: ID milne ke baad chunking shuru karo aur pId pass karo
                                 processChunkedImport(excelData, pName, res.provider_id, compId, branchId, isMember, memberId, btn, originalText);
                             } else {
                                 Swal.fire('Error', 'Could not generate Provider ID', 'error');
@@ -1521,7 +1444,7 @@
 
             // 3. Chunking Logic
             function processChunkedImport(allData, pName, pId, compId, branchId, isMember, memberId, btn, originalText) {
-                let chunkSize = 100; 
+                let chunkSize = 500; // 500 ka chunk best aur fast rahega
                 let totalRows = allData.length;
                 let currentIndex = 0;
                 let totalInserted = 0;
@@ -1530,7 +1453,6 @@
                 function uploadNextChunk() {
                     let chunk = allData.slice(currentIndex, currentIndex + chunkSize);
                     
-                    // Jab data khatam ho jaye
                     if (chunk.length === 0) {
                         $('#importModal').modal('hide');
                         btn.html(originalText).prop('disabled', false);
@@ -1547,26 +1469,28 @@
                         return;
                     }
 
+                    // 🔥 STEP 3: JSON format me data bhejo wahi same pId ke sath
                     $.ajax({
                         url: apiPrefix + '/interested-customers/import',
                         type: 'POST',
-                        data: {
+                        contentType: 'application/json', // Ye line limit error rokti hai
+                        data: JSON.stringify({
                             leads: chunk,
                             provider_name: pName,
-                            provider_id: pId,
+                            provider_id: pId, // Ye wahi ek ID hai jo har 500 chunk ke sath jayegi
                             company_id: compId,
                             branch_id: branchId,
                             is_member: isMember,
                             member_id: memberId
-                        },
+                        }),
                         success: function(res) {
                             if (res.status === 'success') {
                                 totalInserted += res.inserted;
                                 totalDuplicates += res.db_duplicates;
                                 currentIndex += chunkSize;
 
-                                let percent = Math.min(Math.round((currentIndex / totalRows) * 100), 100);
-                                btn.html(`<i class="fas fa-spinner fa-spin me-2"></i> Importing... ${percent}%`);
+                                let currentProcessed = Math.min(currentIndex, totalRows);
+                                btn.html(`<i class="fas fa-spinner fa-spin me-2"></i> Uploading... ${currentProcessed} / ${totalRows}`);
 
                                 uploadNextChunk(); 
                             } else {
@@ -1574,21 +1498,22 @@
                                 btn.html(originalText).prop('disabled', false);
                             }
                         },
-                        error: function() {
+                        error: function(xhr) {
+                            console.error(xhr.responseText);
                             Swal.fire('Error', 'Import failed midway!', 'error');
                             btn.html(originalText).prop('disabled', false);
                         }
                     });
                 }
+                
+                btn.html(`<i class="fas fa-spinner fa-spin me-2"></i> Uploading... 0 / ${totalRows}`);
                 uploadNextChunk();
+            }
 
-            }   
-        
-    // ==========================================
-    // 🔥 TEMPORARY BLUNDER FIX LOGIC (UPDATED) 🔥
-    // ==========================================
+
+
     $('#blunderFixBtn').on('click', function() {
-        $('#blunderExcelUpload').click(); // Button dabane par hidden file input khulega
+        $('#blunderExcelUpload').click();
     });
 
     $('#blunderExcelUpload').on('change', function(e) {
@@ -1601,13 +1526,11 @@
             let workbook = XLSX.read(data, {type: 'array'});
             let firstSheet = workbook.Sheets[workbook.SheetNames[0]];
             
-            // 🔥 NAYA LOGIC: Data ko 'array of arrays' me padhein taaki upar ka title row problem na kare
             let excelData = XLSX.utils.sheet_to_json(firstSheet, {header: 1, defval: ""});
             
             let mobileIndex = -1;
             let headerRowIndex = -1;
 
-            // 1. Dhoondho ki 'Mobile' heading kis row aur kis column me hai (Upar ki 10 lines me search karega)
             for (let i = 0; i < Math.min(10, excelData.length); i++) {
                 let row = excelData[i];
                 for (let j = 0; j < row.length; j++) {
@@ -1626,11 +1549,9 @@
                 return;
             }
 
-            // 2. Heading ke theek neeche wali lines se saare mobile numbers nikal lo
             let mobiles = [];
             for (let i = headerRowIndex + 1; i < excelData.length; i++) {
                 let mob = String(excelData[i][mobileIndex]).trim();
-                // Check if it's a valid number
                 if (mob && mob !== "") {
                     mobiles.push(mob);
                 }
@@ -1642,7 +1563,6 @@
                 return;
             }
 
-            // Processing popup
             Swal.fire({
                 title: 'Fixing Blunder...',
                 text: 'Please wait, updating tables in database...',
@@ -1650,7 +1570,6 @@
                 didOpen: () => { Swal.showLoading(); }
             });
 
-            // Backend par bhej rahe hain
             $.ajax({
                 url: '/api/v1/fix-allocation-blunder',
                 type: 'POST',
@@ -1679,8 +1598,6 @@
         reader.readAsArrayBuffer(file);
     });
         
-        
-        
-        }); // END OF DOCUMENT READY
+        });
     </script>
 @endpush

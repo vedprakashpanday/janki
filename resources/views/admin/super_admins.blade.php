@@ -543,6 +543,9 @@
             $.fn.dataTable.ext.errMode = 'none';
 
             let table = $('#ceoTable').DataTable({
+                 language: {
+        infoFiltered: ""
+    },
                 processing: true,
                 serverSide: true,
                 ajax: {

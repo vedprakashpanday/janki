@@ -416,6 +416,9 @@
         // =======================================================
         $(document).ready(function() {
             table = $('#companyDataTable').DataTable({
+                 language: {
+        infoFiltered: ""
+    },
                 dom: '<"row mb-3"<"col-md-6"B><"col-md-6"f>>rt<"row mt-3"<"col-md-6"i><"col-md-6"p>>',
                buttons: [{
                     extend: 'excelHtml5',

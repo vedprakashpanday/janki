@@ -163,45 +163,48 @@
             <div class="d-flex gap-2" id="dynamicTaskButtons"></div>
         </div>
 
-        <!-- 🔍 SEARCH-BASED TASK FILTER ROW -->
-        <div class="card border-0 shadow-sm p-3 mb-3 bg-white">
-            <div class="row g-2 align-items-center">
-                <div class="col-md-3">
-                    <label class="small fw-bold text-muted mb-1">Company Filter</label>
-                    <select id="filterCompany" class="form-select form-select-sm border-secondary shadow-sm">
-                        <option value="">All Companies</option>
-                    </select>
-                </div>
-                <div class="col-md-3">
-                    <label class="small fw-bold text-muted mb-1">Branch Filter</label>
-                    <select id="filterBranch" class="form-select form-select-sm border-secondary shadow-sm">
-                        <option value="">All Branches</option>
-                    </select>
-                </div>
-                <div class="col-md-3">
-                    <label class="small fw-bold text-muted mb-1">Department Filter</label>
-                    <select id="filterDepartment" class="form-select form-select-sm border-secondary shadow-sm">
-                        <option value="">All Departments</option>
-                    </select>
-                </div>
-                <div class="col-md-3">
-                    <label class="small fw-bold text-muted mb-1">Designation Filter</label>
-                    <select id="filterDesignation" class="form-select form-select-sm border-secondary shadow-sm">
-                        <option value="">All Designations</option>
-                    </select>
+        <!-- 🔥 FIX: Hide Filters and Search for Normal Employees/Members 🔥 -->
+       @if(in_array(request()->segment(1), ['admin', 'ceo', 'director']))
+            <!-- 🔍 SEARCH-BASED TASK FILTER ROW -->
+            <div class="card border-0 shadow-sm p-3 mb-3 bg-white" id="adminFilterRow">
+                <div class="row g-2 align-items-center">
+                    <div class="col-md-3">
+                        <label class="small fw-bold text-muted mb-1">Company Filter</label>
+                        <select id="filterCompany" class="form-select form-select-sm border-secondary shadow-sm">
+                            <option value="">All Companies</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="small fw-bold text-muted mb-1">Branch Filter</label>
+                        <select id="filterBranch" class="form-select form-select-sm border-secondary shadow-sm">
+                            <option value="">All Branches</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="small fw-bold text-muted mb-1">Department Filter</label>
+                        <select id="filterDepartment" class="form-select form-select-sm border-secondary shadow-sm">
+                            <option value="">All Departments</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="small fw-bold text-muted mb-1">Designation Filter</label>
+                        <select id="filterDesignation" class="form-select form-select-sm border-secondary shadow-sm">
+                            <option value="">All Designations</option>
+                        </select>
+                    </div>
                 </div>
             </div>
-        </div>
 
-        <div class="row mb-3">
-            <div class="col-md-5 col-lg-4">
-                <div class="input-group shadow-sm border border-secondary border-opacity-25 rounded-3 overflow-hidden">
-                    <span class="input-group-text bg-white border-0 text-warning"><i class="fas fa-search"></i></span>
-                    <input type="text" id="liveSearchTasks" class="form-control border-0 shadow-none ps-1"
-                        placeholder="Search by Associate or Task Title...">
+            <div class="row mb-3" id="adminSearchRow">
+                <div class="col-md-5 col-lg-4">
+                    <div class="input-group shadow-sm border border-secondary border-opacity-25 rounded-3 overflow-hidden">
+                        <span class="input-group-text bg-white border-0 text-primary"><i class="fas fa-search"></i></span>
+                        <input type="text" id="liveSearchTasks" class="form-control border-0 shadow-none ps-1"
+                            placeholder="Search by Associates or Task Title...">
+                    </div>
                 </div>
             </div>
-        </div>
+        @endif
 
         <div class="alert alert-danger d-flex justify-content-between align-items-center mb-3 shadow-sm py-2 px-3 secured-item"
             data-permission="task_mem_delete" id="bulkDeleteZone" style="display: none !important;">

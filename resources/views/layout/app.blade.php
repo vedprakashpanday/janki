@@ -757,19 +757,31 @@
                     <i class="fas fa-gavel text-primary"></i>
                 </button>
 
-                <div class="dropdown" id="globalNotificationDropdown">
+           <div class="dropdown" id="globalNotificationDropdown">
                     <button class="btn btn-light rounded-circle border-0 text-secondary shadow-sm position-relative"
                         data-bs-toggle="dropdown" aria-expanded="false">
                         <i class="fas fa-bell"></i>
-                        <span
-                            class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger d-none"
+                        <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger d-none"
                             id="globalUnreadCount" style="font-size: 0.65rem; padding: 0.35em 0.5em;">0</span>
                     </button>
+                    
+                    <!-- 🛠️ FIX: 'd-flex flex-column' yahan se hata diya hai taaki Bootstrap ka show/hide sahi se kaam kare -->
                     <ul class="dropdown-menu dropdown-menu-end shadow border-0 mt-3 p-0" id="notificationList"
                         style="width: 320px; max-height: 400px; overflow-y: auto;">
-                        <li class="p-4 text-center text-muted small" id="noNotifMessage">
-                            <i class="fas fa-bell-slash fs-4 mb-2 d-block text-secondary opacity-50"></i>
-                            No new notifications
+                        
+                        <!-- Notifications yahan load hongi -->
+                        <div id="notificationItems">
+                            <li class="p-4 text-center text-muted small" id="noNotifMessage" style="list-style: none;">
+                                <i class="fas fa-bell-slash fs-4 mb-2 d-block text-secondary opacity-50"></i>
+                                No new notifications
+                            </li>
+                        </div>
+
+                        <!-- View All Button -->
+                        <li class="text-center border-top bg-white" style="list-style: none; position: sticky; bottom: 0;">
+                            <a href="#" id="viewAllNotifsBtn" class="dropdown-item py-2 text-primary fw-bold bg-light" style="font-size: 13px;">
+                                View All Notifications <i class="fas fa-arrow-right ms-1"></i>
+                            </a>
                         </li>
                     </ul>
                 </div>
@@ -1108,6 +1120,7 @@
                 const wrapper = document.getElementById('navScrollWrapper');
                 const btnLeft = document.getElementById('btnScrollLeft');
                 const btnRight = document.getElementById('btnScrollRight');
+                $('#viewAllNotifsBtn').attr('href', '/' + currentPortal + '/my-alerts');
 
                 let currentNavScroll = 0;
 
@@ -1456,7 +1469,7 @@
                                             </a>
                                         </li>
                                     `;
-                                    $('#notificationList').prepend(notifHtml);
+                                    $('#notificationItems').prepend(notifHtml);
                                 }
                             };
 
@@ -1539,7 +1552,7 @@
                                         $('#globalUnreadCount').text(unreadCount)
                                             .removeClass('d-none');
                                         $('#noNotifMessage').addClass('d-none');
-                                        $('#notificationList').html(notifHtmlList);
+                                       $('#notificationItems').html(notifHtmlList);
                                     }
                                 });
                             }

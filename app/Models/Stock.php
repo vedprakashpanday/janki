@@ -39,9 +39,25 @@ class Stock extends Model
         return $this->belongsTo(StockBrand::class, 'brand_id');
     }
 
-    // Naya Incharge Relationship (agar Employee model use karna chahein future me)
-    // public function incharge()
-    // {
-    //     return $this->belongsTo(User::class, 'incharge_id'); // Ya jo bhi aapka employee model ho
-    // }
+    // 🟢 NAYA RELATION: For Purchase Store
+    public function purchaseStore()
+    {
+        return $this->belongsTo(StockPurchaseStore::class, 'purchase_store_id');
+    }
+
+    // 🟢 NAYA RELATION: For Responsible/Incharge Person
+    public function incharge()
+    {
+        // Yahan aapke Employee model ka path aayega jo 'adm_regist' table se link hai.
+        // Agar model ka naam kuch aur hai (jaise User ya AdmRegist), toh usko yahan update kar lijiye.
+        return $this->belongsTo(\App\Models\Employee::class, 'incharge_id'); 
+    }
+
+    // In App\Models\Stock.php
+    public function attributeValues()
+    {
+        return $this->hasMany(StockAttributeValue::class, 'stock_id')->with(['attribute', 'option']);
+    }
+
+
 }

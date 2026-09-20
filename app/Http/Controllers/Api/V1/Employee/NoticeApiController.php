@@ -11,11 +11,13 @@ use Carbon\Carbon;
 
 class NoticeApiController extends Controller
 {
-    // 1. Fetch Notice List for Logged-In User
+   // 1. Fetch Notice List for Logged-In User
     public function index(Request $request)
     {
         $context = $this->getGlobalContext();
         if (!$context) return response()->json(['success' => false], 401);
+        
+        $user = auth()->user();
 
         $audienceType = '';
         if ($context->is_employee) $audienceType = 'employee';
@@ -23,6 +25,9 @@ class NoticeApiController extends Controller
         elseif ($context->is_customer) $audienceType = 'customer';
 
         $profileId = $context->profile_id;
+        // 🔥 FIX 1: Numeric ID ke sath Smart ID (EMP001, etc.) bhi map kar li
+        $memberIdString = $user->member_id ?? $user->customer_id ?? $user->director_id ?? $user->ceo_id ?? $profileId;
+
         $userCompanyId = $context->company_id;
         $userBranchId = $context->branch_id;
         $userDeptId = $context->department_id;
@@ -31,37 +36,49 @@ class NoticeApiController extends Controller
             ->where(function ($query) use ($userCompanyId) {
                 // Lock to User's Company or Global Notices
                 $query->where('target_company_id', $userCompanyId)
-                    ->orWhereNull('target_company_id');
+                    ->orWhere('company_id', $userCompanyId) // Fail-safe
+                    ->orWhereNull('target_company_id')
+                    ->orWhere('target_company_id', 0)
+                    ->orWhere('target_company_id', '');
             })
-            ->where(function ($query) use ($userBranchId, $userDeptId, $audienceType, $profileId) {
+            ->where(function ($query) use ($userBranchId, $userDeptId, $audienceType, $profileId, $memberIdString) {
 
                 // 1. HIERARCHY MATCHING (Branch & Dept)
                 $query->where(function ($hq) use ($userBranchId, $userDeptId) {
                     $hq->where(function ($bq) use ($userBranchId) {
                         $bq->whereNull('target_branch_id')
-                            ->orWhere('target_branch_id', $userBranchId);
+                            ->orWhere('target_branch_id', $userBranchId)
+                            ->orWhere('target_branch_id', 0)
+                            ->orWhere('target_branch_id', '');
                     });
                     $hq->where(function ($dq) use ($userDeptId) {
                         $dq->whereNull('target_department_id')
-                            ->orWhere('target_department_id', $userDeptId);
+                            ->orWhere('target_department_id', $userDeptId)
+                            ->orWhere('target_department_id', 0)
+                            ->orWhere('target_department_id', '');
                     });
                 });
 
                 // 2. AUDIENCE MATCHING (STRICT SEPARATION)
-                $query->where(function ($aq) use ($audienceType, $profileId) {
+                $query->where(function ($aq) use ($audienceType, $profileId, $memberIdString) {
 
-                    // CASE A: Strictly for this Specific Individual
-                    $aq->where(function ($sq) use ($audienceType, $profileId) {
-                        $sq->where('target_audience', 'other')
+                    // CASE A: Strictly for this Specific Individual (Covers 'other' and 'individual')
+                    $aq->where(function ($sq) use ($audienceType, $profileId, $memberIdString) {
+                        // 🔥 FIX 2: 'other' aur 'individual' dono ko recognize karega
+                        $sq->whereIn('target_audience', ['other', 'individual'])
                             ->where('entity_type', $audienceType)
-                            ->where('entity_id', $profileId);
+                            ->where(function($idQuery) use ($profileId, $memberIdString) {
+                                // Numeric PK ya Smart ID dono ko match karega
+                                $idQuery->where('entity_id', $profileId)
+                                        ->orWhere('entity_id', $memberIdString);
+                            });
                     });
 
-                    // CASE B: For General Groups (Excluding 'other')
+                    // CASE B: For General Groups
                     $aq->orWhere(function ($gq) use ($audienceType) {
 
-                        // IRON-CLAD RULE: 'other' target wale leak nahi hone chahiye yahan
-                        $gq->where('target_audience', '!=', 'other');
+                        // IRON-CLAD RULE: specific target wale leak nahi hone chahiye
+                        $gq->whereNotIn('target_audience', ['other', 'individual']);
 
                         $gq->where(function ($subGq) use ($audienceType) {
                             // Explicit Audience Match (e.g., Only Employees)
@@ -74,8 +91,6 @@ class NoticeApiController extends Controller
                                 $subGq->orWhere('target_audience', 'all');
                             }
                         });
-
-                        // 🔥 Yahan se wo 'MAGIC RULE' hata diya gaya hai jo All Branches walo ko block kar raha tha.
                     });
                 });
             })
@@ -84,8 +99,7 @@ class NoticeApiController extends Controller
 
         return response()->json(['success' => true, 'data' => $notices]);
     }
-
-    // 2. Fetch Notice Details (with Header & Watermark like Welcome Letter)
+   // 2. Fetch Notice Details (with Header & Watermark like Welcome Letter)
     public function show($id)
     {
         $context = $this->getGlobalContext();
@@ -109,11 +123,22 @@ class NoticeApiController extends Controller
             <img src="' . $logoUrl . '" style="width: 100%; max-width: 480px; height: auto; margin: 0 auto; filter: grayscale(100%);">
         </div>';
 
-        // Notice Body Formatting
+        // ==========================================
+        // 🔥 SMART NOTICE BODY FORMATTING
+        // ==========================================
         $noticeDate = Carbon::parse($notice->notice_date)->format('d-m-Y');
-        $noticeBody = '<div style="margin-bottom:20px; text-align:right; font-size:15px;"><strong>Date:</strong> ' . $noticeDate . '</div>';
-        $noticeBody .= '<div style="margin-bottom:20px; text-align:center;"><h3 style="color:#1A365D; border-bottom:2px solid #D69E2E; display:inline-block; padding-bottom:5px; font-weight:bold;">' . strtoupper($notice->title) . '</h3></div>';
-        $noticeBody .= '<div style="font-size:15px; line-height:1.6;">' . $notice->content . '</div>';
+        $noticeBody = '';
+
+        // Check if content already has 'Ref No' (Meaning it came from Letterhead)
+        if (strpos($notice->content, 'Ref No') !== false || strpos($notice->content, 'letterhead-wrapper') !== false) {
+            // Sirf Letterhead ka exact format render hoga (No Duplicate Dates)
+            $noticeBody .= '<div style="font-size:15px; line-height:1.6; color:#000;">' . $notice->content . '</div>';
+        } else {
+            // Normal/Manual Notices ke liye default style
+            $noticeBody .= '<div style="margin-bottom:20px; text-align:right; font-size:15px;"><strong>Date:</strong> ' . $noticeDate . '</div>';
+            $noticeBody .= '<div style="margin-bottom:20px; text-align:center;"><h3 style="color:#1A365D; border-bottom:2px solid #D69E2E; display:inline-block; padding-bottom:5px; font-weight:bold;">' . strtoupper($notice->title) . '</h3></div>';
+            $noticeBody .= '<div style="font-size:15px; line-height:1.6;">' . $notice->content . '</div>';
+        }
 
         $finalHtml = $watermarkHtml . $headerHtml . '<div style="position: relative; z-index: 1;" class="mt-4 pt-2 border-top">' . $noticeBody . '</div>';
 
@@ -157,4 +182,22 @@ class NoticeApiController extends Controller
 
         return response()->json(['success' => true, 'message' => 'Your reply has been submitted to the Admin successfully!']);
     }
+
+    public function getMyAlerts(Request $request)
+{
+    $user = auth()->user();
+    
+    // Agar query string mein month aaye toh wo le lo, warna current month le lo (YYYY-MM)
+    $yearMonth = $request->query('month', date('Y-m')); 
+    
+    $notifications = $user->notifications()
+        ->where('created_at', 'like', $yearMonth . '%')
+        ->orderBy('created_at', 'desc')
+        ->get();
+
+    return response()->json([
+        'success' => true,
+        'data' => $notifications
+    ]);
+}
 }

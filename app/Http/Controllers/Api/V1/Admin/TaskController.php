@@ -140,7 +140,7 @@ class TaskController extends Controller
         }
     }
 
-    public function store(Request $request, \App\Services\TelecallerAllocationService $allocationService)
+   public function store(Request $request, \App\Services\TelecallerAllocationService $allocationService)
     {
         $request->validate([
             'assignee_type' => 'required|string',
@@ -150,7 +150,7 @@ class TaskController extends Controller
             'tasks.*.tracking_module_id' => 'nullable|exists:task_tracking_modules,id',
             'tasks.*.phase_id' => 'nullable|exists:phases,id',
             'tasks.*.provider_id' => 'nullable|string',
-            'tasks.*.provider_percent' => 'nullable|integer|min:1|max:100',
+            'tasks.*.provider_percent' => 'nullable|integer|min:1',
             'tasks.*.target_count' => 'nullable|integer|min:0',
             'description' => 'nullable|string',
             'priority' => 'required|in:Low,Medium,High,Urgent',
@@ -204,9 +204,20 @@ class TaskController extends Controller
                 $empBranchId = $assigneeRecord->branch_id ?? $context->branch_id;
                 $empDeptId = $assigneeRecord->department_id ?? $context->department_id;
 
-                $tasksCountForUser = 0;
+               $tasksCountForUser = 0;
+                $lastTaskBreakdown = []; 
+                $lastTask = null; 
 
                 foreach ($request->tasks as $taskItem) {
+                    
+                    // 🔥 FIX 1: Agar Target Count 0 hai aur Provider Count diya hai, toh usey hi Target maan lo
+                    $targetCount = $taskItem['target_count'] ?? 0;
+                    $providerCount = $taskItem['provider_percent'] ?? 0;
+                    
+                    if ($targetCount == 0 && $providerCount > 0) {
+                        $targetCount = $providerCount;
+                    }
+
                     $task = Task::create([
                         'company_id' => $empCompanyId,
                         'branch_id' => $empBranchId,
@@ -219,21 +230,22 @@ class TaskController extends Controller
                         'tracking_module_id' => $taskItem['tracking_module_id'] ?? null,
                         'phase_id' => $taskItem['phase_id'] ?? null,
                         'provider_id' => $taskItem['provider_id'] ?? null, 
-                        'provider_percent' => $taskItem['provider_percent'] ?? null, 
-                        'target_count' => $taskItem['target_count'] ?? 0,
+                        'provider_percent' => $providerCount, 
+                        'target_count' => $targetCount, // Updated Target Count
                         'description' => $request->description,
                         'priority' => $request->priority,
                         'due_datetime' => $request->due_datetime,
                         'status' => 'Pending',
                     ]);
 
+                    $lastTask = $task;
+
                     // ==========================================
-                    // 🔥 NAYA ALLOCATION LOGIC WITH FALLBACK 🔥
+                    // 🔥 FIX 2: Phase_id ki condition hata di taaki Manual Task me bhi data assign ho sake
                     // ==========================================
-                    if ($task->phase_id && $task->target_count > 0) {
+                    if ($task->target_count > 0) {
                         $remainingTarget = $task->target_count;
                         
-                        // Step 1: Check Override Member Leads
                         if (isset($taskItem['is_member_override']) && $taskItem['is_member_override'] == '1') {
                             $overrideCount = $allocationService->allocateOverrideMemberLeads(
                                 $task, 
@@ -241,13 +253,12 @@ class TaskController extends Controller
                                 $taskItem['override_status'], 
                                 $remainingTarget
                             );
-                            
-                            $remainingTarget -= $overrideCount; // Target me se override leads minus kar do
+                            $remainingTarget -= $overrideCount; 
                         }
 
-                        // Step 2: Fallback (Bacha hua target normal Employee Quota (Point 1) se uthega)
                         if ($remainingTarget > 0) {
-                            $allocationService->allocateFreshCustomers($task, $remainingTarget);
+                            $allocationResult = $allocationService->allocateMasterData($task, $remainingTarget);
+                            $lastTaskBreakdown = $allocationResult['breakdown'] ?? [];
                         }
                     }
                     // ==========================================
@@ -265,23 +276,28 @@ class TaskController extends Controller
                     }
                 }
 
-                if ($tasksCountForUser > 0) {
+                // Push task details and breakdown to notification array
+                if ($tasksCountForUser > 0 && $lastTask) {
                     $usersToNotify[] = [
                         'record' => $assigneeRecord,
-                        'count' => $tasksCountForUser
+                        'count' => $tasksCountForUser,
+                        'task' => $lastTask,
+                        'breakdown' => $lastTaskBreakdown
                     ];
                 }
             }
 
             DB::commit();
 
+            // 🔥 NOTIFICATION TRIGGER 🔥
             foreach ($usersToNotify as $target) {
                 $assigneeRecord = $target['record'];
-                $count = $target['count'];
+                $taskObj = $target['task'];
+                $breakdown = $target['breakdown'];
         
                 $portal = str_contains($request->assignee_type, 'Employee') ? 'employee' : 'member';
 
-                if ($task->target_count > 0) {
+                if ($taskObj->target_count > 0) {
                     $notifTitle = "🎯 New Target Task Assigned";
                     $notifIcon = "fa-bullseye";
                     $notifColor = "text-primary";
@@ -291,8 +307,25 @@ class TaskController extends Controller
                     $notifColor = "text-warning";
                 }
 
-                $notifMsg = "Task: " . $task->title . " \nPriority: " . $task->priority;
-                $taskRoute = str_contains($task->assignee_type, 'Employee') ? 'tasks/staff' : 'tasks/associates';
+                $notifMsg = "Task: " . $taskObj->title . " \nPriority: " . $taskObj->priority;
+                
+               // 🔥 NAYA: NOTIFICATION ME DATA BREAKDOWN DIKHANA 🔥
+                if (!empty($breakdown)) {
+                    $notifMsg .= "\n\n📊 Leads Breakdown:";
+                    if (($breakdown['followups'] ?? 0) > 0) $notifMsg .= "\n🔸 Follow-ups: {$breakdown['followups']}";
+                    if (($breakdown['rollovers'] ?? 0) > 0) $notifMsg .= "\n🔸 Rollovers (3-Day): {$breakdown['rollovers']}";
+                    if (($breakdown['leftovers'] ?? 0) > 0) $notifMsg .= "\n🔸 Leftovers: {$breakdown['leftovers']}";
+                    
+                    $freshCount = $breakdown['fresh'] ?? 0;
+                    $notifMsg .= "\n🔹 Fresh Leads: {$freshCount}";
+                    
+                    // Leftover warning hata kar DB check warning daal di
+                    if ($freshCount == 0 && $taskObj->target_count > 0 && ($breakdown['leftovers'] ?? 0) < $taskObj->target_count) {
+                        $notifMsg .= "\n\n⚠️ Note: Database ran out of fresh leads!";
+                    }
+                }
+
+                $taskRoute = str_contains($taskObj->assignee_type, 'Employee') ? 'tasks/staff' : 'tasks/associates';
                 $targetUrl = "/{$portal}/{$taskRoute}";
 
                 $assigneeRecord->notify(new \App\Notifications\SystemAlertNotification(
@@ -306,7 +339,7 @@ class TaskController extends Controller
 
             return response()->json([
                 'status' => 'success',
-                'message' => $totalTasksCreated . ' Tasks assigned successfully across ' . count($request->assignee_ids) . ' employees!'
+                'message' => $totalTasksCreated . ' Tasks assigned successfully across ' . count($request->assignee_ids) . ' telecallers!'
             ]);
         } catch (\Exception $e) {
             DB::rollBack();
@@ -533,7 +566,7 @@ class TaskController extends Controller
             'tracking_module_id' => 'nullable|exists:task_tracking_modules,id',
             'phase_id' => 'nullable|exists:phases,id',
             'provider_id' => 'nullable|string',
-            'provider_percent' => 'nullable|integer|min:1|max:100',
+           'provider_percent' => 'nullable|integer|min:1',
             'target_count' => 'nullable|integer|min:0',
             'due_datetime' => 'nullable|date',
         ]);

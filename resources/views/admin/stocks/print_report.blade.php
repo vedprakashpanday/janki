@@ -9,8 +9,8 @@
             background: #fff; 
             color: #000; 
             font-family: Arial, sans-serif; 
-            font-size: 12px; 
-            position: relative; /* Watermark ke positioning ke liye zaroori */
+            font-size: 11px; /* Thoda font chota kiya hai taaki columns fit aa jayein */
+            position: relative; 
         }
         .table th { background-color: #f8f9fa !important; -webkit-print-color-adjust: exact; }
         
@@ -20,19 +20,19 @@
             top: 50%;
             left: 50%;
             transform: translate(-50%, -50%);
-            opacity: 0.1; /* Logo ko halka (transparent) banane ke liye */
-            z-index: -1;  /* Text ke peeche bhejne ke liye */
+            opacity: 0.1; 
+            z-index: -1;  
             pointer-events: none;
         }
         .watermark img {
-            max-width: 500px; /* Logo ka maximum size */
+            max-width: 500px; 
             max-height: 500px;
-            filter: grayscale(100%); /* Agar watermark black & white chahiye to, warna ye line hata sakte hain */
+            filter: grayscale(100%); 
         }
 
         @media print {
             .no-print { display: none !important; }
-            body { margin: 0; padding: 15px; }
+            body { margin: 0; padding: 5px; }
             .watermark {
                 position: fixed !important;
                 display: block !important;
@@ -63,15 +63,17 @@
         <thead>
             <tr>
                 <th>S.No</th>
+                <th>Company</th>
+                <th>Branch</th>
                 <th>Category</th>
                 <th>Item Name</th>
                 <th>Entry Date</th>
                 <th>Serial No.</th>
-                <th class="text-end">Unit Price (₹)</th> <!-- 🔥 Price Column -->
+                <th class="text-end">Unit Price (₹)</th> 
                 <th class="text-center">Total Qty</th>
                 <th class="text-center">Lost Qty</th>
                 <th class="text-center">Available Qty</th>
-                <th class="text-end">Total Value (₹)</th> <!-- 🔥 Total Amount Column -->
+                <th class="text-end">Total Value (₹)</th> 
                 <th>Remarks</th>
             </tr>
         </thead>
@@ -80,12 +82,22 @@
             @forelse($stocks as $index => $stock)
                 @php 
                     $availableQty = $stock->total_quantity - $stock->lost_quantity;
-                    $totalValue = $availableQty * $stock->price; // Available amount ki value nikalne ke liye
+                    $totalValue = $availableQty * $stock->price; 
                     $grandTotal += $totalValue;
                 @endphp
             <tr>
                 <td class="text-center">{{ $index + 1 }}</td>
-                <td>{{ $stock->category ?? '-' }}</td>
+                <td><span class="fw-bold">{{ $stock->company ? $stock->company->company_name : '-' }}</span></td>
+                <td>
+                    @if($stock->branch)
+                        {{ $stock->branch->branch_name }}
+                    @elseif($stock->company)
+                        <span class="text-primary fw-bold">Head Office</span>
+                    @else
+                        -
+                    @endif
+                </td>
+                <td>{{ $stock->category ? $stock->category->name : '-' }}</td>
                 <td><strong>{{ $stock->item_name }}</strong></td>
                 <td>{{ date('d-M-Y', strtotime($stock->entry_date)) }}</td>
                 <td>{{ $stock->serial_number ?? '-' }}</td>
@@ -98,7 +110,7 @@
             </tr>
             @empty
             <tr>
-                <td colspan="11" class="text-center py-3">No Stock Found for the selected filters.</td>
+                <td colspan="13" class="text-center py-3">No Stock Found for the selected filters.</td>
             </tr>
             @endforelse
         </tbody>
@@ -107,7 +119,7 @@
         @if($stocks->isNotEmpty())
         <tfoot>
             <tr class="table-light">
-                <th colspan="9" class="text-end fs-6">GRAND TOTAL ESTIMATE:</th>
+                <th colspan="11" class="text-end fs-6">GRAND TOTAL ESTIMATE:</th>
                 <th class="text-end fs-6 text-success fw-bold">₹{{ number_format($grandTotal, 2) }}</th>
                 <th></th>
             </tr>

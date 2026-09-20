@@ -306,6 +306,9 @@
 
             // 1. DataTables
             let table = $('#ledgerTable').DataTable({
+                 language: {
+        infoFiltered: ""
+    },
                 ajax: {
                     url: '/api/v1/ledgers',
                     dataSrc: function(json) {

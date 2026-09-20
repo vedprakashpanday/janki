@@ -404,6 +404,9 @@
 
             // Datatable
             table = $('#desigTable').DataTable({
+                 language: {
+        infoFiltered: ""
+    },
                 serverSide: false,
                 autoWidth: false,
                 ajax: {

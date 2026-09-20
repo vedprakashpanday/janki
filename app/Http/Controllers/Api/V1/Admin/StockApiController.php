@@ -15,7 +15,8 @@ class StockApiController extends Controller
     {
         $context = $this->getGlobalContext();
         
-        $query = Stock::with(['company', 'branch'])->latest();
+      
+        $query = Stock::with(['company', 'branch', 'category', 'type', 'brand', 'purchaseStore', 'incharge', 'attributeValues'])->latest();
 
         // 🛡️ ZERO-TRUST SCOPING
         if (!$context->is_god && !$context->is_director) {
@@ -32,7 +33,7 @@ class StockApiController extends Controller
             });
         }
 
-        // 2. FILTERS
+       // 2. FILTERS
         if ($request->filled('company_id')) {
             $query->where('company_id', $request->company_id);
         }
@@ -41,6 +42,14 @@ class StockApiController extends Controller
         }
         if ($request->filled('status')) {
             $query->where('status', $request->status);
+        }
+        
+        // 🔥 NAYA FILTER LOGIC: Category aur Store ke liye 🔥
+        if ($request->filled('category_id')) {
+            $query->where('category_id', $request->category_id);
+        }
+        if ($request->filled('purchase_store_id')) {
+            $query->where('purchase_store_id', $request->purchase_store_id);
         }
 
         $totalData = Stock::count();
@@ -105,6 +114,11 @@ class StockApiController extends Controller
         $finalStatus = $hasDirect ? 'active' : 'pending';
         $finalCompanyId = $request->company_id ?: $context->company_id;
 
+        $context = $this->getGlobalContext();
+        $user = auth()->user();
+        
+        $createdBy = $context->is_employee ? ($user->member_id ?? 'EMP-'.$user->id) : ($user->email ?? 'Admin');
+
         DB::beginTransaction();
         try {
             Stock::create([
@@ -118,7 +132,8 @@ class StockApiController extends Controller
                 'remarks' => $request->remarks,
                 'total_quantity'   => $request->total_quantity,
                 'lost_quantity'    => 0, // Default 0
-                'status'           => $finalStatus
+                'status'           => $finalStatus,
+                'created_by'       => $createdBy
             ]);
 
             DB::commit();
@@ -162,18 +177,34 @@ class StockApiController extends Controller
         }
     }
 
-    public function destroy($id)
+   public function destroy($id)
     {
         $context = $this->getGlobalContext();
         if (!$context->is_god && !in_array('stock_delete', $context->permissions)) {
             return response()->json(['status' => 'error', 'message' => 'Unauthorized to delete!'], 403);
         }
 
-        Stock::destroy($id);
-        return response()->json(['status' => 'success', 'message' => 'Stock Deleted!']);
+        $stock = Stock::find($id);
+        if ($stock) {
+            // 🔥 Unlink Images from Folder 🔥
+            if (!empty($stock->images)) {
+                $images = json_decode($stock->images, true);
+                if (is_array($images)) {
+                    foreach ($images as $img) {
+                        $imagePath = public_path($img);
+                        if (file_exists($imagePath)) {
+                            unlink($imagePath);
+                        }
+                    }
+                }
+            }
+            $stock->delete();
+        }
+        
+        return response()->json(['status' => 'success', 'message' => 'Stock & Images Deleted!']);
     }
 
-    public function bulkDelete(Request $request)
+   public function bulkDelete(Request $request)
     {
         $context = $this->getGlobalContext();
         if (!$context->is_god && !in_array('stock_delete', $context->permissions)) {
@@ -183,8 +214,25 @@ class StockApiController extends Controller
         $ids = $request->ids;
         if (empty($ids)) return response()->json(['status' => 'error', 'message' => 'No items selected!'], 400);
 
+        // 🔥 Find all stocks and unlink their images before deleting 🔥
+        $stocks = Stock::whereIn('id', $ids)->get();
+        foreach ($stocks as $stock) {
+            if (!empty($stock->images)) {
+                $images = json_decode($stock->images, true);
+                if (is_array($images)) {
+                    foreach ($images as $img) {
+                        $imagePath = public_path($img);
+                        if (file_exists($imagePath)) {
+                            unlink($imagePath);
+                        }
+                    }
+                }
+            }
+        }
+
+        // Ab database se records hata do
         Stock::whereIn('id', $ids)->delete();
-        return response()->json(['status' => 'success', 'message' => 'Selected stocks deleted successfully!']);
+        return response()->json(['status' => 'success', 'message' => 'Selected stocks & images deleted successfully!']);
     }
 
     // =========================================================
@@ -326,5 +374,5 @@ class StockApiController extends Controller
         return view('admin.stocks.print_report', compact('stocks', 'company', 'branch'));
     }
 
-
+   
 }
