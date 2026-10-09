@@ -727,49 +727,56 @@
                 }
             }
 
-         function checkTimeWindowAndToggleUI() {
-                if (!globalTimeWindow) return;
-                let now = new Date();
-                let currentTimeStr = now.getHours().toString().padStart(2, '0') + ':' + now.getMinutes().toString()
-                    .padStart(2, '0');
+        function checkTimeWindowAndToggleUI() {
+    if (!globalTimeWindow) return;
+    let now = new Date();
+    let currentTimeStr = now.getHours().toString().padStart(2, '0') + ':' + now.getMinutes().toString()
+        .padStart(2, '0');
 
-                let loginStart = globalTimeWindow.login_start.substring(0, 5);
-                let loginEnd = globalTimeWindow.login_end.substring(0, 5);
-                let logoutStart = globalTimeWindow.logout_start.substring(0, 5);
-                let logoutEnd = globalTimeWindow.logout_end ? globalTimeWindow.logout_end.substring(0, 5) : '23:59';
+    let loginStart = globalTimeWindow.login_start.substring(0, 5);
+    let loginEnd = globalTimeWindow.login_end.substring(0, 5);
+    let logoutStart = globalTimeWindow.logout_start.substring(0, 5);
+    let logoutEnd = globalTimeWindow.logout_end ? globalTimeWindow.logout_end.substring(0, 5) : '23:59';
 
-                $('#activeWindowDisplay').text(`IN: ${loginStart}-${loginEnd} | OUT: ${logoutStart}-${logoutEnd}`);
-                $('#attendancePanel').show();
+    $('#activeWindowDisplay').text(`IN: ${loginStart}-${loginEnd} | OUT: ${logoutStart}-${logoutEnd}`);
+    $('#attendancePanel').show();
 
-                if (currentTimeStr >= loginStart && currentTimeStr <= loginEnd) {
-                    $('#claimedTime').prop('disabled', false);
-                    $('#btnInitiatePunch').show();
-                    if (!$('#claimedTime').val()) $('#claimedTime').val(currentTimeStr);
-                } else {
-                    $('#claimedTime').prop('disabled', true);
-                    $('#btnInitiatePunch').hide();
-                }
+    if (currentTimeStr >= loginStart && currentTimeStr <= loginEnd) {
+        $('#claimedTime').prop('disabled', false);
+        $('#btnInitiatePunch').show();
+        if (!$('#claimedTime').val()) $('#claimedTime').val(currentTimeStr);
+    } else {
+        $('#claimedTime').prop('disabled', true);
+        $('#btnInitiatePunch').hide();
+    }
 
-               // 🔥 Yahan par change karna hai (Lagbhag line 570 ke aaspaas)
-                    if (globalEarlyOffActive || (currentTimeStr >= logoutStart && currentTimeStr <= logoutEnd)) {
-                        // Agar early off declare ho gaya YA normal logout ka time aa gaya
-                        $('#btnPunchOut').show().parent().find('.missed-out-text').remove();
-                        
-                        // UI mein text bhi change kar sakte hain
-                        if (globalEarlyOffActive) {
-                            $('#activeWindowDisplay').text('EARLY DUTY OFF ACTIVE - You can punch out');
-                            $('#activeWindowDisplay').removeClass('bg-light text-dark').addClass('bg-warning text-dark border-warning');
-                        }
-                    } else if (currentTimeStr > logoutEnd) {
-                        $('#btnPunchOut').hide();
-                        if ($('#btnPunchOut').parent().find('.missed-out-text').length === 0) {
-                            $('#btnPunchOut').parent().append('<div class="missed-out-text text-danger fw-bold small text-center mt-1"><i class="fas fa-times-circle"></i> Missed Punch-Out Time</div>');
-                        }
-                    } else {
-                        $('#btnPunchOut').hide();
-                    }
-            }
-            
+    // 🔥 FIX: Check karein ki kya user aaj already punch-out kar chuka hai
+    let hasPunchedOut = $('#todayOutTime').text().trim() !== '--:--' && $('#todayOutTime').text().trim() !== '';
+
+    if (hasPunchedOut) {
+        // Agar punch-out ho chuka hai, toh button aur missed text dono ko hide kar dein
+        $('#btnPunchOut').hide().parent().find('.missed-out-text').remove();
+    } 
+    else if (globalEarlyOffActive || (currentTimeStr >= logoutStart && currentTimeStr <= logoutEnd)) {
+        // Agar early off declare ho gaya YA normal logout ka time aa gaya
+        $('#btnPunchOut').show().parent().find('.missed-out-text').remove();
+        
+        if (globalEarlyOffActive) {
+            $('#activeWindowDisplay').text('EARLY DUTY OFF ACTIVE - You can punch out');
+            $('#activeWindowDisplay').removeClass('bg-light text-dark').addClass('bg-warning text-dark border-warning');
+        }
+    } 
+    else if (currentTimeStr > logoutEnd) {
+        // Sirf tab error dikhayein jab time nikal gaya ho aur punch-out NAHI hua ho
+        $('#btnPunchOut').hide();
+        if ($('#btnPunchOut').parent().find('.missed-out-text').length === 0) {
+            $('#btnPunchOut').parent().append('<div class="missed-out-text text-danger fw-bold small text-center mt-1"><i class="fas fa-times-circle"></i> Missed Punch-Out Time</div>');
+        }
+    } 
+    else {
+        $('#btnPunchOut').hide().parent().find('.missed-out-text').remove();
+    }
+}
         $('#btnPunchOut').click(function(e) {
     e.preventDefault();
     Swal.fire({
@@ -957,8 +964,22 @@ function executePunchOut(lat, lng) {
                 });
             }
 
-            fetchDashboardData(String(today.getMonth() + 1).padStart(2, '0'), today.getFullYear());
-            setInterval(checkTimeWindowAndToggleUI, 60000);
+         fetchDashboardData(String(today.getMonth() + 1).padStart(2, '0'), today.getFullYear());
+            
+            // 🔥 NAYA: Har 60 second mein background me check karega ki Early Off cancel toh nahi hua
+            setInterval(function() {
+                $.ajax({
+                    url: '/api/v1/employee/check-early-off-status',
+                    type: 'GET',
+                    headers: { 'Authorization': 'Bearer ' + empToken },
+                    success: function(res) {
+                        if (res && res.status === 'success') {
+                            globalEarlyOffActive = res.is_early_off;
+                            checkTimeWindowAndToggleUI(); // Button ko auto hide/show karega
+                        }
+                    }
+                });
+            }, 60000);
         });
     </script>
 @endpush

@@ -21,7 +21,7 @@
                 <thead class="table-light">
                     <tr>
                         <th width="5%"><input type="checkbox" id="selectAll"></th>
-                        <th>Plan Name</th>
+                        <th>Company & Plan Name</th>
                         <th>Validity</th>
                         <th>Tenure Range</th>
                         <th>DP Required</th>
@@ -156,7 +156,16 @@
             ajax: { url: '/api/v1/property-emi-plans', type: 'GET' },
             columns: [
                 { data: 'id', orderable: false, searchable: false, render: data => `<input type="checkbox" class="row-checkbox" value="${data}">` },
-                { data: 'plan_name', render: data => `<span class="fw-bold">${data}</span>` },
+              { 
+    data: 'plan_name', 
+    render: function(data, type, row) { 
+        let planName = data ? data : 'N/A';
+        let companyName = row.company ? row.company.company_name : 'N/A';
+        
+        return `<span class="fw-bold">${planName}</span><br>
+                <small class="text-muted"><i class="fas fa-building me-1"></i> ${companyName}</small>`; 
+    } 
+},
                 { 
                     data: 'start_date', 
                     render: function(data, type, row) { 
@@ -210,7 +219,9 @@
                     }
                     if (isGod || perms.includes('p_emi_edit')) buttons += `<button type="button" class="btn btn-sm btn-info me-1 text-white" onclick="editRow(this)" data-row="${rowDataStr}"><i class="fas fa-edit"></i></button>`;
                     
-                   mobileHtml += `<div class="card shadow-sm border-0 mb-3"><div class="card-body"><div class="d-flex justify-content-between align-items-start mb-2"><div class="d-flex align-items-center gap-2"><input type="checkbox" class="mobile-row-checkbox form-check-input mt-0" value="${row.id}" style="width: 1.2rem; height: 1.2rem;"><h6 class="mb-0 fw-bold">${row.plan_name}</h6></div><span class="badge ${row.status === 'active' ? 'bg-success' : (row.status === 'pending' ? 'bg-warning' : 'bg-danger')}">${row.status.toUpperCase()}</span></div><div class="text-muted small mb-3"><i class="fas fa-building me-1 text-info"></i> Project: ${projName}<br><i class="fas fa-calendar-alt me-1"></i> ${row.start_date} to ${row.end_date || 'Ongoing'}<br><i class="fas fa-clock me-1"></i> Tenure: ${row.tenure_from} - ${row.tenure_to} Months | DP: ${dpDisp}<br><i class="fas fa-tag me-1"></i> Rate Adj: <span class="text-danger fw-bold">₹${row.rate_discount_per_sqft}</span><br><i class="fas fa-building me-1"></i> ${phaseName} (${branchName}) [${catName}]</div><div class="d-flex justify-content-end border-top pt-2">${buttons}</div></div></div>`;
+                   mobileHtml += `<div class="card shadow-sm border-0 mb-3"><div class="card-body"><div class="d-flex justify-content-between align-items-start mb-2"><div class="d-flex align-items-center gap-2"><input type="checkbox" class="mobile-row-checkbox form-check-input mt-0" value="${row.id}" style="width: 1.2rem; height: 1.2rem;"><h6 class="mb-0 fw-bold text-dark">${row.plan_name}</h6></div><span class="badge ${row.status === 'active' ? 'bg-success' : (row.status === 'pending' ? 'bg-warning' : 'bg-danger')}">${row.status.toUpperCase()}</span></div><div class="text-muted small mb-3">
+    <i class="fas fa-building me-1 text-secondary"></i> ${row.company ? row.company.company_name : 'N/A'}<br>
+    <i class="fas fa-building me-1 text-info"></i> Project: ${projName}<br><i class="fas fa-calendar-alt me-1"></i> ${row.start_date} to ${row.end_date || 'Ongoing'}<br><i class="fas fa-clock me-1"></i> Tenure: ${row.tenure_from} - ${row.tenure_to} Months | DP: ${dpDisp}<br><i class="fas fa-tag me-1"></i> Rate Adj: <span class="text-danger fw-bold">₹${row.rate_discount_per_sqft}</span><br><i class="fas fa-building me-1"></i> ${phaseName} (${branchName}) [${catName}]</div><div class="d-flex justify-content-end border-top pt-2">${buttons}</div></div></div>`;
                 });
                 $('#mobileCardsContainer').html(mobileHtml);
                 if(typeof window.applyPermissions === 'function') window.applyPermissions();
@@ -296,18 +307,45 @@
 
     function cacheAllPhases(cIds) { $.get('/api/v1/phases', function(res) { if(res.success && res.data) { allPhasesData = res.data; filterAndLoadPhases(cIds, $('#branch_id').val() || []); } }); }
     
-    function loadProjects(branchIdsArray, compIdsArray) {
+   function loadProjects(branchIdsArray, compIdsArray) {
         let options = '';
         let requests = branchIdsArray.map(id => {
-            let apiParam = id.startsWith('HO_') ? 'null' : id;
+            let apiParam = '';
+            let specificCompanyId = '';
+
+            if (id.startsWith('HO_')) {
+                apiParam = 'null';
+                specificCompanyId = id.split('_')[1]; // HO_ ke baad wali Company ID nikal li
+            } else {
+                apiParam = id;
+                specificCompanyId = compIdsArray.length === 1 ? compIdsArray[0] : '';
+            }
+
             return new Promise((resolve) => {
-                $.get(`/api/v1/projects/get-by-branch/${apiParam}`, function(res) {
-                    resolve(res.data || []);
-                }).fail(function() { resolve([]); });
+                $.ajax({
+                    url: `/api/v1/projects/get-by-branch/${apiParam}`,
+                    type: 'GET',
+                    // 👇 Company ID add kar rahe hain yahan
+                    data: specificCompanyId ? { company_id: specificCompanyId } : {},
+                    success: function(res) {
+                        resolve(res.data || []);
+                    },
+                    error: function() {
+                        resolve([]);
+                    }
+                });
             });
         });
+
         Promise.all(requests).then(function(results) {
-            results.forEach(projArray => { projArray.forEach(p => { options += `<option value="${p.id}">${p.project_name}</option>`; }); });
+            results.forEach(projArray => {
+                projArray.forEach(p => {
+                    // Duplicate options rokne ke liye
+                    if(options.indexOf(`value="${p.id}"`) === -1) {
+                        options += `<option value="${p.id}">${p.project_name}</option>`;
+                    }
+                });
+            });
             $('#project_id').html(options).trigger('change');
             cacheAllPhases(compIdsArray); 
         });

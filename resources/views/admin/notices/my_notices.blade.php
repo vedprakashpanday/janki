@@ -74,9 +74,15 @@
                         </button>
                     </div>
                     
-                    <div id="alreadyRepliedArea" style="display: none;">
-                        <div class="alert alert-success mb-0 fw-bold shadow-sm border-0" style="background-color: #C6F6D5; color: #22543D;">
-                            <i class="fas fa-check-circle me-2"></i> You have already submitted your reply to this notice.
+                   <div id="alreadyRepliedArea" style="display: none;">
+                        <h6 class="fw-bold text-success mb-3"><i class="fas fa-check-circle me-2"></i> Your Submitted Acknowledgment</h6>
+                        <!-- Modern Reply Card -->
+                        <div class="p-3 bg-light border-start border-4 border-success rounded shadow-sm">
+                            <div class="d-flex justify-content-between text-muted small mb-2 border-bottom pb-2">
+                                <span class="fw-bold text-dark"><i class="fas fa-user-circle me-1"></i> <span id="replySenderName"></span></span>
+                                <span id="replyDate"><i class="far fa-clock me-1"></i> </span>
+                            </div>
+                            <div class="text-dark" id="replyMessageText" style="font-size: 14.5px; line-height: 1.5;"></div>
                         </div>
                     </div>
                 </div>
@@ -133,16 +139,28 @@
                                 ? `<span class="badge bg-warning text-dark"><i class="fas fa-exclamation-circle"></i> Reply Required</span>` 
                                 : ``;
                                 
+                       // Dynamic Portal Prefix
+                            let currentPortal = window.location.pathname.split('/')[1]; 
+                            
+                            // 🔥 YAHAN BHI '/print/' KI JAGAH '/download/' KAREIN 🔥
+                            let downloadUrl = `/${currentPortal}/notices/download/${notice.id}`;
+
                             html += `
                             <div class="col-md-6 col-lg-4">
-                                <div class="card notice-card shadow-sm h-100" onclick="openNotice(${notice.id})">
-                                    <div class="card-body">
+                                <div class="card notice-card shadow-sm h-100">
+                                    <div class="card-body" onclick="openNotice(${notice.id})">
                                         <div class="d-flex justify-content-between mb-2">
                                             <span class="badge bg-light text-dark border"><i class="far fa-calendar-alt"></i> ${notice.notice_date}</span>
                                             ${replyBadge}
                                         </div>
                                         <h6 class="fw-bold text-dark mt-2 mb-0" style="line-height: 1.4;">${notice.title}</h6>
                                         <div class="text-muted small mt-2"><i class="fas fa-eye text-primary"></i> Click to read full notice</div>
+                                    </div>
+                                    <!-- 🔥 CLEAN DOWNLOAD BUTTON FOR DOMPDF 🔥 -->
+                                    <div class="card-footer bg-white border-top-0 text-end py-2">
+                                        <a href="${downloadUrl}" class="btn btn-sm btn-outline-danger fw-bold shadow-sm" title="Download PDF">
+                                            <i class="fas fa-file-pdf"></i> Download PDF
+                                        </a>
                                     </div>
                                 </div>
                             </div>`;
@@ -176,8 +194,15 @@
                         $('#current_notice_id').val(id);
                         $('#replyText').val(''); // clear input
 
-                        if(res.has_replied) {
+                        if(res.has_replied && res.user_reply) {
                             $('#replyFormArea').hide();
+                            
+                            // User ka data frontend par map kar diya
+                            $('#replySenderName').text(res.user_reply.sender_name);
+                            let rDate = new Date(res.user_reply.created_at);
+                            $('#replyDate').html(`<i class="far fa-clock me-1"></i> ${rDate.toLocaleString('en-IN', {day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'})}`);
+                            $('#replyMessageText').text(res.user_reply.reply_text);
+                            
                             $('#alreadyRepliedArea').show();
                         } else {
                             $('#alreadyRepliedArea').hide();
@@ -212,6 +237,7 @@
                 success: function(res) {
                     Swal.fire('Success', res.message, 'success');
                     // Hide form and show success box
+                    openNotice(id);
                     $('#replyFormArea').slideUp();
                     $('#alreadyRepliedArea').slideDown();
                     btn.html('<i class="fas fa-paper-plane me-2"></i> Submit Reply').prop('disabled', false);

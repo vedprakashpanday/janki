@@ -254,31 +254,39 @@
                             <div class="tab-pane fade show active" id="tab-personal">
 
                                 <div class="row g-3 mb-4 pb-3 border-bottom">
-                                    <div class="col-md-4">
+                                    <div class="col-md-3">
                                         <label class="form-label text-secondary small">Company <span class="text-danger">*</span></label>
                                         <input type="text" class="form-control" id="company_search_input" list="companyList" placeholder="Type 3 letters..." autocomplete="off" required>
                                         <input type="hidden" name="company_id" id="hidden_company_id" required>
                                         <input type="hidden" id="hidden_company_name">
                                         <datalist id="companyList"></datalist>
                                     </div>
-                                    <div class="col-md-4">
+                                    <div class="col-md-3">
                                         <label class="form-label text-secondary small">Branch <span class="text-danger">*</span></label>
                                         <input type="text" class="form-control" id="branch_search_input" list="branchList" placeholder="Type 3 letters..." autocomplete="off" required>
                                         <input type="hidden" name="branch_id" id="hidden_branch_id">
                                         <datalist id="branchList"></datalist>
                                     </div>
-                                    <div class="col-md-4">
-                                        <label class="form-label text-secondary small">Vendor Type</label>
-                                        <input type="text" name="vendor_type" class="form-control" id="f_vtype"
-                                            placeholder="e.g. Supplier">
+                                    
+                                    <!-- 🔥 NAYA: Vendor ID Field 🔥 -->
+                                    <div class="col-md-3">
+                                        <label class="form-label text-secondary small">Vendor ID</label>
+                                        <input type="text" name="vendor_id" class="form-control bg-light fw-bold text-primary" placeholder="Auto Generated" readonly>
                                     </div>
-                                    <div class="col-md-4">
+
+                                    <!-- 🔥 NAYA: Password Field (Hamesha visible rahega) 🔥 -->
+                                    <div class="col-md-3 password-div">
+                                        <label class="form-label text-secondary small">Password <span class="text-info">(Auto)</span></label>
+                                        <input type="text" name="password" class="form-control bg-light fw-bold text-danger" id="f_password" placeholder="Auto Generated">
+                                    </div>
+
+                                    <div class="col-md-6 mt-3">
+                                        <label class="form-label text-secondary small">Vendor Type</label>
+                                        <input type="text" name="vendor_type" class="form-control" id="f_vtype" placeholder="e.g. Supplier">
+                                    </div>
+                                    <div class="col-md-6 mt-3">
                                         <label class="form-label text-secondary small">Vendor GSTIN</label>
                                         <input type="text" name="vendor_gstin" class="form-control" id="f_gstin">
-                                    </div>
-                                    <div class="col-md-4 password-div" style="display:none;">
-                                        <label class="form-label text-secondary small">Password</label>
-                                        <input type="text" name="password" class="form-control" id="f_password">
                                     </div>
                                 </div>
 
@@ -858,11 +866,14 @@
                 $('.nav-tabs button:first').tab('show');
                 $('#f_status').trigger('change');
 
-                if (type === 'add') {
-                    $('.password-div').hide();
-                    docFields.forEach(field => $(`#link_${field}`).empty());
-                    applyContextLock(); 
-                } else if (type === 'edit') {
+                // Isko replace karein isse:
+if (type === 'add') {
+    $('#f_password').val('').prop('readonly', true); // Add mode me type na kar sake, auto-fill ho
+    $('input[name="vendor_id"]').val('');
+    docFields.forEach(field => $(`#link_${field}`).empty());
+    applyContextLock(); 
+} else if (type === 'edit') {
+    $('#f_password').prop('readonly', false);
                     $.get({
                         url: `/api/v1/vendors/${id}`, 
                         success: function(res) {
@@ -1180,6 +1191,32 @@
                 wrapper.prev('input[type="file"]').val('');
                 wrapper.slideUp();
             });
+
+
+                function generatePassword() {
+    if(mode === 'edit') return; // Edit mode me auto-generate nahi karna
+    let name = $('#f_name').val() || '';
+    let aadhar = $('#f_aadhar').val() || '';
+    
+    if (name.length >= 3 && aadhar.length >= 4) {
+        let pass = name.substring(0, 3).toLowerCase() + '@' + aadhar.substring(aadhar.length - 4);
+        $('#f_password').val(pass.charAt(0).toUpperCase() + pass.slice(1));
+    } else {
+        $('#f_password').val('');
+    }
+}
+$('#f_name, #f_aadhar').on('input', generatePassword);
+
+
+
+
+
+
+
+
+
+
+
         });
     </script>
 @endpush

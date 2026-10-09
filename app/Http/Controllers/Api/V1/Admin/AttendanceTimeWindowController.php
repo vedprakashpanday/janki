@@ -62,7 +62,7 @@ class AttendanceTimeWindowController extends Controller
         return response()->json(['status' => 'success', 'data' => $dropdownList]);
     }
 
-    public function store(Request $request)
+   public function store(Request $request)
     {
         $context = $this->getGlobalContext();
         $user = auth()->user();
@@ -76,19 +76,23 @@ class AttendanceTimeWindowController extends Controller
             }
         }
 
-        $request->validate([
+       $request->validate([
             'selections' => 'required|array',
             'login_start' => 'required',
             'login_end' => 'required',
             'late_time' => 'required',
             'logout_start' => 'required',
             'logout_end' => 'required',
-            'min_working_hours' => 'required|numeric'
+            'min_working_hours' => 'required|numeric',
+            'start_date' => 'required|date',
+            'end_date' => 'nullable|date'
         ]);
 
         $status = $hasDirect ? 'active' : 'pending';
-        $today = Carbon::today()->format('Y-m-d');
-        $yesterday = Carbon::yesterday()->format('Y-m-d');
+        
+        // 🔥 FIX: Purane rule ko nayi start date se thik 1 din pehle close karna hai
+        $newStartDate = Carbon::parse($request->start_date);
+        $closeDate = $newStartDate->copy()->subDay()->format('Y-m-d');
 
         DB::beginTransaction();
         try {
@@ -105,13 +109,13 @@ class AttendanceTimeWindowController extends Controller
                 }
 
                 if ($companyId) {
-                    // 🔥 MAGIC 1: Puraane rule ko automatically 'yesterday' pe close kar do
+                    // Purane rule ko close karo
                     AttendanceTimeWindow::where('company_id', $companyId)
                         ->where('branch_id', $branchId)
                         ->whereNull('end_date')
-                        ->update(['end_date' => $yesterday]);
+                        ->update(['end_date' => $closeDate]);
 
-                    // 🔥 Naya rule create karo jisme start_date = today ho
+                    // 🔥 FIX: Naya rule user ki di hui dates ke sath save hoga, hardcoded $today nahi
                     AttendanceTimeWindow::create([
                         'company_id' => $companyId,
                         'branch_id' => $branchId,
@@ -121,8 +125,8 @@ class AttendanceTimeWindowController extends Controller
                         'logout_start' => $request->logout_start,
                         'logout_end' => $request->logout_end,
                         'min_working_hours' => $request->min_working_hours,
-                        'start_date' => $today, // Naya Column Date
-                        'end_date' => null,     // Naya Column Date
+                        'start_date' => $request->start_date, // User Input
+                        'end_date' => $request->end_date,     // User Input
                         'status' => $status,
                         'action_by' => $user->id,
                     ]);
@@ -136,12 +140,47 @@ class AttendanceTimeWindowController extends Controller
         }
     }
 
-    public function index(Request $request)
+ public function index(Request $request)
     {
         $context = $this->getGlobalContext();
-        // Sirf wahi dikhayenge jo abhi active (current) hain frontend table ke liye
-        $query = AttendanceTimeWindow::with(['company', 'branch'])->whereNull('end_date');
+        $query = AttendanceTimeWindow::with(['company', 'branch']);
 
+        $periodStart = null;
+        $periodEnd = null;
+        $isFilterApplied = false;
+
+        // 🔥 PRIORITY 1: Date Range Filter
+        if ($request->filled('from_date')) {
+            $periodStart = $request->from_date;
+            // Agar To Date khali hai to aaj ki date le lo
+            $periodEnd = $request->filled('to_date') ? $request->to_date : Carbon::today()->format('Y-m-d');
+            $isFilterApplied = true;
+        } 
+        // 🔥 PRIORITY 2: Month Filter (Agar Date Range nahi hai tabhi chalega)
+        elseif ($request->filled('month')) {
+            $monthStr = $request->month; 
+            $periodStart = Carbon::parse($monthStr . '-01')->startOfMonth()->format('Y-m-d');
+            $periodEnd = Carbon::parse($monthStr . '-01')->endOfMonth()->format('Y-m-d');
+            $isFilterApplied = true;
+        }
+
+        // 🔥 Data Filter Karne ka Core Logic
+        if ($isFilterApplied) {
+            $query->where(function ($q) use ($periodStart, $periodEnd) {
+                $q->where(function ($subQ) use ($periodEnd) {
+                    // Rule us waqt start ho chuka tha ya hamesha se active (NULL) tha
+                    $subQ->whereNull('start_date')->orWhere('start_date', '<=', $periodEnd);
+                })->where(function ($subQ) use ($periodStart) {
+                    // Rule us waqt end nahi hua tha ya hamesha ke liye active (NULL) hai
+                    $subQ->whereNull('end_date')->orWhere('end_date', '>=', $periodStart);
+                });
+            });
+        } else {
+            // Default View: Jo rules aaj ki date me exactly current active hain
+            $query->whereNull('end_date');
+        }
+
+        // Role-based filtering same rahegi
         if ($context->is_director) {
             $directorMapping = DB::table('company_director')->where('director_id', $context->profile_id)->first();
             $query->where('company_id', $directorMapping ? $directorMapping->company_id : $context->company_id);
@@ -154,19 +193,58 @@ class AttendanceTimeWindowController extends Controller
         return response()->json(['status' => 'success', 'data' => $query->orderBy('id', 'desc')->get()]);
     }
 
-    public function update(Request $request, $id)
+  public function update(Request $request, $id)
     {
-        // Update sirf current settings me typo theek karne ke liye hai, history break nahi karega
-        $request->validate([
+       $request->validate([
             'login_start' => 'required', 'login_end' => 'required', 'late_time' => 'required',
-            'logout_start' => 'required', 'logout_end' => 'required', 'min_working_hours' => 'required|numeric'
+            'logout_start' => 'required', 'logout_end' => 'required', 'min_working_hours' => 'required|numeric',
+            'start_date' => 'required|date',
+            'end_date' => 'nullable|date'
         ]);
 
         $window = AttendanceTimeWindow::findOrFail($id);
-        $window->update($request->only(['login_start', 'login_end', 'late_time', 'logout_start', 'logout_end', 'min_working_hours']));
-        return response()->json(['status' => 'success', 'message' => 'Time Window Updated!']);
+
+        if ($request->has('create_new_version') && $request->create_new_version == 1) {
+            
+            // Naya version banane ke liye purana kal ki date ya start date se pehle close hoga
+            $newStartDate = Carbon::parse($request->start_date);
+            $closeDate = $newStartDate->copy()->subDay()->format('Y-m-d');
+
+            DB::beginTransaction();
+            try {
+                // 1. 🔥 FIX: Purane rule ko sirf close karna hai, baaki details wahi rahengi
+                $window->update(['end_date' => $closeDate]);
+
+                // 2. Naya rule create karo
+                AttendanceTimeWindow::create([
+                    'company_id' => $window->company_id,
+                    'branch_id' => $window->branch_id,
+                    'login_start' => $request->login_start,
+                    'login_end' => $request->login_end,
+                    'late_time' => $request->late_time,
+                    'logout_start' => $request->logout_start,
+                    'logout_end' => $request->logout_end,
+                    'min_working_hours' => $request->min_working_hours,
+                    'start_date' => $request->start_date, // User Input
+                    'end_date' => $request->end_date,     // User Input
+                    'status' => $window->status,
+                    'action_by' => auth()->user()->id,
+                ]);
+                DB::commit();
+                return response()->json(['status' => 'success', 'message' => 'New Time Window Version Created Successfully!']);
+            } catch (\Exception $e) {
+                DB::rollBack();
+                return response()->json(['status' => 'error', 'message' => $e->getMessage()], 500);
+            }
+        } 
+        else {
+            // 🔥 FIX: 'Update Current' mein start_date aur end_date shamil kar diya gaya hai!
+            $window->update($request->only(['login_start', 'login_end', 'late_time', 'logout_start', 'logout_end', 'min_working_hours', 'start_date', 'end_date']));
+            return response()->json(['status' => 'success', 'message' => 'Current Time Window Updated!']);
+        }
     }
 
+    
     public function destroy($id)
     {
         // Delete karne par record udayenge nahi, bas close kar denge taaki history bachi rahe
@@ -237,4 +315,34 @@ class AttendanceTimeWindowController extends Controller
 
         return response()->json(['status' => 'success', 'message' => 'Early Duty Off Declared & Notification Sent!']);
     }
+
+    public function cancelEarlyOff(Request $request)
+    {
+        $request->validate([
+            'date' => 'required|date',
+            'location_id' => 'required'
+        ]);
+
+        $companyId = null;
+        $branchId = null;
+
+        if (str_starts_with($request->location_id, 'HO_')) {
+            $companyId = str_replace('HO_', '', $request->location_id);
+        } elseif (str_starts_with($request->location_id, 'BR_')) {
+            $branchId = str_replace('BR_', '', $request->location_id);
+            $branch = Branch::find($branchId);
+            if ($branch) {
+                $companyId = $branch->company_id;
+            }
+        }
+
+        DB::table('early_duty_offs')
+            ->where('date', $request->date)
+            ->where('company_id', $companyId)
+            ->where('branch_id', $branchId)
+            ->delete();
+
+        return response()->json(['status' => 'success', 'message' => 'Early Duty Off has been canceled successfully!']);
+    }
+
 }

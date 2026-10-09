@@ -7,6 +7,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use App\Models\ReceiptVoucher;
 use Carbon\Carbon;
+use App\Mail\CashPaymentOtpMail;
+use Illuminate\Support\Facades\Mail;
 
 class PaymentApiController extends Controller
 {
@@ -148,26 +150,27 @@ public function store(Request $request)
             $authSignatory = $request->auth_signatory_id ?? (auth()->user()->member_id ?? auth()->user()->id);
 
             $passbookNo = $booking->passbook_no;
-            $newPassbookGenerated = false;
 
-            if (empty($passbookNo) && !empty($request->passbook_no)) {
+           if (empty($passbookNo) && !empty($request->passbook_no)) {
                 $exists = \Illuminate\Support\Facades\DB::table('bookings')->where('company_id', $booking->company_id)->where('passbook_no', $request->passbook_no)->exists();
                 if($exists) return response()->json(['status' => 'error', 'message' => 'This Passbook No is already taken.']);
                 $passbookNo = $request->passbook_no;
                 $booking->update(['passbook_no' => $passbookNo]);
-                $newPassbookGenerated = true; 
+                
+                // Customer ID Update Logic (-REG to -Passbook)
+                $customer = \App\Models\Customer::find($booking->customer_id);
+                if ($customer && str_contains($customer->customer_id, '-REG/')) {
+                    $company = \App\Models\Company::find($booking->company_id);
+                    $compCode = $company ? $company->company_code : explode('-', $customer->customer_id)[0];
+                    $newCustId = $compCode . '-' . $passbookNo;
+                    $oldCustId = $customer->customer_id;
+                    
+                    \Illuminate\Support\Facades\DB::table('customers')->where('id', $customer->id)->update(['customer_id' => $newCustId]);
+                    \Illuminate\Support\Facades\DB::table('customer_records')->where('customer_id', $oldCustId)->update(['customer_id' => $newCustId]);
+                }
             }
 
-            // Verify Editable Receipt No
-            $receiptExists = \Illuminate\Support\Facades\DB::table('receipt_vouchers')
-                ->where('company_id', $booking->company_id)
-                ->where('branch_id', $booking->branch_id)
-                ->where('receipt_no', $request->receipt_no)
-                ->exists();
-
-            if ($receiptExists) {
-                return response()->json(['status' => 'error', 'message' => 'Receipt No ' . $request->receipt_no . ' already exists! Please change it.']);
-            }
+            // 🔥 FIFO FIX: Frontend receipt_no check is removed. We will Auto-Assign it dynamically below. 🔥
 
             $baseReceiptData = [
                 'company_id' => $booking->company_id,
@@ -179,13 +182,16 @@ public function store(Request $request)
                 'chq_no' => $request->chq_no,
                 'chq_date' => $request->chq_date,
                 'bank_name' => $request->bank_name,
-                'managing_director_id' => $request->managing_director_id,
                 'auth_signatory_id' => $authSignatory,
                 'status' => $status,
-                'created_by' => $context->profile_id,
+                'created_by' => $request->has('created_by') && $request->created_by ? $request->created_by : $context->profile_id,
                 'created_at' => now(),
                 'updated_at' => now(),
             ];
+
+            // 🟢 THE FIX: START LIVE FIFO COUNTERS AT THE TOP 🟢
+            $currentReceiptNo = $this->generateNextNumber($booking->company_id, $booking->branch_id, 'receipt_no');
+            $currentAdmissionNo = $this->generateNextNumber($booking->company_id, $booking->branch_id, 'admission_no');
 
             // 1. DEDUCT PENALTY
             $pendingPenalties = \Illuminate\Support\Facades\DB::table('emi_penalties')
@@ -202,7 +208,8 @@ public function store(Request $request)
                     ->update(['penalty_amount' => $newPenaltyBalance, 'status' => $newPenaltyBalance <= 0 ? 'paid' : 'pending']);
 
                 \Illuminate\Support\Facades\DB::table('receipt_vouchers')->insert(array_merge($baseReceiptData, [
-                    'receipt_no' => $request->receipt_no,
+                    'receipt_no' => $currentReceiptNo++, // <--- Auto Increment FIFO
+                    'admission_no' => null,
                     'receipt_type' => 'Penalty',
                     'amount' => $deduct
                 ]));
@@ -217,7 +224,7 @@ public function store(Request $request)
 
                 $hasAdmission = \Illuminate\Support\Facades\DB::table('receipt_vouchers')
                     ->whereNull('deleted_at')->where('status', '!=', 'cancelled')
-                    ->where('booking_id', $booking_id ?? $booking->id)->where('receipt_type', 'Admission')->exists();
+                    ->where('booking_id', $booking->id)->where('receipt_type', 'Admission')->exists();
 
                 $allotmentCap = max(0, ($booking->net_payable * 0.25) - 16100);
 
@@ -235,17 +242,23 @@ public function store(Request $request)
                     $spaceLeft = $bucket['cap'] - $alreadyFilled;
                     $currentPaid -= $alreadyFilled; 
 
-                    if ($spaceLeft > 0) {
+                   if ($spaceLeft > 0) {
                         $fillAmount = min($effectiveAmount, $spaceLeft);
                         
-                        $admissionNo = null;
+                        // 🔥 SQL 1048 ERROR FIX 🔥
+                        $admNo = null;
+                        $recNo = 0;
+
                         if ($bucket['type'] === 'Admission') {
-                            $admissionNo = $this->generateNextNumber($booking->company_id, $booking->branch_id, 'admission_no');
+                            $admNo = $currentAdmissionNo++; 
+                            $recNo = 0; // Admission ka main receipt hamesha 0 hota hai DB constraint ke liye
+                        } else {
+                            $recNo = $currentReceiptNo++;   
                         }
 
                         \Illuminate\Support\Facades\DB::table('receipt_vouchers')->insert(array_merge($baseReceiptData, [
-                            'receipt_no' => $request->receipt_no,
-                            'admission_no' => $admissionNo,
+                            'receipt_no' => $recNo,
+                            'admission_no' => $admNo,
                             'receipt_type' => $bucket['type'],
                             'amount' => $fillAmount
                         ]));
@@ -256,7 +269,7 @@ public function store(Request $request)
 
                 if ($effectiveAmount > 0) {
                     \Illuminate\Support\Facades\DB::table('receipt_vouchers')->insert(array_merge($baseReceiptData, [
-                        'receipt_no' => $request->receipt_no,
+                        'receipt_no' => $currentReceiptNo++,
                         'admission_no' => null,
                         'receipt_type' => 'Premium',
                         'amount' => $effectiveAmount
@@ -264,9 +277,11 @@ public function store(Request $request)
                 }
             }
 
+            // 3. OFFER CLAIM
             if ($request->apply_offer == '1' && $request->offer_amount > 0) {
                 \Illuminate\Support\Facades\DB::table('receipt_vouchers')->insert(array_merge($baseReceiptData, [
-                    'receipt_no' => $request->receipt_no,
+                    'receipt_no' => $currentReceiptNo++,
+                    'admission_no' => null,
                     'receipt_type' => 'Offer',
                     'amount' => $request->offer_amount
                 ]));
@@ -384,6 +399,13 @@ private function generateNextNumber($companyId, $branchId, $column)
                 ->where('receipt_type', '!=', 'Admission')
                 ->max(\Illuminate\Support\Facades\DB::raw('CAST(receipt_no AS UNSIGNED)')) ?? 0;
 
+            // 🔥 NAYA: Admission Number Series 🔥
+            $maxAdmissionNo = \Illuminate\Support\Facades\DB::table('receipt_vouchers')
+                ->whereNull('deleted_at')->where('status', '!=', 'cancelled')
+                ->where('company_id', $booking->company_id)->where('branch_id', $booking->branch_id)
+                ->where('receipt_type', 'Admission')
+                ->max(\Illuminate\Support\Facades\DB::raw('CAST(admission_no AS UNSIGNED)')) ?? 0;
+
             return response()->json([
                 'status' => 'success',
                 'data' => [
@@ -398,6 +420,7 @@ private function generateNextNumber($companyId, $branchId, $column)
                     'pending_penalty' => $pendingPenalty,
                     'unclaimed_offer' => $unclaimedOffer,
                     'suggested_receipt_no' => $maxReceiptNo + 1,
+                    'suggested_admission_no' => $maxAdmissionNo + 1, // 👈 Added Here
                     'current_passbook_no' => $booking->passbook_no, 
                 ]
             ]);
@@ -517,47 +540,100 @@ private function generateNextNumber($companyId, $branchId, $column)
 public function getFormDependencies(Request $request)
     {
         try {
+            $context = $this->getGlobalContext();
             $companyId = $request->company_id;
-            $branchId = $request->branch_id;
-            $mdOptions = [];
+            $employees = [];
 
-            $ceos = \App\Models\SuperAdmin::where('status', 'active')->get();
-            foreach($ceos ?? [] as $ceo) {
-                $mdOptions[] = ['id' => $ceo->id, 'type' => 'CEO', 'display' => ($ceo->name ?? 'CEO') . ' (' . ($ceo->ceo_id ?? 'CEO') . ')'];
-            }
-            
-            if ($companyId) {
-                $directors = \App\Models\Director::where('company_id', $companyId)->where('status', 'active')->get();
-                foreach($directors ?? [] as $dir) {
-                    $mdOptions[] = ['id' => $dir->id, 'type' => 'Director', 'display' => ($dir->name ?? 'DIR') . ' (' . ($dir->director_id ?? 'DIR') . ')'];
-                }
+            // Agar Admin/God hai, toh sab employees dikhao (Created By select karne ke liye)
+            if ($context->is_god) {
+                $employees = \App\Models\Employee::where('company_id', $companyId)
+                                ->where('emp_status', 'active')
+                                ->get(['member_id', 'id', 'full_name']);
             }
 
-            $accountsStaff = [];
-            if ($companyId) {
-                $accDept = \App\Models\Department::where('department_name', 'LIKE', '%Account%')
-                    ->where(function ($query) use ($companyId) {
-                        $query->whereJsonContains('company_ids', (string)$companyId)
-                              ->orWhereJsonContains('company_ids', (int)$companyId)
-                              ->orWhereJsonContains('company_ids', 'all');
-                    })->first();
-                
-                if ($accDept) {
-                    $query = \App\Models\Employee::where('company_id', $companyId)
-                                ->where('department_id', $accDept->id)
-                                ->where('emp_status', 'active');
-                    if ($branchId) $query->where('branch_id', $branchId);
-                    
-                    $staff = $query->get();
-                    foreach($staff ?? [] as $emp) {
-                        $accountsStaff[] = ['id' => $emp->member_id ?? $emp->id, 'display' => ($emp->full_name ?? 'Staff') . ' (' . ($emp->member_id ?? $emp->id) . ')'];
-                    }
-                }
-            }
-
-            return response()->json(['status' => 'success', 'data' => ['md_options' => $mdOptions, 'accounts_staff' => $accountsStaff]]);
+            return response()->json([
+                'status' => 'success', 
+                'data' => [
+                    'is_god' => $context->is_god,
+                    'profile_id' => $context->profile_id,
+                    'employees' => $employees
+                ]
+            ]);
         } catch (\Throwable $e) {
             return response()->json(['status' => 'error', 'message' => $e->getMessage()]);
         }
+    }
+
+    // 🔥 NAYA: Get Authorized Signatory based on Created By (Employee) 🔥
+    public function getSignatoryForEmployee(Request $request) {
+        $empId = $request->employee_id; 
+        
+        $mapping = \Illuminate\Support\Facades\DB::table('voucher_signatory_hierarchies')
+                    ->where('base_person_id', $empId)
+                    ->first();
+
+        if ($mapping) {
+            $targetId = $mapping->target_person_id;
+            $name = \Illuminate\Support\Facades\DB::table('adm_regist')->where('member_id', $targetId)->value('full_name');
+            if(!$name) $name = \Illuminate\Support\Facades\DB::table('super_admins')->where('ceo_id', $targetId)->value('full_name');
+            if(!$name) $name = \Illuminate\Support\Facades\DB::table('directors')->where('director_id', $targetId)->value('full_name');
+
+            return response()->json([
+                'status' => 'success',
+                'data' => ['id' => $targetId, 'name' => $name . ' (' . $targetId . ')']
+            ]);
+        }
+        return response()->json(['status' => 'error', 'message' => 'No signatory mapped for this employee.']);
+    }
+
+  // 🔥 NAYA: Send Cash OTP (Database Method) 🔥
+   // 🔥 NAYA: Send Cash OTP (Database Method) 🔥
+    public function sendCashOtp(Request $request) {
+        $authSignatoryId = $request->auth_signatory_id;
+        $amount = $request->amount;
+        $companyId = $request->company_id;
+        $bookingId = $request->booking_id; // 🔥 NAYA: Booking ID received
+        
+        $email = \Illuminate\Support\Facades\DB::table('adm_regist')->where('member_id', $authSignatoryId)->value('email');
+        $signatoryName = \Illuminate\Support\Facades\DB::table('adm_regist')->where('member_id', $authSignatoryId)->value('full_name');
+
+        if(!$email) {
+            $email = \Illuminate\Support\Facades\DB::table('super_admins')->where('ceo_id', $authSignatoryId)->value('email');
+            $signatoryName = \Illuminate\Support\Facades\DB::table('super_admins')->where('ceo_id', $authSignatoryId)->value('full_name');
+        }
+        
+        if(!$email) return response()->json(['status' => 'error', 'message' => 'Signatory email not found. Cannot process Cash.']);
+
+        $companyName = \App\Models\Company::where('id', $companyId)->value('company_name') ?? 'Our Company';
+
+        $otp = rand(100000, 999999);
+        
+        // 🔥 THE FIX: OTP ko seedha Bookings table me save kar diya 🔥
+        \Illuminate\Support\Facades\DB::table('bookings')->where('id', $bookingId)->update(['cash_otp' => $otp]);
+
+        try {
+            \Illuminate\Support\Facades\Mail::to($email)->send(new \App\Mail\CashPaymentOtpMail($otp, $companyName, $signatoryName, $amount));
+            return response()->json(['status' => 'success', 'message' => "OTP sent successfully to mapped Official ID.", 'auth_signatory_id' => $authSignatoryId]);
+        } catch (\Exception $e) {
+            \Illuminate\Support\Facades\Log::error("OTP Mail Error: " . $e->getMessage());
+            return response()->json(['status' => 'error', 'message' => 'Failed to send OTP email. Please check SMTP settings.']);
+        }
+    }
+
+    // 🔥 NAYA: Verify Cash OTP (Database Method) 🔥
+    public function verifyCashOtp(Request $request) {
+        $bookingId = $request->booking_id; // 🔥 NAYA: Booking ID
+        $otp = $request->otp;
+        
+        // 🔥 THE FIX: OTP database se check karo 🔥
+        $booking = \Illuminate\Support\Facades\DB::table('bookings')->where('id', $bookingId)->first();
+
+        if ($booking && $booking->cash_otp == $otp) {
+            // Verify hote hi OTP mita do
+            \Illuminate\Support\Facades\DB::table('bookings')->where('id', $bookingId)->update(['cash_otp' => null]);
+            return response()->json(['status' => 'success']);
+        }
+        
+        return response()->json(['status' => 'error', 'message' => 'Invalid OTP']);
     }
 }

@@ -163,19 +163,21 @@
                     <input type="text" id="locationFilter" class="form-control form-control-sm shadow-none"
                         placeholder="Search location...">
                 </div>
-                <div class="col-md-2">
+              <div class="col-md-2">
                     <label class="small fw-bold text-muted mb-1">Date (Created/Mixed)</label>
                     <input type="date" id="dateFilter" class="form-control form-control-sm shadow-none">
                 </div>
+                
+                <!-- 🔥 NAYA MONTH FILTER YAHAN ADD HUA HAI 🔥 -->
+                <div class="col-md-2">
+                    <label class="small fw-bold text-info mb-1">Filter by Month</label>
+                    <input type="month" id="monthFilter" class="form-control form-control-sm shadow-none border-info">
+                </div>
+
                 <div class="col-md-2">
                     <label class="small fw-bold text-primary mb-1">Follow-up Date</label>
                     <input type="date" id="followUpDateFilter"
                         class="form-control form-control-sm shadow-none border-primary">
-                </div>
-                <div class="col-md-2">
-                    <label class="small fw-bold text-success mb-1">Called At Date</label>
-                    <input type="date" id="calledAtFilter"
-                        class="form-control form-control-sm shadow-none border-success">
                 </div>
                 <div class="col-md-2">
                     <label class="small fw-bold text-muted mb-1">Call Status</label>
@@ -492,12 +494,20 @@
 </div>
 <!-- Feedback Form Changes End -->
 
-                           
+                           <div class="col-md-4">
+    <label class="form-label small fw-bold text-primary">Lead Probability (0-10)</label>
+    <div class="input-group input-group-sm">
+        <input type="number" name="probability" id="probability" class="form-control shadow-none border-primary" min="0" max="10" placeholder="0-10">
+        <span class="input-group-text bg-primary text-white"><i class="fas fa-fire"></i></span>
+    </div>
+</div>
                             <div class="col-12 mt-1">
                                 <small id="followup_error" class="text-danger fw-bold d-none">
                                     * Is status ke liye Follow-up Date select karna zaroori hai!
                                 </small>
                             </div>
+
+
 
                             <div class="col-12 border-top pt-3 mt-3">
                                 <label class="form-label small fw-bold text-muted">Call Remarks / Note</label>
@@ -1045,9 +1055,16 @@
                     'success' : (item.call_status === 'Lost' ? 'danger' : 'info'));
                 let statusBadge =
                     `<span class="badge bg-${bgClass} status-badge shadow-sm" id="liveStatusBadge_${item.id}">${item.call_status}</span>`;
-                let followUp = item.followup_date ?
-                    `<br><small class="text-danger fw-bold"><i class="far fa-clock"></i> Follow: ${item.followup_date}</small>` :
-                    '';
+                // 1. Color Logic (0 = Red, 5 = Yellow, 10 = Green)
+    let prob = parseInt(item.probability) || 0;
+    if(prob > 10) prob = 10;
+    let hue = (prob / 10) * 120; // HSL color wheel
+    let probColor = `hsl(${hue}, 90%, 40%)`;
+    let probBadge = `<br><span class="badge shadow-sm mt-1 border border-white" style="background-color: ${probColor}; color: white; font-size: 10px;"><i class="fas fa-fire me-1"></i> Prob: ${prob}/10</span>`;
+
+    // 2. Ise FollowUp ke theek niche jodd dein:
+    let followUp = item.followup_date ? `<br><small class="text-danger fw-bold"><i class="far fa-clock"></i> Follow: ${item.followup_date}</small>` : '';
+    followUp += probBadge; // 🔥 Yahan attach kiya
 
                 let safeName = cName.replace(/"/g, '&quot;');
                 let safeAlt = cust.alternate_no || '';
@@ -1084,7 +1101,7 @@
                     <td class="text-end pe-4">
                         <button class="btn btn-outline-primary btn-sm shadow-sm update-btn" 
                             data-id="${item.id}" data-name="${safeName}" data-phone="${cPhone}" 
-                            data-status="${item.call_status}" data-int="${item.interested_for || ''}" 
+                            data-status="${item.call_status}" data-prob="${prob}" data-int="${item.interested_for || ''}" 
                             data-bud="${item.budget || ''}" data-fdate="${item.followup_date || ''}" data-rem="${item.remark || ''}"
                             data-alt="${safeAlt}" data-email="${safeEmail}" data-addr="${safeAddress}" data-dob="${safeDob}" data-anniv="${safeAnniv}" data-prefloc="${cust.preferred_location || item.preferred_location || ''}" data-state="${safeState}">
                             <i class="fas fa-pencil-alt"></i> Update
@@ -1112,7 +1129,7 @@
                         <div class="text-end border-top pt-2">
                             <button class="btn btn-outline-primary shadow-sm update-btn ${securityClass} w-100 mb-1" data-permission="tele_edit" 
                                 data-id="${item.id}" data-name="${safeName}" data-phone="${cPhone}" 
-                                data-status="${item.call_status}" data-int="${item.interested_for || ''}" 
+                                data-status="${item.call_status}" data-prob="${prob}" data-int="${item.interested_for || ''}" 
                                 data-bud="${item.budget || ''}" data-fdate="${item.followup_date || ''}" data-rem="${item.remark || ''}"
                                 data-alt="${safeAlt}" data-email="${safeEmail}" data-addr="${safeAddress}" data-dob="${safeDob}" data-prefloc="${cust.preferred_location || item.preferred_location || ''}" data-anniv="${safeAnniv}" data-state="${safeState}"> 
                                 <i class="fas fa-pencil-alt"></i> Feedback
@@ -1227,7 +1244,8 @@
                 $('#callStatus').val(b.data('status'));
                 $('#interestedFor').val(b.data('int'));
                 $('#budget').val(b.data('bud'));
-                $('#followupDate').val(b.data('fdate'));
+    $('#probability').val(b.data('prob')); // 🔥 YE ADD KIYA
+    $('#followupDate').val(b.data('fdate'));
                 $('#remark').val(b.data('rem'));
                 $('#alternateNo').val(b.data('alt'));
                 $('#emailId').val(b.data('email'));

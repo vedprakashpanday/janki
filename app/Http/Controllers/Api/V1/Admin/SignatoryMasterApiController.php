@@ -175,8 +175,8 @@ class SignatoryMasterApiController extends Controller
         }
     }
 
-    // ==============================================================
-    // 4. FETCH HIERARCHIES (For DataTable/List)
+   // ==============================================================
+    // 4. FETCH HIERARCHIES (For DataTable/List & Dynamic Dropdowns)
     // ==============================================================
     public function getHierarchies(Request $request)
     {
@@ -193,9 +193,26 @@ class SignatoryMasterApiController extends Controller
             $query->where('vsh.module', $request->module);
         }
 
+        // 🔥 NAYA FIX: Dynamic dropdown filtering ke liye Company & Branch filter add kiya
+        if ($request->filled('company_id')) {
+            $query->where('vsh.company_id', $request->company_id);
+        }
+
+        if ($request->has('branch_id')) {
+            $branchId = $request->branch_id;
+            if (in_array($branchId, ['HO', 'null', '', null], true)) {
+                $query->whereNull('vsh.branch_id');
+            } else {
+                $query->where('vsh.branch_id', $branchId);
+            }
+        }
+
+        if ($request->filled('base_person_id')) {
+            $query->where('vsh.base_person_id', $request->base_person_id);
+        }
+
         $data = $query->orderBy('vsh.id', 'desc')->get();
 
-        // 🟢 Fetching Names for Base and Target dynamically
         $data->transform(function ($item) {
             $item->base_person_name = $this->getPersonName($item->base_person_id);
             $item->target_person_name = $this->getPersonName($item->target_person_id);
@@ -204,7 +221,6 @@ class SignatoryMasterApiController extends Controller
 
         return response()->json(['status' => 'success', 'data' => $data]);
     }
-
     // ==============================================================
     // 5. DELETE HIERARCHY
     // ==============================================================

@@ -51,12 +51,13 @@
 
         <div id="table-container">
             <!-- 🔥 NAYA: Advanced Cascading Filters (JS se visible hoga) 🔥 -->
-            <div class="card shadow-sm border-0 mb-3 bg-light d-none" id="advancedFiltersBlock"
-                style="border-left: 4px solid #0d6efd !important;">
+           <!-- 🔥 NAYA: Application Filters (Month sabke liye, baaki Admin ke liye) 🔥 -->
+            <div class="card shadow-sm border-0 mb-3 bg-light d-none" id="advancedFiltersBlock" style="border-left: 4px solid #0d6efd !important;">
                 <div class="card-body p-3">
-                    <h6 class="fw-bold text-primary mb-3"><i class="fas fa-filter me-1"></i> Advanced Application Filters
-                    </h6>
-                    <div class="row g-2">
+                    <h6 class="fw-bold text-primary mb-3"><i class="fas fa-filter me-1"></i> Application Filters</h6>
+                    
+                    <!-- Admin Only Filters Dropdowns -->
+                    <div class="row g-2 admin-only-filters d-none">
                         <div class="col-md-2">
                             <label class="small fw-bold text-muted">Company</label>
                             <select class="form-select form-select-sm border-primary fw-bold" id="filter_company">
@@ -88,6 +89,8 @@
                             </select>
                         </div>
                     </div>
+
+                    <!-- Universal Date & Month Filters (Sabko dikhega) -->
                     <div class="row g-2 mt-2 align-items-end">
                         <div class="col-md-2">
                             <label class="small fw-bold text-muted">Select Month</label>
@@ -102,12 +105,15 @@
                             </div>
                         </div>
                         <div class="col-md-2">
-                            <button class="btn btn-sm btn-primary w-100 fw-bold shadow-sm" onclick="loadLeaveData(1)"><i
-                                    class="fas fa-search me-1"></i> Apply Filters</button>
+                            <button class="btn btn-sm btn-primary w-100 fw-bold shadow-sm" onclick="loadLeaveData(1)"><i class="fas fa-search me-1"></i> Apply Filters</button>
                         </div>
                         <div class="col-md-2">
-                            <button class="btn btn-sm btn-outline-secondary w-100 fw-bold"
-                                onclick="resetAdvancedFilters()"><i class="fas fa-sync-alt me-1"></i> Reset</button>
+                            <button class="btn btn-sm btn-outline-secondary w-100 fw-bold" onclick="resetAdvancedFilters()"><i class="fas fa-sync-alt me-1"></i> Reset</button>
+                        </div>
+                        
+                        <!-- Report Button -->
+                        <div class="col-md-2" id="reportBtnContainer" style="display:none;">
+                            <button class="btn btn-sm btn-info text-white w-100 fw-bold shadow-sm" onclick="viewReport()"><i class="fas fa-file-alt me-1"></i> View Report</button>
                         </div>
                     </div>
                 </div>
@@ -139,13 +145,12 @@
                 <table class="table table-hover align-middle mb-0" id="leaveTable">
                     <thead class="bg-light">
                         <tr>
-                            <th style="width: 40px;"><input type="checkbox" class="form-check-input" id="checkAllDesktop">
-                            </th>
+                            <th style="width: 40px;"><input type="checkbox" class="form-check-input" id="checkAllDesktop"></th>
                             <th>Employee Name & Code</th>
-                            <th>Type</th>
-                            <th>Duration</th>
+                            <th>Leave Type</th> <!-- 🔥 NAYA -->
+                            <th>Leave Duration</th> <!-- 🔥 NAYA -->
                             <th>Date Range</th>
-                            <th>Applied On</th> <!-- 🔥 NAYA COLUMN -->
+                            <th>Applied On</th>
                             <th>Status</th>
                             <th class="text-end">Actions</th>
                         </tr>
@@ -499,6 +504,25 @@
                     <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button>
                     <button type="button" class="btn btn-sm btn-info text-white" onclick="submitRemarkOnly()"><i
                             class="fas fa-paper-plane"></i> Submit Reply</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 🔥 NAYA: View Report Modal -->
+    <div class="modal fade" id="reportModal" tabindex="-1">
+        <div class="modal-dialog modal-xl modal-dialog-scrollable">
+            <div class="modal-content border-0 shadow-lg">
+                <div class="modal-header bg-primary text-white p-3">
+                    <h5 class="modal-title fs-5"><i class="fas fa-chart-bar me-2"></i> Monthly Leave Report</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-4" id="reportModalContent" style="background: #f8f9fa;">
+                    <!-- Data will be loaded here via Ajax -->
+                </div>
+                <div class="modal-footer bg-light p-2">
+                    <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Close</button>
+                    {{-- <button type="button" class="btn btn-sm btn-success" onclick="window.print()"><i class="fas fa-print"></i> Print Report</button> --}}
                 </div>
             </div>
         </div>
@@ -913,6 +937,8 @@
             loadApplyToAsync($('#company_id').val(), $('#branch_id').val());
         }
 
+       
+
         function calculateDuration() {
             let type = $('#application_type').val();
 
@@ -951,13 +977,28 @@
             }
         }
 
-        $('#reason').on('input', function() {
-            let len = $(this).val().length;
-            $('#charCount').text(len + ' / 300 Letters');
-            if (len < 300) $('#charCount').addClass('text-danger').removeClass('text-success');
-            else $('#charCount').removeClass('text-danger').addClass('text-success fw-bold');
+     // 🔥 FIX 4: iPhone Auto-Select Bug
+        $('#start_datetime').on('change', function() {
+            $('#end_datetime').val('');
+            calculateDuration();
         });
 
+        // 🔥 FIX 5: Reason Trimmer
+        $('#reason').on('input', function() {
+            // Remove spaces and dots for strict character count
+            let text = $(this).val().replace(/[\s\.]/g, ''); 
+            let len = text.length;
+            
+            $('#charCount').text(len + ' / 300 Letters (excluding spaces/dots)');
+            
+            if (len < 300) {
+                $('#charCount').addClass('text-danger').removeClass('text-success');
+                this.setCustomValidity('Minimum 300 letters required (excluding spaces and dots).');
+            } else {
+                $('#charCount').removeClass('text-danger').addClass('text-success fw-bold');
+                this.setCustomValidity(''); 
+            }
+        });
         $('#is_custom_date').change(function() {
             if ($(this).is(':checked')) {
                 $('.date-time-fields').hide();
@@ -1033,21 +1074,19 @@
 
         function loadLeaveData(page = 1) {
             let search = $('#searchBox').val();
-
-            // 🔥 NAYA: Advanced filters ki values collect kar rahe hain
             let url = `/api/v1/leave-applications?page=${page}&search=${search}&req_user_type=employee`;
+            
+            // 🔥 NAYA: Date Filters ab sabke liye URL me jayenge
+            if ($('#filter_month').val()) url += `&filter_month=${$('#filter_month').val()}`;
+            if ($('#filter_start_date').val()) url += `&filter_start_date=${$('#filter_start_date').val()}`;
+            if ($('#filter_end_date').val()) url += `&filter_end_date=${$('#filter_end_date').val()}`;
 
-            // 🔥 FIX: check visibility via globalProfile which correctly uses token API
-            if (globalProfile && globalProfile.is_god) {
-                if ($('#filter_company').val()) url += `&filter_company=${$('#filter_company').val()}`;
-                if ($('#filter_branch').val()) url += `&filter_branch=${$('#filter_branch').val()}`;
-                if ($('#filter_department').val()) url += `&filter_department=${$('#filter_department').val()}`;
-                if ($('#filter_designation').val()) url += `&filter_designation=${$('#filter_designation').val()}`;
-                if ($('#filter_employee').val()) url += `&filter_employee=${$('#filter_employee').val()}`;
-                if ($('#filter_month').val()) url += `&filter_month=${$('#filter_month').val()}`;
-                if ($('#filter_start_date').val()) url += `&filter_start_date=${$('#filter_start_date').val()}`;
-                if ($('#filter_end_date').val()) url += `&filter_end_date=${$('#filter_end_date').val()}`;
-            }
+            // Admin dropdowns ki value
+            if ($('#filter_company').val()) url += `&filter_company=${$('#filter_company').val()}`;
+            if ($('#filter_branch').val()) url += `&filter_branch=${$('#filter_branch').val()}`;
+            if ($('#filter_department').val()) url += `&filter_department=${$('#filter_department').val()}`;
+            if ($('#filter_designation').val()) url += `&filter_designation=${$('#filter_designation').val()}`;
+            if ($('#filter_employee').val()) url += `&filter_employee=${$('#filter_employee').val()}`;
 
             $.get(url, function(res) {
                 currentPage = page;
@@ -1887,69 +1926,57 @@
         // 🔥 ADVANCED FILTER CASCADING LOGIC 🔥
         // ==========================================
 
-        function initAdvancedFilters() {
-            if (!globalProfile || !globalProfile.is_god) return; // ✅ Changed to globalProfile
+       function initAdvancedFilters() {
+            // Sabko box dikhao
+            $('#advancedFiltersBlock').removeClass('d-none'); 
 
-            $('#advancedFiltersBlock').removeClass('d-none'); // ✅ Unhide the filter block
+            let uPerms = window.userPerms || [];
+            let isGod = globalProfile && globalProfile.is_god;
+            let isApprover = uPerms.includes('leave_appr') || uPerms.includes('leave_rej');
 
-            // 1. Load Initial Companies
-            $.post('/api/v1/filters/companies', function(res) {
-                let opts = '<option value="">All Companies</option>';
-                res.data.forEach(c => opts += `<option value="${c.id}">${c.company_name}</option>`);
-                $('#filter_company').html(opts);
-                loadFilterEmployees(); // Bina filter ke saare employees le aao
-            });
+            // Agar admin/approver hai toh hi saare company/branch wale dropdown load karo
+            if (isGod || isApprover) {
+                $('.admin-only-filters').removeClass('d-none');$('#reportBtnContainer').show(); // Report button show
 
-            // 2. On Company Change -> Load Branches & Depts & Emps
-            $('#filter_company').change(function() {
-                let compId = $(this).val();
-                $('#filter_branch').html('<option value="">All Branches</option>');
-                $('#filter_department').html('<option value="">All Departments</option>');
-                $('#filter_designation').html('<option value="">All Designations</option>');
+                $.post('/api/v1/filters/companies', function(res) {
+                    let opts = '<option value="">All Companies</option>';
+                    res.data.forEach(c => opts += `<option value="${c.id}">${c.company_name}</option>`);
+                    $('#filter_company').html(opts);
+                    loadFilterEmployees(); 
+                });
 
-                if (compId) {
-                    $.post('/api/v1/filters/branches', {
-                        company_id: compId
-                    }, function(res) {
-                        let compName = $("#filter_company option:selected").text();
-                        let opts = '<option value="">All Branches</option>';
-                        opts +=
-                            `<option value="HO" class="fw-bold text-primary">${compName} (Head Office)</option>`;
-                        res.data.forEach(b => opts += `<option value="${b.id}">${b.branch_name}</option>`);
-                        $('#filter_branch').html(opts);
-                    });
-                }
-                loadFilterDepartments();
-                loadFilterEmployees();
-            });
+                $('#filter_company').change(function() {
+                    let compId = $(this).val();$('#filter_branch').html('<option value="">All Branches</option>');
+                    $('#filter_department').html('<option value="">All Departments</option>');
+                    $('#filter_designation').html('<option value="">All Designations</option>');
+                    
+                    if (compId) {
+                        $.post('/api/v1/filters/branches', { company_id: compId }, function(res) {
+                            let compName = $("#filter_company option:selected").text();
+                            let opts = '<option value="">All Branches</option>';
+                            opts += `<option value="HO" class="fw-bold text-primary">${compName} (Head Office)</option>`;
+                            res.data.forEach(b => opts += `<option value="${b.id}">${b.branch_name}</option>`);
+                            $('#filter_branch').html(opts);
+                        });
+                    }
+                    loadFilterDepartments();
+                    loadFilterEmployees();
+                });
 
-            // 3. On Branch Change -> Load Depts & Emps
-            $('#filter_branch').change(function() {
-                loadFilterDepartments();
-                loadFilterEmployees();
-            });
-
-            // 4. On Department Change -> Load Designations & Emps
-            $('#filter_department').change(function() {
-                let deptId = $(this).val();
-                $('#filter_designation').html('<option value="">All Designations</option>');
-                if (deptId) {
-                    $.post('/api/v1/filters/designations', {
-                        department_id: deptId
-                    }, function(res) {
-                        let opts = '<option value="">All Designations</option>';
-                        res.data.forEach(d => opts +=
-                            `<option value="${d.id}">${d.designation_name}</option>`);
-                        $('#filter_designation').html(opts);
-                    });
-                }
-                loadFilterEmployees();
-            });
-
-            // 5. On Designation Change -> Load Emps
-            $('#filter_designation').change(function() {
-                loadFilterEmployees();
-            });
+                $('#filter_branch').change(function() { loadFilterDepartments(); loadFilterEmployees(); });
+                $('#filter_department').change(function() {
+                    let deptId = $(this).val();$('#filter_designation').html('<option value="">All Designations</option>');
+                    if (deptId) {
+                        $.post('/api/v1/filters/designations', { department_id: deptId }, function(res) {
+                            let opts = '<option value="">All Designations</option>';
+                            res.data.forEach(d => opts += `<option value="${d.id}">${d.designation_name}</option>`);
+                            $('#filter_designation').html(opts);
+                        });
+                    }
+                    loadFilterEmployees();
+                });
+                $('#filter_designation').change(function() { loadFilterEmployees(); });
+            }
         }
 
         // Shared function to load departments based on Company and Branch
@@ -1989,11 +2016,42 @@
             loadLeaveData(1);
         }
 
+
+      // 🔥 View Report Function (Updated with all filters)
+        function viewReport() {
+            $('#reportModalContent').html('<div class="text-center py-5"><i class="fas fa-spinner fa-spin fa-2x text-primary"></i><br><span class="fw-bold mt-2">Generating Report...</span></div>');
+            $('#reportModal').modal('show');
+            
+            // Saare filters utha liye
+            let payload = {
+                filter_company: $('#filter_company').val(),
+                filter_branch: $('#filter_branch').val(),
+                filter_department: $('#filter_department').val(),
+                filter_designation: $('#filter_designation').val(),
+                filter_employee: $('#filter_employee').val(),
+                filter_month: $('#filter_month').val()
+            };
+
+            $.post('/api/v1/filters/leave-report', payload, function(res) {
+                if(res.success) {
+                    $('#reportModalContent').html(res.html);
+                } else {
+                    $('#reportModalContent').html('<div class="text-danger text-center py-4 fw-bold">'+(res.message || 'Failed to generate report.')+'</div>');
+                }
+            }).fail(function() {
+                $('#reportModalContent').html('<div class="text-danger text-center py-4 fw-bold"><i class="fas fa-exclamation-triangle fa-2x mb-2"></i><br>Error loading report from server.</div>');
+            });
+        }
+
+
         // Call init in document.ready
         $(document).ready(async function() {
             await fetchProfile();
             initAdvancedFilters(); // 🔥 NAYA ADD KIYA
             loadLeaveData(1);
         });
+
+
+
     </script>
 @endpush

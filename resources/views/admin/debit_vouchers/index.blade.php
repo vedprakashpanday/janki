@@ -11,16 +11,12 @@
                     {{ $source === 'index' ? 'Debit Vouchers (Today)' : 'Debit Vouchers Directory' }}
                 </h5>
 
-
                 <!-- 🛡️ Add / Request Button Logic -->
                 <div class="d-flex gap-2">
-                    <!-- 1. Direct Add Button (Status: Approved) -->
                     <button class="btn btn-primary btn-sm shadow-sm secured-item"
                         data-permission="{{ $prefix }}add_direct" onclick="openAddModal()">
                         <i class="fas fa-plus-circle me-1"></i> New Voucher
                     </button>
-
-                    <!-- 2. Request Add Button (Status: Pending) -->
                     <button class="btn btn-warning btn-sm shadow-sm secured-item"
                         data-permission="{{ $prefix }}add_request" onclick="openAddModal()">
                         <i class="fas fa-paper-plane me-1"></i> Request Voucher
@@ -43,7 +39,6 @@
                             class="fas fa-filter"></i> Apply</button>
                 </div>
 
-                <!-- 🛡️ Export Button Logic -->
                 <div class="col-md-4 mt-4 text-end">
                     <button class="btn btn-success btn-sm shadow-sm fw-bold secured-item"
                         data-permission="{{ $prefix }}export" id="btnExportExcel">
@@ -51,8 +46,6 @@
                     </button>
                 </div>
             </div>
-
-
 
             <div class="card border-0 shadow-sm d-none d-md-block">
                 <div class="card-body">
@@ -120,17 +113,14 @@
                             <input type="hidden" id="v_id" name="id">
                             <div class="row g-3">
 
-                                <!-- 1. Select Company (NEW) -->
                                 <div class="col-md-6">
                                     <label class="small fw-bold">Select Company *</label>
                                     <input list="companyList" class="form-control" id="m_company_id" name="company_id"
                                         placeholder="Type 3 letters to search company..." autocomplete="off" required>
                                     <datalist id="companyList"></datalist>
-                                    <!-- Hidden input real ID store karne ke liye JS me use hoga -->
                                     <input type="hidden" id="hidden_company_id">
                                 </div>
 
-                                <!-- 2. Select Branch (Updated) -->
                                 <div class="col-md-6">
                                     <label class="small fw-bold">Select Branch *</label>
                                     <input list="branchList" class="form-control" id="m_branch_id" name="branch_id"
@@ -139,7 +129,6 @@
                                     <input type="hidden" id="hidden_branch_id">
                                 </div>
 
-                                <!-- 3. DV No (Updated Sequence) -->
                                 <div class="col-md-4">
                                     <label class="small fw-bold">DV No *</label>
                                     <input type="text" class="form-control fw-bold text-primary" id="m_dv_no"
@@ -150,23 +139,27 @@
                                             class="fas fa-check-circle"></i> Available</small>
                                 </div>
 
-                                <!-- 4. Date -->
                                 <div class="col-md-4">
                                     <label class="small fw-bold">Date *</label>
                                     <input type="date" class="form-control" id="m_voucher_date" name="voucher_date"
                                         required disabled>
                                 </div>
 
-                                <!-- 5. Head of Account (Updated for Datalist) -->
                                 <div class="col-md-4">
                                     <label class="small fw-bold">Head of Account *</label>
-                                    <input list="ledgerList" class="form-control" id="m_head_of_account"
-                                        name="head_of_account" placeholder="Search Account..." autocomplete="off"
-                                        disabled required>
+                                    <div class="input-group">
+                                        <input list="ledgerList" class="form-control" id="m_head_of_account"
+                                            name="head_of_account" placeholder="Search Account..." autocomplete="off"
+                                            disabled required>
+                                        <button type="button" class="btn btn-outline-primary shadow-none secured-item"
+                                            data-permission="ledger_add_direct, ledger_add_request" id="btnQuickAddLedger"
+                                            onclick="openQuickLedgerModal()" disabled title="Add New Ledger">
+                                            <i class="fas fa-plus"></i>
+                                        </button>
+                                    </div>
                                     <datalist id="ledgerList"></datalist>
                                 </div>
 
-                                <!-- 6. Paid To (Updated with Advance Button) -->
                                 <div class="col-md-6">
                                     <label class="small fw-bold">Paid To *</label>
                                     <div class="input-group">
@@ -181,7 +174,21 @@
                                     <datalist id="paidToList"></datalist>
                                 </div>
 
-                                <!-- 🔥 Salary Payment Details (Hidden By Default) -->
+                                <div id="khesraSection"
+                                    class="col-md-12 mb-2 bg-light p-3 rounded border border-secondary"
+                                    style="display: none;">
+                                    <h6 class="fw-bold text-secondary mb-2"><i class="fas fa-map me-1"></i>Land Details
+                                    </h6>
+                                    <div class="row">
+                                        <div class="col-md-6">
+                                            <label class="small fw-bold">Select Khesra No.</label>
+                                            <select class="form-select" id="m_khesra_no" name="khesra_no">
+                                                <option value="">Select Khesra (Optional)...</option>
+                                            </select>
+                                        </div>
+                                    </div>
+                                </div>
+
                                 <div id="salaryPaymentSection"
                                     class="col-md-12 mb-3 bg-light p-3 rounded border border-warning"
                                     style="display: none;">
@@ -254,7 +261,6 @@
                                     </div>
                                     <div class="col-md-4">
                                         <label class="small fw-bold">Branch</label>
-                                        <!-- 🔥 FIX: name="bank_branch" add kiya taaki DB me save ho -->
                                         <input type="text" class="form-control bg-white" id="bt_branch"
                                             name="bank_branch" readonly>
                                     </div>
@@ -268,7 +274,6 @@
 
                                     <h6 class="fw-bold text-primary mb-1 mt-0"><i class="fas fa-exchange-alt"></i>
                                         Transaction Details</h6>
-                                    <!-- 🔥 FIX: Sender's Bank input -->
                                     <div class="col-md-4">
                                         <label class="small fw-bold">Sender's Bank *</label>
                                         <input list="senderBankList" class="form-control" id="bt_sender_bank"
@@ -294,7 +299,6 @@
                                     </div>
                                 </div>
 
-                                <!-- 📱 UPI SECTION (NEW) -->
                                 <div id="upiSection" style="display: none;"
                                     class="row g-2 mt-1 bg-success-subtle p-2 rounded border border-success">
                                     <h6 class="fw-bold text-success mb-1 mt-0"><i class="fas fa-mobile-alt"></i> UPI
@@ -344,7 +348,6 @@
                                     </div>
                                 </div>
 
-                                <!-- 🔥 UPDATE: Added Dynamic Approver & Signatory fields -->
                                 <div class="col-md-6 secured-item" data-permission="{{ $prefix }}appr_by">
                                     <label class="small fw-bold">Approved By *</label>
                                     <select class="form-select" id="m_approved_by" name="approved_by" required>
@@ -371,7 +374,79 @@
             </div>
         </div>
 
-        <!-- 💰 Advance History Modal -->
+        <div class="modal fade" id="quickLedgerModal" data-bs-backdrop="static" tabindex="-1" style="z-index: 1060;">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content border-0 shadow">
+                    <div class="modal-header bg-light border-bottom-0">
+                        <h5 class="modal-title fw-bold text-primary"><i class="fas fa-book me-2"></i>Quick Add Ledger</h5>
+                        <button type="button" class="btn-close shadow-none" data-bs-dismiss="modal"></button>
+                    </div>
+                    <div class="modal-body p-4">
+                        <form id="quickLedgerForm" class="row g-3">
+                            @csrf
+                            <div class="col-12 mt-2">
+                                <div class="form-check form-switch">
+                                    <input class="form-check-input" type="checkbox" id="addPhaseToggle"
+                                        name="add_phase_toggle" value="1">
+                                    <label class="form-check-label fw-bold text-primary" for="addPhaseToggle">Enable
+                                        Specific Phase/Company</label>
+                                </div>
+                            </div>
+
+                            <div class="col-md-6 phase-section" style="display: none; position: relative;">
+                                <label class="form-label small fw-bold">Search Phase (Min 3 chars)</label>
+                                <input type="text" id="phase_search_input" class="form-control"
+                                    placeholder="Type to search phase..." autocomplete="off">
+                                <ul id="phase_suggestions" class="list-group position-absolute w-100 shadow-sm"
+                                    style="z-index: 1070; display: none; max-height: 200px; overflow-y: auto;"></ul>
+                                <input type="hidden" name="phase_id" id="hidden_phase_id">
+                            </div>
+
+                            <div class="col-md-6 phase-section" style="display: none;">
+                                <label class="form-label small fw-bold">Company Name</label>
+                                <input type="text" id="company_display_input" class="form-control bg-light" readonly
+                                    placeholder="Auto-filled">
+                                <input type="hidden" name="company_id" id="hidden_ledger_company_id">
+                            </div>
+
+                            <div class="col-md-6">
+                                <label class="form-label small fw-bold">Ledger Code <span
+                                        class="text-danger">*</span></label>
+                                <input type="text" name="ledger_code" id="f_code_input" class="form-control" required
+                                    readonly>
+                            </div>
+
+                            <div class="col-md-6">
+                                <label class="form-label small fw-bold">Ledger Name <span
+                                        class="text-danger">*</span></label>
+                                <input type="text" name="ledger_name" id="f_name_input" class="form-control"
+                                    placeholder="e.g. Sales Account" required>
+                            </div>
+
+                            <div class="col-md-6">
+                                <label class="form-label small fw-bold">From Date</label>
+                                <input type="date" name="from_date" id="f_from_input" class="form-control">
+                            </div>
+
+                            <div class="col-md-6">
+                                <label class="form-label small fw-bold">To Date</label>
+                                <input type="date" name="to_date" id="f_to_input" class="form-control">
+                            </div>
+
+                            <input type="hidden" name="status" value="Active">
+
+                            <div class="col-12 text-end mt-4 pt-3 border-top">
+                                <button type="button" class="btn btn-secondary px-4 me-2"
+                                    data-bs-dismiss="modal">Cancel</button>
+                                <button type="submit" class="btn btn-primary px-4 shadow-sm fw-bold"
+                                    id="quickLedgerSaveBtn">Save / Request Ledger</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+
         <div class="modal fade" id="advanceHistoryModal" tabindex="-1" aria-hidden="true" style="z-index: 1060;">
             <div class="modal-dialog">
                 <div class="modal-content border-0 shadow-lg">
@@ -444,12 +519,10 @@
         <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 
         <script>
-            // Blade Variables for Context & Scoping
             const prefix = "{{ $prefix ?? 'dv_' }}";
             const pageSource = "{{ $source ?? 'index' }}";
             let currentPortal = window.location.pathname.split('/')[1] || 'admin';
 
-            // 🔥 USER CONTEXT VARIABLES
             let u_company_id = "";
             let u_company_name = "";
             let u_branch_id = "";
@@ -457,13 +530,11 @@
             let u_is_executive = false;
             let u_is_director = false;
 
-            // 🛡️ RBAC Helper
             function hasPerm(action) {
                 let permClass = prefix + action;
                 return true;
             }
 
-            // 🕒 DEBOUNCE FUNCTION
             function debounce(func, delay = 600) {
                 let timer;
                 return function(...args) {
@@ -476,7 +547,6 @@
 
             let table;
 
-            // Anti Piracy 
             document.addEventListener('contextmenu', event => event.preventDefault());
             document.addEventListener('keyup', (e) => {
                 if (e.key == 'PrintScreen') {
@@ -490,7 +560,6 @@
                 let token = localStorage.getItem('token') || sessionStorage.getItem('token');
                 let u_member_id = "";
 
-                // 🔥 Fetch User Info & Signatory Hierarchies
                 $.ajax({
                     url: `/api/v1/${currentPortal}/auth/me`,
                     type: 'GET',
@@ -509,54 +578,79 @@
                             let email = u.email || "";
                             let designation = (u.designation_name || "").toLowerCase();
 
-                            // Strict Executive Check
                             u_is_executive = ['admin@jankivilla.com', 'superadmin@example.com',
                                     'vedprakash@infoera.in'
                                 ].includes(email) ||
                                 designation.includes('ceo') ||
                                 designation.includes('super admin');
                             u_is_director = designation.includes('director');
-
-                            // 🔥 NAYA: Dynamic Hierarchy Fetch based on logged-in user
-                            $.ajax({
-                                url: '/api/v1/signatory-master/hierarchies?module=debit_voucher',
-                                type: 'GET',
-                                headers: token ? {
-                                    'Authorization': 'Bearer ' + token
-                                } : {},
-                                success: function(hierarchyRes) {
-                                    let apprOptions =
-                                        '<option value="">Select Approver...</option>';
-                                    let authOptions =
-                                        '<option value="">Select Signatory...</option>';
-
-                                    hierarchyRes.data.forEach(m => {
-                                        // Base person must be the logged-in user to show options
-                                        if (m.base_person_id === u_member_id) {
-                                            if (m.target_role === 'approved_by') {
-                                                apprOptions +=
-                                                    `<option value="${m.target_person_id}">${m.target_person_name} (${m.target_person_id})</option>`;
-                                            } else if (m.target_role ===
-                                                'authorized_signatory') {
-                                                authOptions +=
-                                                    `<option value="${m.target_person_id}">${m.target_person_name} (${m.target_person_id})</option>`;
-                                            }
-                                        }
-                                    });
-
-                                    $('#m_approved_by').html(apprOptions);
-                                    $('#m_authorized_signatory').html(authOptions);
-                                }
-                            });
                         }
                     }
                 });
 
-                // DataTable Initialization with Scoping & RBAC Buttons
+                // 🔥 Dynamic Signatory Fetcher Function
+                window.fetchSignatories = function(compId, branchId, selectedAppr = '', selectedAuth = '') {
+                    let token = localStorage.getItem('token') || sessionStorage.getItem('token');
+                    let url =
+                        `/api/v1/signatory-master/hierarchies?module=debit_voucher&company_id=${compId}&branch_id=${branchId || 'HO'}`;
+
+                    if (!u_is_executive) {
+                        url += `&base_person_id=${u_member_id}`;
+                    }
+
+                    $.ajax({
+                        url: url,
+                        type: 'GET',
+                        headers: token ? {
+                            'Authorization': 'Bearer ' + token
+                        } : {},
+                        success: function(hierarchyRes) {
+                            let apprOptions = '<option value="">Select Approver...</option>';
+                            let authOptions = '<option value="">Select Signatory...</option>';
+
+                            let addedAppr = new Set();
+                            let addedAuth = new Set();
+
+                            hierarchyRes.data.forEach(m => {
+                                if (m.target_role === 'approved_by' && !addedAppr.has(m
+                                        .target_person_id)) {
+                                    apprOptions +=
+                                        `<option value="${m.target_person_id}">${m.target_person_name} (${m.target_person_id})</option>`;
+                                    addedAppr.add(m.target_person_id);
+                                } else if (m.target_role === 'authorized_signatory' && !
+                                    addedAuth.has(m.target_person_id)) {
+                                    authOptions +=
+                                        `<option value="${m.target_person_id}">${m.target_person_name} (${m.target_person_id})</option>`;
+                                    addedAuth.add(m.target_person_id);
+                                }
+                            });
+
+                            $('#m_approved_by').html(apprOptions);
+                            $('#m_authorized_signatory').html(authOptions);
+
+                            if (selectedAppr) {
+                                if ($(`#m_approved_by option[value='${selectedAppr}']`).length === 0) {
+                                    $('#m_approved_by').append(
+                                        `<option value="${selectedAppr}">${selectedAppr}</option>`);
+                                }
+                                $('#m_approved_by').val(selectedAppr);
+                            }
+                            if (selectedAuth) {
+                                if ($(`#m_authorized_signatory option[value='${selectedAuth}']`)
+                                    .length === 0) {
+                                    $('#m_authorized_signatory').append(
+                                        `<option value="${selectedAuth}">${selectedAuth}</option>`);
+                                }
+                                $('#m_authorized_signatory').val(selectedAuth);
+                            }
+                        }
+                    });
+                };
+
                 table = $('#dvDataTable').DataTable({
-                     language: {
-        infoFiltered: ""
-    },
+                    language: {
+                        infoFiltered: ""
+                    },
                     processing: true,
                     serverSide: true,
                     ajax: {
@@ -591,11 +685,11 @@
                                 if (!d) return '';
                                 let statusStr = d.toLowerCase();
                                 if (statusStr === 'approved')
-                                return `<span class="badge bg-success-subtle text-success border border-success"><i class="fas fa-check-circle"></i> Approved</span>`;
+                                    return `<span class="badge bg-success-subtle text-success border border-success"><i class="fas fa-check-circle"></i> Approved</span>`;
                                 if (statusStr === 'rejected')
-                                return `<span class="badge bg-danger-subtle text-danger border border-danger"><i class="fas fa-times-circle"></i> Rejected</span>`;
+                                    return `<span class="badge bg-danger-subtle text-danger border border-danger"><i class="fas fa-times-circle"></i> Rejected</span>`;
                                 if (statusStr === 'cancelled')
-                                return `<span class="badge bg-secondary-subtle text-secondary border border-secondary"><i class="fas fa-ban"></i> Cancelled</span>`;
+                                    return `<span class="badge bg-secondary-subtle text-secondary border border-secondary"><i class="fas fa-ban"></i> Cancelled</span>`;
                                 return `<span class="badge bg-warning-subtle text-warning border border-warning"><i class="fas fa-clock"></i> Pending</span>`;
                             }
                         },
@@ -609,29 +703,24 @@
                                 let statusStr = row.status ? row.status.toLowerCase() : '';
                                 let isDeleted = row.deleted_at !== null;
 
-                                // View & Print
                                 buttons +=
                                     `<a href="/${currentPortal}/debit_vouchers/print/${d}?mode=view" target="_blank" class="btn btn-sm btn-light border text-info" title="View"><i class="fas fa-eye"></i></a>`;
                                 if (hasPerm('print')) buttons +=
                                     `<a href="/${currentPortal}/debit_vouchers/print/${d}?mode=print" target="_blank" class="btn btn-sm btn-light border text-dark" title="Print"><i class="fas fa-print"></i></a>`;
 
                                 if (isDeleted) {
-                                    // Restore
                                     if (hasPerm('restore')) buttons +=
                                         `<button onclick="actionVoucher(${d}, 'restore')" class="btn btn-sm btn-light border text-success" title="Restore"><i class="fas fa-undo"></i></button>`;
                                 } else {
-                                    // Edit
                                     if (hasPerm('edit')) buttons +=
                                         `<button onclick="editVoucher(${d})" class="btn btn-sm btn-light border text-primary" title="Edit"><i class="fas fa-edit"></i></button>`;
 
-                                    // Cancel
                                     if (statusStr !== 'rejected' && statusStr !== 'cancelled' &&
                                         hasPerm('cancel')) {
                                         buttons +=
                                             `<button onclick="actionVoucher(${d}, 'cancel')" class="btn btn-sm btn-light border text-warning" title="Cancel"><i class="fas fa-ban"></i></button>`;
                                     }
 
-                                    // Delete
                                     if (hasPerm('delete')) buttons +=
                                         `<button onclick="actionVoucher(${d}, 'delete')" class="btn btn-sm btn-light border text-danger" title="Delete"><i class="fas fa-trash"></i></button>`;
                                 }
@@ -649,11 +738,6 @@
                     }
                 });
 
-                // -------------------------------------------------------------
-                // 🔥 DYNAMIC 3-LETTER SEARCH & CASCADING LOGIC
-                // -------------------------------------------------------------
-
-                // 1. Company Search
                 $('#m_company_id').on('keyup', debounce(function() {
                     let q = $(this).val();
                     if (q.length >= 3) {
@@ -675,12 +759,12 @@
                         $('#hidden_company_id').val(selected.data('id'));
                         $('#m_branch_id').prop('disabled', false).val('');
                     } else {
-                        $('#m_branch_id, #m_dv_no, #m_voucher_date, #m_head_of_account, #m_paid_to').prop(
-                            'disabled', true);
+                        $('#m_branch_id, #m_dv_no, #m_voucher_date, #m_head_of_account, #m_paid_to, #btnQuickAddLedger')
+                            .prop(
+                                'disabled', true);
                     }
                 });
 
-                // 2. Branch Search
                 $('#m_branch_id').on('keyup', debounce(function() {
                     let q = $(this).val();
                     let compId = $('#hidden_company_id').val();
@@ -702,18 +786,21 @@
                     let selected = $(`#branchList option[value="${val}"]`);
                     if (selected.length > 0) {
                         $('#hidden_branch_id').val(selected.data('id'));
-                        $('#m_dv_no, #m_voucher_date, #m_head_of_account, #m_paid_to').prop('disabled', false);
+                        $('#m_dv_no, #m_voucher_date, #m_head_of_account, #m_paid_to, #btnQuickAddLedger').prop(
+                            'disabled', false);
                         fetchNextDvNo();
+
+                        let compId = $('#hidden_company_id').val();
+                        let branchId = selected.data('id') || 'HO';
+                        fetchSignatories(compId, branchId);
                     }
                 });
 
-                // 3. Ledger Search
                 $('#m_head_of_account').on('keyup', debounce(function() {
                     let q = $(this).val();
                     let branchId = $('#hidden_branch_id').val();
-                    let companyId = $('#hidden_company_id').val(); // 🔥 NAYA: Company ID bhi pass hoga
+                    let companyId = $('#hidden_company_id').val();
                     if (q.length >= 3) {
-                        // API Call me company_id add kar diya gaya hai
                         $.get(`/api/v1/debit_vouchers/search-ledgers?q=${q}&branch_id=${branchId}&company_id=${companyId}`,
                             function(res) {
                                 let options = '';
@@ -726,7 +813,6 @@
                     }
                 }));
 
-                // 4. Paid To Search
                 $('#m_paid_to').on('keyup', debounce(function() {
                     let q = $(this).val();
                     if (q.length >= 3) {
@@ -741,10 +827,9 @@
                     }
                 }));
 
-                // 5. Sender Bank Search (1 letter type karte hi)
                 $('#bt_drawn_on').on('keyup', debounce(function() {
                     let q = $(this).val();
-                    if (q.length >= 1) { // 1 letter par trigger hoga
+                    if (q.length >= 1) {
                         $.ajax({
                             url: `/api/v1/get-sender-bank?q=${q}`,
                             type: 'GET',
@@ -764,7 +849,6 @@
                     }
                 }, 300));
 
-                // Narration Character Count
                 $('#m_narration').on('input', function() {
                     let currentLength = $(this).val().length;
                     $('#char_count').text(currentLength);
@@ -775,20 +859,10 @@
                     }
                 });
 
-                // ==========================================
-                // 🔥 DYNAMIC SALARY ADVANCE LOGIC
-                // ==========================================
-
-                // ==========================================
-                // 🔥 DYNAMIC SALARY PAYMENT LOGIC
-                // ==========================================
-
-                // Ledger ya Employee change hone par condition check karo
                 $('#m_head_of_account, #m_paid_to').on('input change', function() {
                     let ledger = $('#m_head_of_account').val() || '';
                     let paidTo = $('#m_paid_to').val() || '';
 
-                    // Condition: Ledger "ABDPL-LED/063" (SALARY ACCOUNT) hona chahiye aur Paid To "[employee]" hona chahiye
                     if (ledger.includes('ABDPL-LED/063') && paidTo.includes('[employee]')) {
                         $('#salaryPaymentSection').fadeIn();
                     } else {
@@ -796,9 +870,33 @@
                         $('#m_salary_month, #m_salary_left_amount, #hidden_salary_id').val('');
                         $('#m_salary_payment_type').val('full');
                     }
+
+                    if (ledger.toLowerCase().includes('land owner') || ledger.toLowerCase().includes(
+                            'land_owner') || ledger.toLowerCase().includes('land purchase')) {
+                        $('#khesraSection').fadeIn();
+                        if (paidTo.includes('[landowner]')) {
+                            $.ajax({
+                                url: '/api/v1/debit_vouchers/get-khesra?paid_to=' + encodeURIComponent(
+                                    paidTo),
+                                type: 'GET',
+                                success: function(res) {
+                                    let kOpts =
+                                        '<option value="">Select Khesra (Optional)...</option>';
+                                    if (res.status === 'success' && res.data) {
+                                        res.data.forEach(k => {
+                                            kOpts += `<option value="${k}">${k}</option>`;
+                                        });
+                                    }
+                                    $('#m_khesra_no').html(kOpts);
+                                }
+                            });
+                        }
+                    } else {
+                        $('#khesraSection').fadeOut();
+                        $('#m_khesra_no').html('<option value="">Select Khesra (Optional)...</option>').val('');
+                    }
                 });
 
-                // "Month" select hone par API call marna
                 $('#m_salary_month').on('change', function() {
                     let month = $(this).val();
                     let paidTo = $('#m_paid_to').val() || '';
@@ -835,7 +933,6 @@
                     }
                 });
 
-                // "Amount" change hone par Modal ki Projected Value automatically update ho
                 $('#m_amount').on('input', function() {
                     let amount = parseFloat($(this).val()) || 0;
                     let remaining = parseFloat($('#advRemaining').attr('data-val')) || 0;
@@ -844,7 +941,6 @@
                     $('#advProjected').text('₹' + (remaining + amount).toFixed(2));
                 });
 
-                // Form Submit Logic
                 $('#voucherForm').off('submit').on('submit', function(e) {
                     e.preventDefault();
                     let narrationText = $('#m_narration').val().trim();
@@ -857,17 +953,10 @@
                         return;
                     }
 
-                    // if ($('#m_payment_mode').val() === 'Bank Transfer') {
-                    //     let displayVal = $('#bt_drawn_on').val();
-                    //     let selectedOption = $(`#senderBankList option[value="${displayVal}"]`);
-                    //     if (selectedOption.length > 0) $('#bt_drawn_on').val(selectedOption.attr('data-acc'));
-                    // }
-
                     let id = $('#v_id').val();
                     let url = id ? `/api/v1/debit_vouchers/${id}` : '/api/v1/debit_vouchers';
                     let method = id ? 'PUT' : 'POST';
 
-                    // Add hidden fields dynamically to formData
                     let formData = $(this).serializeArray();
                     formData.push({
                         name: 'company_id',
@@ -901,24 +990,130 @@
                     });
                 });
 
-                // Manual typing par DV No check karne ke liye
                 $('#m_dv_no').on('keyup change', debounce(function() {
                     checkDvNo();
                 }, 300));
-
-
             });
 
+            window.openQuickLedgerModal = function() {
+                $('#quickLedgerForm')[0].reset();
+                $('#addPhaseToggle').prop('checked', false).trigger('change');
 
-            // API Call for Advance History Modal
-            function openAdvanceModal() {
+                let token = localStorage.getItem('token') || sessionStorage.getItem('token');
+                $.ajax({
+                    url: '/api/v1/ledgers/generate-code',
+                    type: 'GET',
+                    headers: token ? {
+                        'Authorization': 'Bearer ' + token
+                    } : {},
+                    success: function(res) {
+                        $('#f_code_input').val(res.code);
+                    }
+                });
+
+                $('#quickLedgerSaveBtn').text('Save / Request Ledger');
+                $('#quickLedgerModal').modal('show');
+            };
+
+            $('#addPhaseToggle').on('change', function() {
+                if ($(this).is(':checked')) {
+                    $('.phase-section').fadeIn();
+                } else {
+                    $('.phase-section').fadeOut();
+                    $('#phase_search_input, #company_display_input, #hidden_phase_id, #hidden_ledger_company_id').val(
+                        '');
+                }
+            });
+
+            let phaseSearchTimeout;
+            $('#phase_search_input').on('keyup', function() {
+                let query = $(this).val();
+                let suggestionsBox = $('#phase_suggestions');
+                clearTimeout(phaseSearchTimeout);
+
+                if (query.length >= 3) {
+                    phaseSearchTimeout = setTimeout(function() {
+                        $.get('/api/v1/phases/search-dynamic-list?q=' + query, function(res) {
+                            suggestionsBox.empty();
+                            if (res.length > 0) {
+                                res.forEach(item => {
+                                    suggestionsBox.append(`
+                                        <li class="list-group-item list-group-item-action cursor-pointer phase-option" 
+                                            data-id="${item.id}" data-name="${item.name}" 
+                                            data-company-id="${item.company_id}" data-company-name="${item.company_name}">
+                                            <strong>${item.name}</strong> <br>
+                                            <small class="text-muted">(${item.company_name})</small>
+                                        </li>
+                                    `);
+                                });
+                                suggestionsBox.show();
+                            } else {
+                                suggestionsBox.html(
+                                        '<li class="list-group-item text-danger">No phases found</li>')
+                                    .show();
+                            }
+                        });
+                    }, 400);
+                } else {
+                    suggestionsBox.hide();
+                }
+            });
+
+            $(document).on('click', '.phase-option', function() {
+                $('#phase_search_input').val($(this).data('name'));
+                $('#hidden_phase_id').val($(this).data('id'));
+                $('#company_display_input').val($(this).data('company-name'));
+                $('#hidden_ledger_company_id').val($(this).data('company-id'));
+                $('#phase_suggestions').hide();
+            });
+
+            $(document).on('click', function(e) {
+                if (!$(e.target).closest('.phase-section').length) {
+                    $('#phase_suggestions').hide();
+                }
+            });
+
+            $('#quickLedgerForm').on('submit', function(e) {
+                e.preventDefault();
+                let btn = $('#quickLedgerSaveBtn');
+                let originalText = btn.text();
+                btn.prop('disabled', true).html('<span class="spinner-border spinner-border-sm"></span> Processing...');
+
+                let token = localStorage.getItem('token') || sessionStorage.getItem('token');
+
+                $.ajax({
+                    url: '/api/v1/ledgers',
+                    type: 'POST',
+                    data: $(this).serialize(),
+                    headers: token ? {
+                        'Authorization': 'Bearer ' + token
+                    } : {},
+                    success: function(res) {
+                        Swal.fire('Success', res.message, 'success');
+                        $('#quickLedgerModal').modal('hide');
+
+                        if (res.data) {
+                            let optVal = `${res.data.ledger_name} (${res.data.ledger_code})`;
+                            $('#ledgerList').append(`<option value="${optVal}">`);
+                            $('#m_head_of_account').val(optVal).trigger('change');
+                        }
+                    },
+                    error: function(err) {
+                        Swal.fire('Error', err.responseJSON?.message || 'Error adding ledger', 'error');
+                    },
+                    complete: function() {
+                        btn.prop('disabled', false).text(originalText);
+                    }
+                });
+            });
+
+            window.openAdvanceModal = function() {
                 let paidTo = $('#m_paid_to').val();
                 let todayAmount = parseFloat($('#m_amount').val()) || 0;
 
-                // Loading state setup
                 $('#advHistoryTable').html(
                     '<tr><td colspan="3" class="text-center"><span class="spinner-border spinner-border-sm text-info"></span> Loading history...</td></tr>'
-                    );
+                );
                 $('#advanceHistoryModal').modal('show');
 
                 $.ajax({
@@ -949,16 +1144,14 @@
                             } else {
                                 $('#advHistoryTable').html(
                                     '<tr><td colspan="3" class="text-center text-muted"><i class="fas fa-info-circle"></i> No repayment history found.</td></tr>'
-                                    );
+                                );
                             }
                         }
                     }
                 });
             }
 
-
-            // 🔥 SMART OPEN MODAL LOGIC (With Strict Hierarchical Locking Rules)
-            function openAddModal() {
+            window.openAddModal = function() {
                 $('#voucherForm')[0].reset();
                 $('#v_id').val('');
                 $('#hidden_company_id, #hidden_branch_id').val('');
@@ -966,39 +1159,34 @@
                 $('#modalTitle').html('<i class="fas fa-plus-circle me-2"></i>Add Debit Voucher');
                 $('#m_voucher_date').val(new Date().toISOString().split('T')[0]);
                 $('#char_count').text('0').removeClass('text-success').addClass('text-danger');
-                $('#bankTransferSection, #chequeSection, #upiSection').hide();
+                $('#bankTransferSection, #chequeSection, #upiSection, #khesraSection').hide();
                 $('#dv_no_error, #dv_no_success').hide();
 
-                // 1. Sabse pehle saare fields disable kardo
-                $('#m_branch_id, #m_dv_no, #m_voucher_date, #m_head_of_account, #m_paid_to').prop('disabled', true);
+                $('#m_branch_id, #m_dv_no, #m_voucher_date, #m_head_of_account, #m_paid_to, #btnQuickAddLedger').prop(
+                    'disabled', true);
                 $('#m_company_id').prop('disabled', false).val('');
 
-                // 2. Variables for Logic
-                // String 'null', '0', ya empty ko false mark karega
-                let hasBranch = (u_branch_id !== '' && u_branch_id !== 'null' && u_branch_id !== null && u_branch_id !== '0');
+                let hasBranch = (u_branch_id !== '' && u_branch_id !== 'null' && u_branch_id !== null && u_branch_id !==
+                    '0');
                 let isMasterCompany = (u_company_id === '1');
 
-                // 🛠️ STRICT RULES IMPLEMENTATION
-
                 if (hasBranch) {
-                    // ✅ RULE 2 & 4: Employee kisi bhi company (Master ya Child) ke SPECIFIC BRANCH (e.g. Branch ID 8) se hai.
-                    // Company aur Branch dono auto-fill hokar autolock ho jayenge!
                     $('#m_company_id').val(u_company_name).prop('disabled', true);
                     $('#hidden_company_id').val(u_company_id);
 
                     $('#m_branch_id').val(u_branch_name).prop('disabled', true);
                     $('#hidden_branch_id').val(u_branch_id);
 
-                    // Fields open karo aur DV No generate karo
-                    $('#m_dv_no, #m_voucher_date, #m_head_of_account, #m_paid_to').prop('disabled', false);
+                    $('#m_dv_no, #m_voucher_date, #m_head_of_account, #m_paid_to, #btnQuickAddLedger').prop('disabled',
+                        false);
                     fetchNextDvNo();
+
+                    let compId = $('#hidden_company_id').val();
+                    let branchId = $('#hidden_branch_id').val() || 'HO';
+                    fetchSignatories(compId, branchId);
                 } else if (isMasterCompany || u_is_executive) {
-                    // ✅ RULE 1: Admin, CEO, Super Admin YA (Parent Company + Head Office/null branch)
-                    // Company select karne ke liye OPEN rahega. Branch company select hone par khulega.
-                    // Koi Auto-lock nahi hoga.
+
                 } else {
-                    // ✅ RULE 3: Child Company + Head Office/null branch (Same for Directors of child company)
-                    // Company auto-fill hokar autolock rahegi, Branch search & select ke liye OPEN rahega.
                     $('#m_company_id').val(u_company_name).prop('disabled', true);
                     $('#hidden_company_id').val(u_company_id);
 
@@ -1008,39 +1196,32 @@
                 $('#voucherModal').modal('show');
             }
 
-            // Fetch Next DV No Logic
-            // 🟢 FIX 3: Fetch Next DV No Logic (Now specific to Company + Branch)
-            function fetchNextDvNo() {
+            window.fetchNextDvNo = function() {
                 let compId = $('#hidden_company_id').val();
                 let branchId = $('#hidden_branch_id').val() || 'HO';
 
-                // Agar company select nahi hai to request mat bhejo
                 if (!compId) return;
 
                 $.ajax({
-                    // URL me company aur branch parameters bhejein
                     url: `/api/v1/get-next-dv-no?company_id=${compId}&branch_id=${branchId}`,
                     type: 'GET',
                     success: function(res) {
                         $('#m_dv_no').val(res.next_dv);
-                        checkDvNo(); // Generate hone ke baad check bhi karega
+                        checkDvNo();
                     }
                 });
             }
 
-            // Validate DV No for specific company and branch
-            // 🟢 FIX: Exclude ID pass karna
-            function checkDvNo() {
+            window.checkDvNo = function() {
                 let dvNo = $('#m_dv_no').val();
                 let compId = $('#hidden_company_id').val();
                 let branchId = $('#hidden_branch_id').val() || 'HO';
-                let v_id = $('#v_id').val(); // Edit mode ke liye current id
+                let v_id = $('#v_id').val();
 
                 $('#dv_no_error, #dv_no_success').hide();
 
                 if (dvNo && dvNo.length > 0 && compId) {
                     $.ajax({
-                        // URL me exclude_id add kiya gaya hai
                         url: `/api/v1/check-dv-no?dv_no=${dvNo}&company_id=${compId}&branch_id=${branchId}&exclude_id=${v_id}`,
                         type: 'GET',
                         success: function(res) {
@@ -1056,8 +1237,7 @@
                 }
             }
 
-            // 🟢 FIX 1: EDIT AUTO-FILL LOGIC
-            function editVoucher(id) {
+            window.editVoucher = function(id) {
                 $.ajax({
                     url: `/api/v1/debit_vouchers/${id}`,
                     type: 'GET',
@@ -1070,26 +1250,24 @@
                         $('#hidden_company_id').val(data.company_id);
                         $('#hidden_branch_id').val(data.branch_id || 'HO');
 
-                        // Company aur Branch automatically bharega kyunki backend relation bhej raha hai
                         $('#m_company_id').val(data.company ? data.company.company_name : '');
                         $('#m_branch_id').prop('disabled', false).val(data.branch ? data.branch.branch_name :
                             'Head Office');
-                        $('#m_dv_no, #m_voucher_date, #m_head_of_account, #m_paid_to').prop('disabled', false);
+                        $('#m_dv_no, #m_voucher_date, #m_head_of_account, #m_paid_to, #btnQuickAddLedger').prop(
+                            'disabled', false);
 
                         $('#m_head_of_account').val(data.head_of_account);
                         $('#m_paid_to').val(data.paid_to);
                         $('#m_amount').val(data.amount);
-                        $('#m_project_name').val(data.project_name || 'Janki Villa');
                         $('#m_payment_mode').val(data.payment_mode);
-                        $('#m_approved_by').val(data.approved_by); // Fill mapped Approved By
-                        $('#m_authorized_signatory').val(data
-                        .authorized_signatory); // Fill mapped Authorized Signatory
 
-                        // Bank & Transaction details auto-fill
+                        fetchSignatories(data.company_id, data.branch_id, data.approved_by, data
+                            .authorized_signatory);
+
                         $('#bt_bank_name').val(data.bank_name);
                         $('#bt_account_no').val(data.account_no);
                         $('#bt_ifsc_code').val(data.ifsc_code);
-                        $('#bt_branch').val(data.bank_branch); // Receiver Branch auto-fill
+                        $('#bt_branch').val(data.bank_branch);
 
                         if (data.payment_mode === 'Bank Transfer') {
                             $('#bt_sender_bank').val(data.sender_bank);
@@ -1105,6 +1283,15 @@
                             $('#cq_transaction_id').val(data.transaction_id);
                         }
 
+                        if (data.khesra_no) {
+                            $('#khesraSection').show();
+                            $('#m_khesra_no').html(
+                                `<option value="${data.khesra_no}">${data.khesra_no}</option>`).val(data
+                                .khesra_no);
+                        } else {
+                            $('#khesraSection').hide();
+                        }
+
                         $('#m_narration').val(data.narration).trigger('input');
                         togglePaymentFields();
                         convertToWords(data.amount);
@@ -1115,31 +1302,7 @@
                 });
             }
 
-            // 🟢 FIX 2: SENDER'S BANK SEARCH EVENT
-            $('#bt_sender_bank').on('keyup', debounce(function() {
-                let q = $(this).val();
-                if (q.length >= 1) {
-                    $.ajax({
-                        url: `/api/v1/get-sender-bank?q=${q}`,
-                        type: 'GET',
-                        success: function(res) {
-                            if (res.status === 'success') {
-                                let options = '';
-                                res.data.forEach(item => {
-                                    // Value sirf "Bank Name (ID)" show/save hogi
-                                    options += `<option value="${item.display_name}">`;
-                                });
-                                $('#senderBankList').html(options);
-                            } else {
-                                $('#senderBankList').html('');
-                            }
-                        }
-                    });
-                }
-            }, 300));
-
-            // 🔥 MASTER ACTION FUNCTION (Cancel, Restore, Delete)
-            function actionVoucher(id, actionType) {
+            window.actionVoucher = function(id, actionType) {
                 let textMap = {
                     'cancel': 'cancel this voucher?',
                     'restore': 'restore this deleted voucher?',
@@ -1168,15 +1331,15 @@
                                 table.ajax.reload(null, false);
                             },
                             error: function(err) {
-                                Swal.fire('Error', err.responseJSON?.message || 'Action failed', 'error');
+                                Swal.fire('Error', err.responseJSON?.message || 'Action failed',
+                                    'error');
                             }
                         });
                     }
                 });
             }
 
-            // Mobile Cards Mapping
-            function renderMobileCards(data) {
+            window.renderMobileCards = function(data) {
                 $('#mobileLoader').hide();
                 let html = '';
                 if (!data || data.length === 0) {
@@ -1197,6 +1360,7 @@
                             `<span class="badge bg-warning-subtle text-warning border border-warning"><i class="fas fa-clock"></i> Pending</span>`;
 
                         let buttons = `<div class="d-flex gap-1">`;
+
                         buttons +=
                             `<a href="/${currentPortal}/debit_vouchers/print/${row.id}?mode=view" target="_blank" class="btn btn-sm btn-light border text-info"><i class="fas fa-eye"></i></a>`;
                         if (hasPerm('print')) buttons +=
@@ -1242,25 +1406,7 @@
                 $('#mobileCardsContainer').html(html);
             }
 
-            // Baki Search aur Utility Functions Same hai
-            $('#customSearch').on('keyup', function() {
-                table.search(this.value).draw();
-            });
-            $('#btnExportExcel').on('click', function() {
-                table.button('.buttons-excel').trigger();
-            });
-
-            $('#m_paid_to').on('input change', function() {
-                let selectedText = $(this).val();
-                let idMatch = selectedText.match(/-\s*(.*?)\s*\[/);
-                if (idMatch && idMatch[1]) {
-                    fetchReceiverBankDetails(idMatch[1].trim());
-                } else {
-                    clearBankDetails();
-                }
-            });
-
-            function fetchReceiverBankDetails(memberId) {
+            window.fetchReceiverBankDetails = function(memberId) {
                 $.ajax({
                     url: `/api/v1/get-member-bank?member_id=${memberId}`,
                     type: 'GET',
@@ -1281,11 +1427,11 @@
                 });
             }
 
-            function clearBankDetails() {
+            window.clearBankDetails = function() {
                 $('#bt_bank_name, #bt_account_no, #bt_ifsc_code, #bt_branch, #bt_account_type').val('');
             }
 
-            function fetchSenderBank() {
+            window.fetchSenderBank = function() {
                 $.ajax({
                     url: '/api/v1/get-sender-bank',
                     type: 'GET',
@@ -1302,9 +1448,8 @@
                 });
             }
 
-            function togglePaymentFields() {
+            window.togglePaymentFields = function() {
                 let mode = $('#m_payment_mode').val();
-                // Sabko hide aur disable karo pehle
                 $('#bankTransferSection, #chequeSection, #upiSection').hide();
                 $('#bankTransferSection input, #bankTransferSection select, #chequeSection input, #upiSection input').prop(
                     'disabled', true);
@@ -1322,7 +1467,7 @@
                 }
             }
 
-            function convertToWords(amount) {
+            window.convertToWords = function(amount) {
                 if (!amount || amount == 0) {
                     $('#m_amount_words').val("");
                     return;
@@ -1341,7 +1486,8 @@
                     str += (n[2] != 0) ? (a[Number(n[2])] || b[n[2][0]] + ' ' + a[n[2][1]]) + 'Lakh ' : '';
                     str += (n[3] != 0) ? (a[Number(n[3])] || b[n[3][0]] + ' ' + a[n[3][1]]) + 'Thousand ' : '';
                     str += (n[4] != 0) ? (a[Number(n[4])] || b[n[4][0]] + ' ' + a[n[4][1]]) + 'Hundred ' : '';
-                    str += (n[5] != 0) ? ((str != '') ? 'and ' : '') + (a[Number(n[5])] || b[n[5][0]] + ' ' + a[n[5][1]]) :
+                    str += (n[5] != 0) ? ((str != '') ? 'and ' : '') + (a[Number(n[5])] || b[n[5][0]] + ' ' + a[n[5][
+                            1]]) :
                         '';
                     return str + 'Rupees Only';
                 };

@@ -34,6 +34,8 @@ class Controller extends BaseController
             'department_id' => $user->department_id ?? null,
             'role_level'    => 'unknown',
             'profile_id'    => $user->id,
+            // 🔥 THE FIX: Yahan User ka actual naam add karein 🔥
+            'name'          => $user->member_name ?? $user->employee_name ?? $user->full_name ?? $user->name ?? 'User',
             'permissions'   => self::getLiveActivePermissions($user)
         ];
 

@@ -54,6 +54,8 @@ class AutoTaskSettingController extends Controller
                 'carry_forward_pending' => $request->has('carry_forward_pending') ? true : false,
                 'is_active' => true,
                 'created_by' => $context->profile_id,
+                'allocation_mode' => $request->allocation_mode ?? 'mixed', // Pehle se hoga
+                'is_strict_my_data' => $request->has('is_strict_my_data') ? 1 : 0, // 🔥 NAYA ADD KIYA
             ];
 
           if ($request->task_type === 'target') {
@@ -104,6 +106,7 @@ class AutoTaskSettingController extends Controller
             'priority' => $request->priority,
             'run_time' => $request->run_time,
             'carry_forward_pending' => $request->has('carry_forward_pending') ? true : false,
+            'allocation_mode' => $request->allocation_mode ?? 'mixed',
         ];
 
        if ($request->task_type === 'target') {
@@ -112,6 +115,7 @@ class AutoTaskSettingController extends Controller
             $data['daily_target_count'] = $request->daily_target_count;
             $data['provider_id'] = $request->provider_id ?? null;
             $data['provider_percent'] = $request->provider_percent ?? 50; // 🔥 YAHAN ADD KAREIN
+            
         } else {
             $data['phase_id'] = null;
             $data['tracking_module_id'] = null;

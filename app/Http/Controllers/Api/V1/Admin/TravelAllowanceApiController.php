@@ -21,7 +21,7 @@ class TravelAllowanceApiController extends Controller
         $this->mediaConverter = $mediaConverter;
     }
 
-public function index(Request $request)
+    public function index(Request $request)
     {
         $user = Auth::user();
         $query = TravelAllowance::with(['company', 'branch', 'employee', 'approver'])->orderBy('id', 'desc');
@@ -42,7 +42,7 @@ public function index(Request $request)
             });
         }
 
-        // 2. Hierarchical Dropdown Filters (Company -> Branch -> Dept -> Desig -> Employee)
+        // 2. Hierarchical Dropdown Filters
         if ($request->filled('company_id')) {
             $query->where('company_id', $request->company_id);
         }
@@ -65,7 +65,7 @@ public function index(Request $request)
             $query->where('employee_id', $request->employee_id);
         }
         
-        // 3. Month Filter (Optional: Only filter if month is explicitly passed and not empty)
+        // 3. Month Filter
         if ($request->filled('month')) {
             $month = $request->input('month');
             $parts = explode('-', $month);
@@ -75,33 +75,35 @@ public function index(Request $request)
         }
 
         // 4. Role & Permissions Logic
+        $context = $this->getGlobalContext();
         $developerEmails = ['admin@jankivilla.com', 'superadmin@example.com', 'vedprakash@infoera.in'];
         $emailStr = strtolower($user->email ?? '');
-        $isGodMode = in_array($emailStr, $developerEmails);
+        $isGodMode = in_array($emailStr, $developerEmails) || ($context->is_god ?? false);
 
         $isExecutive = !empty($user->designation_name) && (str_contains(strtolower($user->designation_name), 'ceo') || str_contains(strtolower($user->designation_name), 'director'));
-        $canApproveReject = method_exists($user, 'hasPermissionTo') && ($user->hasPermissionTo('ta_appr') || $user->hasPermissionTo('ta_rej') || $user->hasPermissionTo('ta_print') || $user->hasPermissionTo('ta_export'));
-
-        if (!$isGodMode) {
-            if ($isExecutive || $canApproveReject) {
-                // Executives / Approvers / Print users can see company scope if assigned
-                if ($user->company_id && !$request->filled('company_id')) {
-                    // Optional: restrict to user's company if no filter chosen, or let them view all if permitted
-                }
-            } else {
-                // Normal employee sees only their own records
-                $query->where('employee_id', $user->id);
-            }
+        
+        $hasPerms = false;
+        if ($context && !empty($context->permissions)) {
+            $reqPerms = ['ta_appr', 'ta_rej', 'ta_print', 'ta_export'];
+            $hasPerms = count(array_intersect($reqPerms, $context->permissions)) > 0;
+        } else {
+            $hasPerms = method_exists($user, 'hasPermissionTo') && ($user->hasPermissionTo('ta_appr') || $user->hasPermissionTo('ta_rej') || $user->hasPermissionTo('ta_print') || $user->hasPermissionTo('ta_export'));
         }
 
-        // 5. Summary & Employee-wise Grouping Calculation
+        $showFilters = $isGodMode || $isExecutive || $hasPerms;
+
+        if (!$showFilters) {
+            // 🔥 YAHAN FIX KIYA HAI: Direct login user ki ID lenge taaki koi empty value ka chakkar na pade.
+            $query->where('employee_id', $user->id);
+        }
+
+        // 5. Summary & Employee-wise Grouping
         $summaryQuery = clone $query;
         $totalApplied = $summaryQuery->sum('amount');
         $totalApproved = $summaryQuery->where('status', 'active')->sum('approved_amount');
 
         $employeeBreakdown = [];
-        // Breakdown show hoga agar koi filter ya month select hai ya god mode hai
-        if ($request->filled('month') || $request->filled('company_id') || $request->filled('employee_id') || $isGodMode) {
+        if ($request->filled('month') || $request->filled('company_id') || $request->filled('employee_id') || $showFilters) {
             $breakdownQuery = clone $query;
             $breakdownQuery->reorder(); 
             
@@ -131,12 +133,33 @@ public function index(Request $request)
             'employee_breakdown' => $employeeBreakdown
         ];
 
+        $paginated['show_filters'] = $showFilters;
+
         return response()->json($paginated);
     }
 
     public function exportExcel(Request $request)
     {
+        $user = Auth::user();
         $query = TravelAllowance::with(['company', 'branch', 'employee']);
+
+        // Permissions Check to secure Export route
+        $context = $this->getGlobalContext();
+        $developerEmails = ['admin@jankivilla.com', 'superadmin@example.com', 'vedprakash@infoera.in'];
+        $emailStr = strtolower($user->email ?? '');
+        $isGodMode = in_array($emailStr, $developerEmails) || ($context->is_god ?? false);
+        $isExecutive = !empty($user->designation_name) && (str_contains(strtolower($user->designation_name), 'ceo') || str_contains(strtolower($user->designation_name), 'director'));
+        
+        $hasPerms = false;
+        if ($context && !empty($context->permissions)) {
+            $hasPerms = count(array_intersect(['ta_export', 'ta_appr', 'ta_print'], $context->permissions)) > 0;
+        } else {
+            $hasPerms = method_exists($user, 'hasPermissionTo') && ($user->hasPermissionTo('ta_export') || $user->hasPermissionTo('ta_appr'));
+        }
+        
+        if (!($isGodMode || $isExecutive || $hasPerms)) {
+            $query->where('employee_id', $user->id); // Normal employee exports only own data
+        }
 
         if ($request->filled('company_id')) $query->where('company_id', $request->company_id);
         if ($request->filled('branch_id')) {
@@ -195,6 +218,24 @@ public function index(Request $request)
         $user = Auth::user();
         $query = TravelAllowance::with(['company', 'branch', 'employee', 'approver']);
 
+        // Permissions Check to secure Print route
+        $context = $this->getGlobalContext();
+        $developerEmails = ['admin@jankivilla.com', 'superadmin@example.com', 'vedprakash@infoera.in'];
+        $emailStr = strtolower($user->email ?? '');
+        $isGodMode = in_array($emailStr, $developerEmails) || ($context->is_god ?? false);
+        $isExecutive = !empty($user->designation_name) && (str_contains(strtolower($user->designation_name), 'ceo') || str_contains(strtolower($user->designation_name), 'director'));
+        
+        $hasPerms = false;
+        if ($context && !empty($context->permissions)) {
+            $hasPerms = count(array_intersect(['ta_export', 'ta_appr', 'ta_print'], $context->permissions)) > 0;
+        } else {
+            $hasPerms = method_exists($user, 'hasPermissionTo') && ($user->hasPermissionTo('ta_print') || $user->hasPermissionTo('ta_appr'));
+        }
+        
+        if (!($isGodMode || $isExecutive || $hasPerms)) {
+            $query->where('employee_id', $user->id); // Normal employee prints only own data
+        }
+
         if ($request->filled('company_id')) $query->where('company_id', $request->company_id);
         if ($request->filled('branch_id')) {
             if ($request->branch_id === 'HO') $query->whereNull('branch_id');
@@ -235,11 +276,9 @@ public function index(Request $request)
             'company_id' => 'required|exists:companies,id',
             'amount' => 'required|numeric',
             'number_of_persons' => 'required|integer|min:1',
-            'purpose' => 'required|string|min:200', // 🔥 FIX 1: Validation yahan aayegi
-            // Files check will be handled in loop
+            'purpose' => 'required|string|min:200',
         ]);
 
-        // 🔥 MULTIPLE FILES UPLOAD LOGIC 🔥
         $proofFilesPaths = [];
         if ($request->hasFile('proof_files')) {
             foreach ($request->file('proof_files') as $file) {
@@ -254,14 +293,15 @@ public function index(Request $request)
                 }
             }
         }
-$employee = Employee::find($request->employee_id);
+        
+        $employee = Employee::find($request->employee_id);
         $branchId = ($request->branch_id === 'HO') ? null : $request->branch_id;
 
-     $ta = TravelAllowance::create([
+        $ta = TravelAllowance::create([
             'company_id' => $request->company_id ?: $employee->company_id,
             'branch_id' => $branchId,
-            'department_id' => $request->department_id ?: $employee->department_id,  // 🔥 FIX: Agar frontend blank bhejta hai toh Employee DB se auto-fill
-            'designation_id' => $request->designation_id ?: $employee->designation_id, // 🔥 FIX
+            'department_id' => $request->department_id ?: $employee->department_id,
+            'designation_id' => $request->designation_id ?: $employee->designation_id,
             'employee_id' => $request->employee_id,
             'ta_date' => $request->ta_date,
             'vehicle_no' => $request->vehicle_no,
@@ -302,26 +342,23 @@ $employee = Employee::find($request->employee_id);
         $ta = TravelAllowance::findOrFail($id);
         if ($ta->status !== 'pending') return response()->json(['message' => 'Cannot edit processed request.'], 403);
 
-        // 🔥 NAYA: Edit me bhi 200 char limit
         $request->validate([
             'purpose' => 'required|string|min:200',
         ]);
 
        $data = $request->except(['proof_files', 'existing_proofs']);
 
-        // 🔥 FIX: Edit ke waqt bhi empty value overwrite hone se bachayein
         $employee = Employee::find($ta->employee_id);
         $data['company_id'] = $request->company_id ?: $employee->company_id;
         $data['branch_id'] = ($request->branch_id === 'HO') ? null : ($request->branch_id ?: $employee->branch_id);
         $data['department_id'] = $request->department_id ?: $employee->department_id;
         $data['designation_id'] = $request->designation_id ?: $employee->designation_id;
 
-        // 🔥 EDIT MODE: EXISTING + NEW FILES MERGE LOGIC 🔥
         $proofFilesPaths = [];
         if ($request->filled('existing_proofs')) {
             $existing = json_decode($request->existing_proofs, true);
             if (is_array($existing)) {
-                $proofFilesPaths = $existing; // Purani files rakh li
+                $proofFilesPaths = $existing; 
             }
         }
 
@@ -359,14 +396,13 @@ $employee = Employee::find($request->employee_id);
         $approvedAmount = $request->input('approved_amount', $ta->amount);
         $remarks = $request->input('remarks', $ta->remarks);
 
-        // 🔥 EXACT APPROVER ROLE LOGIC 🔥
         $roleName = 'HR Management';
         if ($context->role_level === 'ceo') {
             $roleName = 'Super Admin';
         } elseif ($context->is_director) {
             $roleName = 'Director Management';
         } elseif ($context->is_god) {
-            $roleName = 'HR Management'; // admin@jankivilla.com ke liye
+            $roleName = 'HR Management'; 
         }
 
         $ta->update([
@@ -402,14 +438,13 @@ $employee = Employee::find($request->employee_id);
         $ta = TravelAllowance::findOrFail($id);
         $remarks = $request->input('remarks', $ta->remarks);
 
-        // 🔥 EXACT REJECTER ROLE LOGIC 🔥
         $roleName = 'HR Management';
         if ($context->role_level === 'ceo') {
             $roleName = 'Super Admin';
         } elseif ($context->is_director) {
             $roleName = 'Director Management';
         } elseif ($context->is_god) {
-            $roleName = 'HR Management'; // admin@jankivilla.com ke liye
+            $roleName = 'HR Management'; 
         }
 
         $ta->update([
@@ -466,7 +501,7 @@ $employee = Employee::find($request->employee_id);
     }
 
 
-  public function searchFilters(Request $request)
+    public function searchFilters(Request $request)
     {
         $type = $request->type;
         $q = $request->q;
@@ -493,7 +528,6 @@ $employee = Employee::find($request->employee_id);
         } elseif ($type === 'department') {
             $query = \App\Models\Department::where('department_name', 'LIKE', "%{$q}%");
             
-            // 🔥 FIX: Column names changed to 'company_ids' and 'branch_ids'
             if ($request->company_id) {
                 $query->where(function ($q2) use ($request) {
                     $q2->whereJsonContains('company_ids', (string)$request->company_id)
@@ -506,10 +540,9 @@ $employee = Employee::find($request->employee_id);
                     $branchVal = (string)$request->branch_id;
                     $q2->whereJsonContains('branch_ids', $branchVal)
                        ->orWhereJsonContains('branch_ids', 'all')
-                       ->orWhereNull('branch_ids'); // 🔥 FIX: Handle (NULL) values in branch_ids
+                       ->orWhereNull('branch_ids'); 
                 });
             } else {
-                // Agar branch filter me nahi di gayi hai tab bhi NULL aur 'all' wale aayein
                 $query->where(function ($q2) {
                     $q2->whereJsonContains('branch_ids', 'all')
                        ->orWhereNull('branch_ids');
@@ -547,5 +580,86 @@ $employee = Employee::find($request->employee_id);
         return response()->json($data);
     }
 
+     public function generateReport(Request $request)
+    {
+        $user = Auth::user();
+        
+        $query = TravelAllowance::with(['company', 'branch', 'employee.designation'])
+                    ->orderBy('company_id', 'asc')
+                    ->orderBy('branch_id', 'asc');
 
+        if ($request->filled('company_id')) {
+            $query->where('company_id', $request->company_id);
+        }
+        
+        if ($request->filled('branch_id')) {
+            if ($request->branch_id === 'HO') {
+                $query->whereNull('branch_id');
+            } else {
+                $query->where('branch_id', $request->branch_id);
+            }
+        }
+
+        if ($request->filled('department_id')) $query->where('department_id', $request->department_id);
+        if ($request->filled('designation_id')) $query->where('designation_id', $request->designation_id);
+        if ($request->filled('employee_id')) $query->where('employee_id', $request->employee_id);
+
+        if ($request->filled('month')) {
+            $month = $request->input('month');
+            $parts = explode('-', $month);
+            if (count($parts) == 2) {
+                $query->whereYear('ta_date', $parts[0])->whereMonth('ta_date', $parts[1]);
+            }
+        }
+
+        $developerEmails = ['admin@jankivilla.com', 'superadmin@example.com', 'vedprakash@infoera.in'];
+        $emailStr = strtolower($user->email ?? '');
+        $isGodMode = in_array($emailStr, $developerEmails);
+
+        $isExecutive = !empty($user->designation_name) && (str_contains(strtolower($user->designation_name), 'ceo') || str_contains(strtolower($user->designation_name), 'director'));
+        $canApproveReject = method_exists($user, 'hasPermissionTo') && ($user->hasPermissionTo('ta_appr') || $user->hasPermissionTo('ta_rej'));
+
+        if (!$isGodMode) {
+            if ($isExecutive || $canApproveReject) {
+                if ($user->company_id && !$request->filled('company_id')) {
+                    $query->where('company_id', $user->company_id);
+                }
+            } else {
+                return response()->json(['message' => 'Unauthorized to view this report.'], 403);
+            }
+        }
+
+        $records = $query->get();
+        $reportData = [];
+
+        foreach ($records as $ta) {
+            $compName = $ta->company->company_name ?? 'N/A';
+            $branchName = $ta->branch->branch_location ?? ($ta->branch->branch_name ?? 'Head Office');
+            $empId = $ta->employee_id;
+            
+            if (!isset($reportData[$compName])) {
+                $reportData[$compName] = [];
+            }
+            if (!isset($reportData[$compName][$branchName])) {
+                $reportData[$compName][$branchName] = [];
+            }
+            if (!isset($reportData[$compName][$branchName][$empId])) {
+                $reportData[$compName][$branchName][$empId] = [
+                    'employee_name' => $ta->employee->full_name ?? 'N/A',
+                    'designation' => $ta->employee->designation->designation_name ?? 'N/A',
+                    'member_id' => $ta->employee->member_id ?? 'N/A',
+                    'requests' => []
+                ];
+            }
+
+            $reportData[$compName][$branchName][$empId]['requests'][] = [
+                'id' => $ta->id,
+                'amount' => $ta->amount,
+                'approved_amount' => $ta->status === 'active' ? $ta->approved_amount : 0,
+                'status' => $ta->status
+            ];
+        }
+
+        return response()->json(['data' => $reportData]);
+    }
 }

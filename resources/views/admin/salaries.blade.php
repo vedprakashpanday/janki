@@ -50,14 +50,20 @@
             font-weight: 900;
         }
 
-        .floating-actions {
+       .floating-actions {
             position: fixed;
-            bottom: 80px;
-            right: 20px;
-            z-index: 1040;
-            display: none;
-            flex-direction: column;
-            gap: 10px;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 1050;
+            display: none; /* Default hidden */
+            background: #fff;
+            padding: 12px 25px;
+            border-radius: 50px;
+            box-shadow: 0 5px 20px rgba(0,0,0,0.3);
+            border: 1px solid #cbd5e1;
+            align-items: center;
+            gap: 15px;
         }
     </style>
 
@@ -212,11 +218,10 @@
             </div>
         </div>
 
-        <div class="floating-actions" id="bulkActionBtns">
-            <button class="btn btn-primary shadow rounded-circle p-3" id="btnSelectAllFloating" title="Select All"><i
-                    class="fas fa-check-double"></i></button>
-            <button class="btn btn-danger shadow rounded-circle p-3 secured-item" data-permission="emp_salary_delete"
-                id="btnBulkDelete" title="Delete Selected"><i class="fas fa-trash-alt"></i></button>
+       <div class="floating-actions" id="bulkActionBtns">
+            <span class="fw-bold text-primary pe-2 border-end"><span id="floatingSelectedCount">0</span> Selected</span>
+            <button class="btn btn-outline-primary btn-sm rounded-pill fw-bold" onclick="selectAllVisible()"><i class="fas fa-check-double me-1"></i> Select All</button>
+            <button class="btn btn-danger btn-sm rounded-pill fw-bold secured-item" data-permission="emp_salary_delete" onclick="executeBulkDelete()"><i class="fas fa-trash-alt me-1"></i> Delete</button>
         </div>
     </div>
 
@@ -508,6 +513,103 @@
             </div>
         </div>
     </div>
+
+
+    <!-- 🌟 ATTENDANCE DATES MODAL 🌟 -->
+    <div class="modal fade" id="attendanceDatesModal" tabindex="-1">
+        <div class="modal-dialog modal-lg modal-dialog-centered">
+            <div class="modal-content border-0 shadow">
+                <div class="modal-header bg-light border-0 pb-2">
+                    <h6 class="modal-title fw-bold text-primary" id="attModalTitle">Dates</h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-0">
+                    <ul class="list-group list-group-flush" id="attModalList" style="max-height: 300px; overflow-y: auto;">
+                        <!-- Dates will load here -->
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 🌟 FINANCIAL DETAILS MODAL (SV, TA, INC, LOAN) 🌟 -->
+    <div class="modal fade" id="financialDetailsModal" tabindex="-1">
+        <div class="modal-dialog modal-lg modal-dialog-centered">
+            <div class="modal-content border-0 shadow">
+                <div class="modal-header bg-light border-0 pb-2">
+                    <h6 class="modal-title fw-bold text-primary" id="finModalTitle">Details</h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-3">
+                    <!-- Loan Summary Section (Only visible for Loans) -->
+                    <div id="loanSummaryBox" class="mb-3" style="display: none;"></div>
+                    
+                    <div class="table-responsive">
+                        <table class="table table-bordered table-hover table-sm align-middle text-center mb-0" style="font-size: 12px;">
+                            <thead class="table-light" id="finModalThead"></thead>
+                            <tbody id="finModalTbody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 🌟 NESTED MODAL 1: SITE VISIT VIEW 🌟 -->
+    <div class="modal fade" id="nestedSVModal" tabindex="-1" style="z-index: 1060;">
+        <div class="modal-dialog modal-lg modal-dialog-centered">
+            <div class="modal-content border-0 shadow-lg">
+                <div class="modal-header bg-light border-0">
+                    <h5 class="modal-title fw-bold">Site Visit Details</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div class="row mb-3">
+                        <div class="col-md-6"><small class="text-muted d-block">Employee</small><strong id="sv_v_emp"></strong></div>
+                        <div class="col-md-6"><small class="text-muted d-block">Phase / Site</small><strong id="sv_v_phase"></strong></div>
+                    </div>
+                    <div class="row mb-3">
+                        <div class="col-md-4"><small class="text-muted d-block">Date & Time</small><strong id="sv_v_datetime"></strong></div>
+                        <div class="col-md-4"><small class="text-muted d-block">Contact</small><strong id="sv_v_contact"></strong></div>
+                        <div class="col-md-4"><small class="text-muted d-block">Status</small><strong id="sv_v_status"></strong></div>
+                    </div>
+                    <div class="mb-3"><small class="text-muted d-block">Description</small><span id="sv_v_desc"></span></div>
+                    <div class="mb-3 bg-light p-2 rounded border"><small class="text-muted d-block">Admin Remarks</small><strong id="sv_v_remarks" class="text-danger"></strong></div>
+
+                    <h6 class="fw-bold border-bottom pb-2 mt-4">Attached Images/Files</h6>
+                    <div class="d-flex flex-wrap gap-2" id="sv_v_images"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 🌟 NESTED MODAL 2: TA (TRAVEL ALLOWANCE) VIEW 🌟 -->
+    <div class="modal fade" id="nestedTAModal" tabindex="-1" style="z-index: 1060;">
+        <div class="modal-dialog modal-lg modal-dialog-centered">
+            <div class="modal-content shadow-lg">
+                <div class="modal-header border-bottom-0 pb-0">
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body pt-0" id="nestedTABody">
+                    <!-- HTML generated by backend (view_partial.blade) will load here -->
+                </div>
+            </div>
+        </div>
+    </div>
+<!-- 🌟 NESTED MODAL 3: LEAVE REASON VIEW 🌟 -->
+    <div class="modal fade" id="leaveReasonModal" tabindex="-1" style="z-index: 1060;">
+        <div class="modal-dialog modal-lg modal-dialog-centered">
+            <div class="modal-content border-0 shadow-lg">
+                <div class="modal-header bg-light border-0 pb-2">
+                    <h6 class="modal-title fw-bold text-info"><i class="fas fa-envelope-open-text me-2"></i> Leave Reason</h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-3">
+                    <p id="leaveReasonText" class="text-muted small mb-0" style="white-space: pre-wrap;"></p>
+                </div>
+            </div>
+        </div>
+    </div>
 @endsection
 
 @push('scripts')
@@ -659,6 +761,172 @@
                 }
             });
 
+
+            // 🌟 HELPER: NUMBER KO CLICKABLE LINK BANANA 🌟
+            function formatAttLink(count, type, empId, month, empName) {
+                if (parseFloat(count) > 0) {
+                    let safeName = empName.replace(/'/g, "\\'").replace(/"/g, "&quot;");
+                    return `<a href="javascript:void(0)" onclick="viewAttendanceDates(${empId}, '${month}', '${type}', '${safeName}')" class="text-decoration-underline fw-bold">${count}</a>`;
+                }
+                return count;
+            }
+
+       // 🌟 API CALL: MODAL ME DATES DIKHANA 🌟
+            window.viewAttendanceDates = function(empId, month, type, empName) {
+                let typeNames = { 'A': 'Absent Dates', 'HD': 'Half Days', 'L': 'Unpaid Leaves', 'SL': 'Short Leaves', 'ED': 'Extra Days' };
+                
+                $('#attModalTitle').text(typeNames[type] + ' - ' + empName);
+                $('#attModalList').html('<li class="list-group-item text-center py-3"><i class="fas fa-spinner fa-spin text-primary"></i> Loading...</li>');
+                $('#attendanceDatesModal').modal('show');
+
+                $.ajax({
+                    url: '/api/v1/salaries/attendance-dates',
+                    type: 'POST',
+                    headers: { 'Authorization': 'Bearer ' + adminToken },
+                    data: { employee_id: empId, month: month },
+                    success: function(res) {
+                        if (res.status === 'success') {
+                            let dates = res.data[type];
+                            let html = '';
+                            if (dates && dates.length > 0) {
+                                dates.forEach(d => {
+                                    if (typeof d === 'object' && d !== null) {
+                                        let reasonBtn = '';
+                                        if (type === 'L' || type === 'SL') {
+                                            // 🔥 NAYA FIX: Text ko 100% safe format me Encode karna 🔥
+                                            let rawReason = d.reason ? d.reason : 'No reason provided';
+                                            // replace(/'/g, "%27") single quotes ko handle karta hai
+                                            let encodedReason = encodeURIComponent(rawReason).replace(/'/g, "%27");
+                                            
+                                            reasonBtn = `<button class="btn btn-sm btn-outline-info ms-2 py-0 px-2 shadow-sm" onclick="showLeaveReason('${encodedReason}')" style="font-size:11px;"><i class="fas fa-eye"></i> Reason</button>`;
+                                        }
+                                        html += `<li class="list-group-item d-flex justify-content-between align-items-center small fw-medium text-dark">
+                                                    <span><i class="fas fa-calendar-day text-secondary me-2"></i> ${d.display}</span>
+                                                    ${reasonBtn}
+                                                 </li>`;
+                                    } else {
+                                        html += `<li class="list-group-item small fw-medium text-dark"><i class="fas fa-calendar-day text-secondary me-2"></i> ${d}</li>`;
+                                    }
+                                });
+                            } else {
+                                html = `<li class="list-group-item text-center text-muted small py-3">No dates found</li>`;
+                            }
+                            $('#attModalList').html(html);
+                        }
+                    },
+                    error: function() { $('#attModalList').html('<li class="list-group-item text-center text-danger small py-3">Failed to load dates</li>'); }
+                });
+            };
+
+            // 🌟 NAYA: SHOW LEAVE REASON (Safe Decode) 🌟
+            window.showLeaveReason = function(encodedReason) {
+                // Decode karke wapas normal text banana
+                let decodedReason = decodeURIComponent(encodedReason);
+                
+                // .text() use kiya hai .html() ki jagah taaki user ke likhe hue tags safe rahein
+                $('#leaveReasonText').text(decodedReason); 
+                $('#leaveReasonModal').modal('show');
+            };
+
+            // 🌟 HELPER: FINANCIAL NUMBERS KO CLICKABLE LINK BANANA 🌟
+            function formatFinLink(amount, type, empId, month, empName) {
+                let val = parseFloat(amount) || 0;
+                if (val > 0) {
+                    let safeName = empName.replace(/'/g, "\\'").replace(/"/g, "&quot;");
+                    return `<a href="javascript:void(0)" onclick="viewFinancialDetails(${empId}, '${month}', '${type}', '${safeName}')" class="text-decoration-underline fw-bold">₹${val}</a>`;
+                }
+                return val; // Agar 0 hai toh normal text dikhega
+            }
+
+            // 🌟 API CALL: MODAL ME FINANCIAL DETAILS (TABLE) BHARNA 🌟
+            window.viewFinancialDetails = function(empId, month, type, empName) {
+                let titles = { 'sv': 'Site Visits', 'ta': 'Travel Allowances', 'inc': 'Incentives', 'loan': 'Loan Deduction History' };
+                $('#finModalTitle').text(titles[type] + ' - ' + empName);
+                $('#finModalThead, #finModalTbody, #loanSummaryBox').empty();
+                $('#loanSummaryBox').hide();
+                $('#financialDetailsModal').modal('show');
+
+                $('#finModalTbody').html('<tr><td colspan="5" class="py-4 text-center"><i class="fas fa-spinner fa-spin text-primary"></i> Loading details...</td></tr>');
+
+                $.ajax({
+                    url: '/api/v1/salaries/financial-details',
+                    type: 'POST',
+                    headers: { 'Authorization': 'Bearer ' + adminToken },
+                    data: { employee_id: empId, month: month, type: type },
+                    success: function(res) {
+                        if (res.status === 'success') {
+                            let data = res.data;
+                            let thead = '';
+                            let tbody = '';
+
+                            if (type === 'sv') {
+                                thead = '<tr><th>Date</th><th>Customer</th><th>Phase</th><th>Action</th></tr>';
+                                if (data && data.length > 0) {
+                                    data.forEach(item => {
+                                        tbody += `<tr>
+                                            <td>${item.date}</td><td>${item.customer}</td><td>${item.phase}</td>
+                                            <td><button class="btn btn-sm btn-info text-white shadow-sm" onclick="viewNestedVisit(${item.id})"><i class="fas fa-eye"></i> View</button></td>
+                                        </tr>`;
+                                    });
+                                } else { tbody = '<tr><td colspan="4" class="text-center py-3">No records found</td></tr>'; }
+                            }
+                            else if (type === 'ta') {
+                                thead = '<tr><th>Date</th><th>Destination</th><th>Purpose</th><th>Amount</th><th>Action</th></tr>';
+                                if (data && data.length > 0) {
+                                    data.forEach(item => {
+                                        tbody += `<tr>
+                                            <td>${item.date}</td><td>${item.destination}</td>
+                                            <td class="text-truncate" style="max-width:150px;" title="${item.purpose}">${item.purpose}</td>
+                                            <td class="text-success fw-bold">₹${item.amount}</td>
+                                            <td><button class="btn btn-sm btn-info text-white shadow-sm" onclick="viewNestedTA(${item.id})"><i class="fas fa-eye"></i> View</button></td>
+                                        </tr>`;
+                                    });
+                                } else { tbody = '<tr><td colspan="5" class="text-center py-3">No records found</td></tr>'; }
+                            }
+                            else if (type === 'inc') {
+                                thead = '<tr><th>Date</th><th>Status</th><th>Amount Cut</th></tr>';
+                                if (data && data.length > 0) {
+                                    data.forEach(item => {
+                                        tbody += `<tr>
+                                            <td>${item.date}</td>
+                                            <td><span class="badge bg-${item.status === 'calculated' ? 'success' : 'warning'}">${item.status.toUpperCase()}</span></td>
+                                            <td class="text-info fw-bold">₹${item.amount}</td>
+                                        </tr>`;
+                                    });
+                                } else { tbody = '<tr><td colspan="3" class="text-center py-3">No records found</td></tr>'; }
+                            }
+                            else if (type === 'loan') {
+                                if (data) {
+                                    $('#loanSummaryBox').html(`
+                                        <div class="row text-center bg-white p-2 border rounded shadow-sm">
+                                            <div class="col-3"><b>Total Loan:</b><br><span class="text-primary">₹${data.total_amount}</span></div>
+                                            <div class="col-3"><b>Paid:</b><br><span class="text-success">₹${data.paid_amount}</span></div>
+                                            <div class="col-3"><b>Remaining:</b><br><span class="text-danger">₹${data.remaining}</span></div>
+                                            <div class="col-3"><b>DV No:</b><br><span class="text-dark fw-bold">${data.dv_no}</span></div>
+                                        </div>
+                                    `).show();
+                                    
+                                    thead = '<tr><th>EMI Date</th><th>Salary Month</th><th>Amount Deducted</th></tr>';
+                                    if (data.repayments && data.repayments.length > 0) {
+                                        data.repayments.forEach(item => {
+                                            tbody += `<tr>
+                                                <td>${item.date}</td><td>${item.month}</td>
+                                                <td class="text-danger fw-bold">₹${item.amount}</td>
+                                            </tr>`;
+                                        });
+                                    } else { tbody = '<tr><td colspan="3" class="text-center py-3">No deductions yet</td></tr>'; }
+                                } else {
+                                    tbody = '<tr><td colspan="3" class="text-center py-3">No active loan found</td></tr>';
+                                }
+                            }
+                            $('#finModalThead').html(thead);
+                            $('#finModalTbody').html(tbody);
+                        }
+                    },
+                    error: function() { $('#finModalTbody').html('<tr><td colspan="5" class="py-3 text-danger text-center">Failed to load details.</td></tr>'); }
+                });
+            };
+
             // 1. GENERATE BRANCH REGISTER API CALL
             $('#btnInitiateCalculation').click(function() {
                 let compId = $('#filter_company').val();
@@ -710,42 +978,76 @@
                     $('#bulkActionArea').addClass('d-none');
                 } else {
                     masterSalaryData.forEach((row, index) => {
-                        let badge = row.status === 'active' ? 'success' : (row.status === 'pending' ?
-                            'warning text-dark' : 'secondary');
-                        let actionBtn = row.is_saved && row.status === 'active' ?
-                            `<span class="badge bg-success shadow-sm"><i class="fas fa-check"></i> Finalized</span>` :
-                            `<button class="btn btn-sm btn-outline-primary shadow-sm" onclick="openWizardModal(${index})"><i class="fas fa-edit"></i> Edit</button>`;
+                       
+                       // Status Badge Colors
+                        let badgeClass = 'secondary';
+                        let statusText = row.status ? row.status.toUpperCase() : 'DRAFT';
+                        if (row.status === 'active') badgeClass = 'success';
+                        else if (row.status === 'pending') badgeClass = 'warning text-dark';
+                        else if (row.status === 'checked') badgeClass = 'info text-dark';
 
-                        // Desktop Table Row (Name ki width fix aur L, SL, HD add)
+                        // Action Buttons Logic
+                        let actionBtn = '';
+                        if (row.status === 'active') {
+                            actionBtn = `<span class="badge bg-success shadow-sm"><i class="fas fa-check-double"></i> Finalized</span>`;
+                        } else {
+                            actionBtn = `<button class="btn btn-sm btn-outline-primary shadow-sm" onclick="openWizardModal(${index})" title="Edit"><i class="fas fa-edit"></i></button>`;
+                            
+                            // 🔥 NAYA: CHECKED & DRAFT TOGGLE BUTTONS 🔥
+                            if (row.status === 'checked') {
+                                actionBtn += `<button class="btn btn-sm btn-outline-warning text-dark shadow-sm ms-1" onclick="toggleTempStatus(${index}, 'draft')" title="Revert to Draft"><i class="fas fa-undo"></i></button>`;
+                            } else {
+                                actionBtn += `<button class="btn btn-sm btn-outline-info shadow-sm ms-1" onclick="toggleTempStatus(${index}, 'checked')" title="Mark as Checked"><i class="fas fa-check"></i></button>`;
+                            }
+                        }
+
+                        // Prepare Clickable Links
+                        let currentMonth = $('#filter_month').val();
+                        let aLink = formatAttLink(row.absent, 'A', row.employee_id, currentMonth, row.name);
+                        let hdLink = formatAttLink(row.hd, 'HD', row.employee_id, currentMonth, row.name);
+                        let lLink = formatAttLink(row.l, 'L', row.employee_id, currentMonth, row.name);
+                        let slLink = formatAttLink(row.sl, 'SL', row.employee_id, currentMonth, row.name);
+                        let edLink = formatAttLink(row.ed, 'ED', row.employee_id, currentMonth, row.name);
+                        let svLink = formatFinLink(row.sv_amount, 'sv', row.employee_id, currentMonth, row.name);
+                        let taLink = formatFinLink(row.ta, 'ta', row.employee_id, currentMonth, row.name);
+                        let incLink = formatFinLink(row.incentive, 'inc', row.employee_id, currentMonth, row.name);
+                        let loanLink = formatFinLink(row.loan_cut, 'loan', row.employee_id, currentMonth, row.name);
+
+                        // Desktop Table Row
                         html += `<tr>
                             <td>${row.emp_code}</td>
                             <td class="text-start fw-bold text-dark text-truncate" style="max-width: 140px;" title="${row.name}">${row.name}</td>
                             <td class="text-success fw-bold" title="Payable Days">${row.payable_days}</td>
-                            <td class="text-danger">${row.absent}</td>
-                            <td class="text-warning">${row.hd}</td>
-                            <td class="text-secondary">${row.l}</td>
-                            <td class="text-primary">${row.sl}</td>
-                            <td class="text-dark">${row.ed}</td>
-                            <td>${row.actual_salary}</td><td class="text-success fw-bold">${row.sv_amount}</td><td class="text-info">${row.incentive}</td>
-                            <td class="text-danger">${row.loan_cut}</td><td>${row.ta}</td><td class="fw-bold text-primary fs-6">${row.payable}</td>
-                            <td><span class="badge bg-${badge}">${row.status.toUpperCase()}</span></td><td>${actionBtn}</td>
+                            <td class="text-danger">${aLink}</td>
+                            <td class="text-warning">${hdLink}</td>
+                            <td class="text-secondary">${lLink}</td>
+                            <td class="text-primary">${slLink}</td>
+                            <td class="text-dark">${edLink}</td>
+                            <td>${row.actual_salary}</td>
+                            <td class="text-success fw-bold">${svLink}</td>
+                            <td class="text-info">${incLink}</td>
+                            <td class="text-danger">${loanLink}</td>
+                            <td>${taLink}</td>
+                            <td class="fw-bold text-primary fs-6">${row.payable}</td>
+                            <td><span class="badge bg-${badgeClass}">${statusText}</span></td>
+                            <td>${actionBtn}</td>
                         </tr>`;
 
                         // Mobile Card UI (Stats row me sab dikhana)
                         mobileHtml += `
                         <div class="col-12">
-                            <div class="card border-0 shadow-sm p-3 border-start border-4 border-${badge === 'warning text-dark' ? 'warning' : badge}">
+                            <div class="card border-0 shadow-sm p-3 border-start border-4 border-${badgeClass === 'warning text-dark' ? 'warning' : badgeClass}">
                                 <div class="d-flex justify-content-between border-bottom pb-2 mb-2">
                                     <div><span class="fw-bold text-primary">${row.name}</span> <br><small class="text-muted">${row.emp_code}</small></div>
-                                    <div class="text-end"><span class="badge bg-${badge}">${row.status.toUpperCase()}</span><br><h6 class="fw-bold mt-1 mb-0 text-dark">₹${row.payable}</h6></div>
+                                    <div class="text-end"><span class="badge bg-${badgeClass}">${row.status.toUpperCase()}</span><br><h6 class="fw-bold mt-1 mb-0 text-dark">₹${row.payable}</h6></div>
                                 </div>
                                 <div class="row text-center mb-2" style="font-size:11px;">
                                     <div class="col-2" title="Payable Days"><strong>P:</strong> <span class="text-success">${row.payable_days}</span></div>
-                                    <div class="col-2"><strong>A:</strong> <span class="text-danger">${row.absent}</span></div>
-                                    <div class="col-2"><strong>HD:</strong> <span class="text-warning">${row.hd}</span></div>
-                                    <div class="col-2"><strong>L:</strong> <span class="text-secondary">${row.l}</span></div>
-                                    <div class="col-2"><strong>SL:</strong> <span class="text-primary">${row.sl}</span></div>
-                                    <div class="col-2"><strong>ED:</strong> <span class="text-dark">${row.ed}</span></div>
+                                    <div class="col-2"><strong>A:</strong> <span class="text-danger">${aLink}</span></div>
+                                    <div class="col-2"><strong>HD:</strong> <span class="text-warning">${hdLink}</span></div>
+                                    <div class="col-2"><strong>L:</strong> <span class="text-secondary">${lLink}</span></div>
+                                    <div class="col-2"><strong>SL:</strong> <span class="text-primary">${slLink}</span></div>
+                                    <div class="col-2"><strong>ED:</strong> <span class="text-dark">${edLink}</span></div>
                                 </div>
                                 <div class="text-end">${actionBtn}</div>
                             </div>
@@ -831,7 +1133,12 @@
                     .sl) * 0.5);
                 let regDays = 30 - dedDays;
                 if (regDays < 0) regDays = 0;
-                $('#disp_payable_days').text(d.payable_days || 0);
+              // Toggle aur input ko reset karna
+$('#toggle_ed').prop('checked', false);
+$('#input_ed_days').addClass('d-none').val('');
+
+// Base days ko memory me save karke display karna
+$('#disp_payable_days').data('base-days', d.payable_days || 0).text(d.payable_days || 0);
                 $('#calc_actual_salary').text(d.actual_salary);
 
                 $('#input_fine_amount').val(d.fine);
@@ -897,6 +1204,9 @@
                 let netPayable = Math.round((actual - totalDeductions) + ta + svAmount + incentiveAmount);
                 if (netPayable < 0) netPayable = 0;
 
+                // 👇 YAHAN PAR WO NAYI LINE ADD KI HAI 👇
+                $('#calc_actual_salary').text(actual); 
+
                 $('#summary_actual').text(actual.toFixed(2));
                 $('#summary_deductions').text(totalDeductions.toFixed(2));
                 $('#summary_ta').text(ta.toFixed(2));
@@ -916,6 +1226,31 @@
                     recalculateNet();
                 }
             });
+
+            // 🌟 REWARD PAID DAYS TOGGLE & CALCULATION 🌟
+            $('#toggle_ed').change(function() {
+                if ($(this).is(':checked')) {
+                    $('#input_ed_days').removeClass('d-none').focus();
+                } else {
+                    $('#input_ed_days').addClass('d-none').val('');
+                    updateRewardDays();
+                }
+            });
+
+            $('#input_ed_days').on('input', updateRewardDays);
+
+            function updateRewardDays() {
+                // Base days ko memory se nikal kar naye reward days jodna
+                let baseDays = parseFloat($('#disp_payable_days').data('base-days')) || 0;
+                let reward = parseFloat($('#input_ed_days').val()) || 0;
+                
+                let newPayableDays = baseDays + reward;
+                
+                // Naye days display karna aur Net Salary wapas calculate karna
+                $('#disp_payable_days').text(newPayableDays.toFixed(2));
+                recalculateNet();
+            }
+
             $('#toggle_incentive').change(function() {
                 if ($(this).is(':checked')) {
                     $('#incentive_input_area').removeClass('d-none');
@@ -989,6 +1324,7 @@
                     d.incentive = $('#toggle_incentive').is(':checked') ? (parseFloat($(
                         '#input_incentive_amount').val()) || 0) : 0;
                     d.payable = parseFloat($('#summary_net_payable').text());
+                    d.status = 'checked'; // 🔥 Modal update hone par automatically checked
                     renderTempTable();
                     $('#wizardModal').modal('hide');
                     Swal.fire({
@@ -1052,46 +1388,39 @@
                     { data: 'emp_code' }, 
                     { data: 'name', className: 'fw-bold text-primary text-truncate', render: function(data) { return `<div style="max-width: 140px; overflow: hidden; text-overflow: ellipsis;" title="${data}">${data}</div>`; } }, 
                     { data: 'payable_days', className: 'text-success fw-bold' }, 
-                    { data: 'absent', className: 'text-danger fw-bold' },
-                    { data: 'hd', className: 'text-warning fw-bold' },
-                    { data: 'l', className: 'text-secondary fw-bold' },
-                    { data: 'sl', className: 'text-primary fw-bold' },
-                    { data: 'ed', className: 'text-dark fw-bold' },
+                    { data: 'absent', className: 'text-danger fw-bold', render: function(data, type, row) { return formatAttLink(data, 'A', row.employee_id, row.month_raw, row.name); } },
+                    { data: 'hd', className: 'text-warning fw-bold', render: function(data, type, row) { return formatAttLink(data, 'HD', row.employee_id, row.month_raw, row.name); } },
+                    { data: 'l', className: 'text-secondary fw-bold', render: function(data, type, row) { return formatAttLink(data, 'L', row.employee_id, row.month_raw, row.name); } },
+                    { data: 'sl', className: 'text-primary fw-bold', render: function(data, type, row) { return formatAttLink(data, 'SL', row.employee_id, row.month_raw, row.name); } },
+                    { data: 'ed', className: 'text-dark fw-bold', render: function(data, type, row) { return formatAttLink(data, 'ED', row.employee_id, row.month_raw, row.name); } },
                     { data: 'actual', className: 'text-end' }, 
-                    { data: 'sv_amount', className: 'text-end text-success fw-bold' },
-                   
-                    {
-                        data: 'loan',
-                        className: 'text-end text-danger fw-bold'
-                    }, {
-                        data: 'loan_bal',
-                        className: 'text-end text-danger fw-bold'
-                    },
+                   { data: 'sv_amount', className: 'text-end text-success fw-bold', render: function(data, type, row) { return formatFinLink(data, 'sv', row.employee_id, row.month_raw, row.name); } },
+                    { data: 'loan', className: 'text-end text-danger fw-bold', render: function(data, type, row) { return formatFinLink(data, 'loan', row.employee_id, row.month_raw, row.name); } },
+                    { data: 'loan_bal', className: 'text-end text-danger fw-bold' },
                     {
                         data: 'payable',
                         className: 'text-end text-primary fs-6 fw-bold'
                     },
-                    {
-                        data: 'status',
-                        className: 'text-center',
-                        render: function(data) {
-                            let badge = data === 'active' || data === 'paid' ? 'bg-success' :
-                                'bg-warning text-dark';
-                            return `<span class="badge ${badge}">${data.toUpperCase()}</span>`;
+                    { data: 'status', className: 'text-center', render: function(data) { 
+                        let badge = 'secondary';
+                        if (data === 'active' || data === 'paid') badge = 'success';
+                        else if (data === 'pending') badge = 'warning text-dark';
+                        else if (data === 'checked') badge = 'info text-dark';
+                        return `<span class="badge bg-${badge}">${(data || 'Unknown').toUpperCase()}</span>`; 
+                    } },
+                   { data: 'id', orderable: false, className: 'text-center', render: function(data, type, row) { 
+                        let printBtn = `<a href="/admin/salaries/${data}/print-slip" target="_blank" class="btn btn-sm btn-warning text-dark"><i class="fas fa-print"></i></a>`;
+                        let editBtn = `<button type="button" class="btn btn-sm btn-outline-primary ms-1" onclick="editSavedSalary(${data})" title="Edit"><i class="fas fa-edit"></i></button>`;
+                        
+                        let toggleBtn = '';
+                        if (row.status === 'checked') {
+                            toggleBtn = `<button type="button" class="btn btn-sm btn-outline-warning text-dark ms-1" onclick="toggleDbRecordStatus(${data})" title="Revert to Draft"><i class="fas fa-undo"></i></button>`;
+                        } else if (row.status === 'pending' || row.status === 'draft') {
+                            toggleBtn = `<button type="button" class="btn btn-sm btn-outline-info ms-1" onclick="toggleDbRecordStatus(${data})" title="Mark as Checked"><i class="fas fa-check"></i></button>`;
                         }
-                    },
-                    {
-                        data: 'id',
-                        orderable: false,
-                        className: 'text-center',
-                        render: function(data) {
-                            let printBtn =
-                                `<a href="/admin/salaries/${data}/print-slip" target="_blank" class="btn btn-sm btn-warning text-dark"><i class="fas fa-print"></i></a>`;
-                            let editBtn =
-                                `<button type="button" class="btn btn-sm btn-outline-primary ms-1" onclick="editSavedSalary(${data})" title="Edit"><i class="fas fa-edit"></i></button>`;
-                            return printBtn + editBtn;
-                        }
-                    }
+
+                        return printBtn + editBtn + toggleBtn; 
+                    }}
                 ],
                 drawCallback: function(settings) {
                     $('#selectAllDesktop').prop('checked', false);
@@ -1108,29 +1437,34 @@
                             '<div class="col-12 text-center text-danger py-3">No saved records found.</div>';
                     } else {
                         rows.each(function(row) {
-                            let badge = row.status === 'active' || row.status === 'paid' ?
-                                'success' : 'warning text-dark';
-                            let printBtn =
-                                `<a href="/admin/salaries/${row.id}/print-slip" target="_blank" class="btn btn-sm btn-warning text-dark"><i class="fas fa-print"></i></a>`;
-                            let editBtn =
-                                `<button type="button" class="btn btn-sm btn-outline-primary ms-1" onclick="editSavedSalary(${row.id})" title="Edit"><i class="fas fa-edit"></i></button>`;
+                            let badge = row.status === 'active' || row.status === 'paid' ? 'success' : 'warning text-dark';
+                            let printBtn = `<a href="/admin/salaries/${row.id}/print-slip" target="_blank" class="btn btn-sm btn-warning text-dark"><i class="fas fa-print"></i></a>`;
+                            let editBtn = `<button type="button" class="btn btn-sm btn-outline-primary ms-1" onclick="editSavedSalary(${row.id})" title="Edit"><i class="fas fa-edit"></i></button>`;
+                            let checkBtn = (row.status === 'pending' || row.status === 'draft') ? `<button type="button" class="btn btn-sm btn-outline-info ms-1" onclick="markDbRecordAsChecked(${row.id})" title="Mark as Checked"><i class="fas fa-check"></i></button>` : '';
+
+                            // Create links dynamically for Datatable mobile view
+                            let aLink = formatAttLink(row.absent, 'A', row.employee_id, row.month_raw, row.name);
+                            let hdLink = formatAttLink(row.hd, 'HD', row.employee_id, row.month_raw, row.name);
+                            let lLink = formatAttLink(row.l, 'L', row.employee_id, row.month_raw, row.name);
+                            let slLink = formatAttLink(row.sl, 'SL', row.employee_id, row.month_raw, row.name);
+                            let edLink = formatAttLink(row.ed, 'ED', row.employee_id, row.month_raw, row.name);
 
                             mobileHtml += `
                             <div class="col-12">
                                 <div class="card border-0 shadow-sm p-3 border-start border-4 border-${badge === 'warning text-dark' ? 'warning' : badge}">
                                     <div class="d-flex justify-content-between border-bottom pb-2 mb-2">
                                         <div><span class="fw-bold text-primary">${row.name}</span> <br><small class="text-muted">${row.emp_code}</small></div>
-                                        <div class="text-end"><span class="badge bg-${badge}">${row.status.toUpperCase()}</span><br><h6 class="fw-bold mt-1 mb-0 text-dark">₹${row.payable}</h6></div>
+                                        <div class="text-end"><span class="badge bg-${badge}">${(row.status || 'Unknown').toUpperCase()}</span><br><h6 class="fw-bold mt-1 mb-0 text-dark">₹${row.payable}</h6></div>
                                     </div>
                                     <div class="row text-center mb-2" style="font-size:11px;">
                                         <div class="col-2" title="Payable Days"><strong>P:</strong> <span class="text-success">${row.payable_days}</span></div>
-                                        <div class="col-2"><strong>A:</strong> <span class="text-danger">${row.absent}</span></div>
-                                        <div class="col-2"><strong>HD:</strong> <span class="text-warning">${row.hd}</span></div>
-                                        <div class="col-2"><strong>L:</strong> <span class="text-secondary">${row.l}</span></div>
-                                        <div class="col-2"><strong>SL:</strong> <span class="text-primary">${row.sl}</span></div>
-                                        <div class="col-2"><strong>ED:</strong> <span class="text-dark">${row.ed}</span></div>
+                                        <div class="col-2"><strong>A:</strong> <span class="text-danger">${aLink}</span></div>
+                                        <div class="col-2"><strong>HD:</strong> <span class="text-warning">${hdLink}</span></div>
+                                        <div class="col-2"><strong>L:</strong> <span class="text-secondary">${lLink}</span></div>
+                                        <div class="col-2"><strong>SL:</strong> <span class="text-primary">${slLink}</span></div>
+                                        <div class="col-2"><strong>ED:</strong> <span class="text-dark">${edLink}</span></div>
                                     </div>
-                                    <div class="text-end">${printBtn} ${editBtn}</div>
+                                    <div class="text-end">${printBtn} ${editBtn} ${checkBtn}</div>
                                 </div>
                             </div>`;
                         });
@@ -1166,6 +1500,220 @@
                 }), '_blank');
             });
 
+            // 🌟 NAYA: TEMP ROW KO CHECKED MARK KARNA (Bina DB Call ke, sirf Frontend Update)
+            window.markRowAsChecked = function(index) {
+                masterSalaryData[index].status = 'checked';
+                renderTempTable();
+                Swal.fire({ icon: 'success', title: 'Marked as Checked', timer: 1000, showConfirmButton: false });
+            };
+
+           // 🌟 NAYA: DB RECORD STATUS TOGGLE (API Call)
+            window.toggleDbRecordStatus = function(id) {
+                $.ajax({
+                    url: '/api/v1/salaries/toggle-checked/' + id,
+                    type: 'POST',
+                    headers: { 'Authorization': 'Bearer ' + adminToken },
+                    success: function(res) {
+                        $('#btnInitiateCalculation').click(); // Refresh Temp list
+                        if($.fn.DataTable.isDataTable('#salariesTable')) $('#salariesTable').DataTable().draw(false); // Refresh DB list without losing page
+                        Swal.fire({ icon: 'success', title: res.message, timer: 1000, showConfirmButton: false });
+                    }
+                });
+            };
+
+            // 🌟 NAYA: WIZARD UPDATE HONE PAR AUTO CHECKED MARK KARNA (handleModalUpdate me change)
+            // Aapne handleModalUpdate function me jahan update query call hoti hai, 
+            // wahan success response ke baad status update karana zaroori nahi, kyonki API se khud ho jayega.
+            // Temp wale me manually karna hoga:
+
+            // ==============================================================
+            // 🌟 STEP 5: NESTED VIEW LOGIC FOR SV & TA 🌟
+            // ==============================================================
+
+            // 1. SITE VISIT EXACT VIEW
+            window.viewNestedVisit = function(id) {
+                // API Call for Site Visit Detail
+                $.get(`/api/v1/site-visits/${id}`, function(res) {
+                    let d = res.data;
+                    $('#sv_v_emp').text(d.employee ? d.employee.full_name : 'N/A');
+                    $('#sv_v_phase').text(d.phase ? d.phase.phase_name : 'N/A');
+                    $('#sv_v_datetime').text(`${d.visit_date} ${d.visit_time || ''}`);
+                    $('#sv_v_contact').html((d.customer_name ? d.customer_name : 'N/A') + '<br><small>' + d.customer_contact_number + '</small>');
+                    $('#sv_v_status').html(`<span class="badge bg-${d.status === 'active' ? 'success' : (d.status==='pending'?'warning':'danger')}">${d.status.toUpperCase()}</span>`);
+                    $('#sv_v_desc').text(d.description || 'N/A');
+                    $('#sv_v_remarks').text(d.remarks || 'No remarks provided.');
+
+                    let imgHtml = '';
+                    if (d.images && d.images.length > 0) {
+                        d.images.forEach(i => {
+                            let path = '/' + i.media_path;
+                            let isPdf = path.includes('.pdf');
+                            let src = isPdf ? 'https://upload.wikimedia.org/wikipedia/commons/8/87/PDF_file_icon.svg' : path;
+                            imgHtml += `<a href="${path}" target="_blank"><img src="${src}" class="border rounded p-1 shadow-sm" style="width: 80px; height: 80px; object-fit: cover;"></a>`;
+                        });
+                    } else { 
+                        imgHtml = '<small class="text-muted">No images attached.</small>'; 
+                    }
+                    $('#sv_v_images').html(imgHtml);
+                    
+                    $('#nestedSVModal').modal('show');
+                });
+            };
+
+            // 2. TA EXACT VIEW
+            window.viewNestedTA = function(id) {
+                $('#nestedTABody').html('<div class="text-center py-5"><i class="fas fa-spinner fa-spin fa-2x text-primary"></i><p class="mt-2 text-muted">Loading TA Details...</p></div>');
+                $('#nestedTAModal').modal('show');
+                
+                // API Call for TA Partial View
+                $.get(`/api/v1/travel-allowances/${id}`, function(res) {
+                    $('#nestedTABody').html(res.html);
+                });
+            };
+
+           // 🌟 BOOTSTRAP BUG FIX: KEEP BACKGROUND MODAL SCROLLABLE 🌟
+            $('#nestedSVModal, #nestedTAModal').on('hidden.bs.modal', function () {
+                if ($('#financialDetailsModal').hasClass('show')) { $('body').addClass('modal-open'); }
+            });
+            $('#leaveReasonModal').on('hidden.bs.modal', function () {
+                if ($('#attendanceDatesModal').hasClass('show')) { $('body').addClass('modal-open'); }
+            });
+
+            // 🌟 1. SELECT ALL LOGIC 🌟
+            window.selectAllVisible = function() {
+                let anyUnchecked = $('.row-checkbox:visible:not(:checked)').length > 0;
+                $('.row-checkbox:visible').prop('checked', anyUnchecked);
+                toggleFloatingBar();
+            };
+
+            // 🌟 2. TOGGLE FLOATING BAR 🌟
+            function toggleFloatingBar() {
+                let count = $('.row-checkbox:checked').length;
+                if(count > 0) {
+                    $('#floatingSelectedCount').text(count);
+                    $('#bulkActionBtns').css('display', 'flex');
+                } else {
+                    $('#bulkActionBtns').hide();
+                }
+            }
+            $(document).on('change', '.row-checkbox', toggleFloatingBar);
+
+            // 🌟 3. EXECUTE BULK DELETE 🌟
+            window.executeBulkDelete = function() {
+                let ids = [];
+                $('.row-checkbox:checked').each(function() {
+                    let val = $(this).val();
+                    if(val && val !== 'on') ids.push(val); // only take actual IDs
+                });
+
+                if(ids.length === 0) return;
+
+                Swal.fire({
+                    title: 'Delete Selected Salaries?',
+                    text: 'This action cannot be undone!',
+                    icon: 'warning', showCancelButton: true,
+                    confirmButtonColor: '#dc3545', confirmButtonText: 'Yes, Delete!'
+                }).then((result) => {
+                    if (result.isConfirmed) {
+                        Swal.fire({ title: 'Deleting...', allowOutsideClick: false, didOpen: () => { Swal.showLoading(); }});
+                        $.ajax({
+                            url: '/api/v1/salaries/bulk-delete',
+                            type: 'POST',
+                            headers: { 'Authorization': 'Bearer ' + adminToken },
+                            data: { ids: ids },
+                            success: function(res) {
+                                $('#bulkActionBtns').hide();
+                                Swal.fire('Deleted!', res.message, 'success');
+                                // Refresh both tables
+                                $('#btnInitiateCalculation').click(); // Reload temp if active
+                                if($.fn.DataTable.isDataTable('#salariesTable')) $('#salariesTable').DataTable().draw();
+                            }
+                        });
+                    }
+                });
+            };
+
+            // 🌟 1. TOGGLE STATUS API CALL (Draft <-> Checked) 🌟
+            window.toggleTempStatus = function(index, newStatus) {
+                let row = masterSalaryData[index];
+                
+                Swal.fire({ title: 'Updating...', allowOutsideClick: false, didOpen: () => { Swal.showLoading(); }});
+                
+                $.ajax({
+                    url: '/api/v1/salaries/toggle-single-status',
+                    type: 'POST',
+                    headers: { 'Authorization': 'Bearer ' + adminToken },
+                    data: {
+                        salary_data: row,
+                        month: $('#filter_month').val(),
+                        status: newStatus
+                    },
+                    success: function(res) {
+                        // Frontend array update
+                        masterSalaryData[index].status = newStatus;
+                        masterSalaryData[index].is_saved = true;
+                        masterSalaryData[index].db_id = res.db_id;
+                        renderTempTable(); // UI Refresh
+                        if($.fn.DataTable.isDataTable('#salariesTable')) $('#salariesTable').DataTable().draw(false);
+                        Swal.fire({ icon: 'success', title: res.message, timer: 1000, showConfirmButton: false });
+                    },
+                    error: function(err) {
+                        Swal.fire('Error', 'Failed to update status', 'error');
+                    }
+                });
+            };
+
+            // 🌟 2. FLOATING BAR: SELECT ALL & TOGGLE 🌟
+            window.selectAllVisible = function() {
+                let anyUnchecked = $('.row-checkbox:visible:not(:checked)').length > 0;
+                $('.row-checkbox:visible').prop('checked', anyUnchecked);
+                toggleFloatingBar();
+            };
+
+            function toggleFloatingBar() {
+                let count = $('.row-checkbox:checked').length;
+                if(count > 0) {
+                    $('#selectedCount').text(count);
+                    $('#bulkActionBtns').css('display', 'flex'); // Show floating bar
+                } else {
+                    $('#bulkActionBtns').hide(); // Hide floating bar
+                }
+            }
+            $(document).on('change', '.row-checkbox', toggleFloatingBar);
+
+            // 🌟 3. EXECUTE BULK DELETE 🌟
+            window.executeBulkDelete = function() {
+                let ids = [];
+                $('.row-checkbox:checked').each(function() {
+                    let val = $(this).val();
+                    if(val && val !== 'on') ids.push(val);
+                });
+
+                if(ids.length === 0) return;
+
+                Swal.fire({
+                    title: 'Delete Selected Salaries?',
+                    text: 'This will revert deductions. Cannot be undone!',
+                    icon: 'warning', showCancelButton: true,
+                    confirmButtonColor: '#dc3545', confirmButtonText: 'Yes, Delete!'
+                }).then((result) => {
+                    if (result.isConfirmed) {
+                        Swal.fire({ title: 'Deleting...', allowOutsideClick: false, didOpen: () => { Swal.showLoading(); }});
+                        $.ajax({
+                            url: '/api/v1/salaries/bulk-delete',
+                            type: 'POST',
+                            headers: { 'Authorization': 'Bearer ' + adminToken },
+                            data: { ids: ids },
+                            success: function(res) {
+                                $('#bulkActionBtns').hide();
+                                Swal.fire('Deleted!', res.message, 'success');
+                                $('#btnInitiateCalculation').click(); // Reload temp
+                                if($.fn.DataTable.isDataTable('#salariesTable')) $('#salariesTable').DataTable().draw();
+                            }
+                        });
+                    }
+                });
+            };
 
         });
     </script>

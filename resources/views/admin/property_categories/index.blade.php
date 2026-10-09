@@ -28,7 +28,7 @@
                         <tr>
                             <th width="5%"><input type="checkbox" id="selectAll"></th>
                             <th>Category Name</th>
-                            <th>Property Type</th>
+                            <th>Property Type & Company</th>
                             <th>Phase (Branch)</th>
                             <th>Status</th>
                             <th width="15%">Actions</th>
@@ -192,10 +192,16 @@
                     {
                         data: 'category_name'
                     },
-                    {
-                        data: 'property_type.type_name',
-                        defaultContent: 'N/A'
-                    },
+                   {
+    data: 'property_type',
+    render: function(data, type, row) {
+        let typeName = data ? data.type_name : 'N/A';
+        let companyName = row.company ? row.company.company_name : 'N/A';
+        
+        return `<span class="fw-medium">${typeName}</span><br>
+                <small class="text-muted"><i class="fas fa-building me-1"></i> ${companyName}</small>`;
+    }
+},
                     {
                         data: 'property_type',
                         render: function(data, type, row) {
@@ -259,7 +265,11 @@
                             `<button type="button" class="btn btn-sm btn-info me-1 text-white" onclick="editRow(this)" data-row="${rowDataStr}"><i class="fas fa-edit"></i></button>`;
 
                         mobileHtml +=
-                            `<div class="card shadow-sm border-0 mb-3"><div class="card-body"><div class="d-flex justify-content-between align-items-start mb-2"><div class="d-flex align-items-center gap-2"><input type="checkbox" class="mobile-row-checkbox form-check-input mt-0" value="${row.id}" style="width: 1.2rem; height: 1.2rem;"><h6 class="mb-0 fw-bold">${row.category_name}</h6></div><span class="badge ${row.status === 'active' ? 'bg-success' : (row.status === 'pending' ? 'bg-warning' : 'bg-danger')}">${row.status.toUpperCase()}</span></div><div class="text-muted small mb-3"><i class="fas fa-tags me-1"></i> Type: ${typeName} <br><i class="fas fa-building me-1"></i> Phase: ${phaseName} (${branchName})</div><div class="d-flex justify-content-end border-top pt-2">${buttons}</div></div></div>`;
+                            `<div class="card shadow-sm border-0 mb-3"><div class="card-body"><div class="d-flex justify-content-between align-items-start mb-2"><div class="d-flex align-items-center gap-2"><input type="checkbox" class="mobile-row-checkbox form-check-input mt-0" value="${row.id}" style="width: 1.2rem; height: 1.2rem;"><h6 class="mb-0 fw-bold">${row.category_name}</h6></div><span class="badge ${row.status === 'active' ? 'bg-success' : (row.status === 'pending' ? 'bg-warning' : 'bg-danger')}">${row.status.toUpperCase()}</span></div><div class="text-muted small mb-3">
+    <span class="fw-medium text-dark"><i class="fas fa-tags me-1 text-primary"></i> ${typeName}</span><br>
+    <i class="fas fa-building me-1 text-secondary"></i> ${row.company ? row.company.company_name : 'N/A'}<br>
+    <i class="fas fa-map-marker-alt me-1 text-secondary mt-1"></i> Phase: ${phaseName} (${branchName})
+</div><div class="d-flex justify-content-end border-top pt-2">${buttons}</div></div></div>`;
                     });
                     $('#mobileCardsContainer').html(mobileHtml);
                     if (typeof window.applyPermissions === 'function') window.applyPermissions();
@@ -442,30 +452,49 @@
                 }
             });
         }
-        // API Fetch Functions
-        function loadProjects(branchIdsArray, compIdsArray) {
-            let options = '';
-            let requests = branchIdsArray.map(id => {
-                let apiParam = id.startsWith('HO_') ? 'null' : id;
-                return new Promise((resolve) => {
-                    $.get(`/api/v1/projects/get-by-branch/${apiParam}`, function(res) {
-                        resolve(res.data || []);
-                    }).fail(function() {
-                        resolve([]);
-                    });
-                });
-            });
 
-            Promise.all(requests).then(function(results) {
-                results.forEach(projArray => {
-                    projArray.forEach(p => {
-                        options += `<option value="${p.id}">${p.project_name}</option>`;
-                    });
-                });
-                $('#project_id').html(options).trigger('change');
-                cacheAllPhases(compIdsArray);
-            });
+       function loadProjects(branchIdsArray, compIdsArray) {
+    let options = '';
+    let requests = branchIdsArray.map(id => {
+        let apiParam = '';
+        let specificCompanyId = '';
+
+        if (id.startsWith('HO_')) {
+            apiParam = 'null';
+            specificCompanyId = id.split('_')[1]; // HO_ ke baad wali Company ID nikal li
+        } else {
+            apiParam = id;
+            specificCompanyId = compIdsArray.length === 1 ? compIdsArray[0] : '';
         }
+
+        return new Promise((resolve) => {
+            $.ajax({
+                url: `/api/v1/projects/get-by-branch/${apiParam}`,
+                type: 'GET',
+                // 👇 Company ID add kar rahe hain yahan
+                data: specificCompanyId ? { company_id: specificCompanyId } : {},
+                success: function(res) {
+                    resolve(res.data || []);
+                },
+                error: function() {
+                    resolve([]);
+                }
+            });
+        });
+    });
+
+    Promise.all(requests).then(function(results) {
+        results.forEach(projArray => {
+            projArray.forEach(p => {
+                if(options.indexOf(`value="${p.id}"`) === -1) {
+                    options += `<option value="${p.id}">${p.project_name}</option>`;
+                }
+            });
+        });
+        $('#project_id').html(options).trigger('change');
+        cacheAllPhases(compIdsArray);
+    });
+}
 
         function filterAndLoadPhases(companyIdsArray, branchIdsArray, projectIdsArray) {
             let options = '';

@@ -21,8 +21,9 @@ Schedule::command('report:daily-calling')->timezone('Asia/Kolkata')->dailyAt('18
 Schedule::command('greetings:send-daily')->timezone('Asia/Kolkata')->dailyAt('00:00');
 Schedule::command('weeklyoff:reset')->dailyAt('00:01');
 Schedule::command('penalties:calculate')->daily();
-Schedule::command('report:whatsapp-daily')->dailyAt('18:15')->timezone('Asia/Kolkata');
-// Schedule::command('report:send-ceo-summary')
+Schedule::command('task:revoke-5pm')->dailyAt('17:00');
+// Schedule::command('report:whatsapp-daily')->dailyAt('18:15')->timezone('Asia/Kolkata');
+// // Schedule::command('report:send-ceo-summary')
 //              ->timezone('Asia/Kolkata') // India timezone set karein
 //              ->dailyAt('18:15');
 Schedule::command('report:send-ceo-summary')->dailyAt('18:15');

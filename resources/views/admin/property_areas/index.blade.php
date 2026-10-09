@@ -23,7 +23,7 @@
                     <tr>
                         <th width="5%"><input type="checkbox" id="selectAll"></th>
                         <th>Area Details</th>
-                        <th>Project</th>
+                        <th>Company & Project</th>
                             <th>Category</th>
                         <th>Type & Phase</th>
                         <th>Status</th>
@@ -164,7 +164,16 @@
                 { data: 'id', orderable: false, searchable: false, render: data => `<input type="checkbox" class="row-checkbox" value="${data}">` },
                 { data: 'area_name', render: (data, type, row) => `<span class="fw-bold">${data}</span> <span class="badge bg-light text-dark">${row.measurement_unit}</span>` },
                // 👈 Project Column Add Kiya
-                { data: 'project', render: function(data) { return data ? `<span class="fw-bold text-info">${data.project_name}</span>` : 'N/A'; } },
+              { 
+    data: 'project', 
+    render: function(data, type, row) { 
+        let projectName = data ? data.project_name : 'N/A';
+        let companyName = row.company ? row.company.company_name : 'N/A';
+        
+        return `<span class="fw-bold text-info">${projectName}</span><br>
+                <small class="text-muted"><i class="fas fa-building me-1"></i> ${companyName}</small>`; 
+    } 
+},
 
                 { data: 'category.category_name', defaultContent: 'N/A' },
                 { 
@@ -213,7 +222,9 @@
                     }
                     if (isGod || perms.includes('p_area_edit')) buttons += `<button type="button" class="btn btn-sm btn-info me-1 text-white" onclick="editRow(this)" data-row="${rowDataStr}"><i class="fas fa-edit"></i></button>`;
                     
-                  mobileHtml += `<div class="card shadow-sm border-0 mb-3"><div class="card-body"><div class="d-flex justify-content-between align-items-start mb-2"><div class="d-flex align-items-center gap-2"><input type="checkbox" class="mobile-row-checkbox form-check-input mt-0" value="${row.id}" style="width: 1.2rem; height: 1.2rem;"><h6 class="mb-0 fw-bold">${row.area_name} <span class="badge bg-light text-dark border">${row.measurement_unit}</span></h6></div><span class="badge ${row.status === 'active' ? 'bg-success' : (row.status === 'pending' ? 'bg-warning' : 'bg-danger')}">${row.status.toUpperCase()}</span></div><div class="text-muted small mb-3"><i class="fas fa-building me-1 text-info"></i> Project: ${projName}<br><i class="fas fa-list me-1"></i> Cat: ${catName} <br><i class="fas fa-tags me-1"></i> Type: ${typeName} <br><i class="fas fa-building me-1"></i> Phase: ${phaseName} (${branchName})</div><div class="d-flex justify-content-end border-top pt-2">${buttons}</div></div></div>`;
+                  mobileHtml += `<div class="card shadow-sm border-0 mb-3"><div class="card-body"><div class="d-flex justify-content-between align-items-start mb-2"><div class="d-flex align-items-center gap-2"><input type="checkbox" class="mobile-row-checkbox form-check-input mt-0" value="${row.id}" style="width: 1.2rem; height: 1.2rem;"><h6 class="mb-0 fw-bold">${row.area_name} <span class="badge bg-light text-dark border">${row.measurement_unit}</span></h6></div><span class="badge ${row.status === 'active' ? 'bg-success' : (row.status === 'pending' ? 'bg-warning' : 'bg-danger')}">${row.status.toUpperCase()}</span></div><div class="text-muted small mb-3">
+    <span class="fw-bold text-info"><i class="fas fa-building me-1"></i> ${projName}</span><br>
+    <i class="fas fa-building me-1 text-secondary"></i> ${row.company ? row.company.company_name : 'N/A'}<br><div class="d-flex justify-content-end border-top pt-2">${buttons}</div></div></div>`;
                 });
                 $('#mobileCardsContainer').html(mobileHtml);
                 if(typeof window.applyPermissions === 'function') window.applyPermissions();
@@ -322,26 +333,47 @@ $('.calc-area').on('input', function() {
 
     function cacheAllPhases(cIds) { $.get('/api/v1/phases', function(res) { if(res.success && res.data) { allPhasesData = res.data; filterAndLoadPhases(cIds, $('#branch_id').val() || []); } }); }
    function loadProjects(branchIdsArray, compIdsArray) {
-        let options = '';
-        let requests = branchIdsArray.map(id => {
-            let apiParam = id.startsWith('HO_') ? 'null' : id;
-            return new Promise((resolve) => {
-                $.get(`/api/v1/projects/get-by-branch/${apiParam}`, function(res) {
-                    resolve(res.data || []);
-                }).fail(function() { resolve([]); });
-            });
-        });
+    let options = '';
+    let requests = branchIdsArray.map(id => {
+        let apiParam = '';
+        let specificCompanyId = '';
 
-        Promise.all(requests).then(function(results) {
-            results.forEach(projArray => {
-                projArray.forEach(p => {
-                    options += `<option value="${p.id}">${p.project_name}</option>`;
-                });
+        if (id.startsWith('HO_')) {
+            apiParam = 'null';
+            specificCompanyId = id.split('_')[1]; // HO_ ke baad wali Company ID nikal li
+        } else {
+            apiParam = id;
+            specificCompanyId = compIdsArray.length === 1 ? compIdsArray[0] : '';
+        }
+
+        return new Promise((resolve) => {
+            $.ajax({
+                url: `/api/v1/projects/get-by-branch/${apiParam}`,
+                type: 'GET',
+                // 👇 Company ID add kar rahe hain yahan
+                data: specificCompanyId ? { company_id: specificCompanyId } : {},
+                success: function(res) {
+                    resolve(res.data || []);
+                },
+                error: function() {
+                    resolve([]);
+                }
             });
-            $('#project_id').html(options).trigger('change');
-            cacheAllPhases(compIdsArray); 
         });
-    }
+    });
+
+    Promise.all(requests).then(function(results) {
+        results.forEach(projArray => {
+            projArray.forEach(p => {
+                if(options.indexOf(`value="${p.id}"`) === -1) {
+                    options += `<option value="${p.id}">${p.project_name}</option>`;
+                }
+            });
+        });
+        $('#project_id').html(options).trigger('change');
+        cacheAllPhases(compIdsArray); 
+    });
+}
 
     function filterAndLoadPhases(companyIdsArray, branchIdsArray, projectIdsArray) {
         let options = '';

@@ -63,12 +63,17 @@
             border: 1px solid #dd6b20;
         }
 
-        /* 🔥 NAYA: LT Color */
         .bg-NA {
             background-color: transparent;
             color: #adb5bd;
             cursor: not-allowed;
             border: 1px dashed #adb5bd;
+        }
+
+        .bg-SL {
+            background-color: #e0e7ff;
+            color: #3730a3;
+            border: 1px solid #3730a3;
         }
 
         .emp-search-card {
@@ -101,25 +106,50 @@
             color: #d63384 !important;
         }
 
-        .bg-LT { background-color: #ffedd5; color: #dd6b20; border: 1px solid #dd6b20; }
-        
-        /* 🔥 NAYA: SL (Short Leave) Color 🔥 */
-        .bg-SL { background-color: #e0e7ff; color: #3730a3; border: 1px solid #3730a3; }
-
-        /* 🔥 NAYA: Desktop Sticky Matrix CSS 🔥 */
         @media (min-width: 1200px) {
-            .table-responsive { max-height: 70vh; overflow-y: auto; overflow-x: auto; }
-            #matrixThead th { position: sticky; top: 0; z-index: 10; border-bottom: 2px solid #D69E2E !important; }
-            
-            /* Sticky Header First 2 Columns */
-            #matrixThead th.sticky-col-1 { left: 0; z-index: 12; background-color: #1A365D; border-right: 1px solid rgba(255,255,255,0.2); }
-            #matrixThead th.sticky-col-2 { left: 40px; z-index: 12; background-color: #1A365D; border-right: 2px solid #D69E2E; }
-            
-            /* Sticky Body First 2 Columns */
-            #matrixTbody td.sticky-col-1 { position: sticky; left: 0; z-index: 9; background-color: #f8f9fa; border-right: 1px solid #dee2e6; }
-            #matrixTbody td.sticky-col-2 { position: sticky; left: 40px; z-index: 9; background-color: #f8f9fa; border-right: 2px solid #D69E2E; }
-        }
+            .table-responsive {
+                max-height: 70vh;
+                overflow-y: auto;
+                overflow-x: auto;
+            }
 
+            #matrixThead th {
+                position: sticky;
+                top: 0;
+                z-index: 10;
+                border-bottom: 2px solid #D69E2E !important;
+            }
+
+            #matrixThead th.sticky-col-1 {
+                left: 0;
+                z-index: 12;
+                background-color: #1A365D;
+                border-right: 1px solid rgba(255, 255, 255, 0.2);
+            }
+
+            #matrixThead th.sticky-col-2 {
+                left: 40px;
+                z-index: 12;
+                background-color: #1A365D;
+                border-right: 2px solid #D69E2E;
+            }
+
+            #matrixTbody td.sticky-col-1 {
+                position: sticky;
+                left: 0;
+                z-index: 9;
+                background-color: #f8f9fa;
+                border-right: 1px solid #dee2e6;
+            }
+
+            #matrixTbody td.sticky-col-2 {
+                position: sticky;
+                left: 40px;
+                z-index: 9;
+                background-color: #f8f9fa;
+                border-right: 2px solid #D69E2E;
+            }
+        }
     </style>
 
     <div class="container-fluid p-0">
@@ -205,7 +235,6 @@
             <div class="row g-3 d-xl-none" id="mobileViewContainer"></div>
         </div>
 
-        <!-- 🔥 NAYA: Correction Modal me LT option added 🔥 -->
         <div class="modal fade" id="correctionModal" tabindex="-1" aria-hidden="true">
             <div class="modal-dialog modal-dialog-centered">
                 <div class="modal-content border-0 shadow-lg" style="border-radius: 15px;">
@@ -231,32 +260,34 @@
                                         <span id="corr_sys_remark"></span></div>
                                 </div>
                                 <div class="row g-2 mt-2 border-top pt-2">
-                                    <div class="col-6">
-                                        <a id="corr_map_link_in" href="#" target="_blank"
+                                    <div class="col-6"><a id="corr_map_link_in" href="#" target="_blank"
                                             class="btn btn-sm btn-outline-success w-100 d-none"
                                             title="View Punch-In Location"><i class="fas fa-map-marker-alt"></i>
-                                            In-Loc</a>
-                                    </div>
-                                    <div class="col-6">
-                                        <a id="corr_map_link_out" href="#" target="_blank"
+                                            In-Loc</a></div>
+                                    <div class="col-6"><a id="corr_map_link_out" href="#" target="_blank"
                                             class="btn btn-sm btn-outline-danger w-100 d-none"
                                             title="View Punch-Out Location"><i class="fas fa-map-marker-alt"></i>
-                                            Out-Loc</a>
-                                    </div>
+                                            Out-Loc</a></div>
                                 </div>
                             </div>
 
                             <div class="mb-3">
                                 <label class="form-label small fw-bold text-muted">New Corrected Status</label>
-                                <select class="form-select form-select-sm fw-bold" id="corr_new_status" required>
-                                    <option value="P">Present (P)</option>
-                                    <option value="LT">Late In (LT)</option>
-                                    <option value="A">Absent (A)</option>
-                                    <option value="HD">Half Day (HD)</option>
-                                    <option value="L">Approved Leave (L)</option>
-                                    <option value="SL">Short Leave (SL)</option> <!-- 🔥 NAYA -->
-                                    <option value="WO">Weekly Off (WO)</option>
-                                </select>
+                                <div class="input-group input-group-sm">
+                                    <select class="form-select fw-bold" id="corr_new_status" required>
+                                        <option value="P">Present (P)</option>
+                                        <option value="LT">Late In (LT)</option>
+                                        <option value="A">Absent (A)</option>
+                                        <option value="HD">Half Day (HD)</option>
+                                        <option value="L">Approved Leave (L)</option>
+                                        <option value="SL">Short Leave (SL)</option>
+                                        <option value="WO">Weekly Off (WO)</option>
+                                    </select>
+                                    <button type="button" class="btn btn-info text-white fw-bold d-none"
+                                        id="btnViewDocument">
+                                        <i class="fas fa-file-alt me-1"></i> View Doc
+                                    </button>
+                                </div>
                             </div>
                             <div class="mb-3">
                                 <label class="form-label small fw-bold text-muted">Reason for Override <span
@@ -283,17 +314,21 @@
                     <form id="hrVerificationForm">
                         <div class="modal-body p-4 bg-light">
                             <input type="hidden" id="verify_attendance_id">
-                          <div class="row mb-3 align-items-center">
+                            <div class="row mb-3 align-items-center">
                                 <div class="col-md-12">
                                     <p class="mb-0 text-muted small fw-bold">EMPLOYEE DETAILS</p>
                                     <h5 class="fw-bold text-primary mb-0" id="verify_emp_name">Loading...</h5>
-                                    <p class="mb-0 text-dark small fw-bold"><i class="fas fa-clock text-muted"></i> Claimed In-Time: <span id="verify_date_time" class="text-danger"></span></p>
+                                    <p class="mb-0 text-dark small fw-bold"><i class="fas fa-clock text-muted"></i>
+                                        Claimed In-Time: <span id="verify_date_time" class="text-danger"></span></p>
                                 </div>
-                                <!-- 🔥 NAYA: Verification Modal me Location Buttons 🔥 -->
                                 <div class="col-12 mt-3 border-top pt-2">
                                     <div class="row g-2">
-                                        <div class="col-6"><a id="verify_map_link_in" href="#" target="_blank" class="btn btn-sm w-100 fw-bold"><i class="fas fa-map-marker-alt"></i> In-Loc</a></div>
-                                        <div class="col-6"><a id="verify_map_link_out" href="#" target="_blank" class="btn btn-sm w-100 fw-bold"><i class="fas fa-map-marker-alt"></i> Out-Loc</a></div>
+                                        <div class="col-6"><a id="verify_map_link_in" href="#" target="_blank"
+                                                class="btn btn-sm w-100 fw-bold"><i class="fas fa-map-marker-alt"></i>
+                                                In-Loc</a></div>
+                                        <div class="col-6"><a id="verify_map_link_out" href="#" target="_blank"
+                                                class="btn btn-sm w-100 fw-bold"><i class="fas fa-map-marker-alt"></i>
+                                                Out-Loc</a></div>
                                     </div>
                                 </div>
                             </div>
@@ -318,14 +353,15 @@
                                     </select>
                                 </div>
                                 <div class="col-md-4">
-                                    <label class="form-label small fw-bold text-dark">Final Attendance Status <span class="text-danger">*</span></label>
+                                    <label class="form-label small fw-bold text-dark">Final Attendance Status <span
+                                            class="text-danger">*</span></label>
                                     <select class="form-select border-primary fw-bold" id="verify_final_status" required>
                                         <option value="P">Present (P)</option>
                                         <option value="LT">Late In (LT)</option>
                                         <option value="HD">Half Day (HD)</option>
                                         <option value="A">Absent (A)</option>
                                         <option value="L">Leave (L)</option>
-                                        <option value="SL">Short Leave (SL)</option> <!-- 🔥 NAYA -->
+                                        <option value="SL">Short Leave (SL)</option>
                                     </select>
                                 </div>
                                 <div class="col-md-12">
@@ -341,6 +377,21 @@
                                     class="fas fa-save me-1"></i> Confirm & Update</button>
                         </div>
                     </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- 🔥 NAYA: DOCUMENT VIEWER MODAL -->
+        <div class="modal fade" id="documentViewModal" tabindex="-1" aria-hidden="true" style="z-index: 1060;">
+            <div class="modal-dialog modal-dialog-centered modal-lg">
+                <div class="modal-content border-0 shadow-lg">
+                    <div class="modal-header bg-primary text-white">
+                        <h6 class="modal-title fw-bold"><i class="fas fa-file-signature me-2"></i> Document Viewer</h6>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                    </div>
+                    <div class="modal-body bg-light p-4" id="documentModalBody">
+                        <div class="text-center py-4"><i class="fas fa-spinner fa-spin fa-2x text-primary"></i></div>
+                    </div>
                 </div>
             </div>
         </div>
@@ -486,7 +537,7 @@
                                 $('#dataViewWrapper').removeClass('d-none');
                             }
                         },
-                        error: function(err) {
+                        error: function() {
                             $('#loadingIndicator').addClass('d-none');
                             Swal.fire('Error', 'Failed to fetch attendance data.', 'error');
                         }
@@ -495,7 +546,6 @@
 
                 function renderDesktopTable(matrix, dates) {
                     if (!matrix || matrix.length === 0) return;
-                   // Purane headHtml string ko replace karein:
                     let headHtml =
                         `<tr>
                             <th class="py-3 text-center sticky-col-1" style="min-width:40px; width:40px; background-color:#1A365D; color:#fff;">#</th>
@@ -528,7 +578,6 @@
                             `<th class="text-center ${headerClass}" style="min-width:45px; border-bottom: 2px solid #D69E2E;"><div style="font-size:11px; ${textColor}">${parts[2]}</div><div style="font-size:10px; font-weight:bold;">${dayName}</div></th>`;
                     });
 
-                    // 🔥 NAYA: Added LT column to header
                     headHtml += `<th class="text-center bg-success text-white">P</th>
                          <th class="text-center text-white" style="background-color:#dd6b20;" title="Late Marks">LT</th>
                          <th class="text-center bg-danger text-white">A</th>
@@ -538,18 +587,20 @@
                         <th class="text-center bg-info text-white" title="Extra Hours">EH</th> </tr>`;
                     $('#matrixThead').html(headHtml);
 
-                  let bodyHtml = '';
-                    let slNo = 1; // 🔥 NAYA COUNTER 🔥
+                    let bodyHtml = '';
+                    let slNo = 1;
                     matrix.forEach(row => {
                         let emp = row.employee;
                         let stats = row.stats;
-                        
-                        // 🔥 FIX: Sl No Cell & Sticky Classes added 🔥
+
                         bodyHtml +=
                             `<tr class="emp-search-row">
                                 <td class="text-center align-middle fw-bold text-muted sticky-col-1">${slNo++}</td>
-                                <td class="bg-light sticky-col-2"><div class="fw-bold text-primary">${emp.name}</div><div class="text-muted" style="font-size:10.5px;">EMP: <span class="fw-bold">${emp.member_id}</span> | ${emp.designation}</div></td>`;
-                                
+                                <td class="bg-light sticky-col-2">
+                                    <div class="fw-bold text-primary">${emp.name}</div>
+                                    <div class="text-muted" style="font-size:10.5px;">${emp.designation}</div>
+                                </td>`;
+
                         dates.forEach(d => {
                             let dayData = row.dates[d];
                             let isPending = dayData.verification_status === 'pending';
@@ -557,26 +608,26 @@
                                 '<i class="fas fa-exclamation-circle position-absolute top-0 start-100 translate-middle text-danger bg-white rounded-circle shadow-sm" style="font-size:12px;"></i>' :
                                 '';
                             let clickAction = '';
+
                             if (isPending) {
                                 let encodedImages = encodeURIComponent(JSON.stringify(dayData
                                     .proof_images || []));
                                 let safeReason = (dayData.reason || '').replace(/'/g, "\\'");
-                               
-                                   clickAction = `onclick="openVerificationModal('${dayData.id}', '${emp.name}', '${d}', '${dayData.in || ''}', '${safeReason}', decodeURIComponent('${encodedImages}'), '${dayData.lat || ''}', '${dayData.lng || ''}', '${dayData.out_lat || ''}', '${dayData.out_lng || ''}')"`;
+                                clickAction =
+                                    `onclick="openVerificationModal('${dayData.id}', '${emp.name}', '${d}', '${dayData.in || ''}', '${safeReason}', decodeURIComponent('${encodedImages}'), '${dayData.in_lat || ''}', '${dayData.in_lng || ''}', '${dayData.out_lat || ''}', '${dayData.out_lng || ''}')"`;
                             } else if (dayData.status !== 'N/A') {
                                 let safeRem = (dayData.remark || '').replace(/'/g, "\\'");
                                 clickAction =
-                                    `onclick="openCorrectionModal(${emp.db_id}, '${d}', '${dayData.status}', '${dayData.lat || ''}', '${dayData.lng || ''}', '${dayData.out_lat || ''}', '${dayData.out_lng || ''}', '${dayData.in || ''}', '${dayData.out || ''}', '${safeRem}')"`;
+                                    `onclick="openCorrectionModal(${emp.db_id}, '${d}', '${dayData.status}', '${dayData.in_lat || ''}', '${dayData.in_lng || ''}', '${dayData.out_lat || ''}', '${dayData.out_lng || ''}', '${dayData.in || ''}', '${dayData.out || ''}', '${safeRem}', '${dayData.leave_id || ''}', '${dayData.notice_id || ''}')"`;
                             }
+
                             let displayStatus = dayData.status === 'N/A' ? '-' : dayData.status;
                             let colClass = holidayMap[d] ? 'holiday-col' : '';
 
                             bodyHtml +=
-                                `<td class="text-center align-middle ${colClass}" title="In: ${dayData.in || '--'} | Out: ${dayData.out || '--'} \nNote: ${dayData.reason || dayData.remark || 'None'}">
-                        <div class="status-badge bg-${dayData.status === 'N/A' ? 'NA' : dayData.status} position-relative" ${clickAction}>${displayStatus}${pendingIcon}</div></td>`;
+                                `<td class="text-center align-middle ${colClass}" title="In: ${dayData.in || '--'} | Out: ${dayData.out || '--'} \nNote: ${dayData.reason || dayData.remark || 'None'}"><div class="status-badge bg-${dayData.status === 'N/A' ? 'NA' : dayData.status} position-relative" ${clickAction}>${displayStatus}${pendingIcon}</div></td>`;
                         });
 
-                        // 🔥 NAYA: Added LT column to body stats
                         bodyHtml += `<td class="text-center fw-bold bg-success bg-opacity-10 text-success">${stats.present}</td>
                     <td class="text-center fw-bold" style="color:#dd6b20; background-color:#fffaf0;">${stats.late || 0}</td>
                     <td class="text-center fw-bold bg-danger bg-opacity-10 text-danger">${stats.absent}</td>
@@ -601,142 +652,250 @@
                                 '<i class="fas fa-exclamation-circle position-absolute top-0 start-100 translate-middle text-danger bg-white rounded-circle shadow-sm" style="font-size:12px;"></i>' :
                                 '';
                             let clickAction = '';
+
                             if (isPending) {
                                 let encodedImages = encodeURIComponent(JSON.stringify(dayData
                                     .proof_images || []));
                                 let safeReason = (dayData.reason || '').replace(/'/g, "\\'");
                                 clickAction =
-                                    `onclick="openVerificationModal('${dayData.id}', '${emp.name}', '${d}', '${dayData.in || ''}', '${safeReason}', decodeURIComponent('${encodedImages}'))"`;
+                                    `onclick="openVerificationModal('${dayData.id}', '${emp.name}', '${d}', '${dayData.in || ''}', '${safeReason}', decodeURIComponent('${encodedImages}'), '${dayData.in_lat || ''}', '${dayData.in_lng || ''}', '${dayData.out_lat || ''}', '${dayData.out_lng || ''}')"`;
                             } else if (dayData.status !== 'N/A') {
                                 let safeRem = (dayData.remark || '').replace(/'/g, "\\'");
                                 clickAction =
-                                    `onclick="openCorrectionModal(${emp.db_id}, '${d}', '${dayData.status}', '${dayData.lat || ''}', '${dayData.lng || ''}', '${dayData.out_lat || ''}', '${dayData.out_lng || ''}', '${dayData.in || ''}', '${dayData.out || ''}', '${safeRem}')"`;
+                                    `onclick="openCorrectionModal(${emp.db_id}, '${d}', '${dayData.status}', '${dayData.in_lat || ''}', '${dayData.in_lng || ''}', '${dayData.out_lat || ''}', '${dayData.out_lng || ''}', '${dayData.in || ''}', '${dayData.out || ''}', '${safeRem}', '${dayData.leave_id || ''}', '${dayData.notice_id || ''}')"`;
                             }
+
                             let displayStatus = dayData.status === 'N/A' ? '-' : dayData.status;
                             let dateObj = new Date(d);
                             let dayName = dateObj.toLocaleDateString('en-US', {
                                 weekday: 'short'
                             }).toUpperCase();
+
                             daysHtml +=
                                 `<div class="mob-day-box shadow-sm" ${clickAction}><div class="mob-day-num">${d.split('-')[2]}<br><span style="font-size:8px; font-weight:normal;">${dayName}</span></div><div class="status-badge bg-${dayData.status === 'N/A' ? 'NA' : dayData.status} position-relative" style="width:25px; height:25px; font-size:9px;">${displayStatus}${pendingIcon}</div></div>`;
                         });
+
                         mobHtml +=
-                            `<div class="col-12 emp-search-card"><div class="card shadow-sm border-0" style="border-radius:12px; border-left: 4px solid #1A365D !important;"><div class="card-body p-3"><div class="d-flex justify-content-between border-bottom pb-2 mb-2"><div><h6 class="fw-bold mb-0 text-primary">${emp.name}</h6><small class="text-muted" style="font-size:11px;">${emp.member_id} | ${emp.department}</small></div><div class="text-end"><span class="badge bg-success">P: ${stats.present}</span> <span class="badge" style="background:#dd6b20;">LT: ${stats.late||0}</span> <span class="badge bg-danger">A: ${stats.absent}</span></div></div><div class="d-flex flex-wrap gap-2 justify-content-center">${daysHtml}</div></div></div></div>`;
+                            `<div class="col-12 emp-search-card"><div class="card shadow-sm border-0" style="border-radius:12px; border-left: 4px solid #1A365D !important;"><div class="card-body p-3"><div class="d-flex justify-content-between border-bottom pb-2 mb-2"><div><h6 class="fw-bold mb-0 text-primary">${emp.name}</h6><small class="text-muted" style="font-size:11px;">${emp.department}</small></div><div class="text-end"><span class="badge bg-success">P: ${stats.present}</span> <span class="badge" style="background:#dd6b20;">LT: ${stats.late||0}</span> <span class="badge bg-danger">A: ${stats.absent}</span></div></div><div class="d-flex flex-wrap gap-2 justify-content-center">${daysHtml}</div></div></div></div>`;
                     });
                     $('#mobileViewContainer').html(mobHtml);
                 }
 
-               // 🔥 NAYA: Always Show Buttons. Gray if loc missing 🔥
-                window.openCorrectionModal = function(empId, date, currentStatus, lat, lng, outLat, outLng, inTime, outTime, remark) {
-                    $('#corr_emp_id').val(empId); $('#corr_date').val(date);
-                    let displayDate = new Date(date).toLocaleString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' });
-                    $('#corr_date_display').text(displayDate); $('#corr_old_status').text(currentStatus);
-                    $('#corr_in_time_disp').text(inTime || '--:--'); $('#corr_out_time_disp').text(outTime || '--:--'); $('#corr_sys_remark').text(remark || 'No specific reason found.');
-                    $('#corr_new_status').val(currentStatus === 'N/A' || currentStatus === 'ED' || currentStatus === 'HO' ? 'P' : currentStatus);
+                window.openCorrectionModal = function(empId, date, currentStatus, lat, lng, outLat, outLng, inTime,
+                    outTime, remark, leaveId, noticeId) {
+                    $('#corr_emp_id').val(empId);
+                    $('#corr_date').val(date);
+                    let displayDate = new Date(date).toLocaleString('en-IN', {
+                        day: 'numeric',
+                        month: 'long',
+                        year: 'numeric'
+                    });
+                    $('#corr_date_display').text(displayDate);
+                    $('#corr_old_status').text(currentStatus);
+                    $('#corr_in_time_disp').text(inTime || '--:--');
+                   $('#corr_out_time_disp').text(outTime || '--:--');
+                    $('#corr_sys_remark').text(remark || 'No specific reason found.');
+                    $('#corr_new_status').val(currentStatus === 'N/A' || currentStatus === 'ED' || currentStatus ===
+                        'HO' ? 'P' : currentStatus);
                     $('#corr_reason').val('');
-                    
+
+                    $('#btnViewDocument').addClass('d-none').removeAttr('data-leave-id').removeAttr(
+                        'data-notice-id');
+                    if (leaveId && leaveId !== 'null' && leaveId !== 'undefined') {
+                        $('#btnViewDocument').removeClass('d-none').attr('data-leave-id', leaveId);
+                    } else if (noticeId && noticeId !== 'null' && noticeId !== 'undefined') {
+                        $('#btnViewDocument').removeClass('d-none').attr('data-notice-id', noticeId);
+                    }
+
                     if (lat && lng && lat !== 'null') {
-                        $('#corr_map_link_in').attr('href', `https://www.google.com/maps?q=${lat},${lng}`).removeClass('disabled btn-outline-secondary d-none').addClass('btn-outline-success').html('<i class="fas fa-map-marker-alt"></i> In-Loc');
+                        $('#corr_map_link_in').attr('href', `https://www.google.com/maps?q=${lat},${lng}`)
+                            .removeClass('disabled btn-outline-secondary d-none').addClass('btn-outline-success')
+                            .html('<i class="fas fa-map-marker-alt"></i> In-Loc');
                     } else {
-                        $('#corr_map_link_in').attr('href', '#').removeClass('btn-outline-success d-none').addClass('disabled btn-outline-secondary').html('<i class="fas fa-map-marker-alt"></i> In Missing');
+                        $('#corr_map_link_in').attr('href', '#').removeClass('btn-outline-success d-none').addClass(
+                            'disabled btn-outline-secondary').html(
+                            '<i class="fas fa-map-marker-alt"></i> In Missing');
                     }
 
                     if (outLat && outLng && outLat !== 'null') {
-                        $('#corr_map_link_out').attr('href', `https://www.google.com/maps?q=${outLat},${outLng}`).removeClass('disabled btn-outline-secondary d-none').addClass('btn-outline-danger').html('<i class="fas fa-map-marker-alt"></i> Out-Loc');
+                        $('#corr_map_link_out').attr('href', `https://www.google.com/maps?q=${outLat},${outLng}`)
+                            .removeClass('disabled btn-outline-secondary d-none').addClass('btn-outline-danger')
+                            .html('<i class="fas fa-map-marker-alt"></i> Out-Loc');
                     } else {
-                        $('#corr_map_link_out').attr('href', '#').removeClass('btn-outline-danger d-none').addClass('disabled btn-outline-secondary').html('<i class="fas fa-map-marker-alt"></i> Out Missing');
+                        $('#corr_map_link_out').attr('href', '#').removeClass('btn-outline-danger d-none').addClass(
+                            'disabled btn-outline-secondary').html(
+                            '<i class="fas fa-map-marker-alt"></i> Out Missing');
                     }
                     $('#correctionModal').modal('show');
                 };
 
-              $('#correctionForm').submit(function(e) {
-            e.preventDefault();
-            let payload = { 
-                employee_id: $('#corr_emp_id').val(), 
-                date: $('#corr_date').val(), 
-                corrected_status: $('#corr_new_status').val(), 
-                reason: $('#corr_reason').val() 
-            };
-            
-            $.ajax({ 
-                url: '/api/v1/attendance-correction', 
-                type: 'POST', 
-                headers: { 'Authorization': 'Bearer ' + adminToken }, 
-                data: payload,
-                success: function(res) { 
-                    $('#correctionModal').modal('hide'); 
-                    Swal.fire({ title: 'Locked!', text: res.message, icon: 'success', timer: 1500, showConfirmButton: false }); 
-                    loadMatrixData(); 
-                },
-                // 🔥 NAYA FIX: Error aane par SweetAlert show karega
-                error: function(xhr) {
-                    let msg = "Validation Error";
-                    if(xhr.responseJSON && xhr.responseJSON.message) {
-                        msg = xhr.responseJSON.message;
+                $('#btnViewDocument').click(function() {
+                    let leaveId = $(this).attr('data-leave-id');
+                    let noticeId = $(this).attr('data-notice-id');
+                    $('#documentModalBody').html(
+                        '<div class="text-center py-5"><i class="fas fa-spinner fa-spin fa-3x text-primary"></i><h5 class="mt-3 text-muted">Retrieving Official Record...</h5></div>'
+                        );
+                    $('#documentViewModal').modal('show');
+
+                    if (leaveId) {
+                        $.ajax({
+                            url: '/api/v1/leave-applications/' + leaveId,
+                            type: 'GET',
+                            headers: {
+                                'Authorization': 'Bearer ' + adminToken
+                            },
+                            success: function(res) {
+                                let app = res.data;
+                                let isPaidHtml = app.is_paid_leave ?
+                                    '<span class="text-success"><i class="fas fa-check-circle"></i> Yes</span>' :
+                                    '<span class="text-danger"><i class="fas fa-times-circle"></i> No</span>';
+                                let html = `
+                                    <div class="border-bottom pb-3 mb-3 d-flex justify-content-between align-items-center">
+                                        <h5 class="text-primary fw-bold mb-0"><i class="fas fa-calendar-check me-2"></i> ${app.application_type} Application</h5>
+                                        <span class="badge bg-success" style="font-size: 14px;">${app.status.toUpperCase()}</span>
+                                    </div>
+                                    <div class="row g-3 mb-4">
+                                        <div class="col-6"><p class="text-muted small fw-bold mb-0">Total Duration</p><h6 class="fw-bold">${app.duration || app.approved_duration} Days/Hrs</h6></div>
+                                        <div class="col-6"><p class="text-muted small fw-bold mb-0">Paid Leave Status</p><h6 class="fw-bold">${isPaidHtml}</h6></div>
+                                    </div>
+                                    <div class="bg-white p-3 border rounded shadow-sm mb-0">
+                                        <p class="text-muted small fw-bold mb-1"><i class="fas fa-align-left me-1"></i> Applicant Reason:</p>
+                                        <p class="mb-0 fw-bold" style="font-size:14px; line-height: 1.6;">${app.reason}</p>
+                                    </div>
+                                `;
+                                $('#documentModalBody').html(html);
+                            },
+                            error: function() {
+                                $('#documentModalBody').html(
+                                    '<div class="alert alert-danger fw-bold"><i class="fas fa-exclamation-triangle"></i> Failed to retrieve leave details. Check server connection.</div>'
+                                    );
+                            }
+                        });
+                    } else if (noticeId) {
+                        $.ajax({
+                            url: '/api/v1/notices/' + noticeId,
+                            type: 'GET',
+                            headers: {
+                                'Authorization': 'Bearer ' + adminToken
+                            },
+                            success: function(res) {
+                                let notice = res.data;
+                                let html = `
+                                    <div class="border-bottom pb-3 mb-3">
+                                        <span class="badge bg-danger mb-2">OFFICIAL HOLIDAY NOTICE</span>
+                                        <h4 class="fw-bold text-dark mb-0">${notice.title}</h4>
+                                    </div>
+                                    <div class="bg-white p-4 border rounded shadow-sm">
+                                        <div style="font-size:15px; line-height:1.6;">${notice.content}</div>
+                                    </div>
+                                `;
+                                $('#documentModalBody').html(html);
+                            },
+                            error: function() {
+                                $('#documentModalBody').html(
+                                    '<div class="alert alert-danger fw-bold"><i class="fas fa-exclamation-triangle"></i> Failed to retrieve official notice. Check server connection.</div>'
+                                    );
+                            }
+                        });
                     }
-                    Swal.fire('Error', msg, 'error');
-                }
-            });
-        });
+                });
 
-              // EXPORT TO EXCEL
-        $('#btnExportExcel').click(function() {
-            if (!window.currentMatrixData || window.currentMatrixData.length === 0) {
-                Swal.fire('Notice', 'Please load the matrix first before exporting.', 'info');
-                return;
-            }
+                $('#correctionForm').submit(function(e) {
+                    e.preventDefault();
+                    let payload = {
+                        employee_id: $('#corr_emp_id').val(),
+                        date: $('#corr_date').val(),
+                        corrected_status: $('#corr_new_status').val(),
+                        reason: $('#corr_reason').val()
+                    };
+                    $.ajax({
+                        url: '/api/v1/attendance-correction',
+                        type: 'POST',
+                        headers: {
+                            'Authorization': 'Bearer ' + adminToken
+                        },
+                        data: payload,
+                        success: function(res) {
+                            $('#correctionModal').modal('hide');
+                            Swal.fire({
+                                title: 'Locked!',
+                                text: res.message,
+                                icon: 'success',
+                                timer: 1500,
+                                showConfirmButton: false
+                            });
+                            loadMatrixData();
+                        },
+                        error: function(xhr) {
+                            let msg = xhr.responseJSON && xhr.responseJSON.message ? xhr
+                                .responseJSON.message : "Validation Error";
+                            Swal.fire('Error', msg, 'error');
+                        }
+                    });
+                });
 
-            let matrix = window.currentMatrixData; 
-            let dates = window.currentDatesList; 
-            let csvContent = "data:text/csv;charset=utf-8,";
-            
-            let headers = ["Employee ID", "Employee Name", "Department", "Designation"];
-            dates.forEach(d => { 
-                let parts = d.split('-'); 
-                let dateObj = new Date(d);
-                let dayName = dateObj.toLocaleDateString('en-US', { weekday: 'short' }).toUpperCase();
-                headers.push(`${parts[2]}-${parts[1]} (${dayName})`); 
-            });
-            headers.push("Present", "Late", "Absent", "Half Day", "Leave", "Extra Days"); 
-            
-            csvContent += headers.map(h => `"${h}"`).join(",") + "\r\n";
-            
-            matrix.forEach(row => {
-                let emp = row.employee; let stats = row.stats;
-                let rowData = [ `"${emp.member_id || ''}"`, `"${emp.name || ''}"`, `"${emp.department || ''}"`, `"${emp.designation || ''}"` ];
-                dates.forEach(d => { let st = row.dates[d].status; rowData.push(`"${st === 'N/A' ? '-' : st}"`); });
-                rowData.push(stats.present || 0, stats.late || 0, stats.absent || 0, stats.half_day || 0, stats.leave || 0, stats.extra_day || 0); 
-                csvContent += rowData.join(",") + "\r\n";
-            });
+                $('#btnExportExcel').click(function() {
+                    if (!window.currentMatrixData || window.currentMatrixData.length === 0) {
+                        Swal.fire('Notice', 'Please load the matrix first before exporting.', 'info');
+                        return;
+                    }
+                    let matrix = window.currentMatrixData;
+                    let dates = window.currentDatesList;
+                    let csvContent = "data:text/csv;charset=utf-8,";
+                    let headers = ["Employee ID", "Employee Name", "Department", "Designation"];
+                    dates.forEach(d => {
+                        let parts = d.split('-');
+                        let dateObj = new Date(d);
+                        let dayName = dateObj.toLocaleDateString('en-US', {
+                            weekday: 'short'
+                        }).toUpperCase();
+                        headers.push(`${parts[2]}-${parts[1]} (${dayName})`);
+                    });
+                    headers.push("Present", "Late", "Absent", "Half Day", "Leave", "Extra Days");
+                    csvContent += headers.map(h => `"${h}"`).join(",") + "\r\n";
+                    matrix.forEach(row => {
+                        let emp = row.employee;
+                        let stats = row.stats;
+                        let rowData = [`"${emp.member_id || ''}"`, `"${emp.name || ''}"`,
+                            `"${emp.department || ''}"`, `"${emp.designation || ''}"`
+                        ];
+                        dates.forEach(d => {
+                            let st = row.dates[d].status;
+                            rowData.push(`"${st === 'N/A' ? '-' : st}"`);
+                        });
+                        rowData.push(stats.present || 0, stats.late || 0, stats.absent || 0, stats
+                            .half_day || 0, stats.leave || 0, stats.extra_day || 0);
+                        csvContent += rowData.join(",") + "\r\n";
+                    });
 
-            // 🔥 NAYA: Dynamic Smart File Naming Logic 🔥
-            let companyText = $('#filter_company option:selected').text();
-            let companyNamePart = (companyText && companyText !== 'All Companies') ? companyText.replace(/[^a-zA-Z0-9]/g, '_') : 'All_Company';
+                    let companyText = $('#filter_company option:selected').text();
+                    let companyNamePart = (companyText && companyText !== 'All Companies') ? companyText
+                        .replace(/[^a-zA-Z0-9]/g, '_') : 'All_Company';
+                    let startDate = $('#start_date').val();
+                    let endDate = $('#end_date').val();
+                    let monthVal = $('#filter_month').val();
+                    let datePart = "Attendance";
+                    if (startDate && endDate) {
+                        let sParts = startDate.split('-');
+                        let eParts = endDate.split('-');
+                        datePart = `${sParts[2]}-${sParts[1]}_to_${eParts[2]}-${eParts[1]}`;
+                    } else if (monthVal) {
+                        let parts = monthVal.split('-');
+                        const monthNames = ["January", "February", "March", "April", "May", "June", "July",
+                            "August", "September", "October", "November", "December"
+                        ];
+                        datePart = monthNames[parseInt(parts[1]) - 1];
+                    }
+                    let finalFileName = `${datePart}_${companyNamePart}_Employee_Attendance.csv`;
 
-            let startDate = $('#start_date').val();
-            let endDate = $('#end_date').val();
-            let monthVal = $('#filter_month').val();
-            let datePart = "Attendance";
+                    let link = document.createElement("a");
+                    link.setAttribute("href", encodeURI(csvContent));
+                    link.setAttribute("download", finalFileName);
+                    document.body.appendChild(link);
+                    link.click();
+                    document.body.removeChild(link);
+                });
 
-            if (startDate && endDate) {
-                let sParts = startDate.split('-');
-                let eParts = endDate.split('-');
-                datePart = `${sParts[2]}-${sParts[1]}_to_${eParts[2]}-${eParts[1]}`; // e.g. 01-07_to_15-07
-            } else if (monthVal) {
-                let parts = monthVal.split('-');
-                const monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-                datePart = monthNames[parseInt(parts[1]) - 1]; // e.g. July
-            }
-
-            let finalFileName = `${datePart}_${companyNamePart}_Employee_Attendance.csv`;
-
-            let link = document.createElement("a"); 
-            link.setAttribute("href", encodeURI(csvContent)); 
-            link.setAttribute("download", finalFileName); 
-            document.body.appendChild(link); 
-            link.click(); 
-            document.body.removeChild(link);
-        });
                 $('#liveSearch').on('keyup', function() {
                     let v = $(this).val().toLowerCase();
                     $('.emp-search-row, .emp-search-card').each(function() {
@@ -744,66 +903,76 @@
                     });
                 });
 
-            window.openVerificationModal = function(attendanceId, empName, punchDate, loginTime, reason, imagesJson, lat, lng, outLat, outLng) {
+                window.openVerificationModal = function(attendanceId, empName, punchDate, loginTime, reason, imagesJson,
+                    lat, lng, outLat, outLng) {
                     $('#hrVerificationForm')[0].reset();
                     $('#verify_attendance_id').val(attendanceId);
                     $('#verify_emp_name').text(empName);
                     $('#verify_date_time').text(punchDate + ' @ ' + (loginTime || 'N/A'));
                     $('#verify_emp_reason').text(reason || 'No reason.');
-                    
-                    // Same Logic for Verification Modal Map Links
+
                     if (lat && lng && lat !== 'null') {
-                        $('#verify_map_link_in').attr('href', `https://www.google.com/maps?q=${lat},${lng}`).removeClass('disabled btn-secondary').addClass('btn-success text-white').html('<i class="fas fa-map-marker-alt"></i> In-Loc');
+                        $('#verify_map_link_in').attr('href', `https://www.google.com/maps?q=${lat},${lng}`)
+                            .removeClass('disabled btn-secondary').addClass('btn-success text-white').html(
+                                '<i class="fas fa-map-marker-alt"></i> In-Loc');
                     } else {
-                        $('#verify_map_link_in').attr('href', '#').removeClass('btn-success text-white').addClass('disabled btn-secondary').html('<i class="fas fa-map-marker-alt"></i> In Missing');
+                        $('#verify_map_link_in').attr('href', '#').removeClass('btn-success text-white').addClass(
+                            'disabled btn-secondary').html('<i class="fas fa-map-marker-alt"></i> In Missing');
                     }
 
                     if (outLat && outLng && outLat !== 'null') {
-                        $('#verify_map_link_out').attr('href', `https://www.google.com/maps?q=${outLat},${outLng}`).removeClass('disabled btn-secondary').addClass('btn-danger text-white').html('<i class="fas fa-map-marker-alt"></i> Out-Loc');
+                        $('#verify_map_link_out').attr('href', `https://www.google.com/maps?q=${outLat},${outLng}`)
+                            .removeClass('disabled btn-secondary').addClass('btn-danger text-white').html(
+                                '<i class="fas fa-map-marker-alt"></i> Out-Loc');
                     } else {
-                        $('#verify_map_link_out').attr('href', '#').removeClass('btn-danger text-white').addClass('disabled btn-secondary').html('<i class="fas fa-map-marker-alt"></i> Out Missing');
+                        $('#verify_map_link_out').attr('href', '#').removeClass('btn-danger text-white').addClass(
+                            'disabled btn-secondary').html('<i class="fas fa-map-marker-alt"></i> Out Missing');
                     }
 
-                    let gallery = $('#verify_image_gallery'); gallery.empty();
+                    let gallery = $('#verify_image_gallery');
+                    gallery.empty();
                     if (imagesJson && imagesJson !== 'null') {
-                        try { JSON.parse(imagesJson).forEach(img => { gallery.append(`<a href="/${img}" target="_blank"><img src="/${img}" style="width:80px;height:80px;border-radius:4px;"></a>`); }); } catch (e) {}
+                        try {
+                            JSON.parse(imagesJson).forEach(img => {
+                                gallery.append(
+                                    `<a href="/${img}" target="_blank"><img src="/${img}" style="width:80px;height:80px;border-radius:4px;"></a>`
+                                    );
+                            });
+                        } catch (e) {}
                     }
                     $('#hrVerificationModal').modal('show');
                 };
 
                 $('#hrVerificationForm').submit(function(e) {
-            e.preventDefault();
-            let payload = { 
-                attendance_id: $('#verify_attendance_id').val(), 
-                action_status: $('#verify_action').val(), 
-                final_attendance_status: $('#verify_final_status').val(), 
-                hr_remark: $('#verify_hr_remark').val() 
-            };
-            
-            // Note: Apna URL wahi rakhein jo aap use kar rahe hain
-            $.ajax({ 
-                url: '/api/v1/attendance-verify-punch', // Ya '/api/v1/admin/attendance-verify-punch' jo bhi aapka route ho
-                type: 'POST', 
-                headers: { 'Authorization': 'Bearer ' + adminToken }, 
-                data: payload,
-                success: function(res) { 
-                    if (res.success) { 
-                        Swal.fire('Verified!', res.message, 'success').then(() => { 
-                            $('#hrVerificationModal').modal('hide'); 
-                            loadMatrixData(); 
-                        }); 
-                    } 
-                },
-                // 🔥 NAYA FIX: Screen par error message dikhane ke liye
-                error: function(xhr) {
-                    let msg = "Validation Error";
-                    if(xhr.responseJSON && xhr.responseJSON.message) {
-                        msg = xhr.responseJSON.message;
-                    }
-                    Swal.fire('Error', msg, 'error');
-                }
-            });
-        });
+                    e.preventDefault();
+                    let payload = {
+                        attendance_id: $('#verify_attendance_id').val(),
+                        action_status: $('#verify_action').val(),
+                        final_attendance_status: $('#verify_final_status').val(),
+                        hr_remark: $('#verify_hr_remark').val()
+                    };
+                    $.ajax({
+                        url: '/api/v1/attendance-verify-punch',
+                        type: 'POST',
+                        headers: {
+                            'Authorization': 'Bearer ' + adminToken
+                        },
+                        data: payload,
+                        success: function(res) {
+                            if (res.success) {
+                                Swal.fire('Verified!', res.message, 'success').then(() => {
+                                    $('#hrVerificationModal').modal('hide');
+                                    loadMatrixData();
+                                });
+                            }
+                        },
+                        error: function(xhr) {
+                            let msg = xhr.responseJSON && xhr.responseJSON.message ? xhr
+                                .responseJSON.message : "Validation Error";
+                            Swal.fire('Error', msg, 'error');
+                        }
+                    });
+                });
             });
         </script>
     @endpush

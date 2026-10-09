@@ -19,7 +19,7 @@
                     <tr>
                         <th width="5%"><input type="checkbox" id="selectAll"></th>
                         <th>Sub Type Name</th>
-                        <th>Category</th>
+                        <th>Company & Category</th>
                         <th>Type & Phase</th>
                         <th>Status</th>
                         <th width="15%">Actions</th>
@@ -28,6 +28,14 @@
                 <tbody></tbody>
             </table>
         </div>
+
+        <div class="d-md-none mt-3" id="mobileCardsContainer"></div>
+    <div class="position-fixed bottom-0 start-50 translate-middle-x mb-5 pb-4 z-3" id="mobileFloatingAction" style="display: none; width: max-content;">
+        <button class="btn btn-danger rounded-pill shadow-lg" id="mobileBulkDeleteBtn"><i class="fas fa-trash me-2"></i> Delete (<span id="mobileSelectedCount">0</span>)</button>
+    </div>
+
+
+
     </div>
 </div>
 
@@ -88,7 +96,17 @@
             columns: [
                 { data: 'id', orderable: false, render: data => `<input type="checkbox" class="row-checkbox" value="${data}">` },
                 { data: 'sub_type_name', render: data => `<span class="fw-bold text-primary">${data}</span>` },
-                { data: 'category', render: data => data ? data.category_name : 'N/A' },
+                { 
+    data: 'category', 
+    render: function(data, type, row) { 
+        let catName = data ? data.category_name : 'N/A';
+        // 👇 Category -> PropertyType -> Company se naam nikalna
+        let companyName = (data && data.property_type && data.property_type.company) ? data.property_type.company.company_name : 'N/A';
+        
+        return `<span class="fw-bold">${catName}</span><br>
+                <small class="text-muted"><i class="fas fa-building me-1"></i> ${companyName}</small>`;
+    } 
+},
                 { data: 'category', render: data => data && data.property_type ? `${data.property_type.type_name} <br><small class="text-muted">${data.property_type.phase?.phase_name}</small>` : 'N/A' },
                 { data: 'status', render: data => `<span class="badge ${data==='active'?'bg-success':'bg-danger'}">${data.toUpperCase()}</span>` },
                 {
@@ -97,7 +115,43 @@
                         return `<button type="button" class="btn btn-sm btn-info text-white me-1" onclick="editRow(this)" data-row="${rowStr}"><i class="fas fa-edit"></i></button>`;
                     }
                 }
-            ]
+           ],
+            drawCallback: function(settings) {
+                let records = this.api().rows({page: 'current'}).data();
+                let mobileHtml = records.length === 0 ? `<div class="alert alert-secondary text-center">No Records found.</div>` : '';
+                
+                records.each(function(row) {
+                    let catName = row.category ? row.category.category_name : 'N/A';
+                    let companyName = (row.category && row.category.property_type && row.category.property_type.company) ? row.category.property_type.company.company_name : 'N/A';
+                    let typeName = (row.category && row.category.property_type) ? row.category.property_type.type_name : 'N/A';
+                    let phaseName = (row.category && row.category.property_type && row.category.property_type.phase) ? row.category.property_type.phase.phase_name : 'N/A';
+                    
+                    let rowStr = encodeURIComponent(JSON.stringify(row));
+                    let statusBadge = `<span class="badge ${row.status === 'active' ? 'bg-success' : 'bg-danger'}">${row.status.toUpperCase()}</span>`;
+                    
+                    mobileHtml += `
+                    <div class="card shadow-sm border-0 mb-3">
+                        <div class="card-body">
+                            <div class="d-flex justify-content-between align-items-start mb-2">
+                                <div class="d-flex align-items-center gap-2">
+                                    <input type="checkbox" class="mobile-row-checkbox form-check-input mt-0" value="${row.id}" style="width: 1.2rem; height: 1.2rem;">
+                                    <h6 class="mb-0 fw-bold text-primary">${row.sub_type_name}</h6>
+                                </div>
+                                ${statusBadge}
+                            </div>
+                            <div class="text-muted small mb-3">
+                                <i class="fas fa-building me-1 text-secondary"></i> ${companyName}<br>
+                                <i class="fas fa-tags me-1 text-info"></i> Category: <span class="fw-bold">${catName}</span><br>
+                                <i class="fas fa-layer-group me-1"></i> Type & Phase: ${typeName} (${phaseName})
+                            </div>
+                            <div class="d-flex justify-content-end border-top pt-2">
+                                <button type="button" class="btn btn-sm btn-info text-white" onclick="editRow(this)" data-row="${rowStr}"><i class="fas fa-edit"></i></button>
+                            </div>
+                        </div>
+                    </div>`;
+                });
+                $('#mobileCardsContainer').html(mobileHtml);
+            }
         });
 
         // Load Phases on load
@@ -130,14 +184,20 @@
         // 3. Branch -> Project
         $('#branch_id').on('change', function() {
             let bId = $(this).val();
+            let cId = $('#company_id').val(); // 👈 Company ID nikal rahe hain
             let apiParam = (bId && bId !== 'null') ? bId : 'null';
             $('#project_id, #phase_id, #property_type_id, #property_category_id').html('<option value="">Select</option>').trigger('change');
             
             if(bId !== '') {
-                $.get(`/api/v1/projects/get-by-branch/${apiParam}`, function(res) {
-                    let o = '<option value="">Select Project</option>';
-                    if(res.success && res.data) res.data.forEach(p => o += `<option value="${p.id}">${p.project_name}</option>`);
-                    $('#project_id').html(o).trigger('change');
+                $.ajax({
+                    url: `/api/v1/projects/get-by-branch/${apiParam}`,
+                    type: 'GET',
+                    data: cId ? { company_id: cId } : {}, // 👇 Company ID backend ko bhej rahe hain
+                    success: function(res) {
+                        let o = '<option value="">Select Project</option>';
+                        if(res.success && res.data) res.data.forEach(p => o += `<option value="${p.id}">${p.project_name}</option>`);
+                        $('#project_id').html(o).trigger('change');
+                    }
                 });
             }
         });
@@ -191,14 +251,46 @@
             }});
         });
 
-        // Bulk Delete Handlers...
-        $('#selectAll').on('change', function() { $('.row-checkbox').prop('checked', $(this).prop('checked')); $('#bulkDeleteBtn').toggle($('.row-checkbox:checked').length > 0); });
-        $('#dataTable').on('change', '.row-checkbox', function() { $('#bulkDeleteBtn').toggle($('.row-checkbox:checked').length > 0); });
-        $('#bulkDeleteBtn').on('click', function() {
-            let ids = []; $('.row-checkbox:checked').each(function() { ids.push($(this).val()); });
+       // Bulk Delete Handlers...
+        $('#selectAll').on('change', function() { 
+            $('.row-checkbox').prop('checked', $(this).prop('checked')); 
+            $('#bulkDeleteBtn').toggle($('.row-checkbox:checked').length > 0); 
+        });
+        
+        $('#dataTable').on('change', '.row-checkbox', function() { 
+            $('#bulkDeleteBtn').toggle($('.row-checkbox:checked').length > 0); 
+        });
+
+        // 👇 NAYA: Mobile checkbox logic
+        $(document).on('change', '.mobile-row-checkbox', function() { 
+            let c = $('.mobile-row-checkbox:checked').length; 
+            if(c > 0) { 
+                $('#mobileSelectedCount').text(c); 
+                $('#mobileFloatingAction').fadeIn(); 
+            } else {
+                $('#mobileFloatingAction').fadeOut();
+            }
+        });
+
+        // 👇 NAYA: Mobile aur Desktop dono ke buttons par delete trigger
+        $('#bulkDeleteBtn, #mobileBulkDeleteBtn').on('click', function() {
+            let ids = []; 
+            if ($(window).width() >= 768) {
+                $('.row-checkbox:checked').each(function() { ids.push($(this).val()); });
+            } else {
+                $('.mobile-row-checkbox:checked').each(function() { ids.push($(this).val()); });
+            }
+
             if (ids.length) {
                 Swal.fire({ title: 'Are you sure?', icon: 'warning', showCancelButton: true }).then((result) => {
-                    if (result.isConfirmed) $.post('/api/v1/property-sub-types/bulk-delete', { ids: ids }, function(res) { Swal.fire('Deleted!', res.message, 'success'); table.ajax.reload(null, false); $('#bulkDeleteBtn').hide(); });
+                    if (result.isConfirmed) {
+                        $.post('/api/v1/property-sub-types/bulk-delete', { ids: ids }, function(res) { 
+                            Swal.fire('Deleted!', res.message, 'success'); 
+                            table.ajax.reload(null, false); 
+                            $('#bulkDeleteBtn').hide(); 
+                            $('#mobileFloatingAction').fadeOut();
+                        });
+                    }
                 });
             }
         });

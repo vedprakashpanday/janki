@@ -24,7 +24,7 @@
                         <th width="5%"><input type="checkbox" id="selectAll"></th>
                         <th>Rate Amount</th>
                         <th>Validity</th>
-                        <th>Project</th>
+                       <th>Company & Project</th>
                         <th>Area Details</th>
                         <th>Status</th>
                         <th width="15%">Actions</th>
@@ -176,8 +176,15 @@
                     } 
                 },
                 // 👈 Project Column Add Kiya
-                { data: 'project', render: function(data) { return data ? `<span class="fw-bold text-info">${data.project_name}</span>` : 'N/A'; } },
-
+               { 
+    data: 'project', 
+    render: function(data, type, row) { 
+        let projectName = data ? data.project_name : 'N/A';
+        let companyName = row.company ? row.company.company_name : 'N/A';
+        return `<span class="fw-bold text-info">${projectName}</span><br>
+                <small class="text-muted"><i class="fas fa-building me-1"></i> ${companyName}</small>`; 
+    } 
+},
                 { 
                     data: 'area',
                     render: function(data, type, row) {
@@ -224,7 +231,9 @@
                     }
                     if (isGod || perms.includes('p_rate_edit')) buttons += `<button type="button" class="btn btn-sm btn-info me-1 text-white" onclick="editRow(this)" data-row="${rowDataStr}"><i class="fas fa-edit"></i></button>`;
                     
-                   mobileHtml += `<div class="card shadow-sm border-0 mb-3"><div class="card-body"><div class="d-flex justify-content-between align-items-start mb-2"><div class="d-flex align-items-center gap-2"><input type="checkbox" class="mobile-row-checkbox form-check-input mt-0" value="${row.id}" style="width: 1.2rem; height: 1.2rem;"><h6 class="mb-0 fw-bold text-success">₹${row.rate_amount}</h6></div><span class="badge ${row.status === 'active' ? 'bg-success' : (row.status === 'pending' ? 'bg-warning' : 'bg-danger')}">${row.status.toUpperCase()}</span></div><div class="text-muted small mb-3"><i class="fas fa-building me-1 text-info"></i> Project: ${projName}<br><i class="fas fa-calendar me-1"></i> ${row.start_date} to ${row.end_date || 'Ongoing'} <br><i class="fas fa-vector-square me-1"></i> Area: ${areaStr} <br><i class="fas fa-tags me-1"></i> Cat: ${catName}</div><div class="d-flex justify-content-end border-top pt-2">${buttons}</div></div></div>`;
+                   mobileHtml += `<div class="card shadow-sm border-0 mb-3"><div class="card-body"><div class="d-flex justify-content-between align-items-start mb-2"><div class="d-flex align-items-center gap-2"><input type="checkbox" class="mobile-row-checkbox form-check-input mt-0" value="${row.id}" style="width: 1.2rem; height: 1.2rem;"><h6 class="mb-0 fw-bold text-success">₹${row.rate_amount}</h6></div><span class="badge ${row.status === 'active' ? 'bg-success' : (row.status === 'pending' ? 'bg-warning' : 'bg-danger')}">${row.status.toUpperCase()}</span></div><div class="text-muted small mb-3">
+    <span class="fw-bold text-info"><i class="fas fa-building me-1"></i> ${projName}</span><br>
+    <i class="fas fa-building me-1 text-secondary"></i> ${row.company ? row.company.company_name : 'N/A'}<br><div class="d-flex justify-content-end border-top pt-2">${buttons}</div></div></div>`;
                 });
                 $('#mobileCardsContainer').html(mobileHtml);
                 if(typeof window.applyPermissions === 'function') window.applyPermissions();
@@ -337,21 +346,41 @@
     }
 
     function cacheAllPhases(cIds) { $.get('/api/v1/phases', function(res) { if(res.success && res.data) { allPhasesData = res.data; filterAndLoadPhases(cIds, $('#branch_id').val() || []); } }); }
-   function loadProjects(branchIdsArray, compIdsArray) {
+  function loadProjects(branchIdsArray, compIdsArray) {
         let options = '';
         let requests = branchIdsArray.map(id => {
-            let apiParam = id.startsWith('HO_') ? 'null' : id;
+            let apiParam = '';
+            let specificCompanyId = '';
+
+            if (id.startsWith('HO_')) {
+                apiParam = 'null';
+                specificCompanyId = id.split('_')[1];
+            } else {
+                apiParam = id;
+                specificCompanyId = compIdsArray.length === 1 ? compIdsArray[0] : '';
+            }
+
             return new Promise((resolve) => {
-                $.get(`/api/v1/projects/get-by-branch/${apiParam}`, function(res) {
-                    resolve(res.data || []);
-                }).fail(function() { resolve([]); });
+                $.ajax({
+                    url: `/api/v1/projects/get-by-branch/${apiParam}`,
+                    type: 'GET',
+                    data: specificCompanyId ? { company_id: specificCompanyId } : {},
+                    success: function(res) {
+                        resolve(res.data || []);
+                    },
+                    error: function() {
+                        resolve([]);
+                    }
+                });
             });
         });
 
         Promise.all(requests).then(function(results) {
             results.forEach(projArray => {
                 projArray.forEach(p => {
-                    options += `<option value="${p.id}">${p.project_name}</option>`;
+                    if(options.indexOf(`value="${p.id}"`) === -1) {
+                        options += `<option value="${p.id}">${p.project_name}</option>`;
+                    }
                 });
             });
             $('#project_id').html(options).trigger('change');
@@ -417,18 +446,21 @@
         $('#propertyRateModal').modal('show');
     };
 
-    window.editRow = function(btn) {
+   window.editRow = function(btn) {
         let row = JSON.parse(decodeURIComponent($(btn).data('row')));
         $('#propertyRateForm')[0].reset(); $('#edit_id').val(row.id); 
         $('#rate_amount').val(row.rate_amount); $('#start_date').val(row.start_date); $('#end_date').val(row.end_date);
         
         $('#status').val(row.status);
-        $('#statusWrapper').show(); // 👈 Edit me show
+        $('#statusWrapper').show();
         
         let cId = row.company_id, cName = row.company ? row.company.company_name : 'Selected Company';
-        let bId = row.branch_id, bName = row.branch ? row.branch.branch_name : `Head Office (${cName})`, bVal = bId ? bId : `HO_${cId}`;
         
-        // 👈 FIX: Project fallback logic
+        // 🔥 FIX: Branch ID handling
+        let bId = row.branch_id;
+        let bName = row.branch ? row.branch.branch_name : `Head Office (${cName})`;
+        let bVal = bId ? bId : `HO_${cId}`; 
+        
         let projId = row.project_id || (row.area ? row.area.project_id : null);
         let projName = row.project ? row.project.project_name : 'Selected Project';
         
@@ -452,18 +484,17 @@
                             if(!$('#property_category_id option[value="'+catId+'"]').length) $('#property_category_id').append(new Option(catName, catId, true, true)); $('#property_category_id').val([catId]).trigger('change');
                             setTimeout(() => {
                                 if(!$('#property_area_id option[value="'+areaId+'"]').length) $('#property_area_id').append(new Option(areaName, areaId, true, true)); $('#property_area_id').val([areaId]).trigger('change');
-                                // Subtype set karein
                                 setTimeout(() => {
                                     if(subTypeId) {
                                         $('#property_sub_type_id').val(subTypeId).trigger('change');
                                     }
                                 }, 300);
-                            }, 250);
-                        }, 250);
-                    }, 250);
-                }, 250);
-            }, 250);
-        }, 250);
+                            }, 350);
+                        }, 350);
+                    }, 350);
+                }, 350);
+            }, 350);
+        }, 350);
         $('#modalTitle').text('Edit Property Rate'); $('#saveBtn').text('Update'); $('#propertyRateModal').modal('show');
     };
 

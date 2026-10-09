@@ -51,7 +51,7 @@
                 <div class="col-sm-6">
                     <div class="info-card">
                         <div class="info-icon"><i class="fas fa-check"></i></div>
-                        <h5 class="fw-bold">RERA Approved</h5>
+                        <h5 class="fw-bold">RERA Registered</h5>
                         <p class="text-muted small m-0">We follow all statutory norms and RERA guidelines to ensure your property investment is legally secure.</p>
                     </div>
                 </div>

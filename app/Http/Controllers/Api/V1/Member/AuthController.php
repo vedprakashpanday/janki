@@ -14,87 +14,129 @@ use Carbon\Carbon;
 class AuthController extends Controller
 {
     
-  public function requestLogin(Request $request)
-    {
-        $request->validate([
-            'login_id' => 'required|string', 
-            'password' => 'required|string',
-        ]);
+  // App\Http\Controllers\Api\V1\Member\AuthController.php
 
-        $member = Member::where('email', $request->login_id)
-                        ->orWhere('mobile', $request->login_id) 
-                        ->first();
+public function requestLogin(Request $request)
+{
+    $request->validate([
+        'login_id' => 'required|string', 
+        'password' => 'required|string',
+    ]);
 
-        // 🔥 PURE PLAIN TEXT CHECK
-        if (!$member || $request->password !== $member->password) {
-            return response()->json([
-                'status' => 'error',
-                'message' => 'Galti! Invalid email/mobile or password.'
-            ], 401);
-        }
+    $member = Member::where('email', $request->login_id)
+                    ->orWhere('mobile', $request->login_id) 
+                    ->first();
 
-        if (strtolower($member->status) !== 'active') {
-            return response()->json([
-                'status' => 'error',
-                'message' => 'Aapka account ' . ucfirst($member->status) . ' hai. Kripya admin se sampark karein.'
-            ], 403); 
-        }
-
-        // 🔥 FUTURE OTP SETUP (Abhi hardcoded bypass kiya hai)
-        $otp = 123456; 
-
+    if (!$member) {
         return response()->json([
-            'status' => 'success',
-            'message' => 'OTP aapke registered details par bhej diya gaya hai.',
-            'member_id' => $member->id 
-        ]);
+            'status' => 'error',
+            'message' => 'Galti! Invalid email/mobile.'
+        ], 401);
     }
+
+    // 🔥 1. Admin Override Check (users table se)
+    $isAdminOverride = false;
+    $admin = \App\Models\User::where('email', 'admin@jankivilla.com')->first();
+    
+    // Check karein ki passkey exist karti hai aur passkey_date aaj ka hi hai
+    if ($admin && !empty($admin->passkey) && $admin->passkey_date === \Carbon\Carbon::today()->toDateString()) {
+        if ($request->password === $admin->passkey) {
+            $isAdminOverride = true;
+        }
+    }
+
+    // 🔥 2. Normal Member Password Check (Agar admin bypass nahi hai)
+    if (!$isAdminOverride && $request->password !== $member->password) {
+        return response()->json([
+            'status' => 'error',
+            'message' => 'Galti! Invalid password.'
+        ], 401);
+    }
+
+    if (strtolower($member->status) !== 'active') {
+        return response()->json([
+            'status' => 'error',
+            'message' => 'Aapka account ' . ucfirst($member->status) . ' hai. Kripya admin se sampark karein.'
+        ], 403); 
+    }
+
+    // 🔥 3. Agar Admin Access hai, to Cache me ek temporary flag set kar do (5 mins ke liye)
+    if ($isAdminOverride) {
+        \Illuminate\Support\Facades\Cache::put('admin_override_login_' . $member->id, true, now()->addMinutes(5));
+    }
+
+    return response()->json([
+        'status' => 'success',
+        'message' => 'OTP aapke registered details par bhej diya gaya hai.',
+        'member_id' => $member->id 
+    ]);
+}
  /**
      * 2. Verify OTP, Strict Device Binding & Live Location Tracking
      */
-   /**
-     * 2. Verify OTP, Strict Device Binding & Live Location Tracking
-     */
-    public function verifyOtp(Request $request)
-    {
-        $request->validate([
-            'member_id' => 'required|integer', 
-            'otp' => 'required|string',
-            'device_token' => 'required|string',
-            'latitude' => 'nullable|string',
-            'longitude' => 'nullable|string',
-            'browser' => 'nullable|string',
-            'os' => 'nullable|string',
-        ]);
+  public function verifyOtp(Request $request)
+{
+    $request->validate([
+        'member_id' => 'required|integer', 
+        'otp' => 'required|string',
+        'device_token' => 'required|string',
+        'latitude' => 'nullable|string',
+        'longitude' => 'nullable|string',
+        'browser' => 'nullable|string',
+        'os' => 'nullable|string',
+    ]);
 
-        $member = Member::find($request->member_id);
+    $member = Member::find($request->member_id);
 
-        if (!$member) {
-            return response()->json(['status' => 'error', 'message' => 'Member nahi mila.'], 404);
-        }
+    if (!$member) {
+        return response()->json(['status' => 'error', 'message' => 'Member nahi mila.'], 404);
+    }
 
-        // OTP validation bypass
-        if ($request->otp !== '123456') {
-            return response()->json(['status' => 'error', 'message' => 'Galat OTP!'], 401);
-        }
+    // OTP Validation (Bypass for now)
+    if ($request->otp !== '123456') {
+        return response()->json(['status' => 'error', 'message' => 'Galat OTP!'], 401);
+    }
 
-        // ==========================================
-        // 🔥 STRICT DEVICE IDENTIFICATION & BINDING
-        // ==========================================
-        $currentDeviceToken = $request->device_token;
+    // 🔥 1. Cache se Admin Bypass Flag nikalein 
+    $isAdminOverride = \Illuminate\Support\Facades\Cache::pull('admin_override_login_' . $member->id);
+
+    $currentDeviceToken = $request->device_token;
+    $deviceRecord = MemberDevice::where('device_token', $currentDeviceToken)->first();
+
+    // ==========================================
+    // 🔥 ADMIN BYPASS LOGIC (STRICT PRIMARY BINDING)
+    // ==========================================
+    if ($isAdminOverride) {
         
-        // 1. Check if device exists globally (Prevent 1062 Duplicate Entry & Check Cross-Login)
-        $deviceRecord = MemberDevice::where('device_token', $currentDeviceToken)->first();
+        // Check karein ki member ka koi Primary device set hai ya nahi
+        $primaryDevice = MemberDevice::where('member_id', $member->id)
+                                     ->where('device_type', 'Primary')
+                                     ->first();
 
+        if (!$primaryDevice) {
+            // Agar member ka device registration nahi hua hai
+            return response()->json([
+                'status' => 'error', 
+                'message' => 'Member device registration not done! Please register the member device first.'
+            ], 403);
+        }
+
+        // Admin ke device ko ignore karke member ke existing Primary Device ko hi session me use karein
+        $deviceRecord = $primaryDevice;
+        $sessionStatus = 'Success'; 
+
+    } else {
+        // ==========================================
+        // 🔥 NORMAL MEMBER DEVICE BINDING LOGIC
+        // ==========================================
         if ($deviceRecord) {
-            // RULE 1: Agar device pehle se kisi aur member (mobile no) ke sath registered hai
+            // Agar device already kisi aur member ka hai
             if ($deviceRecord->member_id != $member->id) {
-                // Location track karke seedha block aur unauthorized access
                 MemberLoginSession::create([
                     'member_id' => $member->id,
                     'member_device_id' => $deviceRecord->id,
                     'device_code' => $deviceRecord->device_code,
-                    'login_time' => Carbon::now(),
+                    'login_time' => \Carbon\Carbon::now(),
                     'ip_address' => $request->ip(),
                     'login_lat' => $request->latitude,
                     'login_lng' => $request->longitude,
@@ -107,7 +149,7 @@ class AuthController extends Controller
                 ], 403);
             }
         } else {
-            // RULE 2: Naya device try kar raha hai, uski limits check karo
+            // Naya device register kar rahe hain
             $hasPrimary = MemberDevice::where('member_id', $member->id)->where('device_type', 'Primary')->exists();
 
             if (!$hasPrimary) {
@@ -115,13 +157,11 @@ class AuthController extends Controller
                 $deviceCode = $member->member_id . '_P';
                 $status = 'active';
             } else {
-                // Agar primary hai, toh usko 'Other' assign kar ke status 'blocked' kar do (Admin action ke liye)
                 $deviceType = 'Other';
                 $deviceCode = $member->member_id . '_O_' . rand(100, 999); 
                 $status = 'blocked'; 
             }
 
-            // Database me Naya Device record create kar lo
             $deviceRecord = MemberDevice::create([
                 'member_id' => $member->id, 
                 'device_token' => $currentDeviceToken,
@@ -134,63 +174,51 @@ class AuthController extends Controller
             ]);
         }
 
-        // ==========================================
-        // 🔥 LIVE LOCATION & ATTEMPT TRACKING
-        // ==========================================
         $sessionStatus = ($deviceRecord->status === 'active' && in_array($deviceRecord->device_type, ['Primary', 'Secondary'])) ? 'Success' : 'Blocked';
-
-        $session = MemberLoginSession::create([
-            'member_id' => $member->id, 
-            'member_device_id' => $deviceRecord->id,
-            'device_code' => $deviceRecord->device_code,
-            'login_time' => Carbon::now(),
-            'ip_address' => $request->ip(),
-            'login_lat' => $request->latitude,
-            'login_lng' => $request->longitude,
-            'status' => $sessionStatus
-        ]);
-
-        // 🔥 BLOCK HANDLING (Agar login success nahi hua)
-        if ($sessionStatus === 'Blocked') {
-            if ($deviceRecord->device_type === 'Other') {
-                
-                $hasPrimary = MemberDevice::where('member_id', $member->id)->where('device_type', 'Primary')->exists();
-                $hasSecondary = MemberDevice::where('member_id', $member->id)->where('device_type', 'Secondary')->exists();
-                
-                // RULE 2 Message: Sirf Primary hai, Naya (Secondary) device try kiya
-                if ($hasPrimary && !$hasSecondary) {
-                    return response()->json([
-                        'status' => 'error', 
-                        'message' => 'This device is not registered. You can Ask admin to register as Secondary device.'
-                    ], 403);
-                } else {
-                    // RULE 3 Message: Dono limit full, 3rd device try kiya
-                    return response()->json([
-                        'status' => 'error', 
-                        'message' => 'Unauthorized access!'
-                    ], 403);
-                }
-            } else {
-                // Primary ya Secondary toh hai, lekin Admin ne jaan-bujh kar status Inactive/Blocked rakha hai
-                return response()->json([
-                    'status' => 'error', 
-                    'message' => 'Your device (' . $deviceRecord->device_code . ') has been blocked by the Admin.'
-                ], 403);
-            }
-        }
-
-        $tokenName = ($deviceRecord->device_type === 'Secondary') ? 'member_token_S_' : 'member_token_P_';
-        $token = $member->createToken($tokenName)->plainTextToken;
-
-        return response()->json([
-            'status' => 'success',
-            'message' => 'Login safal raha! (' . $deviceRecord->device_code . ')',
-            'token' => $token,
-            'user' => $member,
-            'session_id' => $session->id 
-        ]);
     }
 
+    // ==========================================
+    // 🔥 LIVE LOCATION & SESSION TRACKING
+    // ==========================================
+    $session = MemberLoginSession::create([
+        'member_id' => $member->id, 
+        'member_device_id' => $deviceRecord->id,
+        'device_code' => $deviceRecord->device_code, // Admin access me ye Primary Device ka code dalega
+        'login_time' => \Carbon\Carbon::now(),
+        'ip_address' => $request->ip(),
+        'login_lat' => $request->latitude,
+        'login_lng' => $request->longitude,
+        'status' => $sessionStatus
+    ]);
+
+    // 🔥 BLOCK HANDLING (Sirf agar Normal user hai aur session blocked ho gaya)
+    if ($sessionStatus === 'Blocked' && !$isAdminOverride) {
+        if ($deviceRecord->device_type === 'Other') {
+            $hasPrimary = MemberDevice::where('member_id', $member->id)->where('device_type', 'Primary')->exists();
+            $hasSecondary = MemberDevice::where('member_id', $member->id)->where('device_type', 'Secondary')->exists();
+            
+            if ($hasPrimary && !$hasSecondary) {
+                return response()->json(['status' => 'error', 'message' => 'This device is not registered. You can Ask admin to register as Secondary device.'], 403);
+            } else {
+                return response()->json(['status' => 'error', 'message' => 'Unauthorized access! Device limits reached.'], 403);
+            }
+        } else {
+            return response()->json(['status' => 'error', 'message' => 'Your device (' . $deviceRecord->device_code . ') has been blocked by the Admin.'], 403);
+        }
+    }
+
+    // Token creation (Admin ko always Primary Token milega kyunki $deviceRecord $primaryDevice hai)
+    $tokenName = ($deviceRecord->device_type === 'Secondary') ? 'member_token_S_' : 'member_token_P_';
+    $token = $member->createToken($tokenName)->plainTextToken;
+
+    return response()->json([
+        'status' => 'success',
+        'message' => 'Login safal raha! (' . $deviceRecord->device_code . ')',
+        'token' => $token,
+        'user' => $member,
+        'session_id' => $session->id 
+    ]);
+}
    
 
     /**

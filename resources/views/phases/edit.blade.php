@@ -167,7 +167,7 @@
                         if(phaseData.company_id && !$('#company_id').is(':disabled')) {
                             $('#company_id').val(phaseData.company_id);
                         }
-                        loadProjects(phaseData.branch_id, phaseData.project_id);
+                       loadProjects(phaseData.company_id, phaseData.branch_id, phaseData.project_id);
                         loadBranches(phaseData.company_id, phaseData.branch_id);
 
                         // 🔥 Existing Images Render Logic 🔥
@@ -349,7 +349,8 @@ function loadBranches(companyId, selectedBranchId = null) {
             });
         });
 
-        function loadProjects(branchId, selectedProjectId = null) {
+      // Function ko update karein taaki wo companyId bhi le
+function loadProjects(companyId, branchId, selectedProjectId = null) {
     let projectSelect = $('#project_id');
     projectSelect.empty().append('<option value="">Loading Projects...</option>');
 
@@ -358,6 +359,8 @@ function loadBranches(companyId, selectedBranchId = null) {
     $.ajax({
         url: '/api/v1/projects/get-by-branch/' + apiParam,
         type: 'GET',
+        // Data me company_id pass karein
+        data: { company_id: companyId }, 
         success: function(res) {
             projectSelect.empty().append('<option value="">Select Project</option>');
             if (res.success && res.data.length > 0) {
@@ -369,6 +372,12 @@ function loadBranches(companyId, selectedBranchId = null) {
         }
     });
 }
+
+// Branch manual change hone par project load ho
+$('#branch_id').on('change', function() {
+    let companyId = $('#company_id').val(); // Company ID fetch karein
+    loadProjects(companyId, $(this).val());
+});
 
 // Branch manual change hone par project load ho
 $('#branch_id').on('change', function() {

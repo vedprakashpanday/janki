@@ -193,77 +193,140 @@
         </div>
 
     <div class="modal fade" id="viewModal" tabindex="-1">
-        <div class="modal-dialog modal-lg modal-dialog-centered">
-            <div class="modal-content border-0 shadow">
-                <div class="modal-header bg-light">
-                    <h5 class="modal-title fw-bold" style="color: var(--sidebar-bg);"><i
-                            class="fas fa-eye me-2 text-info"></i> Member Details</h5>
-                    <button type="button" class="btn-close shadow-none" data-bs-dismiss="modal"></button>
-                </div>
-                <div class="modal-body">
-                    <div class="row g-3">
-                        <div class="col-md-6">
-                            <div class="p-3 border rounded bg-light">
-                                <h6 class="fw-bold text-primary mb-3">Login Credentials</h6>
-                                <p class="mb-1"><strong>Member ID:</strong> <span id="v_mem_id" class="text-dark"></span>
-                                </p>
-                                <p class="mb-0"><strong>Password:</strong> <span id="v_password"
-                                        class="text-danger fw-bold"></span></p>
-                            </div>
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg" style="border-radius: 16px; overflow: hidden;">
+            <div class="modal-header border-0" style="background: linear-gradient(135deg, var(--brand-primary), #2563eb); color: white;">
+                <h5 class="modal-title fw-bold text-white"><i class="fas fa-id-card me-2"></i> Member Profile</h5>
+                <button type="button" class="btn-close btn-close-white shadow-none" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-4 bg-light">
+                
+                <!-- Modern Header Card -->
+                <div class="card border-0 shadow-sm mb-4" style="border-radius: 16px;">
+                    <div class="card-body p-4 d-flex align-items-center position-relative">
+                        <div class="rounded-circle overflow-hidden d-flex align-items-center justify-content-center me-4 flex-shrink-0" style="width: 75px; height: 75px; background-color: rgba(37, 99, 235, 0.1); border: 2px solid #e5e7eb; box-shadow: 0 2px 4px rgba(0,0,0,0.05);">
+    <!-- Naya Image Tag (By default hide rahega) -->
+    <img id="v_profile_img" src="" alt="Profile" style="width: 100%; height: 100%; object-fit: cover; display: none;">
+    <!-- Purana Icon (Agar image na ho to ye dikhega) -->
+    <i id="v_avatar_icon" class="fas fa-user-tie fa-2x" style="color: var(--brand-primary);"></i>
+</div>
+                        <div>
+                            <h4 class="fw-bold mb-1 text-dark" id="v_name"></h4>
+                            <p class="mb-0 text-secondary fw-medium"><i class="fas fa-briefcase me-2"></i><span id="v_designation"></span> &bull; <span id="v_grade" class="badge bg-info text-white ms-1"></span></p>
                         </div>
-                        <div class="col-md-6">
-                            <div class="p-3 border rounded bg-light h-100">
-                                <h6 class="fw-bold text-primary mb-3">Office Info</h6>
-                                <p class="mb-1"><strong>Branch:</strong> <span id="v_branch" class="text-dark"></span>
-                                </p>
-                                <p class="mb-0"><strong>Sponsor:</strong> <span id="v_sponsor" class="text-dark"></span>
-                                </p>
-                            </div>
-                        </div>
-
-                        <div class="col-12 mt-4">
-                            <h6 class="fw-bold text-secondary border-bottom pb-2">Personal Information</h6>
-                        </div>
-                        <div class="col-md-4">
-                            <p class="small text-muted mb-0">Full Name</p>
-                            <h6 class="fw-bold" id="v_name"></h6>
-                        </div>
-                        <div class="col-md-4">
-                            <p class="small text-muted mb-0">Designation</p>
-                            <h6 class="fw-bold" id="v_designation"></h6>
-                        </div>
-                        <div class="col-md-4">
-                            <p class="small text-muted mb-0">Grade</p>
-                            <h6 class="fw-bold" id="v_grade"></h6>
-                        </div>
-                        <div class="col-md-4">
-                            <p class="small text-muted mb-0">Mobile Number</p>
-                            <h6 class="fw-bold" id="v_mobile"></h6>
-                        </div>
-                        <div class="col-md-4">
-                            <p class="small text-muted mb-0">DOJ</p>
-                            <h6 class="fw-bold" id="v_doj"></h6>
-                        </div>
-                        <div class="col-md-4">
-                            <p class="small text-muted mb-0">Aadhar No.</p>
-                            <h6 class="fw-bold" id="v_aadhar"></h6>
-                        </div>
-                        <div class="col-md-4">
-                            <p class="small text-muted mb-0">PAN No.</p>
-                            <h6 class="fw-bold text-uppercase" id="v_pan"></h6>
-                        </div>
-                        <div class="col-md-4">
-                            <p class="small text-muted mb-0">Employment Status</p>
-                            <h6 class="fw-bold" id="v_mem_status"></h6>
+                        <div class="position-absolute top-0 end-0 m-4 text-end">
+                            <span class="badge bg-success px-3 py-2 rounded-pill shadow-sm" id="v_mem_status" style="font-size: 13px;"></span>
                         </div>
                     </div>
                 </div>
-                <div class="modal-footer border-top-0">
-                    <button type="button" class="btn btn-secondary px-4" data-bs-dismiss="modal">Close</button>
+
+                <div class="row g-4">
+                    <!-- Left Column: Credentials & Office -->
+                    <div class="col-md-5">
+                        <div class="card border-0 shadow-sm h-100" style="border-radius: 16px;">
+                            <div class="card-body p-4">
+                                <h6 class="fw-bold text-uppercase text-muted mb-4" style="letter-spacing: 1px; font-size: 12px;">Authentication</h6>
+                                
+                                <div class="d-flex align-items-center mb-3">
+                                    <div class="bg-light rounded p-2 me-3"><i class="fas fa-fingerprint text-primary"></i></div>
+                                    <div>
+                                        <p class="small text-muted mb-0">Member ID</p>
+                                        <h6 class="fw-bold mb-0 text-dark" id="v_mem_id"></h6>
+                                    </div>
+                                </div>
+                                
+                                <div class="d-flex align-items-center mb-3">
+                                    <div class="bg-light rounded p-2 me-3"><i class="fas fa-id-badge text-success"></i></div>
+                                    <div>
+                                        <p class="small text-muted mb-0">Service ID</p>
+                                        <h6 class="fw-bold mb-0 text-dark" id="v_service_id"></h6>
+                                    </div>
+                                </div>
+
+                                <div class="d-flex align-items-center mb-4">
+                                    <div class="bg-light rounded p-2 me-3"><i class="fas fa-key text-danger"></i></div>
+                                    <div>
+                                        <p class="small text-muted mb-0">Password</p>
+                                        <h6 class="fw-bold mb-0 text-danger" id="v_password"></h6>
+                                    </div>
+                                </div>
+                                
+                                <hr class="text-muted opacity-25">
+
+                                <h6 class="fw-bold text-uppercase text-muted mb-3 mt-4" style="letter-spacing: 1px; font-size: 12px;">Office Information</h6>
+                                
+                                <div class="d-flex align-items-center mb-3">
+                                    <div class="bg-light rounded p-2 me-3"><i class="fas fa-building text-warning"></i></div>
+                                    <div>
+                                        <p class="small text-muted mb-0">Branch</p>
+                                        <h6 class="fw-bold mb-0 text-dark" id="v_branch"></h6>
+                                    </div>
+                                </div>
+                                
+                                <div class="d-flex align-items-center">
+                                    <div class="bg-light rounded p-2 me-3"><i class="fas fa-user-plus text-info"></i></div>
+                                    <div>
+                                        <p class="small text-muted mb-0">Sponsor</p>
+                                        <h6 class="fw-bold mb-0 text-dark" id="v_sponsor"></h6>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Right Column: Personal & KYC -->
+                    <div class="col-md-7">
+                        <div class="card border-0 shadow-sm h-100" style="border-radius: 16px;">
+                            <div class="card-body p-4">
+                                <h6 class="fw-bold text-uppercase text-muted mb-4" style="letter-spacing: 1px; font-size: 12px;">Personal & KYC Details</h6>
+                                
+                                <div class="row g-4">
+                                    <div class="col-sm-6">
+                                        <p class="small text-muted mb-1"><i class="fas fa-phone-alt me-2 text-secondary"></i>Mobile</p>
+                                        <h6 class="fw-bold text-dark" id="v_mobile"></h6>
+                                    </div>
+                                    <div class="col-sm-6">
+                                        <p class="small text-muted mb-1"><i class="fas fa-calendar-check me-2 text-secondary"></i>Joining Date</p>
+                                        <h6 class="fw-bold text-dark" id="v_doj"></h6>
+                                    </div>
+                                    <div class="col-sm-6">
+                                        <p class="small text-muted mb-1"><i class="fas fa-id-card-alt me-2 text-secondary"></i>Aadhar No.</p>
+                                        <h6 class="fw-bold text-dark" id="v_aadhar"></h6>
+                                    </div>
+                                    <div class="col-sm-6">
+                                        <p class="small text-muted mb-1"><i class="fas fa-file-invoice-dollar me-2 text-secondary"></i>PAN No.</p>
+                                        <h6 class="fw-bold text-dark text-uppercase" id="v_pan"></h6>
+                                    </div>
+                                    
+                                    <div class="col-12 border-top pt-3 mt-2">
+                                        <h6 class="fw-bold text-uppercase text-muted mb-3" style="letter-spacing: 1px; font-size: 12px;">Nominee Details</h6>
+                                        <div class="row bg-light rounded p-3">
+                                            <div class="col-sm-6 mb-2">
+                                                <p class="small text-muted mb-1">Nominee Name</p>
+                                                <h6 class="fw-bold text-dark mb-0" id="v_nom_name"></h6>
+                                            </div>
+                                            <div class="col-sm-6 mb-2">
+                                                <p class="small text-muted mb-1">Relation</p>
+                                                <h6 class="fw-bold text-dark mb-0" id="v_nom_relation"></h6>
+                                            </div>
+                                            <div class="col-sm-12 mt-2">
+                                                <p class="small text-muted mb-1">Nominee Mobile</p>
+                                                <h6 class="fw-bold text-dark mb-0" id="v_nom_mobile"></h6>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
                 </div>
+            </div>
+            <div class="modal-footer border-0 bg-white py-3" style="border-radius: 0 0 16px 16px;">
+                <button type="button" class="btn btn-secondary px-4 rounded-pill fw-medium shadow-sm" data-bs-dismiss="modal">Close</button>
             </div>
         </div>
     </div>
+</div>
 
     <div class="modal fade" id="memberModal" data-bs-backdrop="static" tabindex="-1">
         <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
@@ -276,6 +339,11 @@
                 <div class="modal-body p-0">
                     <form id="memberForm" enctype="multipart/form-data">
                         <input type="hidden" id="edit_id">
+
+                        <!-- 🔥 NAYA: Transfer track karne ke liye hidden fields -->
+    <input type="hidden" name="is_transfer" id="f_is_transfer" value="0">
+    <input type="hidden" name="transfer_old_id" id="f_transfer_old_id">
+    <input type="hidden" name="transfer_source_type" id="f_transfer_source_type">
 
                         <ul class="nav nav-tabs px-4 pt-3 bg-light" role="tablist">
                             <li class="nav-item" role="presentation"><button class="nav-link active fw-bold"
@@ -779,6 +847,10 @@ $(document).ready(function() {
             let d = transferredUsersList.find(m => m.id == memId && m.source_type == sType);
             
             if (d) {
+                // 🔥 NAYA: Hidden fields set karna taaki backend ko pata chale kiski entry hai
+                $('#f_is_transfer').val('1');
+                $('#f_transfer_old_id').val(d.id);
+                $('#f_transfer_source_type').val(d.source_type);
                 // Personal Details Fill
                 if (sType === 'employee') {
                     if (d.name || d.full_name) $('#f_name').val(d.name || d.full_name);
@@ -1013,106 +1085,109 @@ $(document).ready(function() {
     }
 
     // Modal Logic
-    window.openModal = function(type, id = null) {
-        mode = type;
+   window.openModal = function(type, id = null) {
+    mode = type;
+    
+    if ($('#memberForm').length === 0) {
+        alert('Please go to the main Member Details page to register or edit members.');
+        return;
+    }
+
+   $('#memberForm')[0].reset();
+    $('#edit_id').val('');
+    $('#f_is_transfer').val('0'); // Reset transfer
+    $('#f_transfer_old_id, #f_transfer_source_type').val(''); // Reset
+    $('#form_method').val('POST');
+    
+    $('#f_company, #f_branch, #f_department, #f_sponsor_id').empty().trigger('change');
+    $('#f_sponsor_name').prop('readonly', true).addClass('bg-light').val('');
+    $('#modalTitle').text(type === 'add' ? 'Register Member' : 'Edit Member');
+    $('.file-preview-wrapper').hide().find('.preview-content').empty();$('.nav-tabs button:first').tab('show');
+
+    $('#is_transferred').prop('checked', false).trigger('change');
+    window.isEditLoading = false;
+
+    if (type === 'add') {
+        $('.password-edit-div').hide();
+        $('.password-gen-div').show();$('#employment_status_section').hide();
+        $('#transferred_section').show(); // 🔥 NAYA: Add mode me dikhega
+        $('#bank-container').empty();
+        bankIndex = 0;
+        appendBankRow();
+        applyRoleUI();
         
-        // CRASH FIX FOR DIRECTORY PAGE
-        if ($('#memberForm').length === 0) {
-            alert('Please go to the main Member Details page to register or edit members.');
-            return;
-        }
-
-        $('#memberForm')[0].reset();
-        $('#edit_id').val('');
-        $('#form_method').val('POST');
-        
-        $('#f_company, #f_branch, #f_department, #f_sponsor_id').empty().trigger('change');
-        $('#f_sponsor_name').prop('readonly', true).addClass('bg-light').val('');
-        $('#modalTitle').text(type === 'add' ? 'Register Member' : 'Edit Member');
-        $('.file-preview-wrapper').hide().find('.preview-content').empty();
-        $('.nav-tabs button:first').tab('show');
-
-        $('#is_transferred').prop('checked', false).trigger('change');
-        window.isEditLoading = false;
-
-        if (type === 'add') {
-            $('.password-edit-div').hide();
-            $('.password-gen-div').show();
-            $('#employment_status_section').hide();
-            $('#bank-container').empty();
-            bankIndex = 0;
-            appendBankRow();
-            applyRoleUI();
+        // (Agar Source 1 me 'loadDesignationsBySponsor' if condition ke andar hai toh wahi rakhein)
+        if (typeof loadDesignationsBySponsor === "function" && (!sysContext.is_member && sysContext.role_level !== 'member')) {
             loadDesignationsBySponsor(null); 
-        } else {
-            $('.password-edit-div').show();
-            $('.password-gen-div').hide();
-            $('#employment_status_section').show();
-            $('#manual_series_div').hide();
+        }
+    } else {
+        $('.password-edit-div').show();
+        $('.password-gen-div').hide();$('#employment_status_section').show();
+        $('#manual_series_div').hide();
+        $('#transferred_section').hide(); // 🔥 NAYA: Edit mode me hide ho jayega
 
-            $.get({
-                url: `/api/v1/members/${id}`,
-                success: function(res) {
-                    window.isEditLoading = true;
-                    let d = res.data;
-                    $('#edit_id').val(d.id);
-                    $('#form_method').val('PUT');
+        $.get({
+            url: `/api/v1/members/${id}`,
+            success: function(res) {
+                window.isEditLoading = true;
+                let d = res.data;
+                $('#edit_id').val(d.id);
+                $('#form_method').val('PUT');
+                
+                if (d.company_id && d.company) $('#f_company').empty().append(new Option(d.company.company_name, d.company_id, true, true)).trigger('change');
+                if (d.branch_id === null) $('#f_branch').empty().append(new Option('Head Office', 'HO_' + d.company_id, true, true)).trigger('change');
+                else if (d.branch) $('#f_branch').empty().append(new Option(d.branch.branch_name, d.branch_id, true, true)).trigger('change');
+                
+                if (d.department) $('#f_department').empty().append(new Option(d.department.department_name, d.department_id, true, true)).trigger('change');
+                if (d.sponsor_id) {
+                    $('#f_sponsor_id').empty().append(new Option(d.sponsor_id, d.sponsor_id, true, true)).trigger('change');
+                    $('#f_sponsor_name').val(d.sponsor_name);
+                    loadDesignationsBySponsor(d.sponsor_id);
+                }
+
+                setTimeout(() => { if (d.designation) $('#designation').val(d.designation); }, 500);
+
+                $('#bank-container').empty();
+                bankIndex = 0;
+                if (d.banks && d.banks.length > 0) d.banks.forEach((bank, i) => { appendBankRow(bank, i); bankIndex = i + 1; });
+                else appendBankRow();
+
+                Object.keys(d).forEach(key => {
+                    let input = $(`#memberForm [name="${key}"]`);
                     
-                    if (d.company_id && d.company) $('#f_company').empty().append(new Option(d.company.company_name, d.company_id, true, true)).trigger('change');
-                    if (d.branch_id === null) $('#f_branch').empty().append(new Option('Head Office', 'HO_' + d.company_id, true, true)).trigger('change');
-                    else if (d.branch) $('#f_branch').empty().append(new Option(d.branch.branch_name, d.branch_id, true, true)).trigger('change');
-                    
-                    if (d.department) $('#f_department').empty().append(new Option(d.department.department_name, d.department_id, true, true)).trigger('change');
-                    if (d.sponsor_id) {
-                        $('#f_sponsor_id').empty().append(new Option(d.sponsor_id, d.sponsor_id, true, true)).trigger('change');
-                        $('#f_sponsor_name').val(d.sponsor_name);
-                        loadDesignationsBySponsor(d.sponsor_id);
-                    }
-
-                    // Populate Select designation safely
-                    setTimeout(() => { if (d.designation) $('#designation').val(d.designation); }, 500);
-
-                    $('#bank-container').empty();
-                    bankIndex = 0;
-                    if (d.banks && d.banks.length > 0) d.banks.forEach((bank, i) => { appendBankRow(bank, i); bankIndex = i + 1; });
-                    else appendBankRow();
-
-                   Object.keys(d).forEach(key => {
-                        let input = $(`#memberForm [name="${key}"]`);
-                        if (input.length) {
-                            if (input.attr('type') === 'file') {
-                                // 🔥 NAYA: Document Preview Logic 🔥
-                                if (d[key]) {
-                                    let wrapper = input.next('.file-preview-wrapper');
-                                    let content = wrapper.find('.preview-content');
-                                    let fileUrl = d[key].startsWith('http') ? d[key] : '/' + d[key];
-                                    let ext = d[key].split('.').pop().toLowerCase();
-                                    
-                                    // Agar image hai toh photo dikhao, varna PDF link
-                                    if (['jpg', 'jpeg', 'png', 'webp', 'bmp', 'gif'].includes(ext)) {
-                                        content.html(`<a href="${fileUrl}" target="_blank"><img src="${fileUrl}" style="max-height:80px; border-radius:6px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);"></a>`);
-                                    } else {
-                                        content.html(`<a href="${fileUrl}" target="_blank" class="p-2 small fw-bold text-primary text-decoration-none"><i class="fas fa-file-pdf me-2 text-danger"></i>View Uploaded File</a>`);
-                                    }
-                                    wrapper.slideDown();
-                                }
-                            } else if (input.attr('type') !== 'radio') {
-                                if (typeof d[key] === 'object' && d[key] !== null) return;
+                    if (input.length) {
+                        // Document Preview Logic
+                        if (input.attr('type') === 'file' && d[key] && typeof d[key] === 'string') {
+                            let wrapper = input.next('.file-preview-wrapper');
+                            let content = wrapper.find('.preview-content');
+                            let fileUrl = d[key].startsWith('http') ? d[key] : '/' + d[key];
+                            let ext = d[key].split('.').pop().toLowerCase();
+                            
+                            if (['jpg', 'jpeg', 'png', 'webp', 'bmp', 'gif'].includes(ext)) {
+                                content.html(`<a href="${fileUrl}" target="_blank"><img src="${fileUrl}" style="max-height:80px; border-radius:6px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);"></a>`);
+                            } else {
+                                content.html(`<a href="${fileUrl}" target="_blank" class="p-2 small fw-bold text-primary text-decoration-none"><i class="fas fa-file-pdf me-2 text-danger"></i>View Uploaded File</a>`);
+                            }
+                            wrapper.slideDown();
+                        } else if (input.attr('type') !== 'radio' && input.attr('type') !== 'file' && typeof d[key] !== 'object' && d[key] !== null) {
+                            // 🔥 FIX: select2-ajax fields ko overwrite hone se rokenge yahan
+                            if (!input.hasClass('select2-ajax')) {
                                 input.val(d[key]);
                             }
                         }
-                    });
+                    }
+                });
 
-                    if (d.gender) $(`input[name="gender"][value="${d.gender}"]`).prop('checked', true);
-                    if (d.marital_status) $(`input[name="marital_status"][value="${d.marital_status}"]`).prop('checked', true);
+                if (d.gender) $(`input[name="gender"][value="${d.gender}"]`).prop('checked', true);
+                if (d.marital_status) $(`input[name="marital_status"][value="${d.marital_status}"]`).prop('checked', true);
 
-                    applyRoleUI();
-                    setTimeout(() => { window.isEditLoading = false; }, 800);
-                }
-            });
-        }
-        $('#memberModal').modal('show');
-    };
+                applyRoleUI();
+                setTimeout(() => { window.isEditLoading = false; }, 800);
+            }
+        });
+    }
+    $('#memberModal').modal('show');
+};
 
     $(document).on('click', '.edit-btn', function() { openModal('edit', $(this).data('id')); });
 
@@ -1314,40 +1389,55 @@ if (hasExport || hasPrint) {
     }
     $('#f_name, #f_aadhar').on('keyup change', generatePassword);
 
-    $(document).on('click', '.view-btn', function() {
-        $.get({
-            url: `/api/v1/members/${$(this).data('id')}`,
-            success: function(res) {
-                let d = res.data;
-                $('#v_mem_id').text(d.member_id || 'N/A');
-                $('#v_password').text(d.password || 'N/A');
-
-                let branchText = 'N/A';
-                if (d.branch_id === null) {
-                    let compName = d.company ? d.company.company_name : 'Master Company';
-                    branchText = compName + ' - Head Office';
-                } else if (d.branch) {
-                    let compName = d.branch.company ? d.branch.company.company_name : 'Master Company';
-                    branchText = compName + ' - ' + d.branch.branch_name;
-                }
-                $('#v_branch').text(branchText);
-
-                $('#v_sponsor').text(d.sponsor_name ? `${d.sponsor_name} (${d.sponsor_id})` : (d.sponsor_id || 'N/A'));
-                $('#v_name').text(d.member_name || 'N/A');
-                $('#v_designation').text(d.designation || 'N/A');
-                $('#v_grade').text(d.grade || 'N/A');
-                $('#v_mem_status').text(d.mem_status || 'On Board');
-                $('#v_mobile').text(d.mobile || 'N/A');
-                $('#v_doj').text(d.doj || 'N/A');
-                $('#v_aadhar').text(d.aadhar_number || 'N/A');
-                $('#v_pan').text(d.pan_number || 'N/A');
-                $('#v_nom_name').text(d.nominee_name || 'N/A');
-                $('#v_nom_relation').text(d.nominee_relation || 'N/A');
-                $('#v_nom_mobile').text(d.nominee_mobile || 'N/A');
-
-                $('#viewModal').modal('show');
+   $(document).on('click', '.view-btn', function() {$.get({
+        url: `/api/v1/members/${$(this).data('id')}`,
+        success: function(res) {
+            let d = res.data;
+            
+            // 🔥 NAYA: Profile Image Fetch & Show Logic
+            if (d.passport_photo) {
+                let imgUrl = d.passport_photo.startsWith('http') ? d.passport_photo : '/' + d.passport_photo;
+                $('#v_profile_img').attr('src', imgUrl).show();
+                $('#v_avatar_icon').hide();
+            } else {
+                $('#v_profile_img').hide().attr('src', '');
+                $('#v_avatar_icon').show();
             }
-        });
+            // ... (Baaki aapka purana code yahan waisa hi rahega)
+            $('#v_mem_id').text(d.member_id || 'N/A');
+            $('#v_password').text(d.password || 'N/A');
+            $('#v_service_id').text(d.service_id || 'N/A');
+
+            let branchText = 'N/A';
+            if (d.branch_id === null) {
+                let compName = d.company ? d.company.company_name : 'Master Company';
+                branchText = compName + ' - Head Office';
+            } else if (d.branch) {
+                let compName = d.branch.company ? d.branch.company.company_name : 'Master Company';
+                branchText = compName + ' - ' + d.branch.branch_name;
+            }
+            $('#v_branch').text(branchText);
+
+            $('#v_sponsor').text(d.sponsor_name ? `${d.sponsor_name} (${d.sponsor_id})` : (d.sponsor_id || 'N/A'));
+            $('#v_name').text(d.member_name || 'N/A');
+            $('#v_designation').text(d.designation || 'N/A');
+            $('#v_grade').text(d.grade || 'N/A');
+            $('#v_mem_status').text(d.mem_status || 'On Board');
+            $('#v_mobile').text(d.mobile || 'N/A');
+            
+            // Format Date for modern look
+            let formattedDoj = d.doj ? new Date(d.doj).toLocaleDateString('en-IN', {day: '2-digit', month: 'short', year: 'numeric'}) : 'N/A';
+            $('#v_doj').text(formattedDoj);
+            
+            $('#v_aadhar').text(d.aadhar_number || 'N/A');
+            $('#v_pan').text(d.pan_number || 'N/A');
+            $('#v_nom_name').text(d.nominee_name || 'N/A');
+            $('#v_nom_relation').text(d.nominee_relation || 'N/A');
+            $('#v_nom_mobile').text(d.nominee_mobile || 'N/A');
+
+            $('#viewModal').modal('show');
+        }
+    });
     });
 
     $('input[type="file"]').each(function() {

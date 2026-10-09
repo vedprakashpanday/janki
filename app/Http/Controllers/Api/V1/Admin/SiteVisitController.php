@@ -23,7 +23,7 @@ class SiteVisitController extends Controller
     // ==========================================
     // 1. MAIN DATATABLE / CARDS INDEX
     // ==========================================
-   public function index(Request $request)
+  public function index(Request $request)
     {
         $context = $this->getGlobalContext();
         $userPerms = self::getLiveActivePermissions(auth()->user());
@@ -38,19 +38,35 @@ class SiteVisitController extends Controller
             if ($context->is_director) {
                 $query->where('company_id', $context->company_id);
             } elseif ($context->is_employee) {
-                $query->where('employee_id', auth()->id());
+                // 🟢 FIX: Agar employee ke paas Approval/Reject ki permission hai, to puri company/branch ka data dikhao
+                if (in_array('sv_appr', $userPerms) || in_array('sv_rej', $userPerms)) {
+                    $query->where('company_id', $context->company_id);
+                    if (!empty($context->branch_id)) {
+                        $query->where('branch_id', $context->branch_id);
+                    }
+                } else {
+                    $query->where('employee_id', auth()->id());
+                }
             }
         }
 
-        // 🟢 FIX: Admin ke liye extra filters backend me handle kar liye hain
+        // Advanced Filters
         if ($request->filled('company_id')) $query->where('company_id', $request->company_id);
         if ($request->filled('branch_id') && $request->branch_id !== 'null') $query->where('branch_id', $request->branch_id);
         if ($request->filled('department_id')) $query->where('department_id', $request->department_id);
         if ($request->filled('designation_id')) $query->where('designation_id', $request->designation_id);
-
         if ($request->filled('employee_id')) $query->where('employee_id', $request->employee_id);
+
+        // 🟢 NAYA: Global Month Filter & Date Filters Logic
         if ($request->filled('month_start') && $request->filled('month_end')) {
             $query->whereBetween('visit_date', [$request->month_start, $request->month_end]);
+        } elseif ($request->filled('filter_month')) {
+            $month = \Carbon\Carbon::parse($request->filter_month . '-01');
+            $query->whereMonth('visit_date', $month->month)->whereYear('visit_date', $month->year);
+        } else {
+            // Default to current month
+            $now = \Carbon\Carbon::now();
+            $query->whereMonth('visit_date', $now->month)->whereYear('visit_date', $now->year);
         }
 
         $totalData = SiteVisit::count();
@@ -363,6 +379,242 @@ class SiteVisitController extends Controller
         return response()->json(['status' => 'success', 'data' => $customers]);
     }
 
-  
+  public function validateVisitDate(Request $request)
+    {
+        $request->validate([
+            'visit_date' => 'required|date',
+            'employee_id' => 'required'
+        ]);
+
+        $visitDate = \Carbon\Carbon::parse($request->visit_date)->startOfDay();
+        $today = \Carbon\Carbon::today();
+
+        // Agar Date aaj ki ya future ki hai, toh allow kar do
+        if ($visitDate->gte($today)) {
+            return response()->json(['valid' => true]);
+        }
+
+        $employee = \App\Models\Employee::find($request->employee_id);
+        if (!$employee) return response()->json(['valid' => false, 'message' => 'Employee not found.']);
+
+        $customOffDay = $employee->weekly_off_day ?: 'Tuesday';
+        $offStart = $employee->weekly_off_start_date;
+        $offEnd = $employee->weekly_off_end_date;
+
+        // Poshla 60 days ka data nikalte hain taaki lambi leave hone par bhi hisab theek rahe
+        $searchStartDate = $today->copy()->subDays(60);
+
+        // 1. Fetch Holidays
+        $holidays = \App\Models\Holiday::where(function ($query) use ($searchStartDate, $today) {
+            $query->whereBetween('start_date', [$searchStartDate->format('Y-m-d'), $today->format('Y-m-d')])
+                  ->orWhere(function ($q) use ($searchStartDate, $today) {
+                      $q->where('start_date', '<=', $today->format('Y-m-d'))
+                        ->where(function ($subQ) use ($searchStartDate) {
+                            $subQ->whereNull('end_date')->orWhere('end_date', '>=', $searchStartDate->format('Y-m-d'));
+                        });
+                  });
+        })->get();
+
+        $holidayDates = [];
+        foreach ($holidays as $holiday) {
+            $period = \Carbon\CarbonPeriod::create($holiday->start_date, $holiday->end_date ?? $holiday->start_date);
+            foreach ($period as $dt) {
+                $holidayDates[] = $dt->format('Y-m-d');
+            }
+        }
+
+        // 2. Fetch Approved Leaves
+        $leaves = \App\Models\LeaveApplication::where('user_id', $employee->id)
+            ->where('status', 'approved')
+            ->where(function ($q) use ($searchStartDate, $today) {
+                $q->where(function ($subQ) use ($searchStartDate, $today) {
+                    $subQ->where('is_custom_date', 0)
+                         ->whereNotNull('approved_start_datetime')
+                         ->where('approved_start_datetime', '<=', $today->format('Y-m-d 23:59:59'))
+                         ->where('approved_end_datetime', '>=', $searchStartDate->format('Y-m-d 00:00:00'));
+                })->orWhere(function ($subQ) {
+                    $subQ->where('is_custom_date', 1)->whereNotNull('approved_custom_dates');
+                });
+            })->get();
+
+        $leaveDates = [];
+        foreach ($leaves as $leave) {
+            if ($leave->is_custom_date) {
+                $dates = is_array($leave->approved_custom_dates) ? $leave->approved_custom_dates : json_decode($leave->approved_custom_dates, true);
+                if (is_array($dates)) { foreach ($dates as $d) $leaveDates[] = $d; }
+            } else {
+                $lStart = \Carbon\Carbon::parse($leave->approved_start_datetime)->startOfDay();
+                $lEnd = \Carbon\Carbon::parse($leave->approved_end_datetime)->startOfDay();
+                $period = \Carbon\CarbonPeriod::create($lStart, $lEnd);
+                foreach ($period as $dt) $leaveDates[] = $dt->format('Y-m-d');
+            }
+        }
+
+        // 3. Reverse loop lagakar exactly 3 Working Days ginna
+        $workingDaysCount = 0;
+        $limitDate = $today->copy();
+
+        while ($workingDaysCount < 3) {
+            $limitDate->subDay();
+            $dStr = $limitDate->format('Y-m-d');
+
+            $effectiveOffDay = 'Tuesday';
+            $isValidRange = true;
+            if ($offStart && $dStr < $offStart) $isValidRange = false;
+            if ($offEnd && $dStr > $offEnd) $isValidRange = false;
+            if ($isValidRange) $effectiveOffDay = $customOffDay;
+
+            $isWeeklyOff = (strtolower($limitDate->format('l')) === strtolower($effectiveOffDay));
+            $isHoliday = in_array($dStr, $holidayDates);
+            $isLeave = in_array($dStr, $leaveDates);
+
+            // Agar teeno me se kuch nahi hai, tabhi use Working Day mano
+            if (!$isWeeklyOff && !$isHoliday && !$isLeave) {
+                $workingDaysCount++;
+            }
+        }
+
+        // Agar user ne limit date se pichhe ki date select ki hai toh error do
+        if ($visitDate->lt($limitDate)) {
+            return response()->json([
+                'valid' => false, 
+                'message' => "You cannot select a date older than 3 working days.\n\nYour calculated limit date is: " . $limitDate->format('d M, Y') . "\n(Excluding your Week Offs, Holidays & Approved Leaves)."
+            ]);
+        }
+
+        return response()->json(['valid' => true]);
+    }
+
+   public function generateReport(Request $request)
+    {
+        $context = $this->getGlobalContext();
+        $userPerms = self::getLiveActivePermissions(auth()->user());
+
+        // Permission Check
+        if (!$context->is_god && !$context->is_director && !in_array('sv_appr', $userPerms) && !in_array('sv_rej', $userPerms)) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized to view this report!'], 403);
+        }
+
+        // 'employee.designation' ko hata diya kyunki ab hum direct DB se map karenge
+        $query = SiteVisit::with(['company', 'branch', 'employee'])->latest();
+
+        // Admin Scope Check
+        if (!$context->is_god) {
+            $query->where('company_id', $context->company_id);
+            if (!empty($context->branch_id)) {
+                $query->where('branch_id', $context->branch_id);
+            }
+        }
+
+        // Apply Custom Filters
+        if ($request->filled('filter_company_id')) $query->where('company_id', $request->filter_company_id);
+        if ($request->filled('filter_branch_id') && $request->filter_branch_id !== 'null') $query->where('branch_id', $request->filter_branch_id);
+        if ($request->filled('filter_department_id')) $query->where('department_id', $request->filter_department_id);
+        if ($request->filled('filter_designation_id')) $query->where('designation_id', $request->filter_designation_id);
+        if ($request->filled('filter_employee_id')) $query->where('employee_id', $request->filter_employee_id);
+
+       // Date Range Logic
+        if ($request->filled('filter_start_date') && $request->filled('filter_end_date')) {
+            $query->whereBetween('visit_date', [$request->filter_start_date, $request->filter_end_date]);
+        } elseif ($request->filled('filter_start_date')) {
+            $query->where('visit_date', '>=', $request->filter_start_date);
+        } elseif ($request->filled('filter_end_date')) {
+            $query->where('visit_date', '<=', $request->filter_end_date);
+        } elseif ($request->filled('filter_month')) {
+            $month = \Carbon\Carbon::parse($request->filter_month . '-01');
+            $query->whereMonth('visit_date', $month->month)->whereYear('visit_date', $month->year);
+        } else {
+            $now = \Carbon\Carbon::now();
+            $query->whereMonth('visit_date', $now->month)->whereYear('visit_date', $now->year);
+        }
+
+        $visits = $query->get();
+
+        if ($visits->isEmpty()) {
+            return response()->json(['success' => true, 'html' => '<div class="text-center py-4 text-muted"><i class="fas fa-folder-open fa-2x mb-2"></i><br>No site visits found for these filters.</div>']);
+        }
+
+        // 🟢 FIX: Designations table se mapping bana li taaki exact match mil sake
+        $designationsMap = \Illuminate\Support\Facades\DB::table('designations')->pluck('designation_name', 'id')->toArray();
+
+        $grouped = [];
+        foreach ($visits as $visit) {
+            $compName = $visit->company->company_name ?? 'Unknown Company';
+            $branchName = $visit->branch->branch_name ?? 'Head Office';
+            $empId = $visit->employee_id;
+
+            // 🟢 FIX: adm_regist (employee) se designation_id lekar direct array se name nikala
+            $empDesigId = $visit->employee ? $visit->employee->designation_id : null;
+            $designationName = ($empDesigId && isset($designationsMap[$empDesigId])) ? $designationsMap[$empDesigId] : 'N/A';
+
+            if (!isset($grouped[$compName])) $grouped[$compName] = [];
+            if (!isset($grouped[$compName][$branchName])) $grouped[$compName][$branchName] = [];
+            
+            if (!isset($grouped[$compName][$branchName][$empId])) {
+                $grouped[$compName][$branchName][$empId] = [
+                    'name' => $visit->employee ? $visit->employee->full_name : 'Unknown',
+                    'designation' => $designationName,
+                    'applied' => [],
+                    'approved' => [],
+                    'pending' => []
+                ];
+            }
+            
+            $vData = [
+                'date' => \Carbon\Carbon::parse($visit->visit_date)->format('d/m/Y'),
+                'desc' => htmlspecialchars($visit->description ?? 'No Description provided', ENT_QUOTES),
+                'remark' => htmlspecialchars($visit->remarks ?? 'No remarks provided', ENT_QUOTES)
+            ];
+
+            // Sabhi entries "Applied" me jayengi
+            $grouped[$compName][$branchName][$empId]['applied'][] = $vData;
+
+            if ($visit->status === 'active') {
+                $grouped[$compName][$branchName][$empId]['approved'][] = $vData;
+            } elseif ($visit->status === 'pending') {
+                $grouped[$compName][$branchName][$empId]['pending'][] = $vData;
+            }
+        }
+
+        $html = '';
+        foreach ($grouped as $compName => $branches) {
+            $html .= '<div class="mb-4"><h5 class="fw-bold text-light bg-primary p-2 rounded shadow-sm"><i class="fas fa-building me-2"></i>' . htmlspecialchars($compName) . '</h5>';
+            
+            foreach ($branches as $branchName => $employees) {
+                $html .= '<div class="ms-2 mb-4 mt-3"><h6 class="fw-bold text-primary border-bottom border-primary pb-1"><i class="fas fa-code-branch me-2"></i>' . htmlspecialchars($branchName) . '</h6>';
+                
+                $html .= '<div class="table-responsive"><table class="table table-bordered table-hover align-middle text-center mt-2">';
+                $html .= '<thead class="bg-light text-uppercase" style="font-size: 13px;"><tr><th width="25%">Employee</th><th width="25%">Site Visit Applied</th><th width="25%">Site Visit Approved</th><th width="25%">Site Visit Pending</th></tr></thead><tbody>';
+
+                foreach ($employees as $empId => $empData) {
+                    $html .= '<tr>';
+                    $html .= '<td class="text-start">';
+                    $html .= '<div class="fw-bold text-dark fs-6">' . $empData['name'] . '</div>';
+                    $html .= '<div class="text-muted small fw-semibold"><i class="fas fa-id-badge me-1"></i>' . $empData['designation'] . '</div>';
+                    $html .= '</td>';
+
+                    $buildDateStr = function($visitsArr, $btnClass) {
+                        if (empty($visitsArr)) return '<span class="text-muted">-</span>';
+                        $links = [];
+                        foreach ($visitsArr as $v) {
+                            $links[] = '<a href="javascript:void(0)" class="badge ' . $btnClass . ' text-decoration-none p-2 m-1 shadow-sm view-report-detail" data-desc="'.$v['desc'].'" data-remark="'.$v['remark'].'"><i class="fas fa-calendar-day me-1"></i>'.$v['date'].'</a>';
+                        }
+                        return '<div class="d-flex flex-wrap justify-content-center align-items-center">' . implode('', $links) . '<span class="ms-2 fw-bold text-dark fs-6"> = ' . count($visitsArr) . '</span></div>';
+                    };
+
+                    $html .= '<td>' . $buildDateStr($empData['applied'], 'bg-light text-dark border border-secondary') . '</td>';
+                    $html .= '<td>' . $buildDateStr($empData['approved'], 'bg-success text-white') . '</td>';
+                    $html .= '<td>' . $buildDateStr($empData['pending'], 'bg-warning text-dark') . '</td>';
+                    
+                    $html .= '</tr>';
+                }
+                
+                $html .= '</tbody></table></div></div>';
+            }
+            $html .= '</div>';
+        }
+
+        return response()->json(['success' => true, 'html' => $html]);
+    }
 
 }

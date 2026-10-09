@@ -457,7 +457,7 @@
                     $perm = $mod->permission_base ? $mod->permission_base . '_view' : 'node_parent';
                     $parentIdAttr = $mod->parent_id ? 'data-parent-id="' . $mod->parent_id . '"' : '';
 
-                    $rawRoute = trim($mod->route, '/');
+                    $rawRoute = trim($mod->route ?? '', '/');
                     if ($rawRoute && $rawRoute !== '#') {
                         $cleanRoute = preg_replace('/^(admin|employee|customer|Member)\//', '', $rawRoute);
                         $url = url($portalPrefix . '/' . $cleanRoute);
@@ -560,7 +560,7 @@
                     $perm = $mod->permission_base ? $mod->permission_base . '_view' : 'node_parent';
                     $parentIdAttr = $mod->parent_id ? 'data-parent-id="' . $mod->parent_id . '"' : '';
 
-                    $rawRoute = trim($mod->route, '/');
+                   $rawRoute = trim($mod->route ?? '', '/');
                     if ($rawRoute && $rawRoute !== '#') {
                         $cleanRoute = preg_replace('/^(admin|employee|customer|member)\//', '', $rawRoute);
                         $url = url($portalPrefix . '/' . $cleanRoute);

@@ -305,7 +305,10 @@ Route::get('/welcome-letter', function () {
     })->name('my_notices');
 
 Route::get('/notices/print/{id}', [\App\Http\Controllers\Admin\NoticeWebController::class, 'printNotice'])->name('notices.print');
-
+// 🔥 NEW: PDF Download Route 🔥
+    Route::get('/notices/download/{id}', [\App\Http\Controllers\Admin\NoticeWebController::class, 'downloadPdf']);
+    // 🔥 TEMPORARY API FOR OLD REF NUMBERS 🔥
+    Route::get('/fix-notice-refs', [\App\Http\Controllers\Api\V1\Admin\NoticeAdminController::class, 'generateOldRefNumbers']);
 // 🟢 Travel Allowance (TA) Management
     Route::get('/travel-allowances', function () {
         return view('admin.travel_allowances.index'); // Phase 3 me yeh blade banayenge
@@ -605,7 +608,11 @@ Route::get('/bookings/create', function () {
     return view('admin.bookings.create'); 
 })->name('bookings.create');
 
-// 🔥 YEH NAYI LINE ADD KARNI HAI 🔥
+// 🔥 NAYA: Edit Booking UI Route 🔥
+Route::get('/bookings/{id}/edit', function ($id) {
+    return view('admin.bookings.edit', compact('id')); 
+})->name('bookings.edit');
+
 Route::get('/bookings/convert', function () {
     return view('admin.bookings.convert'); 
 })->name('bookings.convert');
@@ -809,4 +816,43 @@ Route::prefix('member')->name('member.')->group(function () use ($sharedWebRoute
 
     // Tumhare saare shared routes (Notices, Rules, Welcome Letter) yahan load ho jayenge
     $sharedWebRoutes();
+});
+
+Route::get('/fix-customer-ids', function() {
+    \Illuminate\Support\Facades\DB::beginTransaction();
+    try {
+        // withTrashed() isliye lagaya hai taaki delete ho chuke customers 
+        // ki sequence bhi update ho aur future me ID duplicate na ho.
+        $customers = \App\Models\Customer::withTrashed()
+            ->where('customer_id', 'LIKE', '%-CUST/%')
+            ->get();
+
+        $count = 0;
+        foreach ($customers as $customer) {
+            $oldId = $customer->customer_id;
+            
+            // Sirf customer_id me -CUST/ ko -REG/ se replace karenge
+            $newId = str_replace('-CUST/', '-REG/', $oldId);
+            
+            // 1. Update Customers Table (Disabled timestamps so it doesn't change update_at)
+            $customer->timestamps = false; 
+            $customer->update(['customer_id' => $newId]);
+            
+            // 2. Update CustomerRecords Table (Taaki history sync rahe)
+            \App\Models\CustomerRecord::where('customer_id', $oldId)
+                ->update(['customer_id' => $newId]);
+                
+            $count++;
+        }
+        
+        \Illuminate\Support\Facades\DB::commit();
+        return response()->json([
+            'status' => 'Success', 
+            'message' => "Total {$count} customers ki ID '-CUST/' se '-REG/' me successfully update ho gayi hai! Ab latest series theek se kaam karegi."
+        ]);
+        
+    } catch (\Exception $e) {
+        \Illuminate\Support\Facades\DB::rollBack();
+        return response()->json(['status' => 'Error', 'message' => $e->getMessage()]);
+    }
 });

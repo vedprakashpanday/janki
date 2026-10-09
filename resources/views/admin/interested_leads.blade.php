@@ -7,27 +7,19 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 
     <style>
+        /* Base Styling */
         .table-custom th {
             background-color: var(--sidebar-bg);
             color: #fff;
             font-size: 12px;
             border: none;
-            padding: 10px;
+            padding: 12px 10px;
         }
 
         .table-custom td {
-            font-size: 12px;
+            font-size: 13px;
             vertical-align: middle;
             padding: 10px;
-        }
-
-        .mobile-item {
-            background: #fff;
-            border-radius: 12px;
-            border: 1px solid var(--border-color);
-            padding: 15px;
-            margin-bottom: 15px;
-            box-shadow: 0 4px 6px var(--shadow-color);
         }
 
         .form-label {
@@ -53,39 +45,122 @@
         .action-btns button {
             margin-right: 3px;
             margin-bottom: 3px;
+            border-radius: 6px;
+        }
+
+        /* Modern Mobile Card UI */
+        .mobile-card {
+            background: #fff;
+            border-radius: 16px;
+            border: 1px solid #e5e7eb;
+            padding: 16px;
+            margin-bottom: 16px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.03);
+            transition: transform 0.2s;
+        }
+
+        .mobile-card:active {
+            transform: scale(0.98);
+        }
+
+        .mobile-card .title {
+            font-size: 16px;
+            font-weight: 700;
+            color: #111827;
+        }
+
+        .mobile-card .sub-text {
+            font-size: 12px;
+            color: #6b7280;
+        }
+
+        .mobile-card .info-box {
+            background: #f9fafb;
+            border-radius: 10px;
+            padding: 10px;
+            margin-top: 10px;
+        }
+
+        /* Modern Info Block for Modal */
+        .info-block {
+            background: #f8fafc;
+            padding: 12px 15px;
+            border-radius: 12px;
+            border: 1px solid #e2e8f0;
+            height: 100%;
+        }
+
+        .info-block label {
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: #64748b;
+            font-weight: 700;
+            margin-bottom: 4px;
+            display: block;
+        }
+
+        .info-block h6 {
+            margin: 0;
+            font-size: 14px;
+            font-weight: 600;
+            color: #0f172a;
+            word-break: break-word;
+        }
+
+        /* Load More Button Wrapper */
+        .load-more-wrapper {
+            text-align: center;
+            margin: 20px 0;
+            padding-bottom: 20px;
+        }
+
+        .load-more-btn {
+            background: #eff6ff;
+            color: #2563eb;
+            font-weight: 600;
+            border-radius: 50px;
+            padding: 10px 30px;
+            border: 1px solid #bfdbfe;
+            transition: all 0.2s;
+        }
+
+        .load-more-btn:active {
+            background: #dbeafe;
         }
     </style>
 
     <div class="container-fluid p-0">
-        <div class="d-flex justify-content-between align-items-center mb-4">
+        <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
             <h4 class="fw-bold mb-0" style="color: var(--sidebar-bg);">Interested Leads Management</h4>
-           <div class="d-flex gap-2">
-            <!-- 1. Download Template Button -->
-            <a href="interested-customers/import-template" class="btn text-white px-3 py-2 shadow-sm secured-item"
-                data-permission="interested_leads_add_direct" style="background-color: #0dcaf0;">
-                <i class="fas fa-file-download me-1"></i> Template
-            </a>
+            <div class="d-flex flex-wrap gap-2">
+                <!-- 1. Download Template Button -->
+                <a href="interested-customers/import-template" class="btn text-white px-3 py-2 shadow-sm secured-item"
+                    data-permission="interested_leads_add_direct" style="background-color: #0dcaf0; border-radius: 8px;">
+                    <i class="fas fa-file-download me-1"></i> Template
+                </a>
 
-            <!-- 🔥 TEMPORARY BLUNDER FIX BUTTON 🔥 -->
-<button type="button" class="btn text-white px-3 py-2 shadow-sm" style="background-color: #dc3545;" id="blunderFixBtn">
+                <!-- 🔥 TEMPORARY BLUNDER FIX BUTTON 🔥 -->
+                {{-- <button type="button" class="btn text-white px-3 py-2 shadow-sm" style="background-color: #dc3545;" id="blunderFixBtn">
     <i class="fas fa-tools me-1"></i> Fix Blunder (Upload)
 </button>
-<input type="file" id="blunderExcelUpload" accept=".xlsx, .xls, .csv" style="display: none;">
+<input type="file" id="blunderExcelUpload" accept=".xlsx, .xls, .csv" style="display: none;"> --}}
 
-            <!-- 2. Naya Upload Excel Button -->
-            <button type="button" class="btn text-white px-3 py-2 shadow-sm secured-item"
-                data-permission="interested_leads_add_direct" style="background-color: #10b981;"
-                id="selectFileBtn"><i class="fas fa-file-import me-1"></i> Upload Excel</button>
+                <!-- 2. Naya Upload Excel Button -->
+                <button type="button" class="btn text-white px-3 py-2 shadow-sm secured-item"
+                    data-permission="interested_leads_add_direct" style="background-color: #10b981; border-radius: 8px;"
+                    id="selectFileBtn"><i class="fas fa-file-import me-1"></i> Upload Excel</button>
 
-            <!-- Baki purane buttons waise hi rahenge -->
-            <button type="button" class="btn text-white px-3 py-2 shadow-sm secured-item"
-                data-permission="interested_leads_add_direct" style="background-color: var(--brand-primary);"
-                onclick="openModal('add_direct')"><i class="fas fa-plus me-1"></i> Add Lead</button>
+                <!-- Baki purane buttons waise hi rahenge -->
+                <button type="button" class="btn text-white px-3 py-2 shadow-sm secured-item"
+                    data-permission="interested_leads_add_direct"
+                    style="background-color: var(--brand-primary); border-radius: 8px;" onclick="openModal('add_direct')"><i
+                        class="fas fa-plus me-1"></i> Add Lead</button>
 
-            <button type="button" class="btn text-dark px-3 py-2 shadow-sm secured-item"
-                data-permission="interested_leads_add_reque" style="background-color: #facc15;"
-                onclick="openModal('add_request')"><i class="fas fa-paper-plane me-1"></i> Request Lead</button>
-        </div>
+                <button type="button" class="btn text-dark px-3 py-2 shadow-sm secured-item"
+                    data-permission="interested_leads_add_reque" style="background-color: #facc15; border-radius: 8px;"
+                    onclick="openModal('add_request')"><i class="fas fa-paper-plane me-1"></i> Request Lead</button>
+            </div>
         </div>
 
         <div class="card mb-3 admin-report-section" style="display: none; border-left: 4px solid #0d6efd;">
@@ -243,8 +318,15 @@
 
         <div class="tab-content">
             <div class="tab-pane fade show active" id="activeLeadsList">
-                <div class="row d-lg-none mt-3" id="mobileCardsContainer"></div>
-                <div class="card border-0 shadow-sm mb-4 d-none d-lg-block">
+                <div class="d-lg-none mt-3" id="mobileCardsContainer"></div>
+                <!-- Load More container for active leads -->
+                <div class="d-lg-none load-more-wrapper" id="loadMoreContainer" style="display: none;">
+                    <button class="btn load-more-btn" id="loadMoreBtn">
+                        <i class="fas fa-sync-alt me-2"></i> Load More Leads
+                    </button>
+                </div>
+
+                <div class="card border-0 shadow-sm mb-4 d-none d-lg-block rounded-4 overflow-hidden">
                     <div class="card-body p-3 table-responsive">
                         <table id="dataTableMain" class="table table-hover table-custom w-100">
                             <thead>
@@ -268,8 +350,8 @@
             </div>
 
             <div class="tab-pane fade" id="pendingApprovalList">
-                <div class="row d-lg-none mt-3" id="mobileCardsContainer"></div>
-                <div class="card border-0 shadow-sm mb-4 d-none d-lg-block">
+                <div class="d-lg-none mt-3" id="pendingMobileCardsContainer"></div>
+                <div class="card border-0 shadow-sm mb-4 d-none d-lg-block rounded-4 overflow-hidden">
                     <div class="card-body p-3 table-responsive">
                         <table id="pendingTable" class="table table-hover table-custom w-100">
                             <thead>
@@ -292,10 +374,11 @@
         </div>
     </div>
 
+    <!-- Edit/Add Modal -->
     <div class="modal fade" id="custModal" data-bs-backdrop="static" tabindex="-1">
         <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
-            <div class="modal-content border-0 shadow">
-                <div class="modal-header bg-light">
+            <div class="modal-content border-0 shadow-lg" style="border-radius: 20px;">
+                <div class="modal-header bg-light border-bottom-0" style="border-radius: 20px 20px 0 0;">
                     <h5 class="modal-title fw-bold" id="modalTitle" style="color: var(--sidebar-bg);">Manage Interested
                         Lead</h5>
                     <button type="button" class="btn-close shadow-none" data-bs-dismiss="modal"></button>
@@ -311,6 +394,17 @@
                                 name="branch_id" id="f_branch" class="form-select">
                                 <option value="">-- Head Office --</option>
                             </select></div>
+
+                        <!-- 🔥 NAYA: Project Dropdown -->
+                        <div class="col-md-3">
+                            <label class="form-label">Project *</label>
+                            <select name="project_id" id="f_project" class="form-select" required>
+                                <option value="">-- Select Project --</option>
+                            </select>
+                        </div>
+
+
+
                         <div class="col-md-3"><label class="form-label">Customer Name *</label><input type="text"
                                 name="cust_name" id="f_name" class="form-control" required></div>
                         <div class="col-md-3"><label class="form-label">Assigned Tele-Caller</label><input type="text"
@@ -353,8 +447,13 @@
                                 <option value="villa&plot">Villa & Plot</option>
                             </select>
                         </div>
-                        <div class="col-md-3"><label class="form-label">Required For (Phase)</label><input type="text"
-                                name="required_for" id="f_req" class="form-control"></div>
+                        <!-- 🔥 UPDATED: Required For (Phase) ab input ki jagah Select ban gaya hai -->
+                        <div class="col-md-3">
+                            <label class="form-label">Required For (Phase) *</label>
+                            <select name="required_for" id="f_req" class="form-select" required>
+                                <option value="">-- Select Phase --</option>
+                            </select>
+                        </div>
                         <div class="col-md-3"><label class="form-label">Budget</label><input type="text"
                                 name="budget" id="f_budget" class="form-control"></div>
 
@@ -362,6 +461,7 @@
                             <label class="form-label text-danger">Status (Not General) *</label>
                             <select name="status" id="f_status" class="form-select" required>
                                 <option value="">-- Select --</option>
+                                <option value="Pending">Pending</option>
                                 <option value="Connected">Connected</option>
                                 <option value="Not Reachable">Not Reachable</option>
                                 <option value="Follow Up">Follow Up</option>
@@ -395,88 +495,97 @@
         </div>
     </div>
 
+    <!-- Modern Clean View Modal -->
     <div class="modal fade" id="viewModal" tabindex="-1">
         <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
-            <div class="modal-content border-0 shadow">
-                <div class="modal-header bg-light">
-                    <h5 class="modal-title fw-bold" style="color: var(--sidebar-bg);"><i
-                            class="fas fa-eye me-2 text-primary"></i>View Interested Lead Details</h5>
+            <div class="modal-content border-0 shadow-lg" style="border-radius: 20px;">
+                <div class="modal-header bg-light border-bottom-0" style="border-radius: 20px 20px 0 0;">
+                    <h5 class="modal-title fw-bold text-dark"><i
+                            class="fas fa-user-circle me-2 text-primary fs-4 align-middle"></i> View Interested Lead
+                        Details</h5>
                     <button type="button" class="btn-close shadow-none" data-bs-dismiss="modal"></button>
                 </div>
-                <div class="modal-body p-4">
-                    <div class="row g-4">
-                        <div class="col-md-4">
-                            <p class="text-muted mb-1 small fw-bold">Company</p>
-                            <h6 id="v_company" class="fw-bold">-</h6>
+                <div class="modal-body p-4 bg-white">
+                    <div class="row g-3">
+                        <div class="col-6 col-md-4">
+                            <div class="info-block"><label>Customer Name</label>
+                                <h6 id="v_name" class="text-primary">-</h6>
+                            </div>
                         </div>
-                        <div class="col-md-4">
-                            <p class="text-muted mb-1 small fw-bold">Branch</p>
-                            <h6 id="v_branch" class="fw-bold">-</h6>
+                        <div class="col-6 col-md-4">
+                            <div class="info-block"><label>Mobile Number</label>
+                                <h6 id="v_mob">-</h6>
+                            </div>
                         </div>
-                        <div class="col-md-4">
-                            <p class="text-muted mb-1 small fw-bold">Customer Name</p>
-                            <h6 id="v_name" class="fw-bold text-primary">-</h6>
+                        <div class="col-6 col-md-4">
+                            <div class="info-block"><label>Status</label>
+                                <h6><span id="v_status" class="badge bg-primary px-3 py-2 rounded-pill"></span></h6>
+                            </div>
                         </div>
-                        <div class="col-md-4">
-                            <p class="text-muted mb-1 small fw-bold">Mobile Number</p>
-                            <h6 id="v_mob" class="fw-bold">-</h6>
+
+                        <div class="col-6 col-md-4">
+                            <div class="info-block"><label>Company</label>
+                                <h6 id="v_company">-</h6>
+                            </div>
                         </div>
-                        <div class="col-md-4">
-                            <p class="text-muted mb-1 small fw-bold">Alternate Number</p>
-                            <h6 id="v_alt" class="fw-bold">-</h6>
+                        <div class="col-6 col-md-4">
+                            <div class="info-block"><label>Branch</label>
+                                <h6 id="v_branch">-</h6>
+                            </div>
                         </div>
-                        <div class="col-md-4">
-                            <p class="text-muted mb-1 small fw-bold">Email ID</p>
-                            <h6 id="v_email" class="fw-bold">-</h6>
+                        <div class="col-6 col-md-4">
+                            <div class="info-block"><label>Telecaller</label>
+                                <h6 id="v_tele">-</h6>
+                            </div>
                         </div>
-                        <div class="col-md-4">
-                            <p class="text-muted mb-1 small fw-bold">Assigned Tele-Caller</p>
-                            <h6 id="v_tele" class="fw-bold">-</h6>
+
+                        <div class="col-6 col-md-4">
+                            <div class="info-block"><label>Required For (Phase)</label>
+                                <h6 id="v_req">-</h6>
+                            </div>
                         </div>
-                        <div class="col-md-4">
-                            <p class="text-muted mb-1 small fw-bold">Reference Type</p>
-                            <h6 id="v_ref" class="fw-bold">-</h6>
+                        <div class="col-6 col-md-4">
+                            <div class="info-block"><label>Follow-up Date</label>
+                                <h6 id="v_fdate">-</h6>
+                            </div>
                         </div>
-                        <div class="col-md-4">
-                            <p class="text-muted mb-1 small fw-bold">Refer By</p>
-                            <h6 id="v_refby" class="fw-bold">-</h6>
+                        <div class="col-6 col-md-4">
+                            <div class="info-block"><label>Refer By</label>
+                                <h6 id="v_refby">-</h6>
+                            </div>
                         </div>
-                        <div class="col-md-4">
-                            <p class="text-muted mb-1 small fw-bold">Interested For</p>
-                            <h6 id="v_int" class="fw-bold">-</h6>
+
+                        <div class="col-6 col-md-4">
+                            <div class="info-block"><label>Alternate No</label>
+                                <h6 id="v_alt">-</h6>
+                            </div>
                         </div>
-                        <div class="col-md-4">
-                            <p class="text-muted mb-1 small fw-bold">Required For (Phase)</p>
-                            <h6 id="v_req" class="fw-bold">-</h6>
+                        <div class="col-6 col-md-4">
+                            <div class="info-block"><label>Email ID</label>
+                                <h6 id="v_email">-</h6>
+                            </div>
                         </div>
-                        <div class="col-md-4">
-                            <p class="text-muted mb-1 small fw-bold">Budget</p>
-                            <h6 id="v_budget" class="fw-bold">-</h6>
+                        <div class="col-6 col-md-4">
+                            <div class="info-block"><label>Budget</label>
+                                <h6 id="v_budget">-</h6>
+                            </div>
                         </div>
-                        <div class="col-md-4">
-                            <p class="text-muted mb-1 small fw-bold">Date of Calling</p>
-                            <h6 id="v_date" class="fw-bold">-</h6>
+
+                        <div class="col-12">
+                            <div class="info-block"><label>Remarks</label>
+                                <h6 id="v_rem">-</h6>
+                            </div>
                         </div>
-                        <div class="col-md-4">
-                            <p class="text-muted mb-1 small fw-bold">Follow-up Date</p>
-                            <h6 id="v_fdate" class="fw-bold">-</h6>
-                        </div>
-                        <div class="col-md-4">
-                            <p class="text-muted mb-1 small fw-bold">Status</p>
-                            <h6><span id="v_status" class="badge bg-primary"></span></h6>
-                        </div>
-                        <div class="col-md-12 border-top pt-3 mt-3">
-                            <p class="text-muted mb-1 small fw-bold">Address</p>
-                            <h6 id="v_addr" class="fw-bold">-</h6>
-                        </div>
-                        <div class="col-md-12">
-                            <p class="text-muted mb-1 small fw-bold">Remarks</p>
-                            <h6 id="v_rem" class="fw-bold">-</h6>
+                        <div class="col-12">
+                            <div class="info-block"><label>Address</label>
+                                <h6 id="v_addr">-</h6>
+                            </div>
                         </div>
                     </div>
                 </div>
-                <div class="modal-footer bg-light">
-                    <button type="button" class="btn btn-secondary px-4" data-bs-dismiss="modal">Close</button>
+                <div class="modal-footer bg-light border-0">
+                    <button type="button" class="btn btn-secondary px-4" style="border-radius: 8px;"
+                        data-bs-dismiss="modal">Close</button>
                 </div>
             </div>
         </div>
@@ -504,83 +613,95 @@
         <span id="countValue" class="fw-bold lh-1" style="font-size: 14px;">0</span>
     </div>
 
-<style>
-    #importModal .form-control {
-        border: 1px solid #6c757d !important;
-        background-color: #f8f9fa !important;
-        padding: 10px;
-    }
-    #importModal .select2-container--bootstrap-5 .select2-selection {
-        border: 1px solid #6c757d !important;
-        background-color: #f8f9fa !important;
-        min-height: 40px;
-        padding-top: 4px;
-    }
-</style>
+    <style>
+        #importModal .form-control {
+            border: 1px solid #6c757d !important;
+            background-color: #f8f9fa !important;
+            padding: 10px;
+        }
 
-<div class="modal fade" id="importModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-centered">
-        <div class="modal-content border-0 shadow-lg">
-            <div class="modal-header bg-light border-bottom">
-                <h5 class="modal-title fw-bold text-dark"><i class="fas fa-file-excel text-success me-2"></i> Import Leads</h5>
-                <button type="button" class="btn-close shadow-none" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-            <div class="modal-body p-4 bg-white">
-                <form id="importForm" enctype="multipart/form-data">
-                    
-                    <div class="row g-3 mb-3">
-                        <div class="col-md-6">
-                            <label class="small fw-bold text-muted mb-1">Company <span class="text-danger">*</span></label>
-                            <select name="company_id" id="importCompany" class="form-select shadow-none" required>
+        #importModal .select2-container--bootstrap-5 .select2-selection {
+            border: 1px solid #6c757d !important;
+            background-color: #f8f9fa !important;
+            min-height: 40px;
+            padding-top: 4px;
+        }
+    </style>
+
+    <div class="modal fade" id="importModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered">
+            <div class="modal-content border-0 shadow-lg">
+                <div class="modal-header bg-light border-bottom">
+                    <h5 class="modal-title fw-bold text-dark"><i class="fas fa-file-excel text-success me-2"></i> Import
+                        Leads</h5>
+                    <button type="button" class="btn-close shadow-none" data-bs-dismiss="modal"
+                        aria-label="Close"></button>
+                </div>
+                <div class="modal-body p-4 bg-white">
+                    <form id="importForm" enctype="multipart/form-data">
+
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-6">
+                                <label class="small fw-bold text-muted mb-1">Company <span
+                                        class="text-danger">*</span></label>
+                                <select name="company_id" id="importCompany" class="form-select shadow-none" required>
+                                    <option value="">Type 3 letters...</option>
+                                </select>
+                            </div>
+
+                            <div class="col-md-6">
+                                <label class="small fw-bold text-muted mb-1">Branch (Optional)</label>
+                                <select name="branch_id" id="importBranch" class="form-select shadow-none">
+                                    <option value="">Select Branch...</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="form-check form-switch mb-3 p-3 bg-light rounded" style="border: 1px solid #6c757d;">
+                            <input class="form-check-input ms-0 me-2 border-dark" type="checkbox" name="is_member"
+                                id="importIsMember" value="1" style="cursor: pointer;">
+                            <label class="form-check-label small fw-bold text-dark" for="importIsMember"
+                                style="cursor: pointer;">
+                                Is this Member Data? (Toggle ON to assign to a specific member)
+                            </label>
+                        </div>
+
+                        <div class="mb-3 d-none" id="importMemberDiv">
+                            <label class="small fw-bold text-primary mb-1"><i class="fas fa-user-tag me-1"></i> Search
+                                Member <span class="text-danger">*</span></label>
+                            <select name="member_id" id="importMember" class="form-select shadow-none border-primary">
                                 <option value="">Type 3 letters...</option>
                             </select>
                         </div>
-                        
-                        <div class="col-md-6">
-                            <label class="small fw-bold text-muted mb-1">Branch (Optional)</label>
-                            <select name="branch_id" id="importBranch" class="form-select shadow-none">
-                                <option value="">Select Branch...</option>
-                            </select>
+
+                        <div class="mb-3">
+                            <label class="small fw-bold text-muted mb-1">Provider Name (e.g. MagicBricks, 99Acres) <span
+                                    class="text-danger">*</span></label>
+                            <input type="text" name="provider_name" class="form-control shadow-none"
+                                placeholder="Enter provider name" required>
                         </div>
-                    </div>
 
-                    <div class="form-check form-switch mb-3 p-3 bg-light rounded" style="border: 1px solid #6c757d;">
-                        <input class="form-check-input ms-0 me-2 border-dark" type="checkbox" name="is_member" id="importIsMember" value="1" style="cursor: pointer;">
-                        <label class="form-check-label small fw-bold text-dark" for="importIsMember" style="cursor: pointer;">
-                            Is this Member Data? (Toggle ON to assign to a specific member)
-                        </label>
-                    </div>
+                        <div class="mb-4">
+                            <label class="small fw-bold text-muted mb-1">Upload Excel File <span
+                                    class="text-danger">*</span></label>
+                            <input type="file" name="file" class="form-control shadow-none"
+                                accept=".xlsx, .xls, .csv" required>
+                            <small class="text-primary mt-1 d-block"><a href="interested-customers/import-template"
+                                    download><i class="fas fa-download me-1"></i> Download Sample Format</a></small>
+                        </div>
 
-                    <div class="mb-3 d-none" id="importMemberDiv">
-                        <label class="small fw-bold text-primary mb-1"><i class="fas fa-user-tag me-1"></i> Search Member <span class="text-danger">*</span></label>
-                        <select name="member_id" id="importMember" class="form-select shadow-none border-primary">
-                            <option value="">Type 3 letters...</option>
-                        </select>
-                    </div>
-
-                    <div class="mb-3">
-                        <label class="small fw-bold text-muted mb-1">Provider Name (e.g. MagicBricks, 99Acres) <span class="text-danger">*</span></label>
-                        <input type="text" name="provider_name" class="form-control shadow-none" placeholder="Enter provider name" required>
-                    </div>
-
-                    <div class="mb-4">
-                        <label class="small fw-bold text-muted mb-1">Upload Excel File <span class="text-danger">*</span></label>
-                        <input type="file" name="file" class="form-control shadow-none" accept=".xlsx, .xls, .csv" required>
-                        <small class="text-primary mt-1 d-block"><a href="interested-customers/import-template" download><i class="fas fa-download me-1"></i> Download Sample Format</a></small>
-                    </div>
-                    
-                </form>
-            </div>
-            <div class="modal-footer bg-light border-0">
-                <button type="button" class="btn btn-secondary shadow-none" data-bs-dismiss="modal">Cancel</button>
-                <button type="submit" form="importForm" class="btn btn-success shadow-sm px-4" id="submitImportBtn">
-                    <i class="fas fa-upload me-2"></i> Import Data
-                </button>
+                    </form>
+                </div>
+                <div class="modal-footer bg-light border-0">
+                    <button type="button" class="btn btn-secondary shadow-none" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" form="importForm" class="btn btn-success shadow-sm px-4"
+                        id="submitImportBtn">
+                        <i class="fas fa-upload me-2"></i> Import Data
+                    </button>
+                </div>
             </div>
         </div>
     </div>
-</div>
-
 @endsection
 
 @push('scripts')
@@ -607,8 +728,9 @@
                 authCompanyId = sysContext ? sysContext.company_id : '',
                 authBranchId = sysContext ? sysContext.branch_id : '',
                 authProfileId = sysContext ? sysContext.profile_id : '';
-                
-            let isAdmin = sysContext ? (sysContext.is_god || ['developer', 'ceo', 'admin'].includes(authRole)) : false,
+
+            let isAdmin = sysContext ? (sysContext.is_god || ['developer', 'ceo', 'admin'].includes(authRole)) :
+                false,
                 isDirector = sysContext ? sysContext.is_director : false;
 
             let listData = [],
@@ -616,6 +738,40 @@
 
             let dataTableMain;
             let pendingTable;
+
+            let isMobile = window.innerWidth < 992;
+            let currentMobilePage = 0;
+            let mobileLoadTimer;
+
+            // ================= AUTO LOAD MORE (Intersection Observer) =================
+            let loadMoreObserver = new IntersectionObserver((entries) => {
+                if (entries[0].isIntersecting) {
+                    loadMobileData();
+                } else {
+                    clearTimeout(mobileLoadTimer);
+                }
+            }, {
+                threshold: 0.1
+            });
+
+            function observeLoadMore() {
+                let btn = document.getElementById('loadMoreContainer');
+                if (btn) loadMoreObserver.observe(btn);
+            }
+
+            function loadMobileData() {
+                $('#loadMoreBtn').html('<i class="fas fa-spinner fa-spin me-2"></i> Loading...');
+                mobileLoadTimer = setTimeout(() => {
+                    dataTableMain.page('next').draw('page');
+                }, 1000); // 1 sec auto-load wait
+            }
+
+            $(document).on('click', '#loadMoreBtn', function() {
+                clearTimeout(mobileLoadTimer);
+                $(this).html('<i class="fas fa-spinner fa-spin me-2"></i> Loading...');
+                dataTableMain.page('next').draw('page');
+            });
+            // =========================================================================
 
             window.downloadFilteredExcel = function() {
                 let btn = $('#filterForm button.btn-success');
@@ -653,144 +809,178 @@
                 });
             };
 
-    function initImportSelect2(elementId, url, dataCallback) {
-        $('#' + elementId).select2({
-            theme: 'bootstrap-5',
-            width: '100%',
-            minimumInputLength: 3,
-            dropdownParent: $('#importModal'),
-            ajax: {
-                url: apiPrefix + url,
-                dataType: 'json',
-                delay: 250,
-                data: dataCallback,
-                processResults: function (data) {
-                    return {
-                        results: $.map(data.data, function(item) {
-                            let text = item.name || item.company_name || item.branch_name || (item.full_name + ' (' + item.member_id + ')') || 'Unknown';
-                            return { id: item.id, text: text };
-                        })
-                    };
-                }
-            }
-        });
-    }
-
-    initImportSelect2('importCompany', '/task-dependencies/companies', function(params) {
-        return { search: params.term };
-    });
-
-    $('#importBranch').select2({
-        theme: 'bootstrap-5',
-        width: '100%',
-        minimumInputLength: 0,
-        dropdownParent: $('#importModal'),
-        ajax: {
-            url: apiPrefix + '/task-dependencies/branches',
-            dataType: 'json',
-            delay: 250,
-            data: function (params) {
-                return { search: params.term, company_ids: $('#importCompany').val() };
-            },
-            processResults: function (data) {
-                let mappedBranches = $.map(data.data, function(item) {
-                    return { id: item.id, text: item.branch_name };
+            function initImportSelect2(elementId, url, dataCallback) {
+                $('#' + elementId).select2({
+                    theme: 'bootstrap-5',
+                    width: '100%',
+                    minimumInputLength: 3,
+                    dropdownParent: $('#importModal'),
+                    ajax: {
+                        url: apiPrefix + url,
+                        dataType: 'json',
+                        delay: 250,
+                        data: dataCallback,
+                        processResults: function(data) {
+                            return {
+                                results: $.map(data.data, function(item) {
+                                    let text = item.name || item.company_name || item
+                                        .branch_name || (item.full_name + ' (' + item
+                                            .member_id + ')') || 'Unknown';
+                                    return {
+                                        id: item.id,
+                                        text: text
+                                    };
+                                })
+                            };
+                        }
+                    }
                 });
-                mappedBranches.unshift({ id: '', text: '🏢 -- Head Office (Default) --' });
-                return { results: mappedBranches };
             }
-        }
-    });
 
-    initImportSelect2('importMember', '/task-dependencies/members', function(params) {
-        return { 
-            search: params.term, 
-            company_ids: $('#importCompany').val(),
-            branch_ids: $('#importBranch').val()
-        };
-    });
+            initImportSelect2('importCompany', '/task-dependencies/companies', function(params) {
+                return {
+                    search: params.term
+                };
+            });
 
-    $('#importCompany').on('change', function() {
-        $('#importBranch, #importMember').empty().val(null).trigger('change');
-    });
-    $('#importBranch').on('change', function() {
-        $('#importMember').empty().val(null).trigger('change');
-    });
+            $('#importBranch').select2({
+                theme: 'bootstrap-5',
+                width: '100%',
+                minimumInputLength: 0,
+                dropdownParent: $('#importModal'),
+                ajax: {
+                    url: apiPrefix + '/task-dependencies/branches',
+                    dataType: 'json',
+                    delay: 250,
+                    data: function(params) {
+                        return {
+                            search: params.term,
+                            company_ids: $('#importCompany').val()
+                        };
+                    },
+                    processResults: function(data) {
+                        let mappedBranches = $.map(data.data, function(item) {
+                            return {
+                                id: item.id,
+                                text: item.branch_name
+                            };
+                        });
+                        mappedBranches.unshift({
+                            id: '',
+                            text: '🏢 -- Head Office (Default) --'
+                        });
+                        return {
+                            results: mappedBranches
+                        };
+                    }
+                }
+            });
 
-    $('#importIsMember').on('change', function() {
-        if ($(this).is(':checked')) {
-            $('#importMemberDiv').removeClass('d-none');
-            $('#importMember').prop('required', true);
-        } else {
-            $('#importMemberDiv').addClass('d-none');
-            $('#importMember').prop('required', false).empty().val(null).trigger('change');
-        }
-    });
+            initImportSelect2('importMember', '/task-dependencies/members', function(params) {
+                return {
+                    search: params.term,
+                    company_ids: $('#importCompany').val(),
+                    branch_ids: $('#importBranch').val()
+                };
+            });
 
-    $('#importModal').on('hidden.bs.modal', function () {
-        $('#importForm')[0].reset();
-        $('#importCompany, #importBranch, #importMember').empty().val(null).trigger('change');
-        $('#importMemberDiv').addClass('d-none');
-        $('#importMember').prop('required', false);
-    });
+            $('#importCompany').on('change', function() {
+                $('#importBranch, #importMember').empty().val(null).trigger('change');
+            });
+            $('#importBranch').on('change', function() {
+                $('#importMember').empty().val(null).trigger('change');
+            });
+
+            $('#importIsMember').on('change', function() {
+                if ($(this).is(':checked')) {
+                    $('#importMemberDiv').removeClass('d-none');
+                    $('#importMember').prop('required', true);
+                } else {
+                    $('#importMemberDiv').addClass('d-none');
+                    $('#importMember').prop('required', false).empty().val(null).trigger('change');
+                }
+            });
+
+            $('#importModal').on('hidden.bs.modal', function() {
+                $('#importForm')[0].reset();
+                $('#importCompany, #importBranch, #importMember').empty().val(null).trigger('change');
+                $('#importMemberDiv').addClass('d-none');
+                $('#importMember').prop('required', false);
+            });
 
             function loadAllData() {
                 let p = (sysContext && sysContext.permissions) ? sysContext.permissions : (window.userPerms || []);
                 let hasView = isAdmin || p.includes('interested_leads_view') || p.includes('general_leads_view');
 
                 if (!hasView) {
-                    $('.card.d-none.d-lg-block').hide(); 
+                    $('.card.d-none.d-lg-block').hide();
                     $('#mobileCardsContainer').hide();
                     $('#mobileSearch').hide();
                     $('#desktopTabs').hide();
-                    $('#floatingBulkBar').remove(); 
-                    
+                    $('#floatingBulkBar').remove();
+
                     if ($('#noViewWarning').length === 0) {
-                        $('<div id="noViewWarning" class="alert alert-warning text-center mt-3 fw-bold shadow-sm" style="background-color: #fff3cd; color: #856404; border-color: #ffeeba;"><i class="fas fa-lock me-2"></i> You only have permission to Add/Request. Data table view is restricted.</div>').insertAfter('.d-flex.justify-content-between.align-items-center.mb-4');
+                        $('<div id="noViewWarning" class="alert alert-warning text-center mt-3 fw-bold shadow-sm" style="background-color: #fff3cd; color: #856404; border-color: #ffeeba;"><i class="fas fa-lock me-2"></i> You only have permission to Add/Request. Data table view is restricted.</div>')
+                            .insertAfter('.d-flex.justify-content-between.align-items-center.mb-4');
                     }
-                } 
-                else {
+                } else {
                     if (!$.fn.DataTable.isDataTable('#dataTableMain')) {
                         dataTableMain = $('#dataTableMain').DataTable({
-                             language: {
-        infoFiltered: ""
-    },
-                            pageLength: 25, 
-                            lengthMenu: [[10, 25, 50, 100, 500], [10, 25, 50, 100, "All"]],
+                            language: {
+                                infoFiltered: ""
+                            },
+                            pageLength: isMobile ? 3 : 3, // 🔥 Mobile ke liye 3, PC ke liye 10 🔥
+                            lengthMenu: [
+                                [3, 10, 25, 50, 100],
+                                [3, 10, 25, 50, 100]
+                            ],
                             processing: true,
-                            serverSide: true, 
+                            serverSide: true,
                             ajax: {
                                 url: '/api/v1/interested-customers',
                                 type: 'GET',
                                 data: function(d) {
-                                    d.type = 'interested'; 
+                                    d.type = 'interested';
                                 },
-                                headers: { "Accept": "application/json" }
+                                headers: {
+                                    "Accept": "application/json"
+                                }
                             },
-                            order: [[0, 'desc']],
+                            order: [
+                                [0, 'desc']
+                            ],
                             dom: isAdmin ?
                                 '<"row"<"col-md-6"B><"col-md-6"f>>rt<"row"<"col-sm-12 col-md-5"i><"col-sm-12 col-md-7"p>>' :
                                 '<"row"f>rt<"row"ip>',
                             buttons: isAdmin ? [{
                                 text: '<i class="fas fa-file-excel me-1"></i> Download Excel',
                                 className: 'btn btn-success btn-sm secured-item admin-only-section',
-                                attr: { 'data-permission': 'interested_leads_export' },
+                                attr: {
+                                    'data-permission': 'interested_leads_export'
+                                },
                                 action: function(e, dt, node, config) {
                                     let searchVal = dt.search() || '';
                                     let btn = $(node);
                                     let originalText = btn.html();
-                                    btn.html('<i class="fas fa-spinner fa-spin me-1"></i> Exporting...');
+                                    btn.html(
+                                        '<i class="fas fa-spinner fa-spin me-1"></i> Exporting...'
+                                        );
 
                                     $.ajax({
-                                        url: '/api/v1/general-leads/export?type=interested&search=' + encodeURIComponent(searchVal),
+                                        url: '/api/v1/general-leads/export?type=interested&search=' +
+                                            encodeURIComponent(searchVal),
                                         type: 'GET',
                                         success: function(res) {
                                             btn.html(originalText);
                                             if (res.data && res.data.length > 0) {
-                                                let ws = XLSX.utils.json_to_sheet(res.data);
+                                                let ws = XLSX.utils.json_to_sheet(
+                                                    res.data);
                                                 let wb = XLSX.utils.book_new();
-                                                XLSX.utils.book_append_sheet(wb, ws, "Interested Leads");
-                                                XLSX.writeFile(wb, "Interested_Leads_Export.xlsx");
+                                                XLSX.utils.book_append_sheet(wb, ws,
+                                                    "Interested Leads");
+                                                XLSX.writeFile(wb,
+                                                    "Interested_Leads_Export.xlsx"
+                                                    );
                                             } else {
                                                 alert("No data found.");
                                             }
@@ -804,39 +994,66 @@
                             }] : [],
                             drawCallback: function(settings) {
                                 let api = this.api();
-                                let rows = api.rows({page:'current'}).data();
-                                let mobileHtml = '';
-                                
-                                if(rows.length === 0) {
-                                    $('#mobileCardsContainer').html('<div class="alert alert-light border shadow-sm text-center mt-3">No data available.</div>');
-                                    return;
+                                let rows = api.rows({
+                                    page: 'current'
+                                }).data();
+                                let pageInfo = api.page.info();
+
+                                if (isMobile) {
+                                    if (pageInfo.page === 0) {
+                                        $('#mobileCardsContainer').empty(); // Load first page reset
+                                    }
+
+                                    let mobileHtml = '';
+                                    if (rows.length === 0 && pageInfo.page === 0) {
+                                        $('#mobileCardsContainer').html(
+                                            '<div class="alert alert-light border shadow-sm text-center mt-3">No data available.</div>'
+                                            );
+                                        $('#loadMoreContainer').hide();
+                                        return;
+                                    }
+
+                                    rows.each(function(row) {
+                                        let compBranch = row[1];
+                                        let name = row[2];
+                                        let mobile = row[3];
+                                        let reqFor = row[4];
+                                        let telecaller = row[6];
+                                        let status = row[7];
+                                        let actions = row[8].replace(
+                                            /<div class="action-btns">|<\/div>/g, '');
+
+                                        mobileHtml += `
+                                                    <div class="mobile-card">
+                                                        <div class="d-flex justify-content-between align-items-center mb-1">
+                                                            <div class="title">${name}</div>
+                                                            <div>${status}</div>
+                                                        </div>
+                                                        <div class="sub-text mb-2"><i class="fas fa-building text-warning me-1"></i> ${compBranch.replace('<br>', ' - ').replace(/<[^>]+>/g, '')}</div>
+                                                        
+                                                        <div class="info-box d-flex justify-content-between align-items-center">
+                                                            <div class="fw-bold text-dark"><i class="fas fa-phone-alt text-success me-1"></i> ${mobile}</div>
+                                                            <div class="sub-text"><i class="fas fa-user-tie text-info me-1"></i> ${telecaller}</div>
+                                                        </div>
+                                                        
+                                                        <div class="d-flex justify-content-end mt-3 gap-2 action-btns">
+                                                            ${actions}
+                                                        </div>
+                                                    </div>
+                                                `;
+                                    });
+
+                                    $('#mobileCardsContainer').append(mobileHtml);
+                                    $('#loadMoreBtn').html(
+                                        '<i class="fas fa-sync-alt me-2"></i> Load More Leads');
+
+                                    if (pageInfo.page < pageInfo.pages - 1) {
+                                        $('#loadMoreContainer').show();
+                                        observeLoadMore();
+                                    } else {
+                                        $('#loadMoreContainer').hide();
+                                    }
                                 }
-
-                                rows.each(function(row) {
-                                    let compBranch = row[1];
-                                    let name = row[2];
-                                    let mobile = row[3];
-                                    let reqFor = row[4];
-                                    let telecaller = row[6];
-                                    let status = row[7];
-                                    let actions = row[8].replace(/<div class="action-btns">|<\/div>/g, '');
-
-                                    mobileHtml += `
-                                        <div class="mobile-item">
-                                            <div class="d-flex justify-content-between mb-2 pb-2 border-bottom">
-                                                <div class="fw-bold text-primary fs-6">${name}</div>
-                                                <div>${status}</div>
-                                            </div>
-                                            <div class="small text-muted mb-1"><i class="fas fa-building me-2 text-warning"></i> ${compBranch.replace('<br>', ' - ').replace(/<[^>]+>/g, '')}</div>
-                                            <div class="small text-muted mb-1"><i class="fas fa-phone me-2 text-success"></i> ${mobile}</div>
-                                            <div class="small text-muted mb-2"><i class="fas fa-user-tie me-2 text-info"></i> Telecaller: ${telecaller}</div>
-                                            <div class="d-flex justify-content-end gap-2 mt-2 pt-2 border-top">
-                                                ${actions}
-                                            </div>
-                                        </div>
-                                    `;
-                                });
-                                $('#mobileCardsContainer').html(mobileHtml).show();
                             }
                         });
                     } else {
@@ -864,17 +1081,18 @@
 
                         if (isAdmin || isDirector) {
                             $('.admin-report-section').show();
-                            if(typeof loadReportInitial === 'function') loadReportInitial(); 
+                            if (typeof loadReportInitial === 'function') loadReportInitial();
                         }
 
                         listData = res.general || [];
                         pendingData = res.pending_requests || [];
 
-                       let dlHtml = '';
-                        
-                        if(res.staff_list) {
+                        let dlHtml = '';
+
+                        if (res.staff_list) {
                             res.staff_list.forEach(s => {
-                                dlHtml += `<option value="${s.staff_id}">${s.name} (${s.role})</option>`;
+                                dlHtml +=
+                                    `<option value="${s.staff_id}">${s.name} (${s.role})</option>`;
                             });
                         }
 
@@ -886,7 +1104,7 @@
 
                         $('#staffDataList').html(dlHtml);
 
-                        if(hasView) renderPendingTable();
+                        if (hasView) renderPendingTable();
 
                         if ($('#f_company option').length <= 1) loadCompanies();
                         else applyCompanyLocks();
@@ -902,26 +1120,87 @@
                     $('#pendingTable').DataTable().clear().rows.add(pendingData).draw(false);
                 } else {
                     pendingTable = $('#pendingTable').DataTable({
-                         language: {
-        infoFiltered: ""
-    },
+                        language: {
+                            infoFiltered: ""
+                        },
                         data: pendingData,
-                        pageLength: 25,
+                        pageLength: 3,
                         deferRender: true,
-                        columns: [
-                            { data: null, orderable: false, render: function(d) { return `<input type="checkbox" class="form-check-input border-dark" value="${d.id}" disabled>`; } },
-                            { data: null, render: d => `<b>${d.company?.company_name || '-'}</b><br><small>${d.branch?.branch_name || 'HO'}</small>` },
-                            { data: 'cust_name' },
-                            { data: 'mobile' },
-                            { data: null, render: () => `<span class="badge bg-warning text-dark">Pending</span>` },
-                            { data: 'assigned_telecaller', defaultContent: 'Staff' },
+                        columns: [{
+                                data: null,
+                                orderable: false,
+                                render: function(d) {
+                                    return `<input type="checkbox" class="form-check-input border-dark" value="${d.id}" disabled>`;
+                                }
+                            },
                             {
                                 data: null,
-                                render: d => `
-                                <button class="btn btn-sm btn-success approve-btn secured-item" data-permission="interested_leads_appr" data-id="${d.id}">Appr</button> 
-                                <button class="btn btn-sm btn-danger reject-btn secured-item" data-permission="interested_leads_rej" data-id="${d.id}">Rej</button>`
+                                render: d =>
+                                    `<b>${d.company?.company_name || '-'}</b><br><small>${d.branch?.branch_name || 'HO'}</small>`
+                            },
+                            {
+                                data: 'cust_name'
+                            },
+                            // ---- MASKING LOGIC PENDING TABLE KE LIYE ----
+                            {
+                                data: 'mobile',
+                                render: function(data) {
+                                    let mobileStr = data ? data.toString() : '';
+                                    let maskedMobile = mobileStr.length > 4 ? 'x'.repeat(mobileStr
+                                        .length - 4) + mobileStr.slice(-4) : mobileStr;
+                                    if (isAdmin) {
+                                        return `<span class="reveal-mobile text-primary" style="cursor:pointer; font-weight:600;" data-full="${mobileStr}" title="Click to view full number">${maskedMobile}</span>`;
+                                    }
+                                    return maskedMobile;
+                                }
+                            },
+                            // ---------------------------------------------
+                            {
+                                data: null,
+                                render: () => `<span class="badge bg-warning text-dark">Pending</span>`
+                            },
+                            {
+                                data: 'assigned_telecaller',
+                                defaultContent: 'Staff'
+                            },
+                            {
+                                data: null,
+                                render: d =>
+                                    `
+                    <button class="btn btn-sm btn-success approve-btn secured-item" data-permission="interested_leads_appr" data-id="${d.id}">Appr</button> 
+                    <button class="btn btn-sm btn-danger reject-btn secured-item" data-permission="interested_leads_rej" data-id="${d.id}">Rej</button>`
                             }
-                        ]
+                        ],
+                        drawCallback: function(settings) {
+                            // Pending Table Mobile Cards Generation
+                            if (isMobile) {
+                                $('#pendingMobileCardsContainer').empty();
+                                let rows = this.api().rows({
+                                    page: 'current'
+                                }).data();
+                                let mobileHtml = '';
+                                rows.each(function(row) {
+                                    mobileHtml += `
+                            <div class="mobile-card border-warning">
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <div class="title">${row.cust_name}</div>
+                                    <span class="badge bg-warning text-dark">Pending</span>
+                                </div>
+                                <div class="sub-text mb-2"><i class="fas fa-building text-warning me-1"></i> ${row.company?.company_name || '-'}</div>
+                                <div class="info-box d-flex justify-content-between align-items-center">
+                                    <div class="fw-bold text-dark"><i class="fas fa-phone-alt text-success me-1"></i> ${row.mobile}</div>
+                                    <div class="sub-text"><i class="fas fa-user-tie text-info me-1"></i> ${row.assigned_telecaller || 'Staff'}</div>
+                                </div>
+                                <div class="d-flex justify-content-end mt-3 gap-2 action-btns">
+                                    <button class="btn btn-sm btn-success approve-btn secured-item" data-permission="interested_leads_appr" data-id="${row.id}">Appr</button> 
+                                    <button class="btn btn-sm btn-danger reject-btn secured-item" data-permission="interested_leads_rej" data-id="${row.id}">Rej</button>
+                                </div>
+                            </div>
+                        `;
+                                });
+                                $('#pendingMobileCardsContainer').html(mobileHtml);
+                            }
+                        }
                     });
                 }
             }
@@ -931,7 +1210,8 @@
                     url: '/api/v1/get-active-companies',
                     success: function(res) {
                         let options = '<option value="">-- Choose Company --</option>';
-                        res.data.forEach(c => options += `<option value="${c.id}">${c.company_name}</option>`);
+                        res.data.forEach(c => options +=
+                            `<option value="${c.id}">${c.company_name}</option>`);
                         $('#f_company').html(options);
                         applyCompanyLocks();
                     }
@@ -940,10 +1220,12 @@
 
             function applyCompanyLocks() {
                 if (!isAdmin && authCompanyId) {
-                    $('#f_company').val(authCompanyId).attr('style', 'pointer-events: none; background-color: #f1f1f1;');
+                    $('#f_company').val(authCompanyId).attr('style',
+                        'pointer-events: none; background-color: #f1f1f1;');
                     loadBranches(authCompanyId, authBranchId);
                 } else if (isDirector && authCompanyId) {
-                    $('#f_company').val(authCompanyId).attr('style', 'pointer-events: none; background-color: #f1f1f1;');
+                    $('#f_company').val(authCompanyId).attr('style',
+                        'pointer-events: none; background-color: #f1f1f1;');
                     loadBranches(authCompanyId);
                 } else {
                     $('#f_company').removeAttr('style');
@@ -954,22 +1236,96 @@
                 loadBranches($(this).val());
             });
 
-            function loadBranches(companyId, autoSelectBranchId = null) {
+            // 🔥 SMART BRANCH LOADER (Project aur Phase ki auto-selection handle karega)
+            function loadBranches(companyId, autoSelectBranchId = null, autoSelectProjectId = null,
+                autoSelectPhaseId = null) {
                 if (!companyId) {
                     $('#f_branch').html('<option value="">-- Head Office --</option>');
+                    $('#f_project').html('<option value="">-- Select Project --</option>');
+                    $('#f_req').html('<option value="">-- Select Phase --</option>');
                     return;
                 }
+
                 $.ajax({
                     url: '/api/v1/get-branches-by-companies',
                     type: 'POST',
-                    data: { company_ids: [companyId] },
+                    data: {
+                        company_ids: [companyId]
+                    },
                     success: function(res) {
                         let options = '<option value="">-- Head Office --</option>';
-                        res.data.forEach(b => options += `<option value="${b.id}">${b.branch_name}</option>`);
+                        res.data.forEach(b => options +=
+                            `<option value="${b.id}">${b.branch_name}</option>`);
                         $('#f_branch').html(options);
+
+                        if (autoSelectBranchId) {
+                            $('#f_branch').val(autoSelectBranchId);
+                        }
+
+                        // Branch load hone ke turant baad uske projects load karo
+                        let branchVal = $('#f_branch').val() || 'null';
+                        loadProjects(branchVal, companyId, autoSelectProjectId, autoSelectPhaseId);
                     }
                 });
             }
+
+            // 🔥 NAYA: Project Loader
+            function loadProjects(branchId, companyId = '', autoSelectProjectId = null, autoSelectPhaseId = null) {
+                let urlBranch = branchId || 'null';
+                $.ajax({
+                    url: `/api/v1/projects/get-by-branch/${urlBranch}?company_id=${companyId}`,
+                    type: 'GET',
+                    success: function(res) {
+                        let options = '<option value="">-- Select Project --</option>';
+                        if (res.data) {
+                            res.data.forEach(p => options +=
+                                `<option value="${p.id}">${p.project_name}</option>`);
+                        }
+                        $('#f_project').html(options);
+
+                        if (autoSelectProjectId) {
+                            $('#f_project').val(autoSelectProjectId);
+                            loadPhases(autoSelectProjectId, autoSelectPhaseId);
+                        }
+                    }
+                });
+            }
+
+            // 🔥 NAYA: Phase Loader
+            function loadPhases(projectId, autoSelectPhaseId = null) {
+                if (!projectId) {
+                    $('#f_req').html('<option value="">-- Select Phase --</option>');
+                    return;
+                }
+                $.ajax({
+                    url: `/api/v1/phases/get-by-project/${projectId}`,
+                    type: 'GET',
+                    success: function(res) {
+                        let options = '<option value="">-- Select Phase --</option>';
+                        if (res.data) {
+                            res.data.forEach(p => options +=
+                                `<option value="${p.id}">${p.phase_name}</option>`);
+                        }
+                        $('#f_req').html(options);
+
+                        if (autoSelectPhaseId) {
+                            $('#f_req').val(autoSelectPhaseId);
+                        }
+                    }
+                });
+            }
+
+            // 🔥 NAYA: Change Event Listeners 
+            $('#f_branch').change(function() {
+                let branchId = $(this).val() || 'null';
+                let companyId = $('#f_company').val();
+                $('#f_req').html('<option value="">-- Select Phase --</option>'); // Phase reset karo
+                loadProjects(branchId, companyId);
+            });
+
+            $('#f_project').change(function() {
+                loadPhases($(this).val());
+            });
 
             window.openModal = function(type, id = null) {
                 window.formMode = type.includes('add') ? 'add' : 'edit';
@@ -993,9 +1349,13 @@
                 applyCompanyLocks();
 
                 if (window.formMode === 'add') {
-                    if (!isAdmin && !isDirector) $('#f_tele').val(authProfileId).attr('readonly', true).css('background-color', '#f1f1f1');
+                    if (!isAdmin && !isDirector) $('#f_tele').val(authProfileId).attr('readonly', true).css(
+                        'background-color', '#f1f1f1');
                     else $('#f_tele').val('').removeAttr('readonly').css('background-color', '');
                 }
+                // openModal function me Add/Edit reset ke waqt ye 2 line add karein:
+                $('#f_project').html('<option value="">-- Select Project --</option>');
+                $('#f_req').html('<option value="">-- Select Phase --</option>');
 
                 if (window.formMode === 'edit') {
                     $.get({
@@ -1003,7 +1363,9 @@
                         success: function(res) {
                             let d = res.data;
                             $('#edit_id').val(d.id);
-                            loadBranches(d.company_id, d.branch_id);
+
+                            // 🔥 Yahan 4 arguments pass karne hain taaki chain auto-trigger ho
+                            loadBranches(d.company_id, d.branch_id, d.project_id, d.required_for);
                             setTimeout(() => {
                                 $('#f_company').val(d.company_id);
                                 $('#f_branch').val(d.branch_id);
@@ -1038,7 +1400,8 @@
             $('#custForm').submit(function(e) {
                 e.preventDefault();
                 let id = $('#edit_id').val();
-                let url = window.formMode === 'add' ? '/api/v1/interested-customers' : `/api/v1/interested-customers/${id}`;
+                let url = window.formMode === 'add' ? '/api/v1/interested-customers' :
+                    `/api/v1/interested-customers/${id}`;
                 let type = window.formMode === 'add' ? 'POST' : 'PUT';
                 $.ajax({
                     url: url,
@@ -1047,10 +1410,16 @@
                     dataType: 'json',
                     success: function(res) {
                         if (res.is_duplicate) {
-                            Swal.fire({ icon: 'warning', title: 'Duplicate Entry!', text: res.message, confirmButtonColor: '#3085d6' });
-                            return; 
+                            Swal.fire({
+                                icon: 'warning',
+                                title: 'Duplicate Entry!',
+                                text: res.message,
+                                confirmButtonColor: '#3085d6'
+                            });
+                            return;
                         }
-                        if (window.formMode === 'add' || window.formMode === 'add_direct' || window.formMode === 'add_request') {
+                        if (window.formMode === 'add' || window.formMode === 'add_direct' ||
+                            window.formMode === 'add_request') {
                             let currentCount = parseInt($('#countValue').text()) || 0;
                             $('#countValue').text(currentCount + 1);
                         }
@@ -1059,7 +1428,8 @@
                         loadAllData();
                     },
                     error: function(xhr) {
-                        alert("Error: " + (xhr.responseJSON ? xhr.responseJSON.message : "Failed"));
+                        alert("Error: " + (xhr.responseJSON ? xhr.responseJSON.message :
+                            "Failed"));
                     }
                 });
             });
@@ -1068,21 +1438,29 @@
                 $.ajax({
                     url: `/api/v1/interested-customers/${id}/status`,
                     type: 'POST',
-                    data: { entry_status: status },
+                    data: {
+                        entry_status: status
+                    },
                     success: function(res) {
                         alert(res.message);
                         loadAllData();
                     }
                 });
             };
-            $(document).on('click', '.approve-btn', function() { if (confirm("Approve?")) processWorkflow($(this).data('id'), 'active'); });
-            $(document).on('click', '.reject-btn', function() { if (confirm("Reject?")) processWorkflow($(this).data('id'), 'inactive'); });
+            $(document).on('click', '.approve-btn', function() {
+                if (confirm("Approve?")) processWorkflow($(this).data('id'), 'active');
+            });
+            $(document).on('click', '.reject-btn', function() {
+                if (confirm("Reject?")) processWorkflow($(this).data('id'), 'inactive');
+            });
 
             $(document).on('click', '.delete-btn', function() {
                 if (confirm("Delete?")) $.ajax({
                     url: `/api/v1/interested-customers/${$(this).data('id')}`,
                     type: 'DELETE',
-                    success: function() { loadAllData(); }
+                    success: function() {
+                        loadAllData();
+                    }
                 });
             });
 
@@ -1111,7 +1489,9 @@
                         $('#v_rem').text(d.remark || 'N/A');
                         $('#viewModal').modal('show');
                     },
-                    error: function() { alert("Failed to fetch lead details."); }
+                    error: function() {
+                        alert("Failed to fetch lead details.");
+                    }
                 });
             });
 
@@ -1122,7 +1502,10 @@
                     $.ajax({
                         url: '/api/v1/interested-customers/check-mobile',
                         type: 'POST',
-                        data: { mobile: mobile, exclude_id: excludeId },
+                        data: {
+                            mobile: mobile,
+                            exclude_id: excludeId
+                        },
                         success: function(res) {
                             if (res.exists) {
                                 $('#mobileErrorMsg').removeClass('d-none');
@@ -1148,10 +1531,16 @@
                 if (window.selectedIds.length > 0) {
                     $('#selectedCountText').text(window.selectedIds.length + ' Selected');
                     $('#floatingBulkBar').removeClass('d-none').addClass('d-flex');
-                    $('#floatingCounter').css({'transition': 'bottom 0.3s ease', 'bottom': '85px'});
+                    $('#floatingCounter').css({
+                        'transition': 'bottom 0.3s ease',
+                        'bottom': '85px'
+                    });
                 } else {
                     $('#floatingBulkBar').addClass('d-none').removeClass('d-flex');
-                    $('#floatingCounter').css({'transition': 'bottom 0.3s ease', 'bottom': '20px'});
+                    $('#floatingCounter').css({
+                        'transition': 'bottom 0.3s ease',
+                        'bottom': '20px'
+                    });
                 }
             };
 
@@ -1168,7 +1557,7 @@
             $('#checkAllDesktop').on('change', function() {
                 let isChecked = $(this).is(':checked');
                 $('.row-checkbox').prop('checked', isChecked);
-                
+
                 if (isChecked) {
                     $('.row-checkbox').each(function() {
                         let val = String($(this).val());
@@ -1184,18 +1573,18 @@
             });
 
             window.selectAllMobile = function() {
-                window.selectedIds = []; 
+                window.selectedIds = [];
                 $('.row-checkbox').prop('checked', false);
                 $('#checkAllDesktop').prop('checked', false);
                 window.toggleFloatingBar();
             };
 
-            $('#dataTableMain').on('draw.dt', function () {
+            $('#dataTableMain').on('draw.dt', function() {
                 let allChecked = true;
                 let visibleBoxes = $('.row-checkbox');
-                
-                if(visibleBoxes.length === 0) allChecked = false;
-                
+
+                if (visibleBoxes.length === 0) allChecked = false;
+
                 visibleBoxes.each(function() {
                     let val = String($(this).val());
                     if (window.selectedIds.includes(val)) {
@@ -1225,12 +1614,14 @@
                         $.ajax({
                             url: '/api/v1/interested-customers/bulk-delete',
                             type: 'POST',
-                            data: { ids: window.selectedIds },
+                            data: {
+                                ids: window.selectedIds
+                            },
                             success: function(res) {
-                                if(res.success) {
+                                if (res.success) {
                                     Swal.fire('Deleted!', res.message, 'success');
-                                    window.selectedIds = []; 
-                                    window.toggleFloatingBar(); 
+                                    window.selectedIds = [];
+                                    window.toggleFloatingBar();
                                     loadAllData();
                                 }
                             }
@@ -1239,32 +1630,44 @@
                 });
             };
 
-            window.reportData = { company: [], branch: [], dept: [], emp: [] };
+            window.reportData = {
+                company: [],
+                branch: [],
+                dept: [],
+                emp: []
+            };
 
             $('.multi-inp').on('change', function() {
-                let val = $(this).val(); 
+                let val = $(this).val();
                 let type = $(this).data('type');
-                if(!val) return;
+                if (!val) return;
                 let datalistId = $(this).attr('list');
-                let optionFound = $(`#${datalistId} option`).filter(function() { return $(this).val() === val; });
-                
-                if(optionFound.length > 0) {
-                    let id = optionFound.attr('data-id') || ""; 
+                let optionFound = $(`#${datalistId} option`).filter(function() {
+                    return $(this).val() === val;
+                });
+
+                if (optionFound.length > 0) {
+                    let id = optionFound.attr('data-id') || "";
                     let text = optionFound.attr('data-text');
-                    if(!window.reportData[type].find(x => x.id === id)) {
-                        window.reportData[type].push({id: id, text: text});
+                    if (!window.reportData[type].find(x => x.id === id)) {
+                        window.reportData[type].push({
+                            id: id,
+                            text: text
+                        });
                         renderChips(type);
-                        triggerDependency(type); 
+                        triggerDependency(type);
                     }
                 }
-                $(this).val(''); 
+                $(this).val('');
             });
 
             window.renderChips = function(type) {
                 let container = $(`#chips_${type}`);
                 container.empty();
                 window.reportData[type].forEach(item => {
-                    container.append(`<span class="badge bg-secondary d-flex align-items-center" style="font-size:12px;">${item.text} <i class="fas fa-times ms-2 text-danger" style="cursor:pointer;" onclick="removeChip('${type}', '${item.id}')"></i></span>`);
+                    container.append(
+                        `<span class="badge bg-secondary d-flex align-items-center" style="font-size:12px;">${item.text} <i class="fas fa-times ms-2 text-danger" style="cursor:pointer;" onclick="removeChip('${type}', '${item.id}')"></i></span>`
+                        );
                 });
             };
 
@@ -1275,10 +1678,13 @@
             };
 
             window.multiSelectAll = function(type) {
-                let datalistId = $('.multi-inp[data-type="'+type+'"]').attr('list');
-                window.reportData[type] = []; 
+                let datalistId = $('.multi-inp[data-type="' + type + '"]').attr('list');
+                window.reportData[type] = [];
                 $(`#${datalistId} option`).each(function() {
-                    window.reportData[type].push({ id: $(this).attr('data-id') || "", text: $(this).attr('data-text') });
+                    window.reportData[type].push({
+                        id: $(this).attr('data-id') || "",
+                        text: $(this).attr('data-text')
+                    });
                 });
                 renderChips(type);
                 triggerDependency(type);
@@ -1293,7 +1699,10 @@
             window.loadReportInitial = function() {
                 $.get('/api/v1/get-active-companies', function(res) {
                     let opts = '';
-                    res.data.forEach(c => { opts += `<option data-id="${c.id}" data-text="${c.company_name}" value="${c.company_name} | ID:${c.id}"></option>`; });
+                    res.data.forEach(c => {
+                        opts +=
+                            `<option data-id="${c.id}" data-text="${c.company_name}" value="${c.company_name} | ID:${c.id}"></option>`;
+                    });
                     $('#dl_company').html(opts);
                 });
             };
@@ -1302,29 +1711,38 @@
                 if (changedType === 'company') {
                     let compIds = window.reportData.company.map(x => x.id);
                     if (compIds.length === 0) return;
-                    $.post('/api/v1/get-branches-by-companies', { company_ids: compIds }, function(res) {
-                        let opts = '<option data-id="" data-text="Head Office" value="Head Office | ID:HO"></option>';
-                        res.data.forEach(b => { opts += `<option data-id="${b.id}" data-text="${b.branch_name}" value="${b.branch_name} | ID:${b.id}"></option>`; });
+                    $.post('/api/v1/get-branches-by-companies', {
+                        company_ids: compIds
+                    }, function(res) {
+                        let opts =
+                            '<option data-id="" data-text="Head Office" value="Head Office | ID:HO"></option>';
+                        res.data.forEach(b => {
+                            opts +=
+                                `<option data-id="${b.id}" data-text="${b.branch_name}" value="${b.branch_name} | ID:${b.id}"></option>`;
+                        });
                         $('#dl_branch').html(opts);
-                        window.multiClearAll('branch'); 
+                        window.multiClearAll('branch');
                     });
-                } 
-                else if (changedType === 'branch') {
-                    let opts = `<option data-id="15" data-text="Customer Services" value="Customer Services | ID:15"></option>
+                } else if (changedType === 'branch') {
+                    let opts =
+                        `<option data-id="15" data-text="Customer Services" value="Customer Services | ID:15"></option>
                                 <option data-id="10" data-text="Data Operator" value="Data Operator | ID:10"></option>
                                 <option data-id="12" data-text="OFFICE OPERATOR" value="OFFICE OPERATOR | ID:12"></option>`;
                     $('#dl_dept').html(opts);
                     window.multiClearAll('dept');
-                } 
-                else if (changedType === 'dept') {
+                } else if (changedType === 'dept') {
                     let branchIds = window.reportData.branch.map(x => x.id);
                     let deptIds = window.reportData.dept.map(x => x.id);
-                    if(deptIds.length === 0) return;
-                    $.post('/api/v1/interested-customers/report-employees', { branches: branchIds, depts: deptIds }, function(res) {
+                    if (deptIds.length === 0) return;
+                    $.post('/api/v1/interested-customers/report-employees', {
+                        branches: branchIds,
+                        depts: deptIds
+                    }, function(res) {
                         let opts = '';
                         res.data.forEach(e => {
                             let name = e.full_name || 'Unknown';
-                            opts += `<option data-id="${e.member_id}" data-text="${name} (${e.member_id})" value="${name} | ${e.member_id}"></option>`;
+                            opts +=
+                                `<option data-id="${e.member_id}" data-text="${name} (${e.member_id})" value="${name} | ${e.member_id}"></option>`;
                         });
                         $('#dl_emp').html(opts);
                         window.multiClearAll('emp');
@@ -1334,17 +1752,20 @@
 
             window.generateReport = function() {
                 let emps = window.reportData.emp.map(x => x.id);
-                if (emps.length === 0) { Swal.fire('Warning', 'Please select at least one employee!', 'warning'); return; }
+                if (emps.length === 0) {
+                    Swal.fire('Warning', 'Please select at least one employee!', 'warning');
+                    return;
+                }
 
                 let btn = $(event.currentTarget);
                 let originalHtml = btn.html();
                 btn.html('<i class="fas fa-spinner fa-spin"></i> Loading...');
 
-                $.post('/api/v1/interested-customers/generate-report', { 
-                    employees: emps, 
-                    from_date: $('#rep_from_date').val(), 
+                $.post('/api/v1/interested-customers/generate-report', {
+                    employees: emps,
+                    from_date: $('#rep_from_date').val(),
                     to_date: $('#rep_to_date').val(),
-                    type: 'interested' 
+                    type: 'interested'
                 }, function(res) {
                     btn.html(originalHtml);
                     $('#reportResultArea').removeClass('d-none');
@@ -1352,13 +1773,16 @@
                     container.empty();
 
                     if (res.data.length === 0) {
-                        container.html('<div class="col-12 text-center text-muted fw-bold py-3"><i class="fas fa-box-open fs-2 mb-2"></i><br>No entries found.</div>');
+                        container.html(
+                            '<div class="col-12 text-center text-muted fw-bold py-3"><i class="fas fa-box-open fs-2 mb-2"></i><br>No entries found.</div>'
+                            );
                         return;
                     }
 
                     res.data.forEach(item => {
                         let empName = item.assigned_telecaller;
-                        let foundEmp = window.reportData.emp.find(x => x.id === item.assigned_telecaller);
+                        let foundEmp = window.reportData.emp.find(x => x.id === item
+                            .assigned_telecaller);
                         if (foundEmp) empName = foundEmp.text;
                         container.append(`
                             <div class="col-md-3 mb-3">
@@ -1378,26 +1802,32 @@
             };
 
             $('button[data-bs-toggle="tab"]').on('shown.bs.tab', function(e) {
-                $.fn.dataTable.tables({ visible: true, api: true }).columns.adjust();
+                $.fn.dataTable.tables({
+                    visible: true,
+                    api: true
+                }).columns.adjust();
             });
 
-            const expectedHeaders = ['cust_name', 'mobile', 'email', 'address', 'remark', 'status', 'assigned_telecaller', 'reference', 'refer_by'];
+            const expectedHeaders = ['cust_name', 'mobile', 'email', 'address', 'remark', 'status',
+                'assigned_telecaller', 'reference', 'refer_by'
+            ];
 
             $('#selectFileBtn').off('click').on('click', function() {
                 $('#importModal').modal('show');
             });
 
-        // 2. Form Submit Logic (Includes SheetJS parsing & Chunking)
+            // 2. Form Submit Logic (Includes SheetJS parsing & Chunking)
             $('#importForm').on('submit', function(e) {
                 e.preventDefault();
-                
+
                 let fileInput = $(this).find('input[type="file"]')[0];
                 let file = fileInput.files[0];
                 if (!file) return;
 
                 let btn = $('#submitImportBtn');
                 let originalText = btn.html();
-                btn.html('<i class="fas fa-spinner fa-spin me-2"></i> Reading Excel...').prop('disabled', true);
+                btn.html('<i class="fas fa-spinner fa-spin me-2"></i> Reading Excel...').prop('disabled',
+                    true);
 
                 let pName = $('input[name="provider_name"]').val().trim();
                 let compId = $('#importCompany').val();
@@ -1408,33 +1838,41 @@
                 let reader = new FileReader();
                 reader.onload = function(e) {
                     let data = new Uint8Array(e.target.result);
-                    let workbook = XLSX.read(data, {type: 'array'});
+                    let workbook = XLSX.read(data, {
+                        type: 'array'
+                    });
                     let firstSheet = workbook.Sheets[workbook.SheetNames[0]];
-                    let excelData = XLSX.utils.sheet_to_json(firstSheet, {defval: ""});
-                    
+                    let excelData = XLSX.utils.sheet_to_json(firstSheet, {
+                        defval: ""
+                    });
+
                     if (excelData.length === 0) {
                         Swal.fire('Empty File!', 'No data found in the Excel file.', 'error');
                         btn.html(originalText).prop('disabled', false);
                         return;
                     }
-                    
+
                     // 🔥 STEP 1: Pehle Backend se naya Provider ID mangwao (Ek file ke liye ek baar)
                     btn.html('<i class="fas fa-spinner fa-spin me-2"></i> Generating ID...');
-                    
+
                     $.ajax({
                         url: apiPrefix + '/interested-customers/next-provider-id',
                         type: 'GET',
                         success: function(res) {
-                            if(res.status === 'success') {
+                            if (res.status === 'success') {
                                 // 🔥 STEP 2: ID milne ke baad chunking shuru karo aur pId pass karo
-                                processChunkedImport(excelData, pName, res.provider_id, compId, branchId, isMember, memberId, btn, originalText);
+                                processChunkedImport(excelData, pName, res.provider_id,
+                                    compId, branchId, isMember, memberId, btn,
+                                    originalText);
                             } else {
-                                Swal.fire('Error', 'Could not generate Provider ID', 'error');
+                                Swal.fire('Error', 'Could not generate Provider ID',
+                                    'error');
                                 btn.html(originalText).prop('disabled', false);
                             }
                         },
                         error: function() {
-                            Swal.fire('Error', 'API Route missing for Provider ID!', 'error');
+                            Swal.fire('Error', 'API Route missing for Provider ID!',
+                                'error');
                             btn.html(originalText).prop('disabled', false);
                         }
                     });
@@ -1443,7 +1881,8 @@
             });
 
             // 3. Chunking Logic
-            function processChunkedImport(allData, pName, pId, compId, branchId, isMember, memberId, btn, originalText) {
+            function processChunkedImport(allData, pName, pId, compId, branchId, isMember, memberId, btn,
+                originalText) {
                 let chunkSize = 500; // 500 ka chunk best aur fast rahega
                 let totalRows = allData.length;
                 let currentIndex = 0;
@@ -1452,7 +1891,7 @@
 
                 function uploadNextChunk() {
                     let chunk = allData.slice(currentIndex, currentIndex + chunkSize);
-                    
+
                     if (chunk.length === 0) {
                         $('#importModal').modal('hide');
                         btn.html(originalText).prop('disabled', false);
@@ -1462,9 +1901,10 @@
                             icon: 'success'
                         }).then(() => {
                             $('#importForm')[0].reset();
-                            $('#importCompany, #importBranch, #importMember').empty().val(null).trigger('change');
+                            $('#importCompany, #importBranch, #importMember').empty().val(null).trigger(
+                                'change');
                             $('#importMemberDiv').addClass('d-none');
-                            loadAllData(); 
+                            loadAllData();
                         });
                         return;
                     }
@@ -1490,9 +1930,11 @@
                                 currentIndex += chunkSize;
 
                                 let currentProcessed = Math.min(currentIndex, totalRows);
-                                btn.html(`<i class="fas fa-spinner fa-spin me-2"></i> Uploading... ${currentProcessed} / ${totalRows}`);
+                                btn.html(
+                                    `<i class="fas fa-spinner fa-spin me-2"></i> Uploading... ${currentProcessed} / ${totalRows}`
+                                    );
 
-                                uploadNextChunk(); 
+                                uploadNextChunk();
                             } else {
                                 Swal.fire('Error', 'Server returned an error.', 'error');
                                 btn.html(originalText).prop('disabled', false);
@@ -1505,99 +1947,117 @@
                         }
                     });
                 }
-                
+
                 btn.html(`<i class="fas fa-spinner fa-spin me-2"></i> Uploading... 0 / ${totalRows}`);
                 uploadNextChunk();
             }
 
 
 
-    $('#blunderFixBtn').on('click', function() {
-        $('#blunderExcelUpload').click();
-    });
+            // $('#blunderFixBtn').on('click', function() {
+            //     $('#blunderExcelUpload').click();
+            // });
 
-    $('#blunderExcelUpload').on('change', function(e) {
-        let file = e.target.files[0];
-        if (!file) return;
+            // $('#blunderExcelUpload').on('change', function(e) {
+            //     let file = e.target.files[0];
+            //     if (!file) return;
 
-        let reader = new FileReader();
-        reader.onload = function(e) {
-            let data = new Uint8Array(e.target.result);
-            let workbook = XLSX.read(data, {type: 'array'});
-            let firstSheet = workbook.Sheets[workbook.SheetNames[0]];
-            
-            let excelData = XLSX.utils.sheet_to_json(firstSheet, {header: 1, defval: ""});
-            
-            let mobileIndex = -1;
-            let headerRowIndex = -1;
+            //     let reader = new FileReader();
+            //     reader.onload = function(e) {
+            //         let data = new Uint8Array(e.target.result);
+            //         let workbook = XLSX.read(data, {type: 'array'});
+            //         let firstSheet = workbook.Sheets[workbook.SheetNames[0]];
 
-            for (let i = 0; i < Math.min(10, excelData.length); i++) {
-                let row = excelData[i];
-                for (let j = 0; j < row.length; j++) {
-                    if (String(row[j]).trim().toLowerCase() === 'mobile') {
-                        mobileIndex = j;
-                        headerRowIndex = i;
-                        break;
-                    }
+            //         let excelData = XLSX.utils.sheet_to_json(firstSheet, {header: 1, defval: ""});
+
+            //         let mobileIndex = -1;
+            //         let headerRowIndex = -1;
+
+            //         for (let i = 0; i < Math.min(10, excelData.length); i++) {
+            //             let row = excelData[i];
+            //             for (let j = 0; j < row.length; j++) {
+            //                 if (String(row[j]).trim().toLowerCase() === 'mobile') {
+            //                     mobileIndex = j;
+            //                     headerRowIndex = i;
+            //                     break;
+            //                 }
+            //             }
+            //             if (mobileIndex !== -1) break;
+            //         }
+
+            //         if (mobileIndex === -1) {
+            //             Swal.fire('Error', 'Excel file me mobile heading nahi mili. Kripya check karein.', 'error');
+            //             $('#blunderExcelUpload').val('');
+            //             return;
+            //         }
+
+            //         let mobiles = [];
+            //         for (let i = headerRowIndex + 1; i < excelData.length; i++) {
+            //             let mob = String(excelData[i][mobileIndex]).trim();
+            //             if (mob && mob !== "") {
+            //                 mobiles.push(mob);
+            //             }
+            //         }
+
+            //         if (mobiles.length === 0) {
+            //             Swal.fire('Error', 'Mobile column mil gaya lekin usme numbers nahi hain.', 'error');
+            //             $('#blunderExcelUpload').val('');
+            //             return;
+            //         }
+
+            //         Swal.fire({
+            //             title: 'Fixing Blunder...',
+            //             text: 'Please wait, updating tables in database...',
+            //             allowOutsideClick: false,
+            //             didOpen: () => { Swal.showLoading(); }
+            //         });
+
+            //         $.ajax({
+            //             url: '/api/v1/fix-allocation-blunder',
+            //             type: 'POST',
+            //             data: { mobiles: mobiles },
+            //             success: function(res) {
+            //                 Swal.fire({
+            //                     title: 'Blunder Fixed Successfully!',
+            //                     html: `
+        //                         <div class="text-start mt-3">
+        //                             <p class="mb-1 text-primary"><i class="fas fa-check-circle"></i> <b>Interested Customers Updated:</b> ${res.customer_count}</p>
+        //                             <p class="mb-0 text-success"><i class="fas fa-check-double"></i> <b>Telecaller Allocations Updated:</b> ${res.allocation_count}</p>
+        //                         </div>
+        //                     `,
+            //                     icon: 'success'
+            //                 }).then(() => {
+            //                     if(typeof loadAllData === 'function') loadAllData(); 
+            //                 });
+            //                 $('#blunderExcelUpload').val(''); 
+            //             },
+            //             error: function(xhr) {
+            //                 Swal.fire('Error', 'Something went wrong during update.', 'error');
+            //                 $('#blunderExcelUpload').val('');
+            //             }
+            //         });
+            //     };
+            //     reader.readAsArrayBuffer(file);
+            // });
+
+            // Toggle Masking on Click (Only for Admins)
+            $(document).on('click', '.reveal-mobile', function(e) {
+                e.stopPropagation(); // Parent click events ko trigger hone se rokne ke liye
+
+                let fullMobile = $(this).attr('data-full');
+                let currentText = $(this).text();
+
+                if (currentText.includes('x')) {
+                    // Agar 'x' dikh raha hai to pura number dikha dein
+                    $(this).text(fullMobile);
+                } else {
+                    // Wapas 'x' me mask kar dein
+                    let masked = 'x'.repeat(Math.max(0, fullMobile.length - 4)) + fullMobile.slice(-4);
+                    $(this).text(masked);
                 }
-                if (mobileIndex !== -1) break;
-            }
-
-            if (mobileIndex === -1) {
-                Swal.fire('Error', 'Excel file me mobile heading nahi mili. Kripya check karein.', 'error');
-                $('#blunderExcelUpload').val('');
-                return;
-            }
-
-            let mobiles = [];
-            for (let i = headerRowIndex + 1; i < excelData.length; i++) {
-                let mob = String(excelData[i][mobileIndex]).trim();
-                if (mob && mob !== "") {
-                    mobiles.push(mob);
-                }
-            }
-
-            if (mobiles.length === 0) {
-                Swal.fire('Error', 'Mobile column mil gaya lekin usme numbers nahi hain.', 'error');
-                $('#blunderExcelUpload').val('');
-                return;
-            }
-
-            Swal.fire({
-                title: 'Fixing Blunder...',
-                text: 'Please wait, updating tables in database...',
-                allowOutsideClick: false,
-                didOpen: () => { Swal.showLoading(); }
             });
 
-            $.ajax({
-                url: '/api/v1/fix-allocation-blunder',
-                type: 'POST',
-                data: { mobiles: mobiles },
-                success: function(res) {
-                    Swal.fire({
-                        title: 'Blunder Fixed Successfully!',
-                        html: `
-                            <div class="text-start mt-3">
-                                <p class="mb-1 text-primary"><i class="fas fa-check-circle"></i> <b>Interested Customers Updated:</b> ${res.customer_count}</p>
-                                <p class="mb-0 text-success"><i class="fas fa-check-double"></i> <b>Telecaller Allocations Updated:</b> ${res.allocation_count}</p>
-                            </div>
-                        `,
-                        icon: 'success'
-                    }).then(() => {
-                        if(typeof loadAllData === 'function') loadAllData(); 
-                    });
-                    $('#blunderExcelUpload').val(''); 
-                },
-                error: function(xhr) {
-                    Swal.fire('Error', 'Something went wrong during update.', 'error');
-                    $('#blunderExcelUpload').val('');
-                }
-            });
-        };
-        reader.readAsArrayBuffer(file);
-    });
-        
+
         });
     </script>
 @endpush

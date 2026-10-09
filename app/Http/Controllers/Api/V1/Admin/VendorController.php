@@ -14,7 +14,7 @@ class VendorController extends Controller
     // 1. GET: Server-Side Data Load (Daily & Directory)
     // ==========================================
     public function index(Request $request)
-    {
+    { 
         $context = $this->getGlobalContext();
         $query = Vendor::with(['branch.company']);
 
@@ -64,13 +64,13 @@ class VendorController extends Controller
         ]);
     }
 
-    // ==========================================
-    // 2. STORE: Smart ID & RBAC Status 
+   // ==========================================
+    // 2. STORE: Smart ID & Queue Lock
     // ==========================================
     public function store(Request $request)
     {
         $request->validate([
-            'branch_id' => 'required|exists:branches,id',
+            'company_id' => 'required|exists:companies,id',
             'full_name' => 'required',
             'contact_no' => 'required',
         ]);
@@ -78,100 +78,115 @@ class VendorController extends Controller
         $context = $this->getGlobalContext();
         $user = auth()->user();
 
-        // 🛡️ RBAC LOGIC: add_direct vs add_request
+        // 🛡️ RBAC LOGIC
         $finalStatus = 'pending';
-        if ($context->is_god || $context->is_director || $user->can('vendor_add_direct') || $user->can('vendor_dir_add_direct')) {
+        if ($context->is_god || $context->is_director || (method_exists($user, 'can') && ($user->can('vendor_add_direct') || $user->can('vendor_dir_add_direct')))) {
             $finalStatus = 'active';
-        } elseif (!$user->can('vendor_add_request') && !$user->can('vendor_dir_add_request')) {
+        } elseif (method_exists($user, 'can') && !$user->can('vendor_add_request') && !$user->can('vendor_dir_add_request')) {
             return response()->json(['status' => 'error', 'message' => 'Unauthorized! You do not have permission to add or request.'], 403);
         }
 
         $data = $request->except(['_token']);
-        $branch = \App\Models\Branch::with('company')->findOrFail($request->branch_id);
 
-        // 🛡️ STORE OWNERSHIP CHECK
-        if (!$context->is_god && !$context->is_director) {
-            if ($branch->id != $context->branch_id) {
-                return response()->json(['status' => 'error', 'message' => 'Unauthorized! You can only add vendors to your own branch.'], 403);
+        try {
+            \Illuminate\Support\Facades\DB::beginTransaction();
+
+            $branch = null;
+            if (!empty($request->branch_id)) {
+                $branch = \App\Models\Branch::with('company')->findOrFail($request->branch_id);
+                // 🛡️ STORE OWNERSHIP CHECK
+                if (!$context->is_god && !$context->is_director) {
+                    if ($branch->id != $context->branch_id) {
+                        return response()->json(['status' => 'error', 'message' => 'Unauthorized! You can only add vendors to your own branch.'], 403);
+                    }
+                }
+                $data['company_id'] = $branch->company_id;
+                $data['branch_id'] = $branch->id;
+            } else {
+                $data['company_id'] = $request->company_id;
+                $data['branch_id'] = null;
             }
-        }
 
-        $companyPrefix = $branch->company ? $branch->company->company_code : 'CMP';
-        $data['company_id'] = $branch->company_id;
+            // 🔥 NAYA: Company Row par Lock lagana (FIFO Queue System)
+            $lockedCompany = \App\Models\Company::where('id', $data['company_id'])->lockForUpdate()->first();
+            $companyCode = $lockedCompany ? $lockedCompany->company_code : 'CMP';
 
-        // Smart Branch Code Extraction
-        $branchParts = explode('/', $branch->branch_id); 
-        $stateCode = $branchParts[1] ?? 'ST';
-        
-        if (count($branchParts) >= 5) {
-            $distCode = preg_replace('/[^a-zA-Z]/', '', $branchParts[2]); 
-            $branchNum = preg_replace('/[^0-9]/', '', $branchParts[3]); 
-        } else {
-            $rawBranchCode = $branchParts[2] ?? 'DIST';
-            $distCode = preg_replace('/[^a-zA-Z]/', '', $rawBranchCode); 
-            $branchNum = preg_replace('/[^0-9]/', '', $rawBranchCode);   
-        }
-
-        if (empty($branchNum)) { $branchNum = '1'; }
-        $formattedBranchNum = str_pad($branchNum, 2, '0', STR_PAD_LEFT);
-        $year = date('Y');
-
-        // 🔥 100% BULLETPROOF SEQUENCE LOGIC 🔥
-        $prefix = "{$companyPrefix}/{$stateCode}/{$distCode}/{$formattedBranchNum}/VD/";
-        
-        $existingIds = \App\Models\Vendor::where('vendor_id', 'LIKE', $prefix . '%')->pluck('vendor_id');
-        $maxSeq = 0;
-        foreach($existingIds as $vId) {
-            $parts = explode('/', $vId);
-            $seqStr = $parts[count($parts) - 2] ?? '0';
-            $seqInt = (int)$seqStr;
-            if($seqInt > $maxSeq) {
-                $maxSeq = $seqInt;
+            // Prefix Setup (Vendor ID)
+            if (!empty($data['branch_id']) && $branch) {
+                $branchCode = $branch->branch_code ?? strtoupper(substr($branch->branch_name, 0, 3));
+                $prefix = "{$companyCode}-{$branchCode}-VD/";
+            } else {
+                $prefix = "{$companyCode}-H-VD/";
             }
-        }
-        
-        $nextSeq = $maxSeq + 1;
-        $sequence = str_pad($nextSeq, 3, '0', STR_PAD_LEFT);
-        $data['vendor_id'] = "{$prefix}{$sequence}/{$year}";
-        
-        // Password Generation
-        $firstName = explode(' ', $request->full_name)[0];
-        $namePart = ucfirst(strtolower(substr($firstName, 0, 3)));
-        $aadharPart = substr(preg_replace('/\D/', '', $request->aadhar_no ?? '0000'), -4);
-        $data['password'] = $namePart . '@' . str_pad($aadharPart, 4, '0', STR_PAD_LEFT);
 
-        // File Uploads
-        $fileFields = ['aadhar_pdf', 'pan_pdf', 'bank_passbook_pdf', 'driving_license_pdf', 'passport_pdf', 'other_pdf', 'nom_aadhar_pdf', 'nom_pan_pdf', 'nom_bank_passbook_pdf', 'nom_driving_license_pdf', 'nom_passport_pdf', 'nom_other_pdf'];
-        $imageFields = ['passport_photo', 'nom_passport_photo'];
-
-        foreach ($fileFields as $field) {
-            if ($request->hasFile($field)) {
-                $file = $request->file($field);
-                $filename = time() . '_' . uniqid() . '.' . $file->getClientOriginalExtension();
-                $file->move(public_path('uploads/vendors'), $filename);
-                $data[$field] = 'uploads/vendors/' . $filename;
+            // Company based Sequence Generation
+            $maxSeq = 0;
+            $allVendors = Vendor::where('company_id', $data['company_id'])->pluck('vendor_id');
+            
+            foreach ($allVendors as $v_id) {
+                if ($v_id && (str_contains($v_id, '-VD/') || str_contains($v_id, '-H-VD/'))) {
+                    $parts = explode('/', $v_id);
+                    $seqPart = end($parts);
+                    if (is_numeric($seqPart)) {
+                        $seq = (int)$seqPart;
+                        if ($seq > $maxSeq) {
+                            $maxSeq = $seq;
+                        }
+                    }
+                }
             }
-        }
-        foreach ($imageFields as $field) {
-            if ($request->hasFile($field)) {
-                $file = $request->file($field);
-                $filename = time() . '_' . uniqid() . '.' . $file->getClientOriginalExtension();
-                $file->move(public_path('uploads/vendors/images'), $filename);
-                $data[$field] = 'uploads/vendors/images/' . $filename;
+
+            $nextSeq = str_pad($maxSeq + 1, 2, '0', STR_PAD_LEFT);
+            $data['vendor_id'] = $prefix . $nextSeq;
+
+            // Password Generation
+            if(empty($request->password)) {
+                $firstName = explode(' ', $request->full_name)[0];
+                $namePart = ucfirst(strtolower(substr($firstName, 0, 3)));
+                $aadharPart = substr(preg_replace('/\D/', '', $request->aadhar_no ?? '0000'), -4);
+                $data['password'] = $namePart . '@' . str_pad($aadharPart, 4, '0', STR_PAD_LEFT);
+            } else {
+                $data['password'] = $request->password;
             }
+
+            // File Uploads
+            $fileFields = ['aadhar_pdf', 'pan_pdf', 'bank_passbook_pdf', 'driving_license_pdf', 'passport_pdf', 'other_pdf', 'nom_aadhar_pdf', 'nom_pan_pdf', 'nom_bank_passbook_pdf', 'nom_driving_license_pdf', 'nom_passport_pdf', 'nom_other_pdf'];
+            $imageFields = ['passport_photo', 'nom_passport_photo'];
+
+            foreach ($fileFields as $field) {
+                if ($request->hasFile($field)) {
+                    $file = $request->file($field);
+                    $filename = time() . '_' . uniqid() . '.' . $file->getClientOriginalExtension();
+                    $file->move(public_path('uploads/vendors'), $filename);
+                    $data[$field] = 'uploads/vendors/' . $filename;
+                }
+            }
+            foreach ($imageFields as $field) {
+                if ($request->hasFile($field)) {
+                    $file = $request->file($field);
+                    $filename = time() . '_' . uniqid() . '.' . $file->getClientOriginalExtension();
+                    $file->move(public_path('uploads/vendors/images'), $filename);
+                    $data[$field] = 'uploads/vendors/images/' . $filename;
+                }
+            }
+
+            $data['vendor_status'] = $finalStatus;
+
+            if($finalStatus == 'active'){
+                $data['d_o_l'] = null;
+                $data['leaving_remarks'] = null;
+            }
+
+            $vendor = Vendor::create($data);
+            
+            \Illuminate\Support\Facades\DB::commit();
+            $msg = $finalStatus === 'pending' ? 'Vendor Request Submitted Successfully!' : "Vendor saved! ID: {$vendor->vendor_id}";
+            return response()->json(['status' => 'success', 'message' => $msg]);
+
+        } catch (\Exception $e) {
+            \Illuminate\Support\Facades\DB::rollBack();
+            return response()->json(['status' => 'error', 'message' => $e->getMessage()], 500);
         }
-
-        $data['vendor_status'] = $finalStatus;
-
-        if($finalStatus == 'active'){
-            $data['d_o_l'] = null;
-            $data['leaving_remarks'] = null;
-        }
-
-        $vendor = Vendor::create($data);
-        
-        $msg = $finalStatus === 'pending' ? 'Vendor Request Submitted Successfully!' : "Vendor saved! ID: {$vendor->vendor_id}";
-        return response()->json(['status' => 'success', 'message' => $msg]);
     }
 
     // ==========================================
@@ -192,7 +207,7 @@ class VendorController extends Controller
     }
 
     // ==========================================
-    // 4. UPDATE
+    // 4. UPDATE: Backfill Logic included
     // ==========================================
     public function update(Request $request, $id)
     {
@@ -236,8 +251,54 @@ class VendorController extends Controller
             $data['leaving_remarks'] = null;
         }
 
-        $vendor->update($data);
-        return response()->json(['status' => 'success', 'message' => 'Vendor updated successfully']);
+        try {
+            \Illuminate\Support\Facades\DB::beginTransaction();
+
+            $companyIdForLock = $data['company_id'] ?? $vendor->company_id;
+            $branchIdForLock = $data['branch_id'] ?? $vendor->branch_id;
+
+            $lockedCompany = \App\Models\Company::where('id', $companyIdForLock)->lockForUpdate()->first();
+            $companyCode = $lockedCompany ? $lockedCompany->company_code : 'CMP';
+
+            // 🔥 BACKFILL LOGIC
+            if (empty($vendor->vendor_id) || (str_contains($vendor->vendor_id, '/VD/') && !str_contains($vendor->vendor_id, '-VD/'))) {
+                
+                if (!empty($branchIdForLock)) {
+                    $branch = \App\Models\Branch::find($branchIdForLock);
+                    $branchCode = $branch->branch_code ?? strtoupper(substr($branch->branch_name, 0, 3));
+                    $prefix = "{$companyCode}-{$branchCode}-VD/";
+                } else {
+                    $prefix = "{$companyCode}-H-VD/";
+                }
+
+                $maxSeq = 0;
+                $allVendors = Vendor::where('company_id', $companyIdForLock)->pluck('vendor_id');
+                
+                foreach ($allVendors as $v_id) {
+                    if ($v_id && (str_contains($v_id, '-VD/') || str_contains($v_id, '-H-VD/'))) {
+                        $parts = explode('/', $v_id);
+                        $seqPart = end($parts);
+                        if (is_numeric($seqPart)) {
+                            $seq = (int)$seqPart;
+                            if ($seq > $maxSeq) {
+                                $maxSeq = $seq;
+                            }
+                        }
+                    }
+                }
+                
+                $nextSeq = str_pad($maxSeq + 1, 2, '0', STR_PAD_LEFT);
+                $data['vendor_id'] = $prefix . $nextSeq;
+            }
+
+            $vendor->update($data);
+            \Illuminate\Support\Facades\DB::commit();
+
+            return response()->json(['status' => 'success', 'message' => 'Vendor updated successfully']);
+        } catch (\Exception $e) {
+            \Illuminate\Support\Facades\DB::rollBack();
+            return response()->json(['status' => 'error', 'message' => $e->getMessage()], 500);
+        }
     }
 
     // ==========================================

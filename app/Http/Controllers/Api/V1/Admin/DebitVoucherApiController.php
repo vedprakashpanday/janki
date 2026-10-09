@@ -109,11 +109,15 @@ class DebitVoucherApiController extends Controller
                 ->get();
 
             $data = $vouchers->map(function ($v) {
+                // 🔥 NAYA UPDATE 1: Head of Account me ID ki jagah Name dikhana hai
+                $ledgerName = DB::table('ledgers')->where('ledger_code', $v->head_of_account)->value('ledger_name');
+                $displayLedger = $ledgerName ? $ledgerName : $v->head_of_account;
+
                 return [
                     'id' => $v->id,
                     'dv_no' => $v->dv_no,
                     'voucher_date' => date('d-M-Y', strtotime($v->voucher_date)),
-                    'head_of_account' => $v->head_of_account,
+                    'head_of_account' => strtoupper($displayLedger), // Name bheja ja raha hai
                     'amount' => $v->amount,
                     'payment_mode' => strtoupper($v->payment_mode ?? 'CASH'),
                     'status' => ucfirst($v->status ?? 'pending'),
@@ -317,25 +321,35 @@ class DebitVoucherApiController extends Controller
  public function update(Request $request, $id)
     {
         $voucher = DebitVoucher::find($id);
-       $user = auth()->user();
-            $data = $request->all();
+        $user = auth()->user();
+        $data = $request->all();
 
-            // 🔥 EXTRACTION 1: Paid To se sirf ID nikalna
-            if (isset($data['paid_to']) && preg_match('/-\s*(.*?)\s*\[/', $data['paid_to'], $match)) {
-                $data['paid_to'] = trim($match[1]); // e.g., 'ABDPL-A/0038'
-            }
+        // 🔥 BUG FIX: Salary fields ko update payload se hata diya taaki Debit Vouchers table me error na aaye
+        $salaryMonth = $data['salary_month'] ?? null;
+        $salaryId = $data['salary_id'] ?? null;
+        $salaryPaymentType = $data['salary_payment_type'] ?? 'full';
+        
+        unset($data['salary_month'], $data['salary_id'], $data['salary_payment_type']);
 
-            // 🔥 EXTRACTION 2: Head of Account se sirf Code nikalna
-            if (isset($data['head_of_account']) && preg_match('/\((.*?)\)$/', $data['head_of_account'], $match)) {
-                $data['head_of_account'] = trim($match[1]); // e.g., 'ABDPL-LED/019'
-            }
+        // 🔥 EXTRACTION 1: Paid To se sirf ID nikalna
+        if (isset($data['paid_to']) && preg_match('/-\s*(.*?)\s*\[/', $data['paid_to'], $match)) {
+            $data['paid_to'] = trim($match[1]); // e.g., 'ABDPL-A/0038'
+        }
 
+        // 🔥 EXTRACTION 2: Head of Account se sirf Code nikalna
+        if (isset($data['head_of_account']) && preg_match('/\((.*?)\)$/', $data['head_of_account'], $match)) {
+            $data['head_of_account'] = trim($match[1]); // e.g., 'ABDPL-LED/019'
+        }
+
+        // 🔥 Strict Editing Permission (Approver, Signatory or Admin)
         if (!$this->isExecutiveAccess($user)) {
             if ($voucher->branch_id != $user->branch_id) {
                 return response()->json(['status' => 'error', 'message' => 'Unauthorized Access.'], 403);
             }
-            if ($voucher->status === 'approved') {
-                return response()->json(['status' => 'error', 'message' => 'Cannot edit an Approved Voucher.'], 403);
+            
+            $memberId = $user->member_id ?? (string)$user->id;
+            if ($voucher->status === 'approved' && $voucher->approved_by !== $memberId && $voucher->authorized_signatory !== $memberId) {
+                return response()->json(['status' => 'error', 'message' => 'Cannot edit an Approved Voucher. Only the Approver or Authorized Signatory can modify it.'], 403);
             }
         }
 
@@ -356,27 +370,23 @@ class DebitVoucherApiController extends Controller
             return response()->json(['status' => 'error', 'message' => 'This DV No is already taken for this Branch!'], 422);
         }
 
-       
+        // 🔥 Voucher ko directly user ki company se link kar do
+        $data['company_id'] = $user->company_id ?? 1; 
 
-        // 🔥 FIX: Voucher ko directly user ki company se link kar do
-            $data['company_id'] = $user->company_id ?? 1; // Yeh line add karein
-
-        // 🔥 FIX FOR UPDATE: Same logic for branch_name
-       if (isset($data['branch_id']) && in_array($data['branch_id'], ['HO', 'null', ''])) {
-    $data['branch_id'] = null; 
-    $data['branch_name'] = 'Head Office';
-} else {
-                $branch = DB::table('branches')->where('id', $data['branch_id'])->first();
-                $data['branch_name'] = $branch ? $branch->branch_name : 'Unknown Branch';
-            }
+        // 🔥 Logic for branch_name
+        if (isset($data['branch_id']) && in_array($data['branch_id'], ['HO', 'null', ''])) {
+            $data['branch_id'] = null; 
+            $data['branch_name'] = 'Head Office';
+        } else {
+            $branch = DB::table('branches')->where('id', $data['branch_id'])->first();
+            $data['branch_name'] = $branch ? $branch->branch_name : 'Unknown Branch';
+        }
         
-
         $voucher->update($data);
         return response()->json(['status' => 'success', 'message' => 'Voucher Updated Successfully!']);
     }
-
   
-// 🟢 Approve Action
+// 🟢 Approve Action (Modified to accept remarks)
     public function approve(Request $request, $id)
     {
         $voucher = DebitVoucher::findOrFail($id);
@@ -385,20 +395,20 @@ class DebitVoucherApiController extends Controller
         $voucher->update([
             'status' => 'approved',
             'approved_by' => $user->member_id ?? (string)$user->id,
-            'checker_remarks' => $request->checker_remarks // 🔥 Naya column update
+            'checker_remarks' => $request->checker_remarks // 🔥 Database me check_remarks save hoga
         ]);
         
         return response()->json(['status' => 'success', 'message' => 'Voucher Approved Successfully!']);
     }
 
-    // 🔴 Reject Action
+    // 🔴 Reject Action (Modified to accept remarks)
     public function reject(Request $request, $id)
     {
         $voucher = DebitVoucher::findOrFail($id);
         
         $voucher->update([
             'status' => 'rejected',
-            'checker_remarks' => $request->checker_remarks // 🔥 Naya column update
+            'checker_remarks' => $request->checker_remarks // 🔥 Database me check_remarks save hoga
         ]);
         
         return response()->json(['status' => 'success', 'message' => 'Voucher Rejected!']);
@@ -524,8 +534,14 @@ public function getAuthorizedSignatories(Request $request)
         ->select('member_id as id', 'full_name as name',
          \Illuminate\Support\Facades\DB::raw("'employee' as type"))
          ->where('full_name', 'LIKE', "%{$q}%");
+
+        // 🔥 NAYA UPDATE 3: Landowners bhi list me aayenge
+        $landowners = \Illuminate\Support\Facades\DB::table('landowners')
+        ->select('land_owner_id as id', 'land_owner_name as name',
+         \Illuminate\Support\Facades\DB::raw("'landowner' as type"))
+         ->where('land_owner_name', 'LIKE', "%{$q}%");
         
-        $results = $members->union($vendors)->union($employees)->limit(20)->get();
+        $results = $members->union($vendors)->union($employees)->union($landowners)->limit(20)->get();
         return response()->json(['data' => $results]);
     }
 
@@ -606,8 +622,33 @@ public function getAuthorizedSignatories(Request $request)
         return response()->json(['status' => 'error', 'message' => 'No accounts found']);
     }
 
-    
-public function print(Request $request, $id)
+    // 🔥 NAYA UPDATE 4: Landowner Khesra Fetching API
+    public function getLandownerKhesra(Request $request)
+    {
+        try {
+            $paidToRaw = $request->paid_to;
+            $memberId = null;
+
+            if (preg_match('/-\s*(.*?)\s*\[/', $paidToRaw, $match)) {
+                $memberId = trim($match[1]);
+            } else {
+                $memberId = trim($paidToRaw);
+            }
+
+            $landowner = \App\Models\Landowner::where('land_owner_id', $memberId)->first();
+            
+            if ($landowner && $landowner->khesra_no) {
+                $khesraData = is_array($landowner->khesra_no) ? $landowner->khesra_no : json_decode($landowner->khesra_no, true);
+                return response()->json(['status' => 'success', 'data' => $khesraData]);
+            }
+            return response()->json(['status' => 'error', 'data' => []]);
+
+        } catch (\Exception $e) {
+            return response()->json(['status' => 'error', 'message' => $e->getMessage()]);
+        }
+    }
+
+    public function print(Request $request, $id)
     {
         $voucher = DebitVoucher::findOrFail($id);
         $context = $this->getGlobalContext(); 
@@ -797,6 +838,4 @@ public function print(Request $request, $id)
             return response()->json(['status' => 'error', 'message' => $e->getMessage()], 500);
         }
     }
-
-
 }

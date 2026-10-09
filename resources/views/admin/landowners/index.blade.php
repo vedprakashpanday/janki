@@ -488,27 +488,38 @@
                                             Khata</label><input type="text" name="khata[new_khata]"
                                             class="form-control" id="f_kha_new"></div>
 
-                                    <div class="col-12 mt-3"><label class="form-label text-secondary small fw-bold">Rakwa
-                                            Details</label></div>
-                                    <div class="col-md-2"><label
-                                            class="form-label text-secondary small">Bigha</label><input type="number"
-                                            name="rakuwa[bigha]" class="form-control" id="f_r_big"></div>
-                                    <div class="col-md-2"><label
-                                            class="form-label text-secondary small">Kattha</label><input type="number"
-                                            name="rakuwa[kattha]" class="form-control" id="f_r_kat"></div>
-                                    <div class="col-md-2"><label
-                                            class="form-label text-secondary small">Dhoor</label><input type="number"
-                                            name="rakuwa[dhoor]" class="form-control" id="f_r_dho"></div>
-                                    <div class="col-md-2"><label
-                                            class="form-label text-secondary small">Kanma</label><input type="number"
-                                            name="rakuwa[kanma]" class="form-control" id="f_r_kan"></div>
-                                    <div class="col-md-2"><label
-                                            class="form-label text-secondary small">Dismil</label><input type="number"
-                                            name="rakuwa[dismil]" class="form-control" id="f_r_dis"></div>
-                                    <div class="col-md-2"><label class="form-label text-secondary small">Sq.
-                                            Feet</label><input type="number" name="rakuwa[squarefeet]"
-                                            class="form-control" id="f_r_sqf"></div>
+                                    <div class="col-12 mt-3"><label class="form-label text-secondary small fw-bold">Rakwa Details</label></div>
 
+<div class="col-md-2">
+    <label class="form-label text-secondary small">Bigha</label>
+    <!-- step="any" add kiya gaya hai -->
+    <input type="number" step="any" name="rakuwa[bigha]" class="form-control" id="f_r_big">
+</div>
+
+<div class="col-md-2">
+    <label class="form-label text-secondary small">Kattha</label>
+    <input type="number" step="any" name="rakuwa[kattha]" class="form-control" id="f_r_kat">
+</div>
+
+<div class="col-md-2">
+    <label class="form-label text-secondary small">Dhoor</label>
+    <input type="number" step="any" name="rakuwa[dhoor]" class="form-control" id="f_r_dho">
+</div>
+
+<div class="col-md-2">
+    <label class="form-label text-secondary small">Kanma</label>
+    <input type="number" step="any" name="rakuwa[kanma]" class="form-control" id="f_r_kan">
+</div>
+
+<div class="col-md-2">
+    <label class="form-label text-secondary small">Dismil</label>
+    <input type="number" step="any" name="rakuwa[dismil]" class="form-control" id="f_r_dis">
+</div>
+
+<div class="col-md-2">
+    <label class="form-label text-secondary small">Sq. Feet</label>
+    <input type="number" step="any" name="rakuwa[squarefeet]" class="form-control" id="f_r_sqf">
+</div>
                                     <div class="col-12 mt-3"><label
                                             class="form-label text-secondary small fw-bold">Chauhaddi</label></div>
                                     <div class="col-md-3"><label
@@ -851,6 +862,8 @@
                 $('#f_branch_list').hide();
                 $('#f_phase').prop('disabled', false).val('').focus();
                 $('#phase_id_hidden').val('');
+                // NAYA: Load agents dynamically based on selected company and branch
+loadDependentAgents($('#company_id_hidden').val(), $(this).data('id'));
             });
 
             // 3. Phase Search
@@ -1257,6 +1270,31 @@
                 if (typeof window.applyPermissions === 'function') window.applyPermissions();
             }
 
+            // Dynamic Agents fetch karne ka function
+function loadDependentAgents(companyId, branchId) {
+    $('#f_agent').val('');
+    $('#agentList').empty();
+    if (!companyId) return;
+    
+    let url = `/api/v1/agents/search-dynamic?company_id=${companyId}&branch_id=${branchId || ''}`;
+    
+    $.get({
+        url: url,
+        headers: {
+            'Authorization': 'Bearer ' + (localStorage.getItem('emp_token') || localStorage.getItem('admin_token'))
+        },
+        success: function(res) {
+            let aOpt = '';
+            if(res.data) {
+                res.data.forEach(a => {
+                    aOpt += `<option value="${a.agent_id}">${a.full_name}</option>`;
+                });
+            }
+            $('#agentList').html(aOpt);
+        }
+    });
+}
+
             // ========================================================
             // 🔥 MODAL & FORM OPERATIONS 🔥
             // ========================================================
@@ -1274,49 +1312,58 @@
                 $('#f_branch').prop('disabled', true).val('');
                 $('#f_phase').prop('disabled', true).val('');
 
-                // API for Agents (Static Datalist load)
-                $.get({
-                    url: '/api/v1/agents',
-                    success: function(aRes) {
-                        let aOpt = '';
-                        aRes.data.forEach(a => aOpt +=
-                            `<option value="${a.agent_id}">${a.full_name}</option>`);
-                        $('#agentList').html(aOpt);
-                    }
-                });
+//                 // API for Agents (Static Datalist load)
+// $.get({
+//     url: '/api/v1/agents-list', // Updated URL
+//     success: function(aRes) {
+//         let aOpt = '';
+//         aRes.data.forEach(a => aOpt +=
+//             `<option value="${a.agent_id}">${a.full_name}</option>`);
+//         $('#agentList').html(aOpt);
+//     }
+// });
 
                 if (type === 'edit') {
-                    $.get({
-                        url: `/api/v1/landowners/${id}`,
-                        success: function(r) {
-                            let d = r.data;
-                            $('#edit_id').val(d.id);
+                                $.get({
+                                    url: `/api/v1/landowners/${id}`,
+                                    success: function(r) {
+                                        let d = r.data;
+                                        $('#edit_id').val(d.id);
 
-                            // Load company and branch from edit data
-                            if (d.branch && d.branch.company) {
-                                $('#f_company').val(d.branch.company.company_name).prop('disabled',
-                                    true);
-                                $('#company_id_hidden').val(d.company_id);
-                                let dispBranch =
-                                    `${d.branch.company.company_name} - ${d.branch.branch_name} (${d.branch.branch_id})`;
-                                $('#f_branch').val(dispBranch).prop('disabled', true);
-                                $('#branch_id_hidden').val(d.branch_id);
-                            }
-                            // Load phase details
-                            if (d.phase) {
-                                $('#f_phase').val(d.phase.phase_name).prop('disabled', true);
-                                $('#phase_id_hidden').val(d.phase_id);
-                            }
+                                        // 1. Load Company and Branch
+                                        if (d.branch && d.branch.company) {
+                                            $('#f_company').val(d.branch.company.company_name).prop('disabled', true);
+                                            $('#company_id_hidden').val(d.company_id);
+                                            let dispBranch = `${d.branch.company.company_name} - ${d.branch.branch_name} (${d.branch.branch_id})`;
+                                            $('#f_branch').val(dispBranch).prop('disabled', true);
+                                            $('#branch_id_hidden').val(d.branch_id);
+                                        } 
+                                        // NAYA: Head Office Case (Jab Branch null ho)
+                                        else if (d.company) {
+                                            $('#f_company').val(d.company.company_name).prop('disabled', true);
+                                            $('#company_id_hidden').val(d.company_id);
+                                            $('#f_branch').val('Head Office (' + d.company.company_name + ')').prop('disabled', true);
+                                            $('#branch_id_hidden').val('');
+                                        }
+
+                                        // 2. Load Phase details
+                                        if (d.phase) {
+                                            $('#f_phase').val(d.phase.phase_name).prop('disabled', true);
+                                            $('#phase_id_hidden').val(d.phase_id);
+                                        }
+                                        
+                                        // 3. Agent details manually bind
+                                        if (d.agent_id) {
+                                            $('#f_agent').val(d.agent_id);
+                                        }
 
                             Object.keys(d).forEach(key => {
-                                let input = $(`#loForm [name="${key}"]`);
-                                if (input.length && input.attr('type') !== 'file' && input
-                                    .attr('type') !== 'radio') {
-                                    if (typeof d[key] === 'object' && d[key] !== null)
-                                        return;
-                                    if (key !== 'branch_id') input.val(d[key]);
-                                }
-                            });
+                 let input = $(`#loForm [name="${key}"]`);
+                 if (input.length && input.attr('type') !== 'file' && input.attr('type') !== 'radio') {
+                     if (typeof d[key] === 'object' && d[key] !== null) return;
+                     if (key !== 'branch_id') input.val(d[key]);
+                 }
+            });
                             $('#f_b_branch').val(d.bank_branch_text);
 
                             // JSON Binding

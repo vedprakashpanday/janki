@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Landowner;
 use App\Models\Branch;
+use App\Models\Agent;
 use Illuminate\Http\Request;
 
 class LandownerController extends Controller
@@ -65,108 +66,120 @@ class LandownerController extends Controller
         ]);
     }
 
-    // ==========================================
+   // ==========================================
     // 2. STORE: Smart ID Generation (LO/LI) & Company
     // ==========================================
     public function store(Request $request)
     {
         $request->validate([
             'company_id' => 'required|exists:companies,id',
-            'branch_id' => 'required|exists:branches,id',
-            'phase_id' => 'required|exists:phases,id',
+            // 'branch_id' => 'required|exists:branches,id', // Head office ke case me shayad na aaye, to isse hataya/modify kiya ja sakta hai
             'land_owner_name' => 'required',
             'mobile1' => 'required'
         ]);
 
         $data = $request->except(['_token', 'view_type']);
-
-        // 1. Fetch Branch
-        $branch = Branch::with('company')->findOrFail($request->branch_id);
-
-        // ==========================================
-        // 🛡️ 2. STORE OWNERSHIP & STATUS CHECK
-        // ==========================================
         $user = auth()->user();
         $developerEmails = ['admin@jankivilla.com', 'superadmin@example.com', 'vedprakash@infoera.in'];
-        $isGodMode = false;
-        
-        if ($user->hasRole(['CEO', 'Director']) || in_array($user->email, $developerEmails)) {
-            $isGodMode = true;
-        } else {
-            if ($branch->id != $user->branch_id) {
-                return response()->json(['status' => 'error', 'message' => 'Unauthorized! You can only add landowners to your own branch.'], 403);
+        $isGodMode = $user->hasRole(['CEO', 'Director']) || in_array($user->email ?? '', $developerEmails);
+
+        try {
+            \Illuminate\Support\Facades\DB::beginTransaction();
+
+            $branch = null;
+            if (!empty($request->branch_id)) {
+                $branch = Branch::with('company')->findOrFail($request->branch_id);
+                if (!$isGodMode && $branch->id != $user->branch_id) {
+                    return response()->json(['status' => 'error', 'message' => 'Unauthorized! You can only add landowners to your own branch.'], 403);
+                }
+                $data['company_id'] = $branch->company_id;
+                $data['branch_id'] = $branch->id;
+            } else {
+                $data['company_id'] = $request->company_id;
+                $data['branch_id'] = null;
             }
-        }
 
-        // Status Logic based on Permission
-        $viewType = $request->input('view_type', 'daily');
-        $permPrefix = ($viewType === 'directory') ? 'landowner_dir' : 'landowner';
+            // 🔥 NAYA: Company Row par Lock lagana (FIFO Queue System)
+            $lockedCompany = \App\Models\Company::where('id', $data['company_id'])->lockForUpdate()->first();
+            $companyCode = $lockedCompany ? $lockedCompany->company_code : 'CMP';
 
-        $hasAddDirect = $isGodMode || (method_exists($user, 'can') && $user->can($permPrefix . '_add_direct'));
-        
-        // Active if has direct permission, else pending
-        $data['status'] = $hasAddDirect ? 'active' : 'pending';
-        // ==========================================
-
-        $companyPrefix = $branch->company ? $branch->company->company_code : 'CMP';
-        $data['company_id'] = $branch->company_id;
-
-        // 2. Format Branch Code
-        $branchParts = explode('/', $branch->branch_id); 
-        $stateCode = $branchParts[1] ?? 'ST';
-        $rawBranchCode = $branchParts[2] ?? 'DIST';
-        
-        $distCode = preg_replace('/[^a-zA-Z]/', '', $rawBranchCode); 
-        $branchNum = preg_replace('/[^0-9]/', '', $rawBranchCode);   
-        if (empty($branchNum)) { $branchNum = '1'; }
-        $formattedBranchNum = str_pad($branchNum, 2, '0', STR_PAD_LEFT);
-
-        $year = date('Y');
-
-        // 3. Generate Sequence
-        $lastLO = Landowner::where('branch_id', $branch->id)->orderBy('id', 'desc')->first();
-        if ($lastLO && $lastLO->land_owner_id) {
-            $lastIdParts = explode('/', $lastLO->land_owner_id);
-            $lastSeqStr = $lastIdParts[count($lastIdParts) - 2] ?? '0';
-            $nextSeq = ((int) $lastSeqStr) + 1;
-        } else {
-            $nextSeq = 1;
-        }
-
-        $sequence = str_pad($nextSeq, 3, '0', STR_PAD_LEFT);
-        
-        // 4. Final IDs
-        $data['land_owner_id'] = "{$companyPrefix}/{$stateCode}/{$distCode}/{$formattedBranchNum}/LO/{$sequence}/{$year}";
-        $data['land_id']       = "{$companyPrefix}/{$stateCode}/{$distCode}/{$formattedBranchNum}/LI/{$sequence}/{$year}";
-
-        // File Uploads
-        $fileFields = [
-            'aadhar_pdf', 'pan_pdf', 'bank_passbook_pdf', 'passport_photo', 'sign',
-            'khatiyaan_pdf', 'jamabandi_pdf', 'lo_agreement_pdf', 'registry_deed_pdf', 'link_deed_pdf', 'final_deed_pdf', 'other_pdf',
-            'nom_aadhar_pdf', 'nom_pan_pdf', 'nom_bank_passbook_pdf', 'nom_passport_pdf', 'nom_passport_photo', 'nom_other_pdf'
-        ];
-
-        foreach ($fileFields as $field) {
-            if ($request->hasFile($field)) {
-                $file = $request->file($field);
-                $filename = time() . '_' . uniqid() . '.' . $file->getClientOriginalExtension();
-                $file->move(public_path('uploads/landowners'), $filename);
-                $data[$field] = 'uploads/landowners/' . $filename;
+            // Prefix Setup (Owner ID & Land ID)
+            if (!empty($data['branch_id']) && $branch) {
+                // Agar branch_code DB me na ho to branch ke naam ke pehle 3 letters
+                $branchCode = $branch->branch_code ?? strtoupper(substr($branch->branch_name, 0, 3));
+                $prefixLO = "{$companyCode}-{$branchCode}-LO/";
+                $prefixLI = "{$companyCode}-{$branchCode}-LI/";
+            } else {
+                // Head Office
+                $prefixLO = "{$companyCode}-H-LO/";
+                $prefixLI = "{$companyCode}-H-LI/";
             }
+
+            // Company based Sequence Generation
+            $maxSeq = 0;
+            $allLOs = Landowner::where('company_id', $data['company_id'])->pluck('land_owner_id');
+            
+            foreach ($allLOs as $lo_id) {
+                if ($lo_id && str_contains($lo_id, '-LO/')) {
+                    $parts = explode('/', $lo_id);
+                    $seqPart = end($parts);
+                    if (is_numeric($seqPart)) {
+                        $seq = (int)$seqPart;
+                        if ($seq > $maxSeq) {
+                            $maxSeq = $seq;
+                        }
+                    }
+                }
+            }
+
+            $nextSeq = str_pad($maxSeq + 1, 2, '0', STR_PAD_LEFT);
+            
+            // Final IDs
+            $data['land_owner_id'] = $prefixLO . $nextSeq;
+            $data['land_id'] = $prefixLI . $nextSeq;
+
+            // Status Logic
+            $viewType = $request->input('view_type', 'daily');
+            $permPrefix = ($viewType === 'directory') ? 'landowner_dir' : 'landowner';
+            $hasAddDirect = $isGodMode || (method_exists($user, 'can') && $user->can($permPrefix . '_add_direct'));
+            
+            $data['status'] = $hasAddDirect ? 'active' : 'pending';
+
+            // File Uploads
+            $fileFields = [
+                'aadhar_pdf', 'pan_pdf', 'bank_passbook_pdf', 'passport_photo', 'sign',
+                'khatiyaan_pdf', 'jamabandi_pdf', 'lo_agreement_pdf', 'registry_deed_pdf', 'link_deed_pdf', 'final_deed_pdf', 'other_pdf',
+                'nom_aadhar_pdf', 'nom_pan_pdf', 'nom_bank_passbook_pdf', 'nom_passport_pdf', 'nom_passport_photo', 'nom_other_pdf'
+            ];
+
+            foreach ($fileFields as $field) {
+                if ($request->hasFile($field)) {
+                    $file = $request->file($field);
+                    $filename = time() . '_' . uniqid() . '.' . $file->getClientOriginalExtension();
+                    $file->move(public_path('uploads/landowners'), $filename);
+                    $data[$field] = 'uploads/landowners/' . $filename;
+                }
+            }
+
+            $landowner = Landowner::create($data);
+            
+            \Illuminate\Support\Facades\DB::commit(); // Lock Release
+            
+            $msg = $data['status'] === 'pending' ? "Landowner request submitted! ID: {$landowner->land_owner_id}" : "Landowner saved! ID: {$landowner->land_owner_id}";
+            return response()->json(['status' => 'success', 'message' => $msg]);
+
+        } catch (\Exception $e) {
+            \Illuminate\Support\Facades\DB::rollBack();
+            return response()->json(['status' => 'error', 'message' => $e->getMessage()], 500);
         }
-
-        $landowner = Landowner::create($data);
-        $msg = $data['status'] === 'pending' ? "Landowner request submitted! ID: {$landowner->land_owner_id}" : "Landowner saved! ID: {$landowner->land_owner_id}";
-
-        return response()->json(['status' => 'success', 'message' => $msg]);
     }
-
     // ==========================================
     // 3. SHOW: Include Company in Branch
     // ==========================================
     public function show($id)
     {
-        $landowner = Landowner::with(['branch.company'])->findOrFail($id);
+       // 'company' aur 'phase' ko relation me include karein
+    $landowner = Landowner::with(['branch.company', 'company', 'phase'])->findOrFail($id);
 
         $user = auth()->user();
         $developerEmails = ['admin@jankivilla.com', 'superadmin@example.com', 'vedprakash@infoera.in'];
@@ -179,7 +192,9 @@ class LandownerController extends Controller
         return response()->json(['status' => 'success', 'data' => $landowner]);
     }
 
-    // ==========================================
+ 
+
+   // ==========================================
     // 4. UPDATE
     // ==========================================
     public function update(Request $request, $id)
@@ -188,16 +203,14 @@ class LandownerController extends Controller
 
         $request->validate([
             'company_id' => 'required|exists:companies,id',
-            'branch_id' => 'required|exists:branches,id',
-            'phase_id' => 'required|exists:phases,id',
             'land_owner_name' => 'required',
             'mobile1' => 'required'
         ]);
 
         $user = auth()->user();
         $developerEmails = ['admin@jankivilla.com', 'superadmin@example.com', 'vedprakash@infoera.in'];
-        if (!$user->hasRole(['CEO', 'Director']) && !in_array($user->email, $developerEmails)) {
-            if ($landowner->branch_id != $user->branch_id) {
+        if (!$user->hasRole(['CEO', 'Director']) && !in_array($user->email ?? '', $developerEmails)) {
+            if ($landowner->branch_id != $user->branch_id && $landowner->branch_id !== null) {
                 return response()->json(['status' => 'error', 'message' => 'Unauthorized Scope!'], 403);
             }
         }
@@ -219,8 +232,59 @@ class LandownerController extends Controller
             }
         }
 
-        $landowner->update($data);
-        return response()->json(['status' => 'success', 'message' => 'Landowner updated successfully']);
+        try {
+            \Illuminate\Support\Facades\DB::beginTransaction();
+
+            $companyIdForLock = $data['company_id'] ?? $landowner->company_id;
+            $branchIdForLock = $data['branch_id'] ?? $landowner->branch_id;
+
+            $lockedCompany = \App\Models\Company::where('id', $companyIdForLock)->lockForUpdate()->first();
+            $companyCode = $lockedCompany ? $lockedCompany->company_code : 'CMP';
+
+            // 🔥 BACKFILL LOGIC: Agar purana lamba ID ho jisme '/LO/' to aata ho lekin '-LO/' na aata ho ya ID blank ho
+            if (empty($landowner->land_owner_id) || (str_contains($landowner->land_owner_id, '/LO/') && !str_contains($landowner->land_owner_id, '-LO/'))) {
+                
+                if (!empty($branchIdForLock)) {
+                    $branch = \App\Models\Branch::find($branchIdForLock);
+                    $branchCode = $branch->branch_code ?? strtoupper(substr($branch->branch_name, 0, 3));
+                    $prefixLO = "{$companyCode}-{$branchCode}-LO/";
+                    $prefixLI = "{$companyCode}-{$branchCode}-LI/";
+                } else {
+                    $prefixLO = "{$companyCode}-H-LO/";
+                    $prefixLI = "{$companyCode}-H-LI/";
+                }
+
+                $maxSeq = 0;
+                $allLOs = Landowner::where('company_id', $companyIdForLock)->pluck('land_owner_id');
+                
+                foreach ($allLOs as $lo_id) {
+                    if ($lo_id && str_contains($lo_id, '-LO/')) {
+                        $parts = explode('/', $lo_id);
+                        $seqPart = end($parts);
+                        if (is_numeric($seqPart)) {
+                            $seq = (int)$seqPart;
+                            if ($seq > $maxSeq) {
+                                $maxSeq = $seq;
+                            }
+                        }
+                    }
+                }
+                
+                $nextSeq = str_pad($maxSeq + 1, 2, '0', STR_PAD_LEFT);
+                
+                $data['land_owner_id'] = $prefixLO . $nextSeq;
+                $data['land_id'] = $prefixLI . $nextSeq;
+            }
+
+            $landowner->update($data);
+            
+            \Illuminate\Support\Facades\DB::commit();
+            return response()->json(['status' => 'success', 'message' => 'Landowner updated successfully']);
+
+        } catch (\Exception $e) {
+            \Illuminate\Support\Facades\DB::rollBack();
+            return response()->json(['status' => 'error', 'message' => $e->getMessage()], 500);
+        }
     }
 
     // ==========================================

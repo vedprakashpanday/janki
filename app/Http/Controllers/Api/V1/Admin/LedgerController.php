@@ -63,7 +63,12 @@ class LedgerController extends Controller
             'status'      => $status
         ]);
 
-        return response()->json(['status' => 'success', 'message' => "Ledger Created! Code: {$ledger->ledger_code}"]);
+        // 🔥 NAYA: 'data' variable me $ledger return kar rahe hain taaki auto-fill ho sake
+        return response()->json([
+            'status' => 'success', 
+            'message' => "Ledger Created! Code: {$ledger->ledger_code}",
+            'data' => $ledger 
+        ]);
     }
 
   public function show($id)

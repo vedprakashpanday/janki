@@ -90,24 +90,10 @@ class SendDailyCallingReport extends Command
                 $message .= "⏳ Actual Call Duration: **{$actualDurationStr}**<br>";
                 $message .= "⏱️ Total Time (Call + Entry): **{$totalDurationStr}**<br><br>";
 
-                if ($totalLateCalls > 0) {
-                    $message .= "🚨 **Late Calls Log:**<br>";
-                    foreach ($lateCalls as $late) {
-                        $phone = $late->customer ? $late->customer->mobile : 'N/A';
-                        $status = $late->call_status ?? 'N/A';
-                        $cTime = \Carbon\Carbon::parse($late->calling_time)->format('h:i A');
-                        
-                        $durMins = floor($late->calling_duration / 60);
-                        $durSecs = $late->calling_duration % 60;
-                        $durStr = "{$durMins}m {$durSecs}s";
-
-                        $lateMins = $late->late_by_minutes; 
-
-                        $message .= " - 📱 {$phone} | Status: **{$status}** | Call: {$cTime} | Dur: {$durStr} | Late: **{$lateMins}m**<br>";
-                    }
-                } else {
-                    $message .= "✅ _Excellent! Koi call late update nahi hui._<br>";
+                if ($totalLateCalls == 0) {
+                    $message .= "✅ _Excellent! Aaj koi bhi call late update nahi hui._<br>";
                 }
+                // Bas! Chat clean rahegi. Data PDF me chala jayega.
 
                 // Insert into Task Chat
                 TaskProgressLog::create([

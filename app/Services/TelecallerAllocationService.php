@@ -76,44 +76,118 @@ class TelecallerAllocationService
     }
 
    
-public function allocateMasterData($task, $targetCount)
+   public function allocateMasterData($task, $targetCount)
     {
         if ($targetCount <= 0) {
             return ['total' => 0, 'breakdown' => []];
         }
 
         $remainingTarget = $targetCount;
-        $breakdown = ['followups' => 0, 'wednesday_rotations' => 0, 'leftovers' => 0, 'fresh' => 0];
+        $breakdown = ['followups' => 0, 'wednesday_rotations' => 0, 'rollovers' => 0, 'leftovers' => 0, 'fresh' => 0];
 
-        // 1. Follow-ups
+        // =======================================================================
+        // 🔥 FIX: GUARANTEED PROVIDER ALLOCATION (SABSE PEHLE CHALEGA)
+        // =======================================================================
+        // Agar admin ne explicitly kisi provider ko select kiya hai, toh system 
+        // baaki rotation ko rok kar sabse pehle provider ki fresh leads dega.
+        if (!empty($task->provider_id) && $task->provider_percent > 0) {
+            $providerQuota = min($task->provider_percent, $remainingTarget);
+            $providerCount = $this->allocateProviderCustomers($task, $providerQuota);
+            
+            $breakdown['fresh'] += $providerCount; // Ise fresh me jodein
+            $remainingTarget -= $providerCount;
+        }
+
+        // Agar provider se hi pura target (jaise 137) bhar gaya, toh yahin se wapas!
+        if ($remainingTarget <= 0) {
+            return [
+                'total' => $targetCount - $remainingTarget,
+                'breakdown' => $breakdown
+            ];
+        }
+
+        // 🧠 Task ka allocation mode database se aayega
+        $allocationMode = $task->allocation_mode ?? 'mixed';
+
+        // =======================================================================
+        // 🚀 MODE 1: STRICTLY PRIORITY / FOLLOW-UPS
+        // =======================================================================
+        if ($allocationMode === 'priority_only') {
+            $priorityCount = $this->allocatePriorityCustomers($task, $remainingTarget);
+            $breakdown['followups'] = $priorityCount;
+            $remainingTarget -= $priorityCount;
+
+            $leftoverCount = $this->allocatePendingLeftovers($task, $remainingTarget);
+            $breakdown['leftovers'] = $leftoverCount;
+            $remainingTarget -= $leftoverCount;
+            
+            return [
+                'total' => $targetCount - $remainingTarget,
+                'breakdown' => $breakdown
+            ];
+        }
+
+        // =======================================================================
+        // 🌱 MODE 2: FRESH & ROLLOVERS
+        // =======================================================================
+        if ($allocationMode === 'fresh_only') {
+            if (method_exists($this, 'allocateRolloverCustomers')) {
+                $rolloverCount = $this->allocateRolloverCustomers($task, $remainingTarget);
+                $breakdown['rollovers'] = $rolloverCount;
+                $remainingTarget -= $rolloverCount;
+            }
+
+            $rotationCount = $this->allocateWednesdayRotations($task, $remainingTarget);
+            $breakdown['wednesday_rotations'] = $rotationCount;
+            $remainingTarget -= $rotationCount;
+
+            $freshCount = $this->allocateFreshCustomers($task, $remainingTarget);
+            $breakdown['fresh'] += $freshCount;
+            $remainingTarget -= $freshCount;
+
+            $leftoverCount = $this->allocatePendingLeftovers($task, $remainingTarget);
+            $breakdown['leftovers'] = $leftoverCount;
+            $remainingTarget -= $leftoverCount;
+
+            return [
+                'total' => $targetCount - $remainingTarget,
+                'breakdown' => $breakdown
+            ];
+        }
+
+        // =======================================================================
+        // 🔀 MODE 3: MIXED MODE (Default / Purana Flow)
+        // =======================================================================
         $priorityCount = $this->allocatePriorityCustomers($task, $remainingTarget);
         $breakdown['followups'] = $priorityCount;
         $remainingTarget -= $priorityCount;
 
-        // 2. Wednesday Rotation
+        if (method_exists($this, 'allocateRolloverCustomers')) {
+            $rolloverCount = $this->allocateRolloverCustomers($task, $remainingTarget);
+            $breakdown['rollovers'] = $rolloverCount;
+            $remainingTarget -= $rolloverCount;
+        }
+
         $rotationCount = $this->allocateWednesdayRotations($task, $remainingTarget);
         $breakdown['wednesday_rotations'] = $rotationCount;
         $remainingTarget -= $rotationCount;
 
-        // 3. Pending Leftovers
         $leftoverCount = $this->allocatePendingLeftovers($task, $remainingTarget);
         $breakdown['leftovers'] = $leftoverCount;
         $remainingTarget -= $leftoverCount;
 
-        // 4. FRESH DATA (🔥 FIX: Yahan se "Leftover Penalty" hata di gayi hai)
-        // Ab chahe leftover ho ya na ho, bacha hua target fresh leads se poora hoga!
         if ($remainingTarget > 0) {
             $freshCount = $this->allocateFreshCustomers($task, $remainingTarget);
-            $breakdown['fresh'] = $freshCount;
+            $breakdown['fresh'] += $freshCount;
+            $remainingTarget -= $freshCount;
         }
 
         return [
-            'total' => $priorityCount + $rotationCount + $leftoverCount + ($breakdown['fresh'] ?? 0),
+            'total' => $targetCount - $remainingTarget,
             'breakdown' => $breakdown
         ];
     }
-
-    public function allocateFreshCustomers($task, $targetCount)
+   public function allocateFreshCustomers($task, $targetCount)
     {
         if ($targetCount <= 0) return 0;
         $allocatedCount = 0;
@@ -124,121 +198,69 @@ public function allocateMasterData($task, $targetCount)
         $memberId = $assigneeRecord->member_id ?? $task->assignee_id;
         $isEmployee = str_contains($task->assignee_type, 'Employee');
 
-        $freshCustomers = collect();
-        $remainingFreshTarget = $targetCount;
+        $baseQuery = InterestedCustomer::whereIn('status', ['Pending', 'pending', 'Pending status', 'General', 'general'])
+            ->whereNotIn('status', $this->blacklistStatuses)
+            ->where(function ($q) {
+                $q->where('status', 'not like', 'Permanent%')
+                  ->orWhereNull('status');
+            })
+            ->where('is_assigned', 0); 
 
-        // =========================================================================
-        // 🔥 1. EXACT PROVIDER COUNT ALLOCATION 
-        // =========================================================================
-        if (!empty($task->provider_id)) {
-            $providerId = $task->provider_id;
-            $providerQuota = $task->provider_percent ? (int) $task->provider_percent : $remainingFreshTarget;
-            $providerQuota = min($providerQuota, $remainingFreshTarget);
+        $baseQuery->whereNotIn('id', function ($query) use ($task) {
+            $query->select('customer_id')
+                  ->from('telecaller_allocations')
+                  ->where('assignee_id', $task->assignee_id);
+        });
 
-            if ($providerQuota > 0) {
-                $providerQuery = InterestedCustomer::where(function($q) use ($providerId) {
-                    $q->where('provider_id', $providerId)
-                      ->orWhere('provider_name', $providerId);
-                    
-                    $names = InterestedCustomer::where('provider_id', $providerId)->pluck('provider_name')->unique()->filter();
-                    foreach($names as $name) { $q->orWhere('provider_name', $name); }
-                    
-                    $ids = InterestedCustomer::where('provider_name', $providerId)->pluck('provider_id')->unique()->filter();
-                    foreach($ids as $id) { $q->orWhere('provider_id', $id); }
-                })
-                ->whereIn('status', ['Pending', 'pending', 'Pending status', 'General', 'general'])
-                ->whereNotIn('status', $this->blacklistStatuses)
-                ->where(function ($q) {
-                    $q->where('status', 'not like', 'Permanent%')->orWhereNull('status');
-                })
-                ->where('is_assigned', 0)
-                ->whereNotIn('id', function ($query) use ($task) {
-                    $query->select('customer_id')
-                          ->from('telecaller_allocations')
-                          ->where('assignee_id', $task->assignee_id);
-                });
-
-                if ($isEmployee) {
-                    $providerQuery->where(function ($q) {
-                        $q->where('is_member', 0)->orWhereNull('is_member');
-                    });
-                }
-
-                $providerLeads = $providerQuery->orderBy('id', 'asc')
-                    ->limit($providerQuota)
-                    ->get();
-                
-                $freshCustomers = $freshCustomers->merge($providerLeads);
-                $remainingFreshTarget -= $providerLeads->count();
-            }
+        if ($task->company_id) {
+            $baseQuery->where(function($q) use ($task) {
+                $q->where('company_id', $task->company_id)->orWhereNull('company_id');
+            });
+        }
+        if ($task->branch_id) {
+            $baseQuery->where(function($q) use ($task) {
+                $q->where('branch_id', $task->branch_id)->orWhereNull('branch_id');
+            });
         }
 
-        // =========================================================================
-        // 🔥 2. GENERAL FALLBACK ALLOCATION (Fresh Normal Leads)
-        // =========================================================================
-        if ($remainingFreshTarget > 0) {
-            $baseQuery = InterestedCustomer::whereIn('status', ['Pending', 'pending', 'Pending status', 'General', 'general'])
-                ->whereNotIn('status', $this->blacklistStatuses)
-                ->where(function ($q) {
-                    $q->where('status', 'not like', 'Permanent%')
-                      ->orWhereNull('status');
-                })
-                ->where('is_assigned', 0); 
-
-            $baseQuery->whereNotIn('id', function ($query) use ($task) {
-                $query->select('customer_id')
-                      ->from('telecaller_allocations')
-                      ->where('assignee_id', $task->assignee_id);
+        if ($isEmployee) {
+            $baseQuery->where(function ($q) {
+                $q->where('is_member', 0)->orWhereNull('is_member');
             });
-
-            // 🔥 FIX: Global leads (jisme company/branch NAHI daali ho) unhe bhi fetch karega
-            if ($task->company_id) {
-                $baseQuery->where(function($q) use ($task) {
-                    $q->where('company_id', $task->company_id)->orWhereNull('company_id');
-                });
-            }
-            if ($task->branch_id) {
-                $baseQuery->where(function($q) use ($task) {
-                    $q->where('branch_id', $task->branch_id)->orWhereNull('branch_id');
-                });
-            }
-
-            if ($isEmployee) {
-                $baseQuery->where(function ($q) {
-                    $q->where('is_member', 0)->orWhereNull('is_member');
-                })->where(function ($q) use ($memberId) {
+            
+            // 🔥 STRICT DATA LOGIC FOR GENERAL LEADS 🔥
+            if (isset($task->is_strict_my_data) && $task->is_strict_my_data == 1) {
+                $baseQuery->where('assigned_telecaller', $memberId);
+            } else {
+                $baseQuery->where(function ($q) use ($memberId) {
                     $q->whereNull('assigned_telecaller')
                       ->orWhere('assigned_telecaller', 'ABDPL-A/0001')
-                      ->orWhere('assigned_telecaller', '') // Empty string fix
+                      ->orWhere('assigned_telecaller', '') 
                       ->orWhere('assigned_telecaller', $memberId);
                 });
-            } else {
-                $baseQuery->where('is_member', 1)
-                          ->where('assigned_telecaller', $memberId)
-                          ->whereNull('called_by');
             }
-
-            if (!empty($task->provider_id)) {
-                $providerId = $task->provider_id;
-                $baseQuery->where(function ($q) use ($providerId) {
-                    $q->where('provider_id', '!=', $providerId)
-                      ->where('provider_name', '!=', $providerId)
-                      ->orWhereNull('provider_id');
-                });
-            }
-
-            $fallbackLeads = $baseQuery->orderBy('id', 'asc')
-                ->limit($remainingFreshTarget)
-                ->get();
-                
-            $freshCustomers = $freshCustomers->merge($fallbackLeads);
+        } else {
+             $baseQuery->where('is_member', 1)->whereNull('called_by');
+             if (isset($task->is_strict_my_data) && $task->is_strict_my_data == 1) {
+                 $baseQuery->where('assigned_telecaller', $memberId);
+             }
         }
 
-        // =========================================================================
-        // 3. ALLOCATION CREATION & MASTER TABLE LOCK
-        // =========================================================================
+        if (!empty($task->provider_id)) {
+            $providerId = $task->provider_id;
+            $baseQuery->where(function ($q) use ($providerId) {
+                $q->where('provider_id', '!=', $providerId)
+                  ->where('provider_name', '!=', $providerId)
+                  ->orWhereNull('provider_id');
+            });
+        }
+
+        $fallbackLeads = $baseQuery->orderBy('id', 'asc')
+            ->limit($targetCount)
+            ->get();
+            
         $newlyAssignedIds = [];
-        foreach ($freshCustomers as $customer) {
+        foreach ($fallbackLeads as $customer) {
             TelecallerAllocation::create([
                 'task_id'         => $task->id,
                 'phase_id'        => $task->phase_id,
@@ -248,6 +270,95 @@ public function allocateMasterData($task, $targetCount)
                 'call_status'     => 'Pending',
                 'assigned_status' => 'Pending',
                 'remark'          => '✨ [Fresh Lead] Picked from Master DB.',
+                'is_rollover'     => 0, 
+            ]);
+            $newlyAssignedIds[] = $customer->id;
+            $allocatedCount++;
+        }
+
+        if (!empty($newlyAssignedIds)) {
+            $telecallerIdentifier = $memberId ?? $task->assignee_id;
+            InterestedCustomer::whereIn('id', $newlyAssignedIds)
+                ->update([
+                    'is_assigned'         => 1, 
+                    'assigned_telecaller' => $telecallerIdentifier,
+                    'updated_at'          => now()
+                ]);
+        }
+
+        return $allocatedCount;
+    }
+    public function allocateProviderCustomers($task, $targetCount)
+    {
+        if ($targetCount <= 0) return 0;
+        $allocatedCount = 0;
+
+        $assigneeRecord = $task->assignee_type::find($task->assignee_id);
+        if (!$assigneeRecord) return 0;
+
+        $memberId = $assigneeRecord->member_id ?? $task->assignee_id;
+        $isEmployee = str_contains($task->assignee_type, 'Employee');
+        $providerId = $task->provider_id;
+
+        $providerQuery = InterestedCustomer::where(function($q) use ($providerId) {
+            $q->where('provider_id', $providerId)
+              ->orWhere('provider_name', $providerId);
+            
+            $names = InterestedCustomer::where('provider_id', $providerId)->pluck('provider_name')->unique()->filter();
+            foreach($names as $name) { $q->orWhere('provider_name', $name); }
+            
+            $ids = InterestedCustomer::where('provider_name', $providerId)->pluck('provider_id')->unique()->filter();
+            foreach($ids as $id) { $q->orWhere('provider_id', $id); }
+        })
+        ->whereIn('status', ['Pending', 'pending', 'Pending status', 'General', 'general'])
+        ->whereNotIn('status', $this->blacklistStatuses)
+        ->where(function ($q) {
+            $q->where('status', 'not like', 'Permanent%')->orWhereNull('status');
+        })
+        ->where('is_assigned', 0)
+        ->whereNotIn('id', function ($query) use ($task) {
+            $query->select('customer_id')
+                  ->from('telecaller_allocations')
+                  ->where('assignee_id', $task->assignee_id);
+        });
+
+        if ($isEmployee) {
+            $providerQuery->where(function ($q) {
+                $q->where('is_member', 0)->orWhereNull('is_member');
+            });
+            // 🔥 STRICT DATA LOGIC FOR PROVIDER 🔥
+            if (isset($task->is_strict_my_data) && $task->is_strict_my_data == 1) {
+                $providerQuery->where('assigned_telecaller', $memberId);
+            } else {
+                $providerQuery->where(function ($q) use ($memberId) {
+                    $q->whereNull('assigned_telecaller')
+                      ->orWhere('assigned_telecaller', 'ABDPL-A/0001')
+                      ->orWhere('assigned_telecaller', '') 
+                      ->orWhere('assigned_telecaller', $memberId);
+                });
+            }
+        } else {
+             $providerQuery->where('is_member', 1)->whereNull('called_by');
+             if (isset($task->is_strict_my_data) && $task->is_strict_my_data == 1) {
+                 $providerQuery->where('assigned_telecaller', $memberId);
+             }
+        }
+
+        $providerLeads = $providerQuery->orderBy('id', 'asc')
+            ->limit($targetCount)
+            ->get();
+            
+        $newlyAssignedIds = [];
+        foreach ($providerLeads as $customer) {
+            TelecallerAllocation::create([
+                'task_id'         => $task->id,
+                'phase_id'        => $task->phase_id,
+                'customer_id'     => $customer->id,
+                'assignee_type'   => $task->assignee_type,
+                'assignee_id'     => $task->assignee_id,
+                'call_status'     => 'Pending',
+                'assigned_status' => 'Pending',
+                'remark'          => '✨ [Provider Lead] Explicitly picked from Master DB.',
                 'is_rollover'     => 0, 
             ]);
             $newlyAssignedIds[] = $customer->id;
@@ -400,6 +511,23 @@ public function allocateMasterData($task, $targetCount)
         }
         if (!empty($newlyAssignedIds) && $memberId) {
             InterestedCustomer::whereIn('id', $newlyAssignedIds)->update(['is_assigned' => 1, 'assigned_telecaller' => $memberId, 'updated_at' => now()]);
+        }
+        if (!empty($newlyAssignedIds) && $memberId) {
+            // 1. Assign karein aur rotation count badhayein
+            InterestedCustomer::whereIn('id', $newlyAssignedIds)->update([
+                'is_assigned' => 1, 
+                'assigned_telecaller' => $memberId, 
+                'updated_at' => now(),
+                'rotation_count' => DB::raw('rotation_count + 1') // 🔥 Har rotation par count 1 badhega
+            ]);
+
+            // 2. 🔥 PERMANENT BLOCK LOGIC (Agar 4 rotation ho gaye hain)
+            InterestedCustomer::whereIn('id', $newlyAssignedIds)
+                ->where('rotation_count', '>=', 4)
+                ->update([
+                    'status' => 'Permanent Block',
+                    'remark' => DB::raw("CONCAT(IFNULL(remark,''), '\n🚨 [System] Permanently blocked after 4 Wednesday rotations.')")
+                ]);
         }
         return $allocatedCount;
     }

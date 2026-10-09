@@ -219,7 +219,7 @@ $members = $query->orderByRaw("CAST(SUBSTRING_INDEX(member_id, '/', -1) AS UNSIG
         if (!$isHO) $rules['branch_id'] = 'required|exists:branches,id';
         $request->validate($rules);
 
-        $data = $request->except(['_token', 'manual_series', 'member_id', 'banks']); // member_id bypass
+        $data = $request->except(['_token', 'manual_series', 'member_id', 'banks', 'is_transfer', 'transfer_old_id', 'transfer_source_type']);// member_id bypass
         $user = auth()->user();
 
         // 🔥 NAYA: created_by को लॉगिन करने वाले की ID से सेव करें
@@ -328,54 +328,115 @@ $members = $query->orderByRaw("CAST(SUBSTRING_INDEX(member_id, '/', -1) AS UNSIG
             }
         }
 
-       DB::beginTransaction();
+      DB::beginTransaction();
         try {
-            // Frontend se aayi auto-filled ID direct assign karenge
-            $data['member_id'] = $request->member_id; 
+            // 🔥 NAYA: Company Row par Lock lagana (FIFO/Mutex)
+            // Isse jab tak ek transaction complete nahi hoga, dusra branch wait karega.
+            $lockedCompany = \App\Models\Company::where('id', $data['company_id'])->lockForUpdate()->first();
+            $companyCode = $lockedCompany ? $lockedCompany->company_code : 'CMP';
+
+            // ==========================================
+            // 1. MEMBER ID GENERATION (Strictly Locked)
+            // ==========================================
+            if ($manualSeries >= 1 && $manualSeries <= 7) {
+                // Zone A (Manual 001-007) ke liye frontend se aayi ID use karein
+                $data['member_id'] = $request->member_id; 
+            } else {
+                // Zone B (008+) ke liye naya Auto-Increment sequence nikalein
+                $maxMemSeq = 0;
+                $allMembers = Member::where('company_id', $data['company_id'])->get();
+                foreach ($allMembers as $m) {
+                    $parts = explode('/', $m->member_id);
+                    $seqPart = end($parts);
+                    if (is_numeric($seqPart)) {
+                        $seq = (int)$seqPart;
+                        if ($seq > $maxMemSeq) {
+                            $maxMemSeq = $seq;
+                        }
+                    }
+                }
+                $nextMemSeq = str_pad($maxMemSeq + 1, 3, '0', STR_PAD_LEFT);
+                $data['member_id'] = "{$companyCode}-M/{$nextMemSeq}";
+            }
             
+            // Member Record Create karein (Ab Duplicate ID nahi banegi)
             $member = Member::create($data);
 
             if ($request->filled('grade')) {
                 $member->syncRoles([$request->grade]);
             }
-
             $finalMemberId = $member->member_id;
 
-            // Service Record ka sequence nikalo (Ab Zone A/B ki zarurat nahi)
-            $maxSvcSeq = 0; 
-            $allSvcRecords = MemberServiceRecord::where('company_code', $companyCode)->get();
-            foreach ($allSvcRecords as $record) {
-                $parts = explode('/', $record->service_code);
-                $lastPart = end($parts);
-                $seqStr = explode('-', $lastPart)[0]; 
-                if (is_numeric($seqStr)) {
-                    $seq = (int)$seqStr;
-                    if ($seq > $maxSvcSeq) {
-                        $maxSvcSeq = $seq;
+            // ==========================================
+            // 2. SERVICE ID GENERATION (Strictly Locked & Transfer Handled)
+            // ==========================================
+            $oldServiceId = null;
+
+            // Agar entry Transfer hoke aayi hai
+            if ($request->is_transfer == '1' && $request->filled('transfer_old_id') && $request->filled('transfer_source_type')) {
+                if ($request->transfer_source_type === 'employee') {
+                    $oldRecord = \App\Models\Employee::find($request->transfer_old_id);
+                    // Optionally update old record status
+                    if ($oldRecord) {
+                        $oldRecord->update(['emp_status' => 'transferred', 'transferred_to_company' => $data['company_id']]);
+                    }
+                } else {
+                    $oldRecord = \App\Models\Member::find($request->transfer_old_id);
+                    if ($oldRecord) {
+                        $oldRecord->update(['mem_status' => 'Transferred']);
                     }
                 }
+
+                // Purani Service ID fetch kar lo
+                if ($oldRecord && !empty($oldRecord->service_id)) {
+                    $oldServiceId = $oldRecord->service_id;
+                }
             }
-            $nextSvcSeq = str_pad($maxSvcSeq + 1, 3, '0', STR_PAD_LEFT);
-            $svcCode = "{$companyCode}-M/SVC/{$nextSvcSeq}";
+
+            // Agar Transfer thi aur purani ID mil gayi, to wahi use karo. 
+            // Varna fresh banegi.
+            if (!empty($oldServiceId)) {
+                $svcCode = $oldServiceId;
+            } else {
+                $maxSvcSeq = 0; 
+                $allSvcRecords = MemberServiceRecord::where('company_code', $companyCode)->get();
+                foreach ($allSvcRecords as $record) {
+                    $parts = explode('/', $record->service_code);
+                    $lastPart = end($parts);
+                    $seqStr = explode('-', $lastPart)[0]; 
+                    if (is_numeric($seqStr)) {
+                        $seq = (int)$seqStr;
+                        if ($seq > $maxSvcSeq) {
+                            $maxSvcSeq = $seq;
+                        }
+                    }
+                }
+                $nextSvcSeq = str_pad($maxSvcSeq + 1, 3, '0', STR_PAD_LEFT);
+                $svcCode = "{$companyCode}-M/SVC/{$nextSvcSeq}";
+            }
 
             // Update member's service_id
             $member->service_id = $svcCode;
             $member->save();
 
+            // Service Record Table Entry
             MemberServiceRecord::create([
-                'service_code' => $svcCode,
+                'service_code' => $svcCode, // Carry forward hui ID yahan aayegi
                 'member_id_ref' => $member->id,
                 'company_code' => $companyCode,
-                'action_type' => 'Onboarding',
+                'action_type' => !empty($oldServiceId) ? 'Transfer/Onboarding' : 'Onboarding',
                 'action_date' => $member->doj,
                 'action_details' => ['designation' => $member->designation, 'branch_id' => $member->branch_id],
-                'remarks' => 'Initial Onboarding / Associate Added'
+                'remarks' => !empty($oldServiceId) ? 'Associate Transferred to new Company' : 'Initial Onboarding / Associate Added'
             ]);
+            // ==========================================
 
-            // 🔥 NAYA: Bank Details Save (Multiple JSON to Rows)
+            // ==========================================
+            // 3. BANK DETAILS SAVING
+            // ==========================================
             $banks = $request->banks ?? [];
             foreach ($banks as $b) {
-                if (!empty($b['account_no'])) { // Check if account no exists
+                if (!empty($b['account_no'])) {
                     \Illuminate\Support\Facades\DB::table('tbl_bank_details')->insert([
                         'member_id' => $member->member_id,
                         'account_name'  => $b['account_name'] ?? null,
@@ -388,6 +449,7 @@ $members = $query->orderByRaw("CAST(SUBSTRING_INDEX(member_id, '/', -1) AS UNSIG
                 }
             }
 
+            // Transaction Commit (Lock Release ho jayega)
             DB::commit();
             return response()->json(['status' => 'success', 'message' => "Member saved! ID: {$finalMemberId}"]);
         } catch (\Exception $e) {
@@ -500,7 +562,7 @@ $members = $query->orderByRaw("CAST(SUBSTRING_INDEX(member_id, '/', -1) AS UNSIG
         $isHO = empty($branchIdRaw) || $branchIdRaw === 'null' || str_starts_with($branchIdRaw, 'HO_');
         $branch = null;
 
-      $data = $request->except(['_token', 'member_id', '_method', 'manual_series', 'banks']);
+      $data = $request->except(['_token', 'member_id', '_method', 'manual_series', 'banks', 'is_transfer', 'transfer_old_id', 'transfer_source_type']);
 
         // 🔥 NAYA: Unmarried hone par clear data
         if ($request->marital_status !== 'Married') {
@@ -570,25 +632,26 @@ foreach ($fileFields as $field) {
     }
 }
 
-        DB::beginTransaction();
+       DB::beginTransaction();
         try {
             $oldDesignation = $member->designation;
             $oldStatus = $member->mem_status;
 
-            $member->update($data);
-              if ($request->filled('grade')) {
-                $member->syncRoles([$request->grade]);
-            }
+            // 🔥 NAYA: Update ke time bhi Company Row ko Lock karo 
+            $companyIdForLock = $data['company_id'] ?? $member->company_id;
+            $lockedCompany = \App\Models\Company::where('id', $companyIdForLock)->lockForUpdate()->first();
+            $companyCode = $lockedCompany ? $lockedCompany->company_code : 'CMP';
 
-            if ($oldDesignation != $request->designation || $oldStatus != $request->mem_status) {
-                $companyCode = $branch && $branch->company ? $branch->company->company_code : (\App\Models\Company::find($member->company_id)->company_code ?? 'CMP');
-
+            // ==========================================
+            // 1. SERVICE ID BACKFILL (Strictly Locked)
+            // ==========================================
+            if (empty($member->service_id)) {
                 $maxSvcSeq = 0;
                 $allSvcRecords = MemberServiceRecord::where('company_code', $companyCode)->get();
                 foreach ($allSvcRecords as $record) {
                     $parts = explode('/', $record->service_code);
                     $lastPart = end($parts);
-                    $seqStr = explode('-', $lastPart)[0];
+                    $seqStr = explode('-', $lastPart)[0]; 
                     if (is_numeric($seqStr)) {
                         $seq = (int)$seqStr;
                         if ($seq > $maxSvcSeq) {
@@ -596,12 +659,57 @@ foreach ($fileFields as $field) {
                         }
                     }
                 }
-
+                
                 $nextSvcSeq = str_pad($maxSvcSeq + 1, 3, '0', STR_PAD_LEFT);
-                $svcCode = "{$companyCode}-M/SVC/{$nextSvcSeq}-" . substr(uniqid(), -4);
+                $newServiceId = "{$companyCode}-M/SVC/{$nextSvcSeq}";
+                
+                $data['service_id'] = $newServiceId;
 
                 MemberServiceRecord::create([
-                    'service_code' => $svcCode,
+                    'service_code' => $newServiceId,
+                    'member_id_ref' => $member->id,
+                    'company_code' => $companyCode,
+                    'action_type' => 'Onboarding (Backfilled)',
+                    'action_date' => $data['doj'] ?? $member->doj ?? date('Y-m-d'),
+                    'action_details' => [
+                        'designation' => $request->designation ?? $oldDesignation, 
+                        'branch_id' => $data['branch_id'] ?? $member->branch_id
+                    ],
+                    'remarks' => 'Initial Service ID backfilled via Profile Update'
+                ]);
+            }
+
+            // Update the actual member data
+            $member->update($data);
+            
+            if ($request->filled('grade')) {
+                $member->syncRoles([$request->grade]);
+            }
+
+            // ==========================================
+            // 2. MODIFICATION SERVICE RECORD (Strictly Locked)
+            // ==========================================
+            if ($oldDesignation != $request->designation || $oldStatus != $request->mem_status) {
+                
+                $maxSvcSeq2 = 0;
+                $allSvcRecords2 = MemberServiceRecord::where('company_code', $companyCode)->get();
+                foreach ($allSvcRecords2 as $record2) {
+                    $parts = explode('/', $record2->service_code);
+                    $lastPart = end($parts);
+                    $seqStr = explode('-', $lastPart)[0];
+                    if (is_numeric($seqStr)) {
+                        $seq = (int)$seqStr;
+                        if ($seq > $maxSvcSeq2) {
+                            $maxSvcSeq2 = $seq;
+                        }
+                    }
+                }
+
+                $nextSvcSeq2 = str_pad($maxSvcSeq2 + 1, 3, '0', STR_PAD_LEFT);
+                $svcCode2 = "{$companyCode}-M/SVC/{$nextSvcSeq2}-" . substr(uniqid(), -4);
+
+                MemberServiceRecord::create([
+                    'service_code' => $svcCode2,
                     'member_id_ref' => $member->id,
                     'company_code' => $companyCode,
                     'action_type' => 'Update/Modification',
@@ -616,6 +724,9 @@ foreach ($fileFields as $field) {
                 ]);
             }
 
+            // ==========================================
+            // 3. BANK DETAILS UPDATE
+            // ==========================================
             $banks = $request->banks ?? [];
             \Illuminate\Support\Facades\DB::table('tbl_bank_details')->where('member_id', $member->member_id)->delete();
             
@@ -633,6 +744,7 @@ foreach ($fileFields as $field) {
                 }
             }
 
+            // Transaction Commit (Lock Release ho jayega)
             DB::commit();
             return response()->json(['status' => 'success', 'message' => 'Member updated successfully.']);
         } catch (\Exception $e) {

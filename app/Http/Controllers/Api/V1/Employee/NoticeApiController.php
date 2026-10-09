@@ -142,18 +142,26 @@ class NoticeApiController extends Controller
 
         $finalHtml = $watermarkHtml . $headerHtml . '<div style="position: relative; z-index: 1;" class="mt-4 pt-2 border-top">' . $noticeBody . '</div>';
 
+       // 🔥 Yahan se neeche ka hissa replace karein 🔥
         $hasReplied = false;
+        $userReply = null; // Naya variable banaya reply text store karne ke liye
+
         if ($notice->requires_reply == 1) {
-            $hasReplied = NoticeReply::where('notice_id', $id)
+            $userReply = NoticeReply::where('notice_id', $id)
                 ->where('sender_id', $context->profile_id)
-                ->exists();
+                ->first();
+            
+            if ($userReply) {
+                $hasReplied = true;
+            }
         }
 
         return response()->json([
             'success'     => true,
             'html'        => $finalHtml,
             'notice'      => $notice,
-            'has_replied' => $hasReplied
+            'has_replied' => $hasReplied,
+            'user_reply'  => $userReply // Ye naya data pass kiya frontend ke liye
         ]);
     }
 
@@ -200,4 +208,28 @@ class NoticeApiController extends Controller
         'data' => $notifications
     ]);
 }
+
+// NAYA METHOD: Bulk Delete Notifications
+    public function bulkDeleteAlerts(Request $request)
+    {
+        $request->validate([
+            'ids' => 'required|array',
+        ]);
+
+        $user = auth()->user();
+
+        if ($user) {
+            // $user->notifications() use karne se ye automatically sirf
+            // usi user ke notifications ko access karega. Dusre ka delete nahi hoga.
+            $user->notifications()->whereIn('id', $request->ids)->delete();
+            
+            return response()->json([
+                'success' => true, 
+                'message' => 'Selected notifications deleted successfully.'
+            ]);
+        }
+
+        return response()->json(['success' => false, 'message' => 'Unauthorized'], 401);
+    }
+
 }

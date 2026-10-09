@@ -249,10 +249,25 @@ class PhaseApiController extends Controller
         return response()->json(['success' => true, 'message' => 'Phase updated successfully.']);
     }
 
-    public function getProjects($branch_id)
+    public function getProjects(Request $request, $branch_id = null)
 {
-    // Handle 'null' for Head Office if needed
-    $projects = \App\Models\Project::where('branch_id', $branch_id)->select('id', 'project_name')->get();
+    $query = \App\Models\Project::query();
+
+    // 1. Sirf selected company ke projects filter karne ke liye
+    if ($request->has('company_id') && $request->company_id != '') {
+        $query->where('company_id', $request->company_id);
+    }
+
+    // 2. Agar branch_id 'null' (string) ya blank/null hai toh Head Office (jiska branch_id null ho) laao
+    if ($branch_id === 'null' || $branch_id === null || $branch_id == '') {
+        $query->whereNull('branch_id'); 
+    } else {
+        // Specific branch ke liye
+        $query->where('branch_id', $branch_id);
+    }
+
+    $projects = $query->select('id', 'project_name')->get();
+    
     return response()->json(['success' => true, 'data' => $projects]);
 }
 

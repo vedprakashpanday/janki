@@ -229,14 +229,25 @@
         const viewType = "{{ $view_type }}";
         const pfx = "{{ $prefix }}";
 
-        // API Token Setup (Zero Trust)
-        const apiToken = localStorage.getItem('admin_token') || localStorage.getItem('emp_token') || localStorage.getItem(
-            'api_token');
-        $.ajaxSetup({
-            headers: {
-                'Authorization': `Bearer ${apiToken}`
-            }
-        });
+       // 1. API Token Setup
+const apiToken = localStorage.getItem('admin_token') || 
+                 localStorage.getItem('emp_token') || 
+                 localStorage.getItem('mem_token') || 
+                 localStorage.getItem('api_token');
+
+// 2. Client-Side Authentication Check
+if (!apiToken) {
+    // Agar koi token nahi hai, toh forcefully login par bhej dein
+    window.location.replace('/login'); // Apna exact login URL yahan dalein
+} else {
+    // 3. Agar token hai toh AJAX calls ke liye header set karein
+    $.ajaxSetup({
+        headers: {
+            'Authorization': `Bearer ${apiToken}`
+        }
+    });
+}
+
 
         // Global Math Variables
         window.bookingTotalPaidAll = 0;

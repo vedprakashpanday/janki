@@ -284,7 +284,6 @@ class EmployeeController extends Controller
         DB::beginTransaction();
         try {
             $context = $this->getGlobalContext();
-
             $companyId = $request->company_id;
             $branchId = $request->branch_id;
 
@@ -296,10 +295,10 @@ class EmployeeController extends Controller
                     $branchId = $context->branch_id;
                 }
             }
-                $hasDirect = $context->is_god;
+            
+            $hasDirect = $context->is_god;
             if (!$hasDirect && method_exists(auth()->user(), 'getAllPermissions')) {
                 $perms = auth()->user()->getAllPermissions()->pluck('name')->toArray();
-                // 🔥 FIX: Check for emp_dir_add logic
                 if (in_array('employee_add_direct', $perms) || in_array('emp_dir_add_direct', $perms) || in_array('emp_dir_add', $perms) || in_array('employee_add', $perms)) {
                     $hasDirect = true;
                 }
@@ -307,36 +306,65 @@ class EmployeeController extends Controller
 
             $finalStatus = $hasDirect ? ($request->emp_status ?? 'active') : 'pending';
 
-            $memberId = $this->generateSmartEmployeeId($companyId);
-            $serviceId = str_replace('-A/', '-A/SVC/', $memberId);
-                if ($request->is_transfer == '1' && $request->transfer_old_id) {
+            // ==========================================
+            // 🔥 NAYA: COMPANY ROW LOCK & ID GENERATION (FIFO QUEUE)
+            // ==========================================
+            $lockedCompany = Company::where('id', $companyId)->lockForUpdate()->first();
+            $companyCode = $lockedCompany ? $lockedCompany->company_code : 'MST';
+            $prefix = $companyCode . '-A/';
+
+            // Naya sequential ID nikalein
+            $lastEmp = Employee::where('member_id', 'LIKE', $prefix . '%')
+                ->orderByRaw('LENGTH(member_id) DESC')
+                ->orderBy('member_id', 'desc')
+                ->first();
+                
+            $nextSeq = 7;
+            if ($lastEmp) {
+                $lastSeq = (int) str_replace($prefix, '', $lastEmp->member_id);
+                if ($lastSeq >= 7) $nextSeq = $lastSeq + 1;
+            }
+            
+            $memberId = $prefix . str_pad($nextSeq, 4, '0', STR_PAD_LEFT);
+            $serviceId = str_replace('-A/', '-A/SVC/', $memberId); // Default fresh ID
+            
+            // ==========================================
+            // 🔥 NAYA: TRANSFER ME PURANI SERVICE ID CARRY FORWARD KARNA
+            // ==========================================
+            if ($request->is_transfer == '1' && $request->transfer_old_id) {
                 $oldEmp = Employee::find($request->transfer_old_id);
                 if ($oldEmp) {
+                    // Agar purane employee ke paas service_id hai, to usko use karo
+                    if (!empty($oldEmp->service_id)) {
+                        $serviceId = $oldEmp->service_id;
+                    }
+
                     $oldEmp->emp_status = 'transferred';
                     $oldEmp->d_o_l = $request->doj;
                     $oldEmp->transferred_to_company = $companyId;
                     $oldEmp->save();
                     
-                    // 🔥 FIX: Update chalane ka safe tareeka taaki database error na aaye
                     $lastSvc = ServiceRecord::where('user_id', $oldEmp->id)->orderBy('id', 'desc')->first();
                     if ($lastSvc) {
                         $lastSvc->update(['status' => 'transferred', 'date_of_leaving' => $request->doj]);
                     }
                 }
             }
+            // ==========================================
 
             $firstName = explode(' ', $request->full_name)[0];
             $namePart = ucfirst(strtolower(substr($firstName, 0, 3)));
             $aadharPart = substr(preg_replace('/\D/', '', $request->aadhar_no ?? '0000'), -4);
             $password = $namePart . '@' . $aadharPart;
 
-           $employeeData = $request->except(['account_name', 'account_no', 'account_type', 'bank_name', 'bank_branch', 'branch', 'ifsc_code', 'is_transfer', 'transfer_old_id']);
-        unset($employeeData['bank_branch']);
-        unset($employeeData['branch']);
-           if ($request->marital_status !== 'Married') {
-    $employeeData['anniversary_date'] = null;
-    $employeeData['spouse_name'] = null; // YEH NAYI LINE ADD KAREIN
-}
+            $employeeData = $request->except(['account_name', 'account_no', 'account_type', 'bank_name', 'bank_branch', 'branch', 'ifsc_code', 'is_transfer', 'transfer_old_id']);
+            unset($employeeData['bank_branch']);
+            unset($employeeData['branch']);
+            
+            if ($request->marital_status !== 'Married') {
+                $employeeData['anniversary_date'] = null;
+                $employeeData['spouse_name'] = null;
+            }
 
             $employeeData['member_id'] = $memberId;
             $employeeData['service_id'] = $serviceId;
@@ -346,10 +374,10 @@ class EmployeeController extends Controller
             $employeeData['emp_status'] = $finalStatus;
             $employeeData['role'] = $request->role ?? 'employee';
 
-            // Add the default system values for new entries
             $employeeData['employment_stage'] = 'On Board';
             $employeeData['weekly_off_day'] = 'Tuesday';
 
+           
            $oldEmpForFiles = null;
             if ($request->is_transfer == '1' && $request->transfer_old_id) {
                 $oldEmpForFiles = Employee::find($request->transfer_old_id);
@@ -416,8 +444,7 @@ class EmployeeController extends Controller
                 }
             }
 
-            $this->resequenceCompanyEmployees($companyId);
-
+          
             DB::commit();
             return response()->json(['status' => 'success', 'message' => $finalStatus === 'pending' ? "Employee Requested. Assigned to chronological timeline." : "Employee Generated Successfully. Inserted into timeline."]);
         } catch (\Exception $e) {
@@ -476,6 +503,39 @@ class EmployeeController extends Controller
             if (!$employee) return response()->json(['status' => 'error', 'message' => 'Not found'], 404);
 
             $oldCompanyId = $employee->company_id;
+
+            // 🔥 NAYA: Company Lock for Backfill Update Queue
+            $companyIdForLock = $request->company_id ?? $employee->company_id;
+            $lockedCompany = \App\Models\Company::where('id', $companyIdForLock)->lockForUpdate()->first();
+            
+            // ==========================================
+            // 🔥 NAYA: SERVICE ID BACKFILL LOGIC
+            // ==========================================
+            if (empty($employee->service_id)) {
+                // Employee ki member_id (e.g. MST-A/0008) me -A/ ko -A/SVC/ se replace karte hain
+                $expectedSvcId = str_replace('-A/', '-A/SVC/', $employee->member_id);
+                $employee->service_id = $expectedSvcId;
+                $employee->save();
+                
+                // Backup Service Record Entry
+                $recordExists = \App\Models\ServiceRecord::where('service_id', $expectedSvcId)->exists();
+                if (!$recordExists) {
+                    \App\Models\ServiceRecord::create([
+                        'user_id' => $employee->id,
+                        'member_id' => $employee->member_id,
+                        'service_id' => $expectedSvcId,
+                        'company_id' => $employee->company_id,
+                        'branch_id' => $employee->branch_id,
+                        'department_id' => $employee->department_id,
+                        'designation_id' => $employee->designation_id,
+                        'joining_date' => $employee->doj ?? date('Y-m-d'),
+                        'promotion_date' => $employee->doj ?? date('Y-m-d'),
+                        'role' => $employee->role,
+                        'status' => $employee->emp_status,
+                        'current_salary' => $request->current_salary ?? null
+                    ]);
+                }
+            }
 
             if (!$context->is_god) {
                 if ($context->is_director && $employee->company_id != $context->company_id) return response()->json(['status' => 'error', 'message' => 'Unauthorized Scope!'], 403);
@@ -577,9 +637,9 @@ $employee->update($updateData);
                 $latestRecord->joining_date = $employee->doj;
                 $latestRecord->save();
             }
-            $this->resequenceCompanyEmployees($newCompanyId);
+           
             if ($oldCompanyId && $oldCompanyId != $newCompanyId) {
-                $this->resequenceCompanyEmployees($oldCompanyId);
+              
             }
 
             DB::commit();

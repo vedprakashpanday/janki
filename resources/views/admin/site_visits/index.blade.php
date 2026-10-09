@@ -107,19 +107,17 @@
         </div>
 
         <div class="d-flex justify-content-between align-items-center mb-4">
-            <h4 class="mb-0 text-dark fw-bold"><i class="fas fa-map-marked-alt text-primary me-2"></i> Site Visits Details
-            </h4>
-            <div class="d-flex gap-2">
-                <button class="btn btn-outline-success secured-item" data-permission="sv_export" onclick="exportExcel()"><i
-                        class="fas fa-file-excel"></i> Export</button>
-                <button class="btn btn-outline-info secured-item" data-permission="sv_print" onclick="printReport()"><i
-                        class="fas fa-print"></i> Print</button>
+            <h4 class="mb-0 text-dark fw-bold"><i class="fas fa-map-marked-alt text-primary me-2"></i> Site Visits Details</h4>
+            <div class="d-flex gap-2 align-items-center">
+                
+                <!-- 🟢 NAYA: GLOBAL MONTH FILTER FOR EVERYONE -->
+                <input type="month" id="global_month_filter" class="form-control form-control-sm border-primary shadow-sm" value="{{ date('Y-m') }}" style="max-width: 160px; height: 32px;" title="Filter by Month">
 
-                <!-- 🟢 FIX 1: TWO SEPARATE BUTTONS FOR DIRECT ADD vs REQUEST -->
-                <button class="btn btn-primary" id="addSiteVisitBtnDirect" style="display: none;"
-                    onclick="openAddModal()"><i class="fas fa-plus"></i> Add Site Visit</button>
-                <button class="btn btn-warning text-dark" id="addSiteVisitBtnRequest" style="display: none;"
-                    onclick="openAddModal()"><i class="fas fa-paper-plane"></i> Request Site Visit</button>
+                <button class="btn btn-sm btn-outline-success secured-item" data-permission="sv_export" onclick="exportExcel()"><i class="fas fa-file-excel"></i> Export</button>
+                <button class="btn btn-sm btn-outline-info secured-item" data-permission="sv_print" onclick="printReport()"><i class="fas fa-print"></i> Print</button>
+
+                <button class="btn btn-sm btn-primary" id="addSiteVisitBtnDirect" style="display: none;" onclick="openAddModal()"><i class="fas fa-plus"></i> Add Site Visit</button>
+                <button class="btn btn-sm btn-warning text-dark" id="addSiteVisitBtnRequest" style="display: none;" onclick="openAddModal()"><i class="fas fa-paper-plane"></i> Request Site Visit</button>
             </div>
         </div>
 
@@ -138,15 +136,14 @@
                             class="form-control filter-select" id="filter_designation_id"></select></div>
                 </div>
                 <div class="row align-items-end">
-                    <div class="col-md-3 mb-2"><label class="small fw-bold">Select Employee</label><select
-                            class="form-control" id="filter_employee_id"></select></div>
-                    <div class="col-md-3 mb-2"><label class="small fw-bold">Start Date</label><input type="date"
-                            class="form-control" id="filter_start_date"></div>
-                    <div class="col-md-3 mb-2"><label class="small fw-bold">End Date</label><input type="date"
-                            class="form-control" id="filter_end_date"></div>
-                    <div class="col-md-3 mb-2"><button class="btn btn-dark w-100 fw-bold" id="apply_filter_btn"><i
-                                class="fas fa-filter"></i> Apply Filter</button></div>
-                </div>
+        <div class="col-md-3 mb-2"><label class="small fw-bold">Select Employee</label><select class="form-control" id="filter_employee_id"></select></div>
+        <div class="col-md-2 mb-2"><label class="small fw-bold">Start Date</label><input type="date" class="form-control" id="filter_start_date"></div>
+        <div class="col-md-2 mb-2"><label class="small fw-bold">End Date</label><input type="date" class="form-control" id="filter_end_date"></div>
+        
+        <div class="col-md-2 mb-2"><button class="btn btn-dark w-100 fw-bold" id="apply_filter_btn"><i class="fas fa-filter"></i> Apply Filter</button></div>
+        <!-- 🟢 NAYA BUTTON -->
+        <div class="col-md-3 mb-2"><button class="btn btn-info text-white w-100 fw-bold" id="generate_report_btn" style="display: none;"><i class="fas fa-file-invoice"></i> Generate Report</button></div>
+    </div>
 
                 <div class="row mt-3 text-center" id="stats_container" style="display: none;">
                     <div class="col-6 col-md-3">
@@ -343,6 +340,45 @@
             </div>
         </div>
     </div>
+
+    <!-- 🟢 Report Viewer Modal -->
+    <div class="modal fade" id="reportModal" tabindex="-1">
+        <div class="modal-dialog modal-xl">
+            <div class="modal-content border-0 shadow">
+                <div class="modal-header bg-dark text-white border-0">
+                    <h5 class="modal-title fw-bold"><i class="fas fa-chart-line me-2"></i> Employee Site Visit Report</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-4" id="reportModalBody">
+                    <!-- HTML Report AJAX se aayega -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 🟢 Date Details Click Modal -->
+    <div class="modal fade" id="reportDetailModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content border-0 shadow">
+                <div class="modal-header bg-light border-0">
+                    <h6 class="modal-title fw-bold"><i class="fas fa-info-circle text-primary me-2"></i> Entry Details</h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="small text-muted d-block fw-bold border-bottom pb-1 mb-2">Employee Description</label>
+                        <p class="mb-0 small text-dark" id="detail_emp_desc"></p>
+                    </div>
+                    <div class="p-3 bg-light rounded border border-danger">
+                        <label class="small text-danger d-block fw-bold border-bottom border-danger pb-1 mb-2">Admin Remarks</label>
+                        <p class="mb-0 small text-dark fw-bold" id="detail_admin_remark"></p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+
 @endsection
 
 @push('scripts')
@@ -357,7 +393,7 @@
     $(document).ready(function() {
         const isEmployee = (currentPortal === 'employee');
         
-        // 🟢 STRICT POLLING FOR PERMISSIONS
+       // 🟢 FIX: Logical permission checking instead of hardcoded 'isEmployee'
         function applyUIPermissions() {
             if (typeof window.userPerms !== 'undefined' && typeof window.userGodMode !== 'undefined') {
                 let perms = window.userPerms;
@@ -365,6 +401,7 @@
 
                 let hasDirect = isGod || perms.includes('sv_add_direct') || perms.includes('sv_add') || perms.includes('sv__add_direct');
                 let hasRequest = isGod || perms.includes('sv_add_request') || perms.includes('sv__add_request');
+                let canApproveReject = isGod || perms.includes('sv_appr') || perms.includes('sv_rej'); // Approval Rights Check
 
                 if (hasDirect) {
                     $('#addSiteVisitBtnDirect').show();
@@ -377,17 +414,78 @@
                     $('#addSiteVisitBtnRequest').hide();
                 }
 
-                if (!isEmployee) {
+                // 🟢 FIX: Show filters if user is Admin OR has Approver/Rejecter permissions
+                if (!isEmployee || canApproveReject) {
                     $('#admin_only_filter_section').show();
                     initFilterDropdowns();
                 } else {
                     $('#admin_only_filter_section').hide();
                 }
+
+                // Report button check
+                if (canApproveReject) {
+                    $('#generate_report_btn').show();
+                } else {
+                    $('#generate_report_btn').hide();
+                }
+
             } else {
                 setTimeout(applyUIPermissions, 150);
             }
         }
         applyUIPermissions();
+
+        // 🟢 NAYA: Trigger DataTable reload on Month change
+        $('#global_month_filter').on('change', function() {
+            if(dataTable) {
+                dataTable.ajax.reload();
+            } else {
+                loadData();
+            }
+        });
+
+
+        // 2. Generate Report Click Logic (Jahan aakhiri function khatam hota hai wahan daalein):
+        $('#generate_report_btn').click(function() {
+            let btn = $(this);
+            let originalText = btn.html();
+            btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i> Generating...');
+
+            let payload = {
+                filter_company_id: $('#filter_company_id').val(),
+                filter_branch_id: $('#filter_branch_id').val(),
+                filter_department_id: $('#filter_department_id').val(),
+                filter_designation_id: $('#filter_designation_id').val(),
+                filter_employee_id: $('#filter_employee_id').val(),
+                filter_start_date: $('#filter_start_date').val(),
+                filter_end_date: $('#filter_end_date').val(),
+                filter_month: $('#global_month_filter').val() // 🟢 Add this
+            };
+
+            $.post('/api/v1/site-visits/generate-report', payload, function(res) {
+                if(res.success) {
+                    $('#reportModalBody').html(res.html);
+                    $('#reportModal').modal('show');
+                } else {
+                    Swal.fire('Error', res.message || 'Error generating report', 'error');
+                }
+            }).fail(function() {
+                Swal.fire('Error', 'Server error generating report', 'error');
+            }).always(function() {
+                btn.prop('disabled', false).html(originalText);
+            });
+        });
+
+        // 3. Date par Click karne par Modal Open karna
+        $(document).on('click', '.view-report-detail', function() {
+            let desc = $(this).data('desc');
+            let remark = $(this).data('remark');
+            $('#detail_emp_desc').text(desc);
+            $('#detail_admin_remark').text(remark);
+            
+            // Background modal ko dim rakhte hue naya detail modal kholna
+            $('#reportDetailModal').modal('show');
+        });
 
         let dataTable;
         let mobileData = [];
@@ -399,26 +497,46 @@
 
         function fetchScheduledCustomersForDate() {
             let vDate = $('#visit_date').val();
-            let empId = $('#employee_id').val() || window.userId; // Select kiya hua Employee ID ya khud ka ID
+            let empId = $('#employee_id').val() || window.userId; 
             
             $('#scheduled_customers_list').empty();
             scheduledCustomersData = [];
 
             if(vDate && empId) {
-                $.post('/api/v1/site-visits/fetch-scheduled-customers', { 
-                    visit_date: vDate, 
-                    employee_id: empId 
-                }, function(res) {
-                    if(res.status === 'success' && res.data.length > 0) {
-                        scheduledCustomersData = res.data;
-                        let listHtml = '';
-                        res.data.forEach(c => {
-                            listHtml += `<option value="${c.cust_name}">`;
-                        });
-                        $('#scheduled_customers_list').html(listHtml);
-                    }
-                });
+                let editId = $('#edit_visit_id').val();
+                
+                // Nayi entry karte waqt pehle Date Validate karo
+                if (!editId) {
+                    $.post('/api/v1/site-visits/validate-date', { visit_date: vDate, employee_id: empId }, function(validateRes) {
+                        if (!validateRes.valid) {
+                            Swal.fire('Not Allowed', validateRes.message, 'warning');
+                            $('#visit_date').val(''); // Input ko clear kar do
+                            return;
+                        }
+                        // Validation pass hone ke baad Customer fetch karo
+                        fetchCustomersAjax(vDate, empId);
+                    });
+                } else {
+                    // Edit karte waqt validation block nahi karega
+                    fetchCustomersAjax(vDate, empId);
+                }
             }
+        }
+
+        function fetchCustomersAjax(dateVal, empVal) {
+            $.post('/api/v1/site-visits/fetch-scheduled-customers', { 
+                visit_date: dateVal, 
+                employee_id: empVal 
+            }, function(res) {
+                if(res.status === 'success' && res.data.length > 0) {
+                    scheduledCustomersData = res.data;
+                    let listHtml = '';
+                    res.data.forEach(c => {
+                        listHtml += `<option value="${c.cust_name}">`;
+                    });
+                    $('#scheduled_customers_list').html(listHtml);
+                }
+            });
         }
 
         // Jab Visit Date change ho, tab API call karo
@@ -533,18 +651,17 @@
         }
         initModalDropdowns();
 
+     // DataTable Ajax Setup
         function loadData() {
             if (window.innerWidth >= 768) {
                 if (dataTable) dataTable.destroy();
                 dataTable = $('#desktopTable').DataTable({
-                    language: {
-        infoFiltered: ""
-    },
+                    language: { infoFiltered: "" },
                     processing: true, serverSide: true,
                     ajax: {
                         url: '/api/v1/site-visits',
                         data: function(d) {
-                            if(!isEmployee){
+                            if(!isEmployee || window.userPerms.includes('sv_appr') || window.userPerms.includes('sv_rej')){
                                 d.company_id = $('#filter_company_id').val();
                                 d.branch_id = $('#filter_branch_id').val();
                                 d.department_id = $('#filter_department_id').val();
@@ -553,6 +670,9 @@
                             d.employee_id = $('#filter_employee_id').val();
                             d.month_start = $('#filter_start_date').val();
                             d.month_end = $('#filter_end_date').val();
+                            
+                            // 🟢 Pass Global Month
+                            d.filter_month = $('#global_month_filter').val(); 
                         }
                     },
                     columns: [
@@ -672,9 +792,10 @@
         $('#loadMoreBtn').click(renderMobileCards);
         setTimeout(() => { loadData(); }, 500);
 
-        function getActionButtons(data) {
-            let desc = data.description ? data.description.replace(/'/g, "\\'").replace(/"/g, "&quot;") : '';
-            let remarks = data.remarks ? data.remarks.replace(/'/g, "\\'").replace(/"/g, "&quot;") : '';
+       function getActionButtons(data) {
+            // 🟢 FIX: Properly escape newlines (\n), carriage returns (\r), and quotes for inline JS
+            let desc = data.description ? data.description.replace(/\\/g, "\\\\").replace(/'/g, "\\'").replace(/"/g, "&quot;").replace(/\n/g, '\\n').replace(/\r/g, '') : '';
+            let remarks = data.remarks ? data.remarks.replace(/\\/g, "\\\\").replace(/'/g, "\\'").replace(/"/g, "&quot;").replace(/\n/g, '\\n').replace(/\r/g, '') : '';
 
             let btnAppr = `<button class="btn btn-sm ${data.status === 'active' ? 'btn-success text-white' : 'btn-outline-success'} me-1 secured-item" data-permission="sv_appr" title="Approve / Update Remarks" onclick="openActionModal(${data.id}, 'approve', '${desc}', '${remarks}')"><i class="fas fa-check-double"></i></button>`;
             let btnRej = `<button class="btn btn-sm ${data.status === 'inactive' ? 'btn-danger text-white' : 'btn-outline-danger'} me-1 secured-item" data-permission="sv_rej" title="Reject / Update Remarks" onclick="openActionModal(${data.id}, 'reject', '${desc}', '${remarks}')"><i class="fas fa-times-circle"></i></button>`;
@@ -685,7 +806,7 @@
                 ${btnAppr} ${btnRej}
             </div>`;
             return html;
-        }
+        }  
 
         window.viewVisit = function(id) {
             $.get(`/api/v1/site-visits/${id}`, function(res) {

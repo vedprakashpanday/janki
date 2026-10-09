@@ -1,0 +1,3271 @@
+@extends('layout.app')
+
+@section('content')
+    <div class="container-fluid">
+        <div class="row mb-3 align-items-center">
+            <div class="col-md-8">
+                <h4 class="mb-0"><i class="fas fa-edit text-brand-primary"></i> Edit Property Booking</h4>
+                <p class="text-muted small mb-0">Update existing booking details. Map modification will auto-release old
+                    plots.</p>
+            </div>
+            <div class="col-md-4 text-md-end">
+                <a href="/{{ request()->segment(1) }}/bookings" class="btn btn-secondary shadow-sm" id="btnBackToLedger"><i
+                        class="fas fa-arrow-left"></i> Back to Ledger</a>
+            </div>
+        </div>
+
+        <form id="bookingWizardForm">
+            <input type="hidden" id="edit_booking_id" value="{{ $id ?? request()->segment(3) }}">
+            <input type="hidden" id="is_map_edited" name="is_map_edited" value="false">
+
+            <!-- STEP 1: Core Selection -->
+            <div class="card shadow-sm border-0 mb-4 border-top border-primary border-3">
+                <div class="card-header bg-white pb-0">
+                    <h6 class="fw-bold text-primary"><i class="fas fa-building me-2"></i> Step 1: Core Details</h6>
+                </div>
+                <div class="card-body row g-3">
+                    <div class="col-md-3">
+                        <label class="form-label small fw-bold">Booking Date <span class="text-danger">*</span></label>
+                        <input type="date" class="form-control" id="booking_date" name="booking_date" required>
+                    </div>
+                    <div class="col-md-3 secured-item" data-permission="public" id="companyWrapper">
+                        <label class="form-label small fw-bold">Company <span class="text-danger">*</span></label>
+                        <select class="form-select select2-init" id="company_id" name="company_id" required></select>
+                    </div>
+                    <div class="col-md-3 secured-item" data-permission="public" id="branchWrapper">
+                        <label class="form-label small fw-bold">Branch <span class="text-danger">*</span></label>
+                        <select class="form-select select2-init" id="branch_id" name="branch_id"></select>
+                    </div>
+                    <div class="col-md-3 secured-item" data-permission="public" id="projectWrapper">
+                        <label class="form-label small fw-bold">Project <span class="text-danger">*</span></label>
+                        <select class="form-select select2-init" id="project_id" name="project_id"></select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-bold">Phase <span class="text-danger">*</span></label>
+                        <select class="form-select select2-init" id="phase_id" name="phase_id" required></select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-bold">Property Type <span class="text-danger">*</span></label>
+                        <select class="form-select select2-init" id="property_type_id" name="property_type_id" required>
+                            <option value="">Select Type</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3" id="categoryWrapper">
+                        <label class="form-label small fw-bold" id="lbl_primary_category">Category <span
+                                class="text-danger">*</span></label>
+                        <select class="form-select select2-init" id="property_category_id" name="property_category_id"
+                            required>
+                            <option value="">Select Category</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3" id="villaCategoryWrapper" style="display:none;">
+                        <label class="form-label small fw-bold text-success">Villa Category <span
+                                class="text-danger">*</span></label>
+                        <select class="form-select select2-init" id="villa_category_id" name="villa_category_id">
+                            <option value="">Select Villa Category</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3" id="subTypeWrapper" style="display:none;">
+                        <label class="form-label small fw-bold text-success">Villa Subtype <span
+                                class="text-danger">*</span></label>
+                        <select class="form-select select2-init" id="property_sub_type_id" name="property_sub_type_id">
+                            <option value="">Select Subtype</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <!-- STEP 2: Area & Map Selection -->
+            <div class="card shadow-sm border-0 mb-4 border-top border-success border-3">
+                <div class="card-header bg-white pb-0">
+                    <h6 class="fw-bold text-success"><i class="fas fa-map-marked-alt me-2"></i> Step 2: Customer & Plot
+                        Selection</h6>
+                </div>
+                <div class="card-body row g-3 align-items-end">
+                    <div class="col-md-4">
+                        <div class="d-flex justify-content-between mb-1">
+                            <label class="form-label small fw-bold">Customer <span class="text-danger">*</span></label>
+                        </div>
+
+                        <div class="input-group shadow-sm">
+                            <select class="form-select select2-init bg-light" id="customer_id" name="customer_ids[]"
+                                multiple="multiple" required style="pointer-events: none;"
+                                data-placeholder="Search and add multiple customers...">
+                            </select>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-bold">Booking Type <span class="text-danger">*</span></label>
+                        <select class="form-select" id="booking_type" name="booking_type">
+                            <option value="allotment">Allotment (Instant)</option>
+                            <option value="token">Token / Advance</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-bold">Req. Area (SqFt) <span
+                                class="text-danger">*</span></label>
+                        <input type="number" step="0.01" class="form-control" id="total_area" name="total_area"
+                            placeholder="e.g. 1000" required>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-bold">Selected Entities <small
+                                class="text-muted">(Auto-filled)</small></label>
+                        <input type="text" class="form-control bg-light" id="selected_plots_text" readonly
+                            placeholder="No entities selected">
+                        <input type="hidden" id="booking_plot_data" name="booking_plot_data">
+                    </div>
+                    <div class="col-md-4">
+                        <div class="form-check form-switch mt-4" id="multiLocationWrapper">
+                            <input class="form-check-input" type="checkbox" id="multiLocationMode">
+                            <label class="form-check-label small fw-bold text-primary"
+                                for="multiLocationMode">Multi-Location (Cart Mode)</label>
+                        </div>
+                        <div id="tempPlotWrapper" style="display: none;">
+                            <label class="form-label small fw-bold text-info">Enter Plot Number (Token) <span
+                                    class="text-danger">*</span></label>
+                            <input type="text" class="form-control border-info fw-bold" id="temp_plot"
+                                name="temp_plot" placeholder="e.g. A-12, B-45">
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <button type="button" class="btn btn-warning w-100 fw-bold shadow-sm" id="btnOpenMap">
+                            <i class="fas fa-map"></i> Modify Plot Map
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- STEP 3: Finance & Cadre Discount Engine -->
+            <div class="card shadow-sm border-0 mb-4 border-top border-warning border-3">
+                <div class="card-header bg-white pb-0 d-flex justify-content-between align-items-center">
+                    <h6 class="fw-bold text-warning mb-0"><i class="fas fa-rupee-sign me-2"></i> Step 3: Finance &
+                        Discounts</h6>
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" id="enableCadreDiscount">
+                        <label class="form-check-label small fw-bold text-danger" for="enableCadreDiscount">Enable Cadre
+                            Sacrifice</label>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <div id="priceBreakdownBox" class="alert alert-secondary p-2 mb-3 border-info shadow-sm"
+                        style="display:none;">
+                        <h6 class="fw-bold mb-1 text-info"><i class="fas fa-info-circle"></i> Calculation Breakdown (Staff
+                            Only)</h6>
+                        <div id="priceBreakdownContent" class="small text-dark"></div>
+                    </div>
+
+                    <div class="row g-3 mb-3 border-bottom pb-3" id="standardDiscountBox">
+                        <div class="col-md-3">
+                            <label class="form-label small fw-bold text-primary">Standard Discount (%)</label>
+                            <input type="number" step="0.01" class="form-control std-calc" id="std_discount_percent"
+                                name="std_discount_percent" value="0">
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-bold text-primary">Standard Discount (₹)</label>
+                            <input type="number" step="0.01" class="form-control std-calc" id="std_discount_amount"
+                                name="std_discount_amount" value="0">
+                        </div>
+                    </div>
+
+                    <div class="mb-3 p-3 bg-light rounded border border-danger shadow-sm" id="cadreDiscountBox"
+                        style="display:none;">
+                        <h6 class="fw-bold text-danger border-bottom pb-2 mb-3"><i class="fas fa-users"></i> Associate
+                            Cadre Sacrifice Pool</h6>
+                        <div class="row g-2 mb-1 d-none d-md-flex text-muted small fw-bold">
+                            <div class="col-md-3">Associate Member</div>
+                            <div class="col-md-3">From Designation</div>
+                            <div class="col-md-3">To Designation</div>
+                            <div class="col-md-2">Sacrifice Type</div>
+                            <div class="col-md-1 text-center">Action</div>
+                        </div>
+                        <div id="sacrificeRowsContainer"></div>
+                        <div class="row mt-3 align-items-center">
+                            <div class="col-md-6">
+                                <button type="button" class="btn btn-sm btn-outline-danger fw-bold"
+                                    onclick="addSacrificeRow()"><i class="fas fa-plus"></i> Add Associate Member</button>
+                            </div>
+                            <div class="col-md-6 text-end">
+                                <label class="form-label small fw-bold text-danger mb-0">Pooled Cadre Discount:</label>
+                                <input type="text"
+                                    class="form-control bg-white text-danger fw-bold d-inline-block ms-2 text-center"
+                                    id="cadre_discount_percentage" name="cadre_discount_percentage" readonly
+                                    value="0 %" style="width: 100px;">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="row g-3">
+                        <div class="col-md-3">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <label class="form-label small fw-bold mb-0">EMI Plan</label>
+                                <div class="form-check form-switch mb-0">
+                                    <input class="form-check-input" type="checkbox" id="customEmiToggle">
+                                    <label class="form-check-label small text-primary" style="font-size: 0.75rem;"
+                                        for="customEmiToggle">Custom EMI</label>
+                                </div>
+                            </div>
+
+                            <div id="customEmiWrapper" style="display: none;" class="mb-2">
+                                <div class="input-group input-group-sm shadow-sm mb-2">
+                                    <span class="input-group-text bg-primary text-white border-primary"><i
+                                            class="fas fa-calendar-alt"></i></span>
+                                    <input type="number" class="form-control border-primary fw-bold"
+                                        id="custom_emi_months" name="custom_emi_months"
+                                        placeholder="Total Months (e.g. 15)">
+                                </div>
+                                <select class="form-select select2-init mb-2" id="emi_plan_id" name="emi_plan_id">
+                                    <option value="">Select Option</option>
+                                </select>
+
+                                <!-- 🔥 NAYA: Downpayment Input 🔥 -->
+                                <div class="input-group input-group-sm shadow-sm mb-2">
+                                    <span class="input-group-text bg-success text-white border-success fw-bold">DP ₹</span>
+                                    <input type="number" step="0.01"
+                                        class="form-control border-success fw-bold text-success" id="downpayment_amount"
+                                        name="downpayment_amount" placeholder="Auto Calculated" value="0.00">
+                                </div>
+
+                                <button type="button" class="btn btn-sm btn-outline-info w-100 mt-2 fw-bold shadow-sm"
+                                    id="btnViewEmiSchedule">
+                                    <i class="fas fa-table me-1"></i> View Schedule
+                                </button>
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-bold">Base Amount (₹)</label>
+                            <input type="number" step="0.01" class="form-control bg-light fw-bold" id="base_amount"
+                                name="base_amount" readonly value="0.00">
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-bold text-danger">Total Discount (₹)</label>
+                            <input type="text" class="form-control bg-light text-danger fw-bold" id="discount_amount"
+                                name="discount_amount" readonly value="0.00">
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-bold text-success">Net Payable (₹)</label>
+                            <input type="text" class="form-control bg-light text-success fw-bold fs-5"
+                                id="net_payable" name="net_payable" readonly value="0.00">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="text-end mb-5">
+                <button type="button" id="btnResetForm" class="btn btn-secondary px-4 me-2">Reset</button>
+                <!-- 🔥 NAYA: type="button" kiya aur id="btnPreviewBooking" lagaya 🔥 -->
+                <button type="button" id="btnPreviewBooking" class="btn btn-primary px-5 fw-bold fs-5 shadow">
+                    <span id="submitBtnText"><i class="fas fa-eye me-2"></i> Review & Confirm</span>
+                </button>
+            </div>
+        </form>
+    </div>
+
+    <!-- 🟢 DYNAMIC BOOKING MAP & SLICING MODAL 🟢 -->
+    <div class="modal fade" id="bookingMapModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
+        <div class="modal-dialog modal-fullscreen">
+            <div class="modal-content bg-light">
+                <div class="modal-header bg-dark text-white py-2">
+                    <h5 class="modal-title"><i class="fas fa-crosshairs text-success"></i> Modify Selection <span
+                            id="mapPhaseName" class="fs-6 ms-2 text-warning"></span></h5>
+                    <div class="d-flex align-items-center">
+                        <div class="bg-white text-dark px-3 py-1 rounded me-3 fw-bold border border-success shadow-sm">
+                            Target: <span id="ui_target_area" class="text-danger">0</span> SqFt |
+                            Selected: <span id="ui_selected_area" class="text-success">0</span> SqFt
+                        </div>
+                        <button class="btn btn-sm btn-success px-4 fw-bold shadow-sm" onclick="confirmMapSelection()"><i
+                                class="fas fa-check-circle"></i> Confirm Selection</button>
+                        <button type="button" class="btn-close btn-close-white ms-3" data-bs-dismiss="modal"></button>
+                    </div>
+                </div>
+                <div class="modal-body p-0 position-relative" id="bookingCanvasContainer"
+                    style="overflow: auto; background: #e9ecef;">
+                    <canvas id="bookingMapCanvas"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 🟢 EMI SCHEDULE MODAL 🟢 -->
+    <div class="modal fade" id="emiScheduleModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content border-top border-info border-4 shadow-lg">
+                <div class="modal-header bg-light pb-2">
+                    <h5 class="modal-title fw-bold text-info"><i class="fas fa-calendar-alt me-2"></i> Projected EMI
+                        Schedule</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-0">
+                    <div class="bg-info bg-opacity-10 p-3 border-bottom">
+                        <div class="row text-center">
+                            <div class="col-4">
+                                <small class="text-muted d-block">Net Payable</small>
+                                <strong class="text-dark fs-6" id="modal_net_payable">₹0.00</strong>
+                            </div>
+                            <div class="col-4 border-start border-end">
+                                <small class="text-muted d-block">Tenure</small>
+                                <strong class="text-primary fs-6" id="modal_tenure">0 Months</strong>
+                            </div>
+                            <div class="col-4">
+                                <small class="text-muted d-block">Monthly EMI</small>
+                                <strong class="text-danger fs-6" id="modal_emi_amount">₹0.00</strong>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table table-sm table-striped table-hover mb-0 text-center">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>#</th>
+                                    <th>Due Date</th>
+                                    <th class="text-end pe-4">EMI Amount (₹)</th>
+                                </tr>
+                            </thead>
+                            <tbody id="emiScheduleBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 🟢 IMPORTED DECLARATION FORM MODAL 🟢 -->
+    <div class="modal fade" id="declarationModal" tabindex="-1" style="z-index: 1060;" data-bs-backdrop="static">
+        <div class="modal-dialog modal-xl modal-dialog-centered">
+            <div class="modal-content border-0 shadow-lg">
+                <div class="modal-header bg-warning text-dark border-0">
+                    <h5 class="modal-title fw-bold"><i class="fas fa-sitemap me-2"></i> Unified Commission Declaration
+                        Form</h5>
+                    <button type="button" class="btn-close shadow-none" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body bg-light">
+                    <!-- 🔥 NAYA: Unified Team Head Search Box 🔥 -->
+                    <div class="row mb-3 bg-white p-3 rounded shadow-sm border border-warning" style="display: none;">
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold text-dark mb-1"><i
+                                    class="fas fa-crown text-warning me-1"></i> Select Unified Team Head for this Group
+                                Booking</label>
+                            <input type="text" id="unified_team_head_search"
+                                class="form-control border-warning fw-bold" list="unifiedTeamHeadList"
+                                placeholder="Search Team Head..." autocomplete="off">
+                            <datalist id="unifiedTeamHeadList"></datalist>
+                            <input type="hidden" id="unified_team_head_id">
+                        </div>
+                        <div class="col-md-6 d-flex align-items-end">
+                            <small class="text-muted fw-bold"><i class="fas fa-info-circle text-primary"></i> Team head
+                                select karne ke baad niche hierarchy table khud ban jayegi.</small>
+                        </div>
+                    </div>
+
+                    <div class="table-responsive">
+                        <table class="table table-bordered bg-white shadow-sm" id="declarationTable">
+                            <thead class="bg-dark text-white">
+                                <tr>
+                                    <th style="width: 35%;">Select Downline Member</th>
+                                    <th style="width: 25%;">Designation From</th>
+                                    <th style="width: 25%;">Designation To</th>
+                                    <th style="width: 15%; text-align: center;">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody id="declarationBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="modal-footer border-top-0 d-flex justify-content-end">
+                    <button type="button" class="btn btn-secondary px-4 fw-bold rounded-pill"
+                        data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-success px-5 fw-bold shadow-sm rounded-pill"
+                        id="saveQuickDeclarationBtn">Save & Attach Declaration</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 🟢 NAYA: BOOKING PREVIEW & CONFIRMATION MODAL 🟢 -->
+    <div class="modal fade" id="bookingConfirmationModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
+        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content border-0 shadow-lg">
+                <div class="modal-header bg-primary text-white border-bottom-0 pb-3">
+                    <h5 class="modal-title fw-bold"><i class="fas fa-clipboard-check me-2"></i> Verify Booking Details
+                    </h5>
+                    <button type="button" class="btn-close btn-close-white shadow-none"
+                        data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body bg-light p-4">
+                    <div class="alert alert-warning border-warning fw-bold text-dark small mb-4">
+                        <i class="fas fa-exclamation-triangle text-danger me-1"></i> Please verify all details carefully
+                        before final submission.
+                    </div>
+
+                    <!-- 1. Customer & Plot Info -->
+                    <h6 class="fw-bold text-primary border-bottom pb-2 mb-3"><i class="fas fa-user-tag me-1"></i> Basic &
+                        Property Details</h6>
+                    <div class="row g-3 mb-4">
+                        <div class="col-md-6"><small class="text-muted d-block">Booking Date</small><strong
+                                id="conf_date" class="text-dark"></strong></div>
+                        <div class="col-md-6"><small class="text-muted d-block">Company & Branch</small><strong
+                                id="conf_company_branch" class="text-dark"></strong></div>
+                        <div class="col-md-6"><small class="text-muted d-block">Customer(s)</small><strong
+                                id="conf_customer" class="text-dark"></strong></div>
+                        <div class="col-md-6"><small class="text-muted d-block">Phase & Project</small><strong
+                                id="conf_phase_project" class="text-dark"></strong></div>
+                        <div class="col-md-6"><small class="text-muted d-block">Property Type & Category</small><strong
+                                id="conf_property_details" class="text-dark"></strong></div>
+                        <div class="col-md-6"><small class="text-muted d-block">Selected Area (SqFt)</small><strong
+                                id="conf_area" class="text-danger fw-bold fs-6"></strong></div>
+                        <div class="col-12"><small class="text-muted d-block">Selected Plots / Entities</small><strong
+                                id="conf_plots" class="text-primary"></strong></div>
+                    </div>
+
+                    <!-- 2. Financials -->
+                    <h6 class="fw-bold text-success border-bottom pb-2 mb-3"><i class="fas fa-rupee-sign me-1"></i>
+                        Financial Summary</h6>
+                    <div class="row g-3 mb-4">
+                        <div class="col-md-4"><small class="text-muted d-block">Booking Type</small><strong
+                                id="conf_booking_type" class="text-dark"></strong></div>
+                        <div class="col-md-4"><small class="text-muted d-block">EMI Plan</small><strong
+                                id="conf_emi_plan" class="text-dark"></strong></div>
+                        <div class="col-md-4"><small class="text-muted d-block">Base Amount</small><strong
+                                id="conf_base_amount" class="text-dark"></strong></div>
+                        <div class="col-md-4"><small class="text-muted d-block">Standard Discount</small><strong
+                                id="conf_std_discount" class="text-dark"></strong></div>
+                        <div class="col-md-4"><small class="text-muted d-block">Cadre Sacrifice Discount</small><strong
+                                id="conf_cadre_discount" class="text-dark"></strong></div>
+                        <div class="col-md-4"><small class="text-muted d-block">Total Discount Amount</small><strong
+                                id="conf_total_discount" class="text-danger"></strong></div>
+                        <div class="col-12 text-end bg-white p-2 rounded border border-success mt-2">
+                            <span class="text-muted fw-bold me-3">Final Net Payable:</span>
+                            <span id="conf_net_payable" class="text-success fw-bold fs-4"></span>
+                        </div>
+                    </div>
+
+                    <!-- 3. Cadre Sacrifice Preview (If any) -->
+                    <div id="conf_cadre_box" style="display:none;">
+                        <h6 class="fw-bold text-danger border-bottom pb-2 mb-2"><i class="fas fa-handshake me-1"></i>
+                            Applied Cadre Sacrifices</h6>
+                        <ul id="conf_cadre_list" class="list-group list-group-flush small border rounded"></ul>
+                    </div>
+                </div>
+                <div class="modal-footer bg-white border-top-0 d-flex justify-content-between">
+                    <button type="button" class="btn btn-secondary px-4 fw-bold rounded-pill" data-bs-dismiss="modal">Go
+                        Back & Edit</button>
+                    <button type="button" class="btn btn-success px-5 fw-bold shadow-sm rounded-pill"
+                        id="btnFinalSaveBooking">
+                        <i class="fas fa-save me-1"></i> Final Save Booking
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 🟢 NAYA: INSTANT PAYMENT RECEIPT MODAL (UPGRADED) 🟢 -->
+    <div class="modal fade" id="initialReceiptModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
+        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content border-0 shadow-lg">
+                <div class="modal-header bg-success text-white pb-3 border-bottom-0">
+                    <h5 class="modal-title fw-bold"><i class="fas fa-file-invoice-dollar me-2"></i> Collect Initial
+                        Payment</h5>
+                    <button type="button" class="btn-close btn-close-white shadow-none"
+                        data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body bg-light p-4">
+                    <div class="alert alert-info border-info small mb-4">
+                        <i class="fas fa-info-circle me-1"></i> Booking saved successfully! Collect downpayment or token
+                        amount to generate the receipt.
+                    </div>
+                    <form id="initialReceiptForm">
+                        <input type="hidden" id="ir_company_id" name="company_id">
+                        <input type="hidden" id="ir_branch_id" name="branch_id">
+                        <input type="hidden" id="ir_booking_id" name="booking_id">
+
+                        <div class="row g-3">
+                            <!-- Dual Receipt Numbers -->
+                            <div class="col-md-6">
+                                <label class="form-label small fw-bold">Admission Receipt No. <span
+                                        class="text-danger">*</span></label>
+                                <input type="number" id="ir_admission_no" name="admission_no"
+                                    class="form-control fw-bold border-primary text-primary" placeholder="For First ₹1100"
+                                    required>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-bold">Main Receipt No. <span
+                                        class="text-danger">*</span></label>
+                                <input type="number" id="ir_receipt_no" name="receipt_no"
+                                    class="form-control fw-bold border-success text-success"
+                                    placeholder="For Remaining Amount" required>
+                            </div>
+
+                            <div class="col-md-4 mt-3">
+                                <label class="form-label small fw-bold">Amount Received (₹)</label>
+                                <input type="number" step="0.01" id="ir_amount" name="amount"
+                                    class="form-control fw-bold text-success fs-5" readonly>
+                            </div>
+
+                            <!-- Waterfall Live Preview -->
+                            <div class="col-md-8 mt-3 d-flex align-items-end">
+                                <div class="alert alert-warning w-100 mb-0 py-2 border-warning">
+                                    <strong class="text-dark"><i class="fas fa-layer-group me-1"></i> Payment
+                                        Split:</strong> <br>
+                                    <span id="ir_split_details_html" class="mt-1 d-inline-block">Calculating...</span>
+                                </div>
+                            </div>
+
+                            <div class="col-md-4 mt-3">
+                                <label class="form-label small fw-bold text-warning">Passbook No. (Optional)</label>
+                                <input type="text" id="ir_passbook_no" name="passbook_no"
+                                    class="form-control fw-bold border-warning">
+                                <small class="text-danger" style="font-size: 11px;">If allotted, Customer ID will
+                                    update.</small>
+                            </div>
+                            <div class="col-md-4 mt-3">
+                                <label class="form-label small fw-bold">Payment Mode <span
+                                        class="text-danger">*</span></label>
+                                <select id="ir_payment_mode" name="payment_mode" class="form-select" required>
+                                    <option value="Cash">Cash</option>
+                                    <option value="Cheque">Cheque</option>
+                                    <option value="NEFT/RTGS">NEFT/RTGS</option>
+                                    <option value="UPI">UPI</option>
+                                </select>
+                            </div>
+                            <div class="col-md-4 mt-3">
+                                <label class="form-label small fw-bold">Receipt Date <span
+                                        class="text-danger">*</span></label>
+                                <input type="date" id="ir_receipt_date" name="receipt_date" class="form-control"
+                                    value="{{ date('Y-m-d') }}" required>
+                            </div>
+
+                            <!-- CASH OTP SECTION (Hidden Default) -->
+                            <div class="col-12 mt-3" id="cashOtpSection">
+                                <div class="p-3 bg-white border border-danger rounded shadow-sm cash-box">
+                                    <label class="form-label small fw-bold text-danger"><i class="fas fa-shield-alt"></i>
+                                        Cash Verification OTP</label>
+                                    <div class="input-group">
+                                        <input type="number" id="ir_cash_otp" name="cash_otp"
+                                            class="form-control border-danger fw-bold" placeholder="Enter 6-digit OTP">
+                                        <button type="button" class="btn btn-outline-danger fw-bold"
+                                            id="btnSendOtp">Send OTP</button>
+                                        <button type="button" class="btn btn-danger fw-bold" id="btnVerifyOtp"
+                                            disabled>Verify</button>
+                                    </div>
+                                    <small class="text-muted d-block mt-1">OTP will be sent to Admin/Accounts email for
+                                        cash approval.</small>
+                                    <input type="hidden" id="is_cash_verified" value="0">
+                                </div>
+                            </div>
+
+                            <!-- Bank Details -->
+                            <div class="col-md-4 ir-bank-details mt-3" style="display: none;">
+                                <label class="form-label small fw-bold">Bank Name</label>
+                                <input type="text" name="bank_name" class="form-control">
+                            </div>
+                            <div class="col-md-4 ir-bank-details mt-3" style="display: none;">
+                                <label class="form-label small fw-bold">Trxn/Cheque No.</label>
+                                <input type="text" name="chq_no" class="form-control">
+                            </div>
+                            <div class="col-md-4 ir-bank-details mt-3" style="display: none;">
+                                <label class="form-label small fw-bold">Trxn Date</label>
+                                <input type="date" name="chq_date" class="form-control">
+                            </div>
+
+                            <!-- Signatory (MD Removed) -->
+                            <div class="col-md-6 mt-4 border-top pt-3">
+                                <label class="form-label small fw-bold">Authorised Signatory (Approved By) <span
+                                        class="text-danger">*</span></label>
+                                <select id="ir_auth_signatory_select" name="auth_signatory_id"
+                                    class="form-select d-none"></select>
+                                <input type="text" id="ir_auth_signatory_name" class="form-control bg-light" readonly>
+                            </div>
+                        </div>
+                    </form>
+                </div>
+                <div class="modal-footer bg-white border-top-0 d-flex justify-content-between">
+                    <button type="button" class="btn btn-outline-secondary fw-bold rounded-pill px-4"
+                        id="btnSkipReceipt">Skip (Pay Later)</button>
+                    <button type="button" class="btn btn-success fw-bold px-5 shadow-sm rounded-pill"
+                        id="btnProcessInitialReceipt" disabled>
+                        <i class="fas fa-check-circle me-1"></i> Generate Receipt
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+@endsection
+@push('scripts')
+    <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/fabric.js/5.3.1/fabric.min.js"></script>
+    <script>
+        // ==========================================
+        // 1. GLOBAL VARIABLES & SETUP
+        // ==========================================
+        let globalContext = {};
+        let bookingCanvas;
+        let targetArea = 0;
+        let currentSelectedArea = 0;
+        let finalSelectedPlots = [];
+        let activeMembersCache = '';
+        let cadreDesignationsCache = '';
+        let globalDesignations = [];
+        let allPhasesData = [];
+        let loadedEmiPlans = [];
+        window.currentEmiDiscount = 0;
+        window.currentEmiDpPercent = 0;
+        let initialBookedPlotIds = [];
+        let loggedInTeamHead = null;
+        let loggedInTeamHeadDisp = null;
+
+        let isEditDataLoading = false;
+
+        let bookingId = $('#edit_booking_id').val();
+        let currentPortal = window.location.pathname.split('/')[1];
+        let apiToken = localStorage.getItem(currentPortal + '_token') || localStorage.getItem('admin_token');
+
+        $.ajaxSetup({
+            headers: {
+                'Authorization': 'Bearer ' + apiToken,
+                'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content')
+            }
+        });
+
+        window.addEventListener('beforeunload', function() {
+            if ($('#is_map_edited').val() === 'true' && finalSelectedPlots.length > 0) {
+                finalSelectedPlots.forEach(p => {
+                    if (!initialBookedPlotIds.includes(p.id)) {
+                        let fd = new FormData();
+                        fd.append('unit_id', p.id);
+                        fd.append('action', 'release');
+                        fetch('/api/v1/bookings/toggle-hold', {
+                            method: 'POST',
+                            headers: {
+                                'Authorization': 'Bearer ' + apiToken,
+                                'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content')
+                            },
+                            body: fd,
+                            keepalive: true
+                        });
+                    }
+                });
+            }
+        });
+
+        // ==========================================
+        // 7. AUTO-FILL DATA FOR EDIT MODE (RE-BOOKING)
+        // ==========================================
+        window.fetchEditData = function(id) {
+            Swal.fire({
+                title: 'Loading Booking Data...',
+                allowOutsideClick: false,
+                didOpen: () => Swal.showLoading()
+            });
+
+            isEditDataLoading = true;
+
+            $.get(`/api/v1/bookings/${id}/edit-data`, function(res) {
+                if (!res.success) {
+                    Swal.close();
+                    return Swal.fire('Error', res.message || 'Failed to fetch data.', 'error');
+                }
+
+                let data = res.data;
+
+                // 1. DATE
+                if (data.booking_date) {
+                    let bDate = new Date(data.booking_date).toISOString().split('T')[0];
+                    $('#booking_date').val(bDate);
+                }
+
+                function setOption(selector, id, text) {
+                    if (!id) return;
+                    if ($(selector).find("option[value='" + id + "']").length) {
+                        $(selector).val(id).trigger('change.select2');
+                    } else {
+                        var newOption = new Option(text, id, true, true);
+                        $(selector).append(newOption).trigger('change.select2');
+                    }
+                }
+
+                // Step A: Set Company & Branch
+                setOption('#company_id', data.company_id, data.company?.company_name || 'Selected Company');
+                let bVal = data.branch_id || 'HO';
+                let bName = data.branch?.branch_name || 'Head Office';
+                setOption('#branch_id', bVal, bName);
+
+                // Step B: Set Project & Phase
+                setOption('#project_id', data.project_id, data.project?.project_name || 'Selected Project');
+                setOption('#phase_id', data.phase_id, data.phase?.phase_name || 'Selected Phase');
+
+                // Step C: Set Property Type, Category, Subtype (Directly from Parent DB)
+                // Load types options first to ensure dropdowns have correct data
+                if (data.phase_id) {
+                    $.get(`/api/v1/property-dependencies/types/${data.phase_id}`, function(resTypes) {
+                        let o = '<option value="">Select Type</option>';
+                        if (resTypes.success && resTypes.data) resTypes.data.forEach(t => o +=
+                            `<option value="${t.id}">${t.type_name}</option>`);
+                        o +=
+                        '<option value="mixed" class="text-primary fw-bold">Mixed Portfolio (Plot + Villa)</option>';
+                        $('#property_type_id').html(o);
+
+                        if (data.property_type_id) {
+                            $('#property_type_id').val(data.property_type_id).trigger('change.select2');
+                        }
+
+                        // Set category and subtype after setting type
+                        if (data.property_category_id) {
+                            setOption('#property_category_id', data.property_category_id,
+                                'Selected Category');
+                        }
+                        if (data.property_sub_type_id) {
+                            $('#subTypeWrapper').show();
+                            setOption('#property_sub_type_id', data.property_sub_type_id,
+                                'Selected Subtype');
+                        }
+                    });
+                }
+
+                // 2. Customers
+                if (data.customer_id) {
+                    let customersHtml = '';
+                    let custIdsArray = data.customer_id.toString().split(',');
+                    custIdsArray.forEach(id => {
+                        let cName = (data.customer && data.customer.id == id) ? data.customer
+                            .customer_name : "Customer " + id;
+                        customersHtml += `<option value="${id}" selected>${cName}</option>`;
+                    });
+                    $('#customer_id').html(customersHtml).trigger('change.select2');
+                }
+
+                // 3. Booking Type & Areas
+                if (data.booking_type) $('#booking_type').val(data.booking_type).trigger('change');
+                if (data.total_area) $('#total_area').val(data.total_area);
+                if (data.booking_type === 'token') $('#temp_plot').val(data.temp_plot);
+
+                // 4. STANDARD DISCOUNT & FINANCIALS
+                $('#std_discount_percent').val(data.std_discount_percent || 0);
+                $('#std_discount_amount').val(data.std_discount_amount || 0);
+                $('#base_amount').val(data.base_amount || 0);
+                $('#discount_amount').val(data.discount_amount || 0);
+                $('#net_payable').val(data.net_payable || 0);
+                $('#downpayment_amount').val(data.downpayment_amount || 0);
+
+                // 5. CADRE DISCOUNT
+                if (data.cadre_discounts && data.cadre_discounts.length > 0) {
+                    $('#enableCadreDiscount').prop('checked', true);
+                    $('#cadreDiscountBox').slideDown();
+                }
+
+                // 6. EMI PLAN & MONTH
+                if (data.phase_id) {
+                    loadEmiPlans(data.phase_id);
+                }
+
+                if (data.emi_plan_id || data.custom_emi_months) {
+                    $('#customEmiToggle').prop('checked', true);
+                    $('#customEmiWrapper').slideDown();
+                    $('#btnViewEmiSchedule').slideDown();
+
+                    let tenure = data.custom_emi_months || (data.emi_plan ? data.emi_plan.emi_tenure : '');
+                    $('#custom_emi_months').val(tenure);
+
+                    if (data.emi_plan_id) {
+                        setOption('#emi_plan_id', data.emi_plan_id, data.emi_plan?.plan_name ||
+                        'Selected Plan');
+                    }
+                }
+
+                // 7. Pre-load Map Selected Plots
+                let initialPlotNames = [];
+                if (data.booking_units && data.booking_units.length > 0) {
+                    data.booking_units.forEach(bu => {
+                        let u = bu.property_unit;
+                        if (u) {
+                            initialPlotNames.push(u.unit_number);
+                            initialBookedPlotIds.push(u.id);
+                            finalSelectedPlots.push({
+                                id: u.id,
+                                unit_number: u.unit_number,
+                                area_taken: bu.area_taken,
+                                is_sliced: u.is_sliced,
+                                db_record: u,
+                                added_at: Date.now()
+                            });
+                            currentSelectedArea += parseFloat(bu.area_taken);
+                        }
+                    });
+                    $('#selected_plots_text').val(initialPlotNames.join(' + '));
+                    $('#booking_plot_data').val(JSON.stringify(finalSelectedPlots));
+                }
+
+                isEditDataLoading = false;
+                Swal.close();
+            });
+        };
+
+        // ==========================================
+        // 2. MAIN DOCUMENT READY (WIZARD LOGIC)
+        // ==========================================
+        $(document).ready(function() {
+            $('.select2-init').select2({
+                width: '100%',
+                placeholder: 'Select Option'
+            });
+
+            $('#btnBackToLedger').click(function(e) {
+                e.preventDefault();
+                let targetUrl = $(this).attr('href');
+                if ($('#is_map_edited').val() === 'true' && finalSelectedPlots.length > 0) {
+                    let releasePromises = [];
+                    finalSelectedPlots.forEach(p => {
+                        if (!initialBookedPlotIds.includes(p.id)) {
+                            releasePromises.push($.post('/api/v1/bookings/toggle-hold', {
+                                unit_id: p.id,
+                                action: 'release'
+                            }));
+                        }
+                    });
+                    Promise.all(releasePromises).then(() => window.location.href = targetUrl).catch(() =>
+                        window.location.href = targetUrl);
+                } else {
+                    window.location.href = targetUrl;
+                }
+            });
+
+            $.get('/api/v1/context', function(res) {
+                globalContext = res;
+                let isGod = globalContext.is_god === true;
+                let perms = globalContext.permissions || [];
+                let hasDirect = isGod || perms.includes('bookings_add_direct');
+
+                if (!hasDirect) $('#submitBtnText').html(
+                    '<i class="fas fa-paper-plane me-2"></i> Update Request');
+                else $('#submitBtnText').html('<i class="fas fa-check-circle me-2"></i> Update Booking');
+
+                let isMember = (globalContext.is_member === true || globalContext.role_level === 'member' ||
+                    (typeof globalContext.profile_id === 'string' && globalContext.profile_id.includes(
+                        '-M/')));
+
+                if (isMember) $('#standardDiscountBox').hide();
+                else $('#standardDiscountBox').show();
+
+                loadCompanies(globalContext);
+
+                if (isMember) {
+                    $.get(`/api/v1/declarations/get-upline-team-head?member_id=${globalContext.profile_id}`,
+                        function(thRes) {
+                            if (thRes.status === 'success') {
+                                loggedInTeamHead = thRes.data.member_id;
+                                loggedInTeamHeadDisp =
+                                    `${thRes.data.member_name} (${thRes.data.member_id}) - ${thRes.data.company_name}`;
+                            }
+                        });
+                }
+
+                $.get('/api/v1/phases', function(phaseRes) {
+                    if (phaseRes.success && phaseRes.data) allPhasesData = phaseRes.data;
+                    loadActiveMembers(null, null);
+                    if (typeof fetchEditData === "function" && typeof bookingId !== 'undefined' &&
+                        bookingId) {
+                        fetchEditData(bookingId);
+                    }
+                });
+            });
+
+            $('#btnResetForm').click(function() {
+                if (finalSelectedPlots.length > 0) {
+                    finalSelectedPlots.forEach(p => {
+                        $.post('/api/v1/bookings/toggle-hold', {
+                            unit_id: p.id,
+                            action: 'release'
+                        });
+                    });
+                    finalSelectedPlots = [];
+                    currentSelectedArea = 0;
+                    updateMapUI();
+                    $('#selected_plots_text').val('');
+                    $('#booking_plot_data').val('');
+                    $('#base_amount').val('0.00');
+                    $('#priceBreakdownBox').slideUp();
+                }
+                $('#bookingWizardForm')[0].reset();
+                $('.select2-init').val('').trigger('change.select2');
+                $('#customEmiWrapper, #btnViewEmiSchedule').slideUp();
+                $('#emi_plan_id').prop('required', false).prop('disabled', false);
+                calculateFinalMath();
+            });
+
+            // Cascading Dropdowns
+            $('#company_id').on('change', function(e) {
+                if (isEditDataLoading) return;
+
+                if (e.originalEvent || $(this).val()) {
+                    let id = $(this).val();
+                    if (e.originalEvent) {
+                        $('#branch_id, #project_id, #phase_id, #property_type_id, #property_category_id')
+                            .html('<option value="">Select Option</option>').trigger('change.select2');
+                    }
+                    if (id && e.originalEvent) {
+                        loadBranches(id);
+                        loadCustomers(id, '');
+                    }
+                }
+            });
+
+            $('#branch_id').on('change', function(e) {
+                if (isEditDataLoading) return;
+
+                if (e.originalEvent || $(this).val()) {
+                    let cId = $('#company_id').val();
+                    let bId = $(this).val();
+                    if (e.originalEvent) $(
+                        '#project_id, #phase_id, #property_type_id, #property_category_id').html(
+                        '<option value="">Select Option</option>').trigger('change.select2');
+                    if (cId && bId && e.originalEvent) {
+                        let apiParam = (bId === 'HO') ? 'null' : bId;
+                        let apiBranchId = (bId === 'HO') ? '' : (bId || '');
+                        $.get(`/api/v1/projects/get-by-branch/${apiParam}?company_id=${cId}`, function(
+                        res) {
+                            let o = '<option value="">Select Project</option>';
+                            if (res.data) res.data.forEach(p => o +=
+                                `<option value="${p.id}">${p.project_name}</option>`);
+                            $('#project_id').html(o);
+                        });
+                        loadCustomers(cId, apiBranchId);
+                        loadActiveMembers(cId, apiBranchId);
+                    }
+                }
+            });
+
+            $('#project_id').on('change', function(e) {
+                if (isEditDataLoading) return;
+                if (e.originalEvent || $(this).val()) {
+                    if (e.originalEvent) filterAndLoadPhases($('#company_id').val(), $('#branch_id').val(),
+                        $(this).val());
+                }
+            });
+
+            $('#phase_id').on('change', function(e) {
+                if (isEditDataLoading) return;
+
+                if (e.originalEvent || $(this).val()) {
+                    let pId = $(this).val();
+                    if (pId && e.originalEvent) {
+                        loadEmiPlans(pId);
+                        $.get(`/api/v1/property-dependencies/types/${pId}`, function(res) {
+                            let o = '<option value="">Select Type</option>';
+                            if (res.success && res.data) res.data.forEach(t => o +=
+                                `<option value="${t.id}">${t.type_name}</option>`);
+                            o +=
+                            '<option value="mixed" class="text-primary fw-bold">Mixed Portfolio (Plot + Villa)</option>';
+                            $('#property_type_id').html(o).trigger('change');
+                        });
+                    } else if (e.originalEvent) {
+                        $('#emi_plan_id').html('<option value="">Select EMI Plan (Optional)</option>');
+                        $('#property_type_id').html('<option value="">Select Type</option>');
+                    }
+                }
+            });
+
+            $('#property_type_id').on('change', function(e) {
+                if (isEditDataLoading) return;
+
+                if (e.originalEvent || $(this).val()) {
+                    let tId = $(this).val();
+                    let typeText = $(this).find('option:selected').text().toLowerCase();
+
+                    if (e.originalEvent) $(
+                        '#property_category_id, #villa_category_id, #property_sub_type_id').html(
+                        '<option value="">Select Option</option>');
+
+                    if (typeText.includes('mixed')) {
+                        $('#lbl_primary_category').html('Plot Category <span class="text-danger">*</span>');
+                        $('#villaCategoryWrapper').slideDown();
+                        $('#villa_category_id').attr('required', true);
+                        $('#subTypeWrapper').slideDown();
+                        $('#property_sub_type_id').attr('required', true);
+
+                        let phaseId = $('#phase_id').val();
+                        if (e.originalEvent) {
+                            $.get(`/api/v1/property-dependencies/phase-categories/${phaseId}`, function(
+                            res) {
+                                let o1 = '<option value="">Select Plot Category</option>';
+                                let o2 = '<option value="">Select Villa Category</option>';
+                                if (res.success && res.data) {
+                                    res.data.forEach(c => {
+                                        let catName = c.category_name.toLowerCase();
+                                        if (catName.includes('simplex') || catName.includes(
+                                                'duplex') || catName.includes('villa')) {
+                                            o2 +=
+                                                `<option value="${c.id}">${c.category_name}</option>`;
+                                        } else {
+                                            o1 +=
+                                                `<option value="${c.id}">${c.category_name}</option>`;
+                                        }
+                                    });
+                                }
+                                $('#property_category_id').html(o1);
+                                $('#villa_category_id').html(o2);
+                            });
+                        }
+                    } else {
+                        $('#lbl_primary_category').html('Category <span class="text-danger">*</span>');
+                        $('#villaCategoryWrapper').slideUp();
+                        $('#villa_category_id').removeAttr('required');
+
+                        if (typeText.includes('villa') || typeText.includes('house')) {
+                            $('#subTypeWrapper').slideDown();
+                            $('#property_sub_type_id').attr('required', true);
+                        } else {
+                            $('#subTypeWrapper').slideUp();
+                            $('#property_sub_type_id').removeAttr('required');
+                        }
+
+                        if (tId && e.originalEvent) {
+                            $.get(`/api/v1/property-dependencies/categories/${tId}`, function(res) {
+                                let o = '<option value="">Select Category</option>';
+                                if (res.success && res.data) res.data.forEach(c => o +=
+                                    `<option value="${c.id}">${c.category_name}</option>`);
+                                $('#property_category_id').html(o).trigger('change');
+                            });
+                        }
+                    }
+                }
+            });
+
+            $('#property_category_id, #villa_category_id').on('change', function(e) {
+                if (isEditDataLoading) return;
+
+                if (e.originalEvent || $(this).val()) {
+                    let catId = $(this).val();
+                    let typeText = $('#property_type_id').find('option:selected').text().toLowerCase();
+                    let isMixed = typeText.includes('mixed');
+                    let isThisVillaCat = $(this).attr('id') === 'villa_category_id';
+                    let isVillaType = typeText.includes('villa') || typeText.includes('house');
+
+                    if ((isMixed && isThisVillaCat && catId) || (!isMixed && isVillaType && catId)) {
+                        if (e.originalEvent) {
+                            $.get(`/api/v1/bookings/sub-types/${catId}`, function(res) {
+                                let o = '<option value="">Select Villa Subtype</option>';
+                                if (res.success && res.data) res.data.forEach(s => o +=
+                                    `<option value="${s.id}">${s.sub_type_name}</option>`);
+                                $('#property_sub_type_id').html(o).trigger('change');
+                            });
+                        }
+                    }
+                }
+            });
+
+            $('#emi_plan_id').on('change', function(e) {
+                let planId = $(this).val();
+                let dpAmount = 0;
+                if (planId && loadedEmiPlans.length > 0) {
+                    let plan = loadedEmiPlans.find(p => p.id == planId);
+                    if (plan) {
+                        window.currentEmiDpPercent = parseFloat(plan.downpayment_percentage) || 0;
+                        let netPayable = parseFloat($('#net_payable').val()) || 0;
+                        dpAmount = (netPayable * window.currentEmiDpPercent) / 100;
+                    }
+                } else {
+                    window.currentEmiDpPercent = 0;
+                }
+
+                if (!isEditDataLoading && e.originalEvent) {
+                    $('#downpayment_amount').val(dpAmount.toFixed(2));
+                }
+
+                if (e.originalEvent && finalSelectedPlots.length > 0 && $('#booking_type').val() ===
+                    'allotment') fetchLivePrice(true);
+            });
+
+            $('#customEmiToggle').on('change', function() {
+                if ($(this).is(':checked')) {
+                    $('#customEmiWrapper').slideDown();
+                    $('#btnViewEmiSchedule').slideDown();
+                    $('#emi_plan_id').prop('required', true);
+                } else {
+                    $('#customEmiWrapper').slideUp();
+                    $('#custom_emi_months').val('');
+                    $('#emi_plan_id').prop('required', false).val('').trigger('change.select2');
+                    if (finalSelectedPlots.length > 0 && !isEditDataLoading) fetchLivePrice(true);
+                }
+            });
+
+            let emiTypingTimer;
+            $('#custom_emi_months').on('input', function() {
+                let months = parseInt($(this).val());
+                let newPlanId = '';
+                if (months && months > 0) {
+                    let matchedPlan = loadedEmiPlans.find(p => months >= p.tenure_from && months <= p
+                        .tenure_to);
+                    if (matchedPlan) newPlanId = matchedPlan.id;
+                }
+                if ($('#emi_plan_id').val() != newPlanId) {
+                    $('#emi_plan_id').val(newPlanId).trigger('change');
+                    clearTimeout(emiTypingTimer);
+                    emiTypingTimer = setTimeout(() => {
+                        if (finalSelectedPlots.length > 0 && $('#booking_type').val() ===
+                            'allotment') fetchLivePrice(false);
+                    }, 800);
+                }
+            });
+
+            $('#btnViewEmiSchedule').click(function() {
+                let months = parseInt($('#custom_emi_months').val());
+                let netPayable = parseFloat($('#net_payable').val()) || 0;
+                let downpayment = parseFloat($('#downpayment_amount').val()) || 0;
+                let bookingDate = $('#booking_date').val();
+
+                if (!months || months <= 0) return Swal.fire('Wait!',
+                    'Please enter a valid number of months.', 'warning');
+                if (netPayable <= 0) return Swal.fire('Wait!',
+                    'Net payable amount is zero. Please complete map slicing first.', 'warning');
+                if (downpayment >= netPayable) return Swal.fire('Wait!',
+                    'Downpayment cannot be greater than or equal to Net Payable.', 'warning');
+                if (!bookingDate) return Swal.fire('Wait!', 'Please select a Booking Date.', 'warning');
+
+                let emiPrincipal = netPayable - downpayment;
+                let emiAmount = (emiPrincipal / months).toFixed(2);
+
+                $('#modal_net_payable').text('₹' + netPayable.toFixed(2));
+                $('#modal_tenure').text(months + ' Months');
+                $('#modal_emi_amount').text('₹' + emiAmount);
+
+                let html = '';
+                if (downpayment > 0) {
+                    html +=
+                        `<tr class="table-success"><td class="fw-bold text-success">DP</td><td><span class="badge bg-success text-white border">Downpayment (Upfront)</span></td><td class="text-end pe-4 fw-bold text-success">₹${downpayment.toFixed(2)}</td></tr>`;
+                }
+
+                let bDateObj = new Date(bookingDate);
+                for (let i = 1; i <= months; i++) {
+                    let d = new Date(bDateObj.getFullYear(), bDateObj.getMonth() + i, bDateObj.getDate());
+                    let dateStr = d.toLocaleDateString('en-IN', {
+                        day: '2-digit',
+                        month: 'short',
+                        year: 'numeric'
+                    });
+                    html +=
+                        `<tr><td class="fw-bold text-muted">${i}</td><td><span class="badge bg-light text-dark border"><i class="fas fa-clock text-secondary"></i> ${dateStr}</span></td><td class="text-end pe-4 fw-bold text-danger">₹${emiAmount}</td></tr>`;
+                }
+                $('#emiScheduleBody').html(html);
+                $('#emiScheduleModal').modal('show');
+            });
+
+            $('#phase_id, #total_area, #booking_type').on('change input', function() {
+                let p = $('#phase_id').val();
+                let a = $('#total_area').val();
+                let t = $('#booking_type').val();
+                if (p && a > 0 && t === 'allotment') $('#btnOpenMap').prop('disabled', false);
+                else $('#btnOpenMap').prop('disabled', true);
+            });
+
+            $('#booking_type').on('change', function() {
+                if ($(this).val() === 'token') {
+                    $('#base_amount').removeAttr('readonly').removeClass('bg-light').addClass(
+                        'border-primary').attr('placeholder', 'Enter Approx Total Value');
+                    $('#selected_plots_text').val('Token Booking - No Map Required');
+                    $('#multiLocationWrapper').hide();
+                    $('#tempPlotWrapper').slideDown();
+                    $('#temp_plot').attr('required', true);
+                    $('#btnOpenMap').prop('disabled', true).hide();
+                } else {
+                    $('#base_amount').attr('readonly', true).addClass('bg-light').removeClass(
+                        'border-primary');
+                    let names = finalSelectedPlots.map(p => p.unit_number).join(', ');
+                    $('#selected_plots_text').val(names);
+                    $('#tempPlotWrapper').hide();
+                    $('#temp_plot').removeAttr('required').val('');
+                    $('#multiLocationWrapper').show();
+                    $('#btnOpenMap').show();
+                }
+                if (!isEditDataLoading) calculateFinalMath();
+            });
+
+            $('#std_discount_percent, #std_discount_amount, #base_amount').on('input', function() {
+                calculateFinalMath();
+            });
+
+         // 🔥 FIX: Global declaration of loadCadreLimits 🔥
+            window.loadCadreLimits = function(custId, token) {
+                Swal.fire({
+                    title: 'Loading Hierarchy Limits...',
+                    allowOutsideClick: false,
+                    didOpen: () => { Swal.showLoading(); }
+                });
+                $.get(`/api/v1/bookings/cadre-limits/${custId}?token_no=${token}`, function(limitRes) {
+                    Swal.close();
+                    if (limitRes.success) {
+                        window.cadreAllowedMembers = limitRes.allowed_members;
+                        $('#cadreDiscountBox').slideDown();
+                        if ($('#sacrificeRowsContainer').children().length === 0) window.addSacrificeRow();
+                    } else {
+                        $('#enableCadreDiscount').prop('checked', false);
+                        Swal.fire('Error', limitRes.message, 'error');
+                    }
+                });
+            };
+
+            $('#enableCadreDiscount').off('change').on('change', function() {
+                let isChecked = $(this).is(':checked');
+                if (!isChecked) {
+                    $('#cadreDiscountBox').slideUp();
+                    $('#sacrificeRowsContainer').empty();
+                    $('#cadre_discount_percentage').val('0 %');
+                    calculateFinalMath();
+                    return;
+                }
+
+                let custIds = $('#customer_id').val();
+                if (!custIds || custIds.length === 0) {
+                    $(this).prop('checked', false);
+                    return Swal.fire('Wait!', 'Please select at least one Customer first!', 'warning');
+                }
+
+                let isMultiple = custIds.length > 1;
+                let custIdString = custIds.join(',');
+                let primaryCustId = custIds[0];
+
+                Swal.fire({
+                    title: 'Checking History...',
+                    allowOutsideClick: false,
+                    didOpen: () => {
+                        Swal.showLoading();
+                    }
+                });
+
+                $.get(`/api/v1/bookings/check-declaration/${custIdString}`, function(res) {
+                    Swal.close();
+                    if (isMultiple) {
+                        if (res.success && res.has_declaration && res.forms && res.forms.length >
+                            0) {
+                            let formOptions = {};
+                            res.forms.forEach(f => {
+                                formOptions[f.token_no] = `${f.date} — ${f.associate_name}`;
+                            });
+                            Swal.fire({
+                                title: 'Existing Declaration Found!',
+                                text: 'Is group me kisi customer ka pehle se form majood hai. Ek form choose karein ya naya banayein:',
+                                input: 'select',
+                                inputOptions: formOptions,
+                                inputPlaceholder: 'Select a Form',
+                                showCancelButton: true,
+                                showDenyButton: true,
+                                confirmButtonText: '<i class="fas fa-check"></i> Use Selected',
+                                denyButtonText: '<i class="fas fa-plus"></i> Make New Form',
+                                cancelButtonText: 'Cancel',
+                                confirmButtonColor: '#28a745',
+                                denyButtonColor: '#17a2b8',
+                                customClass: {
+                                    actions: 'gap-2'
+                                },
+                                inputValidator: (value) => {
+                                    return new Promise((resolve) => {
+                                        if (value || Swal.getDenyButton()
+                                            .contains(document.activeElement))
+                                            resolve();
+                                        else resolve(
+                                            'Please select a form to continue!'
+                                            );
+                                    });
+                                }
+                          }).then((result) => {
+                                if (result.isConfirmed && result.value) {
+                                    window.loadCadreLimits(primaryCustId, result.value); // Use window.
+                                } else if (result.isDenied) {
+                                    openUnifiedDeclarationModal(null, null);
+                                } else {
+                                    $('#enableCadreDiscount').prop('checked', false);
+                                }
+                            });
+                        } else {
+                            openUnifiedDeclarationModal(null, null);
+                        }
+                    } else {
+                        if (res.success && res.has_declaration && res.latest_token) {
+                            Swal.fire({
+                                toast: true,
+                                position: 'top-end',
+                                icon: 'success',
+                                title: 'Existing Declaration Auto-Applied!',
+                                showConfirmButton: false,
+                                timer: 3000
+                            });
+                          window.loadCadreLimits(primaryCustId, res.latest_token); // Use window.
+                        } else {
+                            Swal.fire({
+                                title: 'Declaration Missing!',
+                                text: 'Customer ka Declaration Form nahi bhara hai. Kripya pehle use bharein.',
+                                icon: 'warning',
+                                showCancelButton: true,
+                                confirmButtonColor: '#ffc107',
+                                cancelButtonColor: '#6c757d',
+                                confirmButtonText: '<i class="fas fa-sitemap text-dark"></i> Open Declaration Form',
+                                cancelButtonText: 'Cancel'
+                            }).then((result) => {
+                                if (result.isConfirmed) {
+                                    if (res.team_head && res.team_head_name)
+                                        openUnifiedDeclarationModal(res.team_head, res
+                                            .team_head_name);
+                                    else openUnifiedDeclarationModal(null, null);
+                                } else {
+                                    $('#enableCadreDiscount').prop('checked', false);
+                                }
+                            });
+                        }
+                    }
+                }).fail(function() {
+                    $('#enableCadreDiscount').prop('checked', false);
+                    Swal.fire('Error', 'Network connection failed!', 'error');
+                });
+            });
+
+            $('#declarationModal').on('hidden.bs.modal', function() {
+                let token = $('#f_declaration_token').val();
+                if (!token) {
+                    $('#enableCadreDiscount').prop('checked', false);
+                    $('#cadreDiscountBox').slideUp();
+                    $('#sacrificeRowsContainer').empty();
+                    $('#cadre_discount_percentage').val('0 %');
+                    calculateFinalMath();
+                }
+            });
+
+            // =========================================================
+            // 🔥 PREVIEW BUTTON CLICK 🔥
+            // =========================================================
+            $('#btnPreviewBooking').click(function() {
+                if (!$('#bookingWizardForm')[0].checkValidity()) {
+                    $('#bookingWizardForm')[0].reportValidity();
+                    return;
+                }
+
+                let custIds = $('#customer_id').val();
+                if (!custIds || custIds.length === 0) {
+                    return Swal.fire('Error', 'Please select at least one Customer!', 'error');
+                }
+
+                if ($('#booking_type').val() === 'allotment' && !$('#booking_plot_data').val()) {
+                    return Swal.fire('Error', 'Please select plots from the map first!', 'error');
+                }
+
+                let bDate = $('#booking_date').val();
+                let compBranch = $('#company_id option:selected').text() + ' - ' + ($('#branch_id').val() ?
+                    $('#branch_id option:selected').text() : 'Head Office');
+                let custNames = [];
+                $('#customer_id option:selected').each(function() {
+                    custNames.push($(this).text());
+                });
+                let phaseProj = $('#project_id option:selected').text() + ' / ' + $(
+                    '#phase_id option:selected').text();
+                let propDetails = $('#property_type_id option:selected').text() + ' (' + $(
+                    '#property_category_id option:selected').text() + ')';
+
+                $('#conf_date').text(bDate);
+                $('#conf_company_branch').text(compBranch);
+                $('#conf_customer').html(custNames.join('<br>'));
+                $('#conf_phase_project').text(phaseProj);
+                $('#conf_property_details').text(propDetails);
+                $('#conf_area').text($('#total_area').val() + ' SqFt');
+
+                if ($('#booking_type').val() === 'token') {
+                    $('#conf_plots').text('Token Advance: ' + $('#temp_plot').val());
+                } else {
+                    $('#conf_plots').text($('#selected_plots_text').val());
+                }
+
+                $('#conf_booking_type').text($('#booking_type option:selected').text());
+                $('#conf_emi_plan').text($('#emi_plan_id').val() ? $('#emi_plan_id option:selected')
+                .text() : 'No EMI (Full Payment)');
+                $('#conf_base_amount').text('₹ ' + $('#base_amount').val());
+                $('#conf_std_discount').text($('#std_discount_percent').val() + '\%  (₹' + $(
+                    '#std_discount_amount').val() + ')');
+
+                $('#conf_cadre_discount').text($('#cadre_discount_percentage').val());
+                $('#conf_total_discount').text('₹ ' + $('#discount_amount').val());
+
+                // 🔥 Smart DP and Balance Calculation 🔥
+                let netPayable = parseFloat($('#net_payable').val()) || 0;
+                let bookingType = $('#booking_type').val();
+                let isEmiOn = $('#customEmiToggle').is(':checked');
+
+                $('#conf_net_payable').text('₹ ' + netPayable.toFixed(2));
+
+                if (bookingType === 'token') {
+                    $('#conf_dp_amount').parent().removeClass('d-flex').addClass('d-none');
+                    $('#conf_left_payable').parent().removeClass('d-flex').addClass('d-none');
+                } else if (bookingType === 'allotment') {
+                    $('#conf_dp_amount').parent().removeClass('d-none').addClass('d-flex');
+                    $('#conf_left_payable').parent().removeClass('d-none').addClass('d-flex');
+
+                    if (isEmiOn) {
+                        let dpAmount = parseFloat($('#downpayment_amount').val()) || 0;
+                        let leftBalance = netPayable - dpAmount;
+
+                        $('#conf_dp_amount').siblings('span.text-muted').text('Downpayment (To Pay Now):');
+                        $('#conf_dp_amount').text('₹ ' + dpAmount.toFixed(2));
+                        $('#conf_left_payable').text('₹ ' + leftBalance.toFixed(2));
+                    } else {
+                        $('#conf_dp_amount').siblings('span.text-muted').text('Full Amount (To Pay Now):');
+                        $('#conf_dp_amount').text('₹ ' + netPayable.toFixed(2));
+                        $('#conf_left_payable').text('₹ 0.00');
+                    }
+                }
+
+                // 3. Cadre Sacrifice Preview List
+                if ($('#enableCadreDiscount').is(':checked') && $('.sacrifice-row').length > 0) {
+                    let cadreHtml = '';
+                    $('.sacrifice-row').each(function() {
+                        let mName = $(this).find('.sac-member option:selected').text();
+                        let dFrom = $(this).find('.sac-from option:selected').text();
+                        let dTo = $(this).find('.sac-to option:selected').text();
+                        let type = $(this).find('.sac-type option:selected').text();
+                        if ($(this).find('.sac-member').val()) {
+                            cadreHtml +=
+                                `<li class="list-group-item px-2 py-1"><i class="fas fa-user-check text-success me-2"></i><b>${mName}</b>: Sacrificed from ${dFrom} to ${dTo} (${type})</li>`;
+                        }
+                    });
+                    if (cadreHtml !== '') {
+                        $('#conf_cadre_list').html(cadreHtml);
+                        $('#conf_cadre_box').show();
+                    } else {
+                        $('#conf_cadre_box').hide();
+                    }
+                } else {
+                    $('#conf_cadre_box').hide();
+                }
+
+                // Show Confirmation Modal
+                $('#bookingConfirmationModal').modal('show');
+            });
+
+            // 2. FINAL SAVE BUTTON CLICK (Actual API Call Yahan Hogi)
+            $('#btnFinalSaveBooking').off('click').on('click', function() {
+
+                let hasExpired = false;
+                let nowTime = Date.now();
+                finalSelectedPlots.forEach(p => {
+                    if (!initialBookedPlotIds.includes(p.id) && p.added_at) {
+                        if (nowTime - p.added_at > 300000) {
+                            hasExpired = true;
+                        }
+                    }
+                });
+
+                if (hasExpired) {
+                    $('#bookingConfirmationModal').modal('hide');
+                    return Swal.fire('Session Expired!',
+                        'Aapka plot 5min se adhik time lene ke karan release ho gaya hai.', 'error');
+                }
+
+                let btn = $(this);
+                let originalText = btn.html();
+                btn.prop('disabled', true).html(
+                    '<i class="fas fa-spinner fa-spin me-1"></i> Saving Data...');
+
+                let formData = $('#bookingWizardForm').serializeArray();
+                if (typeof bookingId !== 'undefined' && bookingId) formData.push({
+                    name: '_method',
+                    value: 'PUT'
+                });
+
+                let sacrifices = [];
+                $('.sacrifice-row').each(function() {
+                    let mId = $(this).find('.sac-member').val();
+                    let fromId = $(this).find('.sac-from').val();
+                    let toId = $(this).find('.sac-to').val();
+                    let type = $(this).find('.sac-type').val();
+                    if (mId && fromId && toId) sacrifices.push({
+                        member_id: mId,
+                        from_designation_id: fromId,
+                        to_designation_id: toId,
+                        discount_type: type
+                    });
+                });
+                formData.push({
+                    name: 'cadre_sacrifices_data',
+                    value: JSON.stringify(sacrifices)
+                });
+
+                let submitUrl = (typeof bookingId !== 'undefined' && bookingId) ?
+                    `/api/v1/bookings/${bookingId}` : '/api/v1/bookings/store';
+
+                $.post(submitUrl, $.param(formData), function(res) {
+                    if (res.success) {
+                        finalSelectedPlots = [];
+                        $('#is_map_edited').val('false');
+                        $('#bookingConfirmationModal').modal('hide');
+
+                        let bookingType = $('#booking_type').val();
+                        let dpAmount = parseFloat($('#downpayment_amount').val()) || 0;
+
+                        // Token booking me Amount 0 jayega taaki modal editable ho
+                        if (bookingType === 'token') {
+                            dpAmount = 0;
+                        }
+
+                        let isMemberLevel = (globalContext.is_member === true || globalContext
+                            .role_level === 'member' || (typeof globalContext.profile_id ===
+                                'string' && globalContext.profile_id.includes('-M/')));
+                        let hasDirectPermission = globalContext.is_god || (globalContext
+                            .permissions && globalContext.permissions.includes(
+                                'recp_add_direct'));
+
+                        // Allotment me dpAmount > 0 hona chahiye, Token me sirf condition hi kaafi hai
+                        if ((dpAmount > 0 || bookingType === 'token') && !isMemberLevel &&
+                            hasDirectPermission) {
+                            let newBookingId = res.booking_id || bookingId;
+                            let cId = $('#company_id').val();
+                            let bId = $('#branch_id').val() || '';
+
+                            $.get(`/api/v1/payments/form-dependencies?company_id=${cId}&branch_id=${bId}`,
+                                function(depRes) {
+                                    if (depRes.status === 'success') {
+                                        if (depRes.data.is_god) {
+                                            $('#ir_created_by_wrapper').show();
+                                            let empOpts =
+                                                '<option value="">Select Employee</option>';
+                                            depRes.data.employees.forEach(emp => {
+                                                let mId = emp.member_id || emp.id;
+                                                empOpts +=
+                                                    `<option value="${mId}">${emp.full_name} (${mId})</option>`;
+                                            });
+                                            $('#ir_created_by').html(empOpts);
+                                        } else {
+                                            $('#ir_created_by_wrapper').hide();
+                                            window.fetchSignatory(depRes.data.profile_id);
+                                        }
+                                    }
+                                });
+
+                            $.get(`/api/v1/payments/booking-details/${newBookingId}`, function(
+                            bRes) {
+                                if (bRes.status === 'success') {
+                                    $('#ir_receipt_no').val(bRes.data.suggested_receipt_no);
+                                    $('#ir_admission_no').val(bRes.data
+                                        .suggested_admission_no);
+                                    $('#ir_amount').attr('data-net-payable', bRes.data
+                                        .net_payable);
+                                }
+                            });
+
+                            $('#ir_company_id').val(cId);
+                            $('#ir_branch_id').val(bId);
+                            $('#ir_booking_id').val(newBookingId);
+
+                            if (bookingType === 'token') {
+                                $('#ir_amount').val('').prop('readonly', false).focus();
+                            } else {
+                                $('#ir_amount').val(dpAmount.toFixed(2)).prop('readonly', true);
+                            }
+
+                            $('#ir_payment_mode').val('Cash').trigger('change');
+                            $('#ir_cash_otp').val('').prop('disabled', false);
+                            $('#btnSendOtp').text('Send OTP').prop('disabled', false);
+                            $('#btnVerifyOtp').text('Verify').removeClass('btn-success').addClass(
+                                'btn-danger').prop('disabled', true);
+                            $('.cash-box').removeClass('border-success bg-success bg-opacity-10')
+                                .addClass('border-danger');
+                            $('#is_cash_verified').val('0');
+
+                            $('#initialReceiptModal').modal('show');
+                        } else {
+                            let msgTitle = isMemberLevel ? 'Booking Requested!' : 'Success!';
+                            let msgText = isMemberLevel ?
+                                'Your booking has been requested and plot is locked. Downpayment noted.' :
+                                res.message;
+
+                            Swal.fire(msgTitle, msgText, 'success').then(() => {
+                                window.location.href = `/${currentPortal}/bookings`;
+                            });
+                        }
+                    }
+                }).fail(function(err) {
+                    btn.prop('disabled', false).html(originalText);
+                    $('#bookingConfirmationModal').modal('hide');
+                    Swal.fire('Error', err.responseJSON?.message || 'Update failed', 'error');
+                });
+            });
+
+            // =========================================================
+            // 💡 RECEIPT MODAL GLOBAL EVENTS & HELPERS 💡
+            // =========================================================
+
+            window.fetchSignatory = function(empId) {
+                $('#ir_auth_signatory_name').val('Fetching...');
+                $.get('/api/v1/payments/get-signatory?employee_id=' + empId, function(res) {
+                    if (res.status === 'success') {
+                        $('#ir_auth_signatory_id').val(res.data.id);
+                        $('#ir_auth_signatory_name').val(res.data.name);
+                    } else {
+                        $('#ir_auth_signatory_name').val('No Signatory Mapped!');
+                        $('#ir_auth_signatory_id').val('');
+                    }
+                });
+            };
+
+            $(document).on('change', '#ir_created_by', function() {
+                if ($(this).val()) window.fetchSignatory($(this).val());
+                else {
+                    $('#ir_auth_signatory_id').val('');
+                    $('#ir_auth_signatory_name').val('');
+                }
+            });
+
+            window.updateWaterfallPreview = function() {
+                let amount = parseFloat($('#ir_amount').val()) || 0;
+
+                let savedNet = $('#ir_amount').attr('data-net-payable');
+                let netPayable = savedNet ? parseFloat(savedNet) : (parseFloat($('#net_payable').val()) || 0);
+
+                let html = '';
+                let rem = amount;
+
+                let admCap = 1100;
+                let enrCap = 15000;
+                let allCap = Math.max(0, (netPayable * 0.25) - 16100);
+
+                if (rem > 0) {
+                    let fill = Math.min(rem, admCap);
+                    html +=
+                        `<span class="badge bg-primary me-1 mb-1 fs-6">Admission: ₹${fill.toFixed(2)}</span>`;
+                    rem -= fill;
+                }
+                if (rem > 0) {
+                    let fill = Math.min(rem, enrCap);
+                    html +=
+                        `<span class="badge bg-info text-dark me-1 mb-1 fs-6">Enrollment: ₹${fill.toFixed(2)}</span>`;
+                    rem -= fill;
+                }
+                if (rem > 0) {
+                    let fill = Math.min(rem, allCap);
+                    html +=
+                        `<span class="badge bg-warning text-dark me-1 mb-1 fs-6">Allotment: ₹${fill.toFixed(2)}</span>`;
+                    rem -= fill;
+                }
+                if (rem > 0) {
+                    html += `<span class="badge bg-success mb-1 fs-6">Premium: ₹${rem.toFixed(2)}</span>`;
+                }
+
+                if (amount === 0) html =
+                    '<span class="text-danger fw-bold">No amount received. Please enter manually.</span>';
+                $('#ir_split_details_html').html(html);
+            };
+
+            $(document).on('input', '#ir_amount', function() {
+                window.updateWaterfallPreview();
+            });
+
+            $(document).on('change', '#ir_payment_mode', function() {
+                let mode = $(this).val();
+                if (mode === 'Cash') {
+                    $('.ir-bank-details').hide();
+                    $('.ir-bank-details input').prop('required', false).val('');
+                    $('#cashOtpSection').slideDown();
+                    $('#is_cash_verified').val('0');
+                    $('#btnProcessInitialReceipt').prop('disabled', true);
+                } else {
+                    $('.ir-bank-details').show();
+                    $('input[name="chq_no"], input[name="chq_date"]').prop('required', true);
+                    $('#cashOtpSection').slideUp();
+                    $('#is_cash_verified').val('1');
+                    $('#btnProcessInitialReceipt').prop('disabled', false);
+                }
+            });
+
+            $(document).off('click', '#btnSendOtp').on('click', '#btnSendOtp', function() {
+                let btn = $(this);
+                let authId = $('#ir_auth_signatory_id').val();
+                let companyId = $('#ir_company_id').val();
+                let bookingId = $('#ir_booking_id').val();
+
+                if (!authId) return Swal.fire('Error', 'No Approved By Signatory mapped!', 'error');
+                if (!bookingId) return Swal.fire('Error', 'Booking ID missing!', 'error');
+
+                btn.prop('disabled', true).text('Sending...');
+                $.post('/api/v1/payments/send-cash-otp', {
+                    _token: $('meta[name="csrf-token"]').attr('content'),
+                    amount: $('#ir_amount').val(),
+                    auth_signatory_id: authId,
+                    company_id: companyId,
+                    booking_id: bookingId
+                }, function(res) {
+                    if (res.status === 'success') {
+                        Swal.fire('Sent!', 'OTP sent to Accounts/Admin email.', 'success');
+                        $('#btnVerifyOtp').prop('disabled', false);
+                        $('#ir_cash_otp').prop('disabled', false).val('');
+                        btn.text('Resend OTP').prop('disabled', false);
+                    } else {
+                        Swal.fire('Error', res.message, 'error');
+                        btn.text('Send OTP').prop('disabled', false);
+                    }
+                }).fail(function() {
+                    Swal.fire('Error', 'Failed to send OTP.', 'error');
+                    btn.prop('disabled', false).text('Send OTP');
+                });
+            });
+
+            $(document).off('click', '#btnVerifyOtp').on('click', '#btnVerifyOtp', function() {
+                let otp = $('#ir_cash_otp').val();
+                let authId = $('#ir_auth_signatory_id').val();
+                let bookingId = $('#ir_booking_id').val();
+
+                if (!otp) return Swal.fire('Error', 'Please enter 6-digit OTP', 'error');
+
+                let btn = $(this);
+                btn.prop('disabled', true).text('Verifying...');
+
+                $.post('/api/v1/payments/verify-cash-otp', {
+                    _token: $('meta[name="csrf-token"]').attr('content'),
+                    auth_signatory_id: authId,
+                    otp: otp,
+                    booking_id: bookingId
+                }, function(res) {
+                    if (res.status === 'success') {
+                        $('#is_cash_verified').val('1');
+                        $('#btnProcessInitialReceipt').prop('disabled', false);
+                        $('.cash-box').removeClass('border-danger').addClass(
+                            'border-success bg-success bg-opacity-10');
+                        btn.text('Verified!').removeClass('btn-danger').addClass('btn-success');
+                        $('#ir_cash_otp').prop('disabled', true);
+                        $('#btnSendOtp').prop('disabled', true);
+                    } else {
+                        Swal.fire('Error', 'Invalid or Expired OTP', 'error');
+                        btn.prop('disabled', false).text('Verify');
+                        $('#ir_cash_otp').prop('disabled', false).val('');
+                    }
+                }).fail(function() {
+                    Swal.fire('Error', 'Failed to verify.', 'error');
+                    btn.prop('disabled', false).text('Verify');
+                    $('#ir_cash_otp').prop('disabled', false);
+                });
+            });
+
+            $(document).on('shown.bs.modal', '#initialReceiptModal', function() {
+                window.updateWaterfallPreview();
+            });
+
+            $(document).on('click', '#btnProcessInitialReceipt', function() {
+                if ($('#is_cash_verified').val() === '0') return Swal.fire('Wait!',
+                    'Please verify Cash Payment via OTP first.', 'warning');
+                if (!$('#initialReceiptForm')[0].checkValidity()) {
+                    $('#initialReceiptForm')[0].reportValidity();
+                    return;
+                }
+
+                let btn = $(this);
+                btn.prop('disabled', true).html(
+                '<i class="fas fa-spinner fa-spin me-1"></i> Processing...');
+
+                $.post('/api/v1/payments/store', $('#initialReceiptForm').serialize(), function(res) {
+                    if (res.status === 'success') {
+                        $('#initialReceiptModal').modal('hide');
+                        Swal.fire('Done!', 'Receipt generated successfully.', 'success').then(
+                    () => {
+                            window.location.href = `/${currentPortal}/bookings`;
+                        });
+                    } else {
+                        btn.prop('disabled', false).html(
+                            '<i class="fas fa-check-circle me-1"></i> Generate Receipt');
+                        Swal.fire('Error', res.message, 'error');
+                    }
+                }).fail(function(err) {
+                    btn.prop('disabled', false).html(
+                        '<i class="fas fa-check-circle me-1"></i> Generate Receipt');
+                    Swal.fire('Error', err.responseJSON?.message || 'Payment processing failed.',
+                        'error');
+                });
+            });
+
+            $(document).on('click', '#btnSkipReceipt', function() {
+                $('#initialReceiptModal').modal('hide');
+                window.location.href = `/${currentPortal}/bookings`;
+            });
+        });
+
+        $('#btnOpenMap').on('click', function() {
+            $('#is_map_edited').val('true');
+            let phaseId = $('#phase_id').val();
+            targetArea = parseFloat($('#total_area').val()) || 0;
+            Swal.fire({
+                title: 'Loading Map...',
+                allowOutsideClick: false,
+                didOpen: () => {
+                    Swal.showLoading();
+                }
+            });
+
+            $.get(`/api/v1/property-units/phase-map/${phaseId}`, function(res) {
+                Swal.close();
+                if (!res.success || !res.map_url) return Swal.fire('No Map',
+                    'Base map not found for this phase.', 'error');
+                $('#ui_target_area').text(targetArea);
+                updateMapUI();
+                $('#bookingMapModal').modal('show');
+                setTimeout(() => {
+                    initBookingCanvas(res.map_url, res.units);
+                }, 500);
+            });
+        });
+
+        // ==============================================================
+        // 3. UNIFIED DECLARATION MODAL LOGIC & HELPERS
+        // ==============================================================
+
+        window.openUnifiedDeclarationModal = function(prefillThId = null, prefillThName = null) {
+            $('#f_declaration_token').val('');
+            let isMember = (globalContext.is_member === true || globalContext.role_level === 'member' || (
+                typeof globalContext.profile_id === 'string' && globalContext.profile_id.includes('-M/')));
+
+            $('#declarationBody').empty();
+            window.rowCounter = 0;
+
+            let selectedCustomersCount = $('#customer_id').val() ? $('#customer_id').val().length : 0;
+
+            if (selectedCustomersCount <= 1) {
+                $('#unified_th_row').hide();
+                if (prefillThId && prefillThName) {
+                    $('#unified_team_head_id').val(prefillThId);
+                    window.addDeclarationRow(prefillThId, 12, true, prefillThName);
+                } else if (isMember && loggedInTeamHead) {
+                    $('#unified_team_head_id').val(loggedInTeamHead);
+                    window.addDeclarationRow(loggedInTeamHead, 12, true, loggedInTeamHeadDisp);
+                }
+            } else {
+                $('#unified_th_row').show();
+                if (isMember && loggedInTeamHead) {
+                    $('#unified_team_head_search').val(loggedInTeamHeadDisp).prop('readonly', false).removeClass(
+                        'bg-light').css('pointer-events', 'auto');
+                    $('#unified_team_head_id').val(loggedInTeamHead);
+                    window.addDeclarationRow(loggedInTeamHead, 12, true, loggedInTeamHeadDisp);
+                } else {
+                    $('#unified_team_head_search').val('').prop('readonly', false).removeClass('bg-light').css(
+                        'pointer-events', 'auto');
+                    $('#unified_team_head_id').val('');
+                }
+            }
+
+            $('#declarationModal').modal('show');
+        };
+
+        let unifiedTeamHeadMap = {};
+        $('#unified_team_head_search').on('input change', function() {
+            let val = $(this).val();
+            let compId = $('#company_id').val();
+
+            if (unifiedTeamHeadMap[val]) {
+                let selectedData = unifiedTeamHeadMap[val];
+                $('#unified_team_head_id').val(selectedData.id);
+                $('#declarationBody').empty();
+                window.rowCounter = 0;
+                window.addDeclarationRow(selectedData.id, 12, true, val);
+                return;
+            }
+
+            if (val.length >= 3) {
+                let roleLevel = globalContext.role_level || (globalContext.is_member ? 'member' : 'employee');
+                let profileId = globalContext.profile_id || '';
+                $.get(`/api/v1/declarations/search-team-heads?q=${val}&company_id=${compId||''}&role_level=${roleLevel}&profile_id=${profileId}`,
+                    function(res) {
+                        let options = '';
+                        unifiedTeamHeadMap = {};
+                        res.data.forEach(m => {
+                            let disp = `${m.member_name} (${m.member_id})`;
+                            options += `<option value="${disp}">`;
+                            unifiedTeamHeadMap[disp] = {
+                                id: m.member_id,
+                                pos: m.position
+                            };
+                        });
+                        $('#unifiedTeamHeadList').html(options);
+                    });
+            }
+        });
+
+        let allDesignations = [];
+        window.rowCounter = 0;
+        $.get('/api/v1/declarations/get-all-designations', function(res) {
+            if (res.status === 'success') allDesignations = res.data.sort((a, b) => b.position - a.position);
+        });
+
+        window.addDeclarationRow = function(parentSponsorId, maxDesigFromPosition, isFirstRow = false, firstRowName = '') {
+            window.rowCounter++;
+            let rowId = `dec_row_${window.rowCounter}`;
+            let desigFromOptions = '<option value="">-- Select Designation From --</option>';
+
+            let effectiveMaxPos = (isFirstRow && maxDesigFromPosition > 12) ? 12 : maxDesigFromPosition;
+
+            allDesignations.forEach(d => {
+                if (isFirstRow) {
+                    if (d.position <= effectiveMaxPos) {
+                        desigFromOptions +=
+                            `<option value="${d.id}" data-pos="${d.position}">${d.designation_name} (Pos: ${d.position})</option>`;
+                    }
+                } else {
+                    if (d.position < effectiveMaxPos) {
+                        desigFromOptions +=
+                            `<option value="${d.id}" data-pos="${d.position}">${d.designation_name} (Pos: ${d.position})</option>`;
+                    }
+                }
+            });
+
+            let html = `
+                <tr id="${rowId}" data-row="${window.rowCounter}">
+                    <td><select class="form-select border-primary fw-bold dec-member-select" required><option value="">Loading...</option></select></td>
+                    <td><select class="form-select dec-desig-from" required>${desigFromOptions}</select></td>
+                    <td><select class="form-select dec-desig-to" required disabled><option value="">-- Select Designation To --</option></select></td>
+                    <td class="text-center align-middle">
+                        <button type="button" class="btn btn-sm btn-primary add-dec-row-btn shadow-sm" disabled><i class="fas fa-plus"></i></button>
+                        ${window.rowCounter > 1 ? `<button type="button" class="btn btn-sm btn-danger ms-1 remove-dec-row-btn shadow-sm"><i class="fas fa-trash"></i></button>` : ''}
+                    </td>
+                </tr>`;
+            $('#declarationBody').append(html);
+
+            if (isFirstRow) {
+                $(`#${rowId} .dec-member-select`).html(
+                    `<option value="${parentSponsorId}" selected>${firstRowName}</option>`).css('pointer-events',
+                    'none').addClass('bg-light');
+            } else {
+                $.get({
+                    url: `/api/v1/declarations/get-downline?sponsor_id=${parentSponsorId}`,
+                    headers: {
+                        'Authorization': 'Bearer ' + apiToken
+                    },
+                    success: function(res) {
+                        let memOpts = `<option value="">-- Select Downline Member --</option>`;
+                        if (res.data.length === 0) memOpts = `<option value="">No downline found!</option>`;
+                        else res.data.forEach(m => {
+                            memOpts +=
+                                `<option value="${m.member_id}">${m.member_name} (${m.member_id})</option>`;
+                        });
+                        $(`#${rowId} .dec-member-select`).html(memOpts);
+                    }
+                });
+            }
+        };
+
+        $(document).on('change', '.dec-desig-from', function() {
+            let row = $(this).closest('tr');
+            let selectedPos = $(this).find('option:selected').data('pos');
+            let desigToSelect = row.find('.dec-desig-to');
+            desigToSelect.empty().append('<option value="">-- Select Designation To --</option>').prop('disabled',
+                true);
+            row.find('.add-dec-row-btn').prop('disabled', true);
+            if (selectedPos) {
+                allDesignations.forEach(d => {
+                    if (d.position <= selectedPos) desigToSelect.append(
+                        `<option value="${d.id}" data-pos="${d.position}">${d.designation_name} (Pos: ${d.position})</option>`
+                    );
+                });
+                desigToSelect.prop('disabled', false);
+            }
+        });
+
+       $(document).on('change', '.dec-desig-to', function() {
+            let row = $(this).closest('tr');
+            if ($(this).val() !== '') row.find('.add-dec-row-btn').prop('disabled', false);
+            else row.find('.add-dec-row-btn').prop('disabled', true);
+        });
+
+        // 🔥 NAYA FIX: Cadre Discount Calculation Trigger 🔥
+        $(document).on('change', '.sac-to, .sac-type', function() {
+            window.calculateMultiDiscount();
+        });
+        
+        // (Iske niche .add-dec-row-btn ka click event hoga)
+        $(document).on('click', '.add-dec-row-btn', function() {
+            let currentRow = $(this).closest('tr');
+            $(this).hide();
+            let sponsorId = currentRow.find('.dec-member-select').val();
+            let nextDesigFromPos = currentRow.find('.dec-desig-to option:selected').data('pos');
+            if (!sponsorId) {
+                alert('Select downline first!');
+                $(this).show();
+                return;
+            }
+            window.addDeclarationRow(sponsorId, nextDesigFromPos, false);
+        });
+
+        $(document).on('click', '.remove-dec-row-btn', function() {
+            let row = $(this).closest('tr');
+            row.prev('tr').find('.add-dec-row-btn').show();
+            row.remove();
+        });
+
+       $('#saveQuickDeclarationBtn').off('click').on('click', function() {
+            let isValid = true;
+            let declarationData = [];
+            $('#declarationBody tr').each(function() {
+                let memId = $(this).find('.dec-member-select').val();
+                let dFrom = $(this).find('.dec-desig-from').val();
+                let dTo = $(this).find('.dec-desig-to').val();
+                if (!memId || !dFrom || !dTo) isValid = false;
+                else declarationData.push({
+                    member_id: memId,
+                    designation_from: dFrom,
+                    designation_to: dTo
+                });
+            });
+            if (!isValid) return Swal.fire('Error', 'Please fill all required fields.', 'error');
+
+            let custIds = $('#customer_id').val();
+            // Important: Handle empty array scenario
+            if (!custIds || custIds.length === 0) return Swal.fire('Error', 'Select a customer first.', 'error');
+            
+            let custIdString = Array.isArray(custIds) ? custIds.join(',') : custIds;
+            
+            // NAYA: Team Head ki value uthao modal se
+            let thId = $('#unified_team_head_id').val() || $('#f_team_head').val();
+
+            let btn = $(this);
+            btn.text('Saving...').prop('disabled', true);
+            $.post('/api/v1/declarations/save-declaration', {
+                rows: declarationData,
+                customer_ids: custIdString,
+                team_head_id: thId, // Pura fix isme chhipa hai
+                _token: $('meta[name="csrf-token"]').attr('content')
+            }, function(res) {
+                if (res.status === 'success') {
+                    $('#f_declaration_token').val(res.token_no);
+                    $('#declarationModal').modal('hide');
+                    Swal.fire('Success', 'Declaration saved! You can now enable Cadre Sacrifice.', 'success').then(() => {
+                        let primaryId = Array.isArray(custIds) ? custIds[0] : custIds;
+                        window.loadCadreLimits(primaryId, res.token_no); // Global function calling
+                        $('#enableCadreDiscount').prop('checked', true);
+                    });
+                } else {
+                    Swal.fire('Error', res.message || 'Saving failed', 'error');
+                }
+            }).always(function() {
+                btn.text('Save & Attach Declaration').prop('disabled', false);
+            });
+        });
+
+        function loadCompanies(ctx = null) {
+            $.get('/api/v1/get-active-companies', function(res) {
+                let o = '<option value="">Select Company</option>';
+                if (res.data) res.data.forEach(c => o += `<option value="${c.id}">${c.company_name}</option>`);
+                $('#company_id').html(o);
+                if (ctx && !ctx.is_god && ctx.company_id) {
+                    $('#company_id').val(ctx.company_id).trigger('change').css('pointer-events', 'none').addClass(
+                        'bg-light');
+                }
+            });
+        }
+
+        function loadBranches(companyId) {
+            let companyName = $('#company_id option:selected').text();
+            $.get(`/api/v1/phases/get-branches/${companyId}`, function(res) {
+                let o =
+                    '<option value="">Select Branch...</option><option value="HO" class="fw-bold text-primary">Head Office</option>';
+                if (res.data) res.data.forEach(b => o += `<option value="${b.id}">${b.branch_name}</option>`);
+                $('#branch_id').html(o);
+            });
+        }
+
+        function loadCustomers(companyId, branchId) {
+            $.get(`/api/v1/bookings/customers?company_id=${companyId}&branch_id=${branchId}`, function(res) {
+                let o = '<option value="">Select Customer...</option>';
+                if (res.success && res.data) res.data.forEach(c => o +=
+                    `<option value="${c.id}">${c.customer_name} (${c.customer_id})</option>`);
+                $('#customer_id').html(o).trigger('change');
+            });
+        }
+
+        function loadEmiPlans(phaseId) {
+            $.get(`/api/v1/bookings/emi-plans/${phaseId}`, function(res) {
+                let o = '<option value="">Select EMI Plan (Optional)</option>';
+                if (res.success && res.data) {
+                    loadedEmiPlans = res.data;
+                    res.data.forEach(p => o +=
+                        `<option value="${p.id}">${p.plan_name} (${p.emi_tenure} Months)</option>`);
+                }
+                $('#emi_plan_id').html(o).trigger('change');
+            });
+        }
+
+        window.filterAndLoadPhases = function(cId, bId, pId) {
+            let o = '<option value="">Select Phase</option>';
+            allPhasesData.forEach(p => {
+                let c = p.company_id ? p.company_id.toString() : '';
+                let b = p.branch_id ? p.branch_id.toString() : '';
+                let proj = p.project_id ? p.project_id.toString() : '';
+                if ((!cId || cId === c) && (!bId || (bId === 'HO' && b === '') || bId === b) && (!pId || pId ===
+                        proj)) o += `<option value="${p.id}">${p.phase_name}</option>`;
+            });
+            $('#phase_id').html(o).trigger('change');
+        }
+
+        function loadActiveMembers(companyId, branchId) {
+            $.get('/api/v1/bookings/cadre-designations', function(res) {
+                cadreDesignationsCache = '<option value="">Select Rank...</option>';
+                if (res.success && res.data) {
+                    globalDesignations = res.data.sort((a, b) => b.position - a.position);
+                    globalDesignations.forEach(d => cadreDesignationsCache +=
+                        `<option value="${d.id}" data-pos="${d.position}">${d.designation_name}</option>`);
+                }
+            });
+        }
+
+        window.addSacrificeRow = function() {
+            let selectedMembers = [];
+            $('.sac-member').each(function() {
+                if ($(this).val()) selectedMembers.push($(this).val());
+            });
+            let rowId = 'sac_' + Date.now();
+            let filteredMembersCache = '<option value="">Select Associate...</option>';
+            if (window.cadreAllowedMembers) {
+                window.cadreAllowedMembers.forEach(m => {
+                    if (!selectedMembers.includes(m.member_id.toString())) {
+                        filteredMembersCache +=
+                            `<option value="${m.member_id}">${m.member_name} (${m.member_id})</option>`;
+                    }
+                });
+            }
+            let html =
+                `<div class="row g-2 mb-2 sacrifice-row" id="${rowId}"><div class="col-md-3"><select class="form-select select2-sac sac-member" required>${filteredMembersCache}</select></div><div class="col-md-3"><select class="form-select select2-sac sac-from" required><option value="">Select Rank...</option></select></div><div class="col-md-3"><select class="form-select select2-sac sac-to" required><option value="">Select Rank...</option></select></div><div class="col-md-2"><select class="form-select sac-type" required><option value="plot">Plot Only</option><option value="construction">Const. Only</option><option value="both">Both</option></select></div><div class="col-md-1 text-center"><button type="button" class="btn btn-danger btn-sm w-100" onclick="$('#${rowId}').remove(); window.calculateMultiDiscount();"><i class="fas fa-trash"></i></button></div></div>`;
+            $('#sacrificeRowsContainer').append(html);
+            $('.select2-sac').select2({
+                width: '100%'
+            });
+        };
+        $(document).on('change', '.sac-member', function() {
+            let row = $(this).closest('.sacrifice-row');
+            let memId = $(this).val();
+            let fromSelect = row.find('.sac-from');
+            let toSelect = row.find('.sac-to');
+            fromSelect.empty().append('<option value="">Select Rank...</option>');
+            toSelect.empty().append('<option value="">Select Rank...</option>');
+            if (memId && window.cadreAllowedMembers) {
+                let allowedData = window.cadreAllowedMembers.find(m => m.member_id === memId);
+                if (allowedData) {
+                    let maxPos = allowedData.allowed_from_pos;
+                    let minPos = allowedData.allowed_to_pos;
+                    globalDesignations.forEach(d => {
+                        let currentPos = parseInt(d.position);
+                        if (currentPos <= maxPos && currentPos >= minPos) {
+                            fromSelect.append(
+                                `<option value="${d.id}" data-pos="${d.position}">${d.designation_name}</option>`
+                            );
+                            toSelect.append(
+                                `<option value="${d.id}" data-pos="${d.position}">${d.designation_name}</option>`
+                            );
+                        }
+                    });
+                    fromSelect.select2({
+                        width: '100%'
+                    });
+                    toSelect.select2({
+                        width: '100%'
+                    });
+                }
+            }
+        });
+        window.calculateMultiDiscount = function() {
+            let sacrifices = [];
+            $('.sacrifice-row').each(function() {
+                let fromId = $(this).find('.sac-from').val();
+                let toId = $(this).find('.sac-to').val();
+                let type = $(this).find('.sac-type').val();
+                if (fromId && toId) sacrifices.push({
+                    from_designation_id: fromId,
+                    to_designation_id: toId,
+                    discount_type: type
+                });
+            });
+            if (sacrifices.length === 0) {
+                $('#cadre_discount_percentage').val('0 %');
+                calculateFinalMath();
+                return;
+            }
+            $.post('/api/v1/bookings/calculate-multi-discount', {
+                sacrifices: JSON.stringify(sacrifices),
+                _token: $('meta[name="csrf-token"]').attr('content')
+            }, function(res) {
+                if (res.success) {
+                    let total = parseFloat(res.data.plot_discount_percentage) + parseFloat(res.data
+                        .construction_discount_percentage);
+                    $('#cadre_discount_percentage').val(total.toFixed(2) + ' %');
+                    calculateFinalMath();
+                }
+            });
+        };
+
+        window.calculateFinalMath = function() {
+            let base = parseFloat($('#base_amount').val()) || 0;
+            let stdPercent = parseFloat($('#std_discount_percent').val()) || 0;
+            let stdFlatAmount = parseFloat($('#std_discount_amount').val()) || 0;
+            let cadrePercentStr = $('#cadre_discount_percentage').val() || '0';
+            let cadrePercent = parseFloat(cadrePercentStr.replace(' %', '')) || 0;
+            let emiDiscount = window.currentEmiDiscount || 0;
+
+            let stdPercentAmount = (base * stdPercent) / 100;
+            let cadreAmt = (base * cadrePercent) / 100;
+            let totalDiscount = emiDiscount + stdPercentAmount + stdFlatAmount + cadreAmt;
+            let net = base - totalDiscount;
+            net = net < 0 ? 0 : net;
+
+            $('#discount_amount').val(totalDiscount.toFixed(2));
+            $('#net_payable').val(net.toFixed(2));
+
+            if (window.currentEmiDpPercent > 0) {
+                let dpAmount = (net * window.currentEmiDpPercent) / 100;
+                $('#downpayment_amount').val(dpAmount.toFixed(2));
+            }
+        }
+        $('#std_discount_percent, #std_discount_amount, #base_amount').on('input', function() {
+            calculateFinalMath();
+        });
+
+        window.openQuickCustomerModal = function() {
+            $('#customerForm')[0].reset();
+            $('#branch_id_hidden, #hidden_company_id, #f_member_id, #f_team_head, #f_declaration_token').val('');
+            $('#old_customer_block').hide();
+            $('.file-preview-wrapper').hide();
+            $('#btnOpenDeclaration').prop('disabled', true).removeClass('btn-success text-white').addClass(
+                'btn-warning text-dark').html('<i class="fas fa-sitemap me-1"></i> Declaration Form');
+
+            let isGodMode = globalContext.is_god === true || globalContext.is_god === 1;
+
+            if (!isGodMode) {
+                let mainCompId = globalContext.company_id || $('#company_id').val();
+                let mainCompText = $('#company_id option:selected').text() || "Assigned Company";
+                $('#f_company').val(mainCompText).css('pointer-events', 'none').addClass('bg-light').prop('readonly',
+                    true);
+                $('#hidden_company_id').val(mainCompId);
+
+                let mainBranchId = globalContext.branch_id || $('#branch_id').val() || '';
+                let mainBranchText = $('#branch_id option:selected').text() || "Head Office";
+                $('#f_branch').val(mainBranchText).css('pointer-events', 'none').addClass('bg-light').prop('readonly',
+                    true);
+                $('#branch_id_hidden').val(mainBranchId);
+
+                let isMember = (globalContext.profile_id && typeof globalContext.profile_id === 'string' &&
+                    globalContext.profile_id.includes('-M/'));
+                if (isMember) {
+                    $('#member_search_input').val(`Loading... (${globalContext.profile_id})`).css('pointer-events',
+                        'none').addClass('bg-light').prop('readonly', true);
+                    $('#f_member_id').val(globalContext.profile_id);
+                    $.get(`/api/v1/declarations/search-associate?q=${globalContext.profile_id}`, function(memRes) {
+                        if (memRes.status === 'success' && memRes.data.length > 0) {
+                            $('#member_search_input').val(
+                                `${memRes.data[0].member_name} (${globalContext.profile_id})`);
+                        } else {
+                            $('#member_search_input').val(
+                                `${globalContext.profile_id} (${globalContext.profile_id})`);
+                        }
+                        $.get(`/api/v1/declarations/get-upline-team-head?member_id=${globalContext.profile_id}`,
+                            function(res) {
+                                if (res.status === 'success') {
+                                    $('#team_head_search_input').val(
+                                        `${res.data.member_name} (${res.data.member_id})`).prop(
+                                        'readonly', false).removeClass('bg-light').css('pointer-events',
+                                        'auto');
+                                    $('#f_team_head').val(res.data.member_id);
+                                    $('#btnOpenDeclaration').prop('disabled', false);
+                                }
+                            });
+                    });
+                } else {
+                    $('#team_head_search_input, #member_search_input').css('pointer-events', 'auto').removeClass(
+                        'bg-light').prop('readonly', false);
+                }
+            } else {
+                $('#f_company, #f_branch, #member_search_input, #team_head_search_input').css('pointer-events', 'auto')
+                    .removeClass('bg-light').prop('readonly', false);
+            }
+
+            let cId = $('#hidden_company_id').val() || 1;
+            $.get(`/api/v1/customers/generate-id?company_id=${cId}`, function(res) {
+                if (res && res.status === 'success') {
+                    $('#f_cust_id').val(res.customer_id);
+                    $('#f_cust_code').val(res.customer_code);
+                }
+            });
+            $('#customerModal').modal('show');
+        };
+
+        let modalCompanyMap = {};
+        let modalBranchMap = {};
+        let modalMemberMap = {};
+        let modalTeamHeadMap = {};
+
+        $('#f_company').on('input', function() {
+            let val = $(this).val();
+            if (val.length >= 3) {
+                $.get('/api/v1/companies/search-dynamic?q=' + val, function(res) {
+                    let options = '';
+                    modalCompanyMap = {};
+                    if (res.data) res.data.forEach(c => {
+                        options += `<option value="${c.company_name}">`;
+                        modalCompanyMap[c.company_name] = c.id;
+                    });
+                    $('#companyList').html(options);
+                });
+            }
+        });
+
+        $('#f_company').on('change', function() {
+            let val = $(this).val();
+            if (modalCompanyMap[val]) {
+                let cId = modalCompanyMap[val];
+                $('#hidden_company_id').val(cId);
+                $('#branchList').html(`<option value="Head Office (${val})">`);
+                modalBranchMap[`Head Office (${val})`] = '';
+                $.get(`/api/v1/customers/generate-id?company_id=${cId}`, function(res) {
+                    if (res && res.status === 'success') {
+                        $('#f_cust_id').val(res.customer_id);
+                        $('#f_cust_code').val(res.customer_code);
+                    }
+                });
+            } else {
+                $('#hidden_company_id').val('');
+            }
+        });
+
+        $('#f_branch').on('input', function() {
+            let val = $(this).val();
+            let compId = $('#hidden_company_id').val();
+            if (val.length >= 3 && compId) {
+                $.get(`/api/v1/branches/search-dynamic?q=${val}&company_id=${compId}`, function(res) {
+                    let compName = $('#f_company').val();
+                    let options = `<option value="Head Office (${compName})">`;
+                    modalBranchMap = {};
+                    modalBranchMap[`Head Office (${compName})`] = '';
+                    if (res.data) res.data.forEach(b => {
+                        options += `<option value="${b.branch_name}">`;
+                        modalBranchMap[b.branch_name] = b.id;
+                    });
+                    $('#branchList').html(options);
+                });
+            }
+        });
+
+        $('#f_branch').on('change', function() {
+            let val = $(this).val();
+            if (modalBranchMap[val] !== undefined) $('#branch_id_hidden').val(modalBranchMap[val]);
+            else $('#branch_id_hidden').val('');
+        });
+
+        $('#member_search_input').on('input change', function() {
+            let val = $(this).val();
+            let compId = $('#hidden_company_id').val();
+            let teamHeadId = $('#f_team_head').val();
+
+            if (modalMemberMap[val]) {
+                let selectedMemId = modalMemberMap[val];
+                $('#f_member_id').val(selectedMemId);
+
+                if (!teamHeadId) {
+                    $.get(`/api/v1/declarations/get-upline-team-head?member_id=${selectedMemId}`, function(res) {
+                        if (res.status === 'success') {
+                            let th = res.data;
+                            let thDisp = `${th.member_name} (${th.member_id})`;
+                            $('#team_head_search_input').val(thDisp);
+                            $('#f_team_head').val(th.member_id);
+                            modalTeamHeadMap[thDisp] = th.member_id;
+                            $('#btnOpenDeclaration').prop('disabled', false).removeClass('btn-secondary')
+                                .addClass('btn-warning');
+                        }
+                    });
+                }
+                return;
+            }
+
+            $('#f_member_id').val('');
+            if (val.length >= 3) {
+                let url = `/api/v1/declarations/search-associate?q=${val}`;
+                if (teamHeadId) url += `&team_head_id=${teamHeadId}`;
+                if (compId) url += `&company_id=${compId}`;
+                $.get(url, function(res) {
+                    let options = '';
+                    modalMemberMap = {};
+                    if (res.data) {
+                        res.data.forEach(m => {
+                            let compName = m.company ? m.company.company_name : 'N/A';
+                            let disp = `${m.member_name} (${m.member_id}) - ${compName}`;
+                            options += `<option value="${disp}">`;
+                            modalMemberMap[disp] = m.member_id;
+                        });
+                    }
+                    $('#memberListOptions').html(options);
+                });
+            } else {
+                $('#memberListOptions').empty();
+            }
+        });
+
+        $('#team_head_search_input').on('input change', function() {
+            let val = $(this).val();
+            let compId = $('#hidden_company_id').val();
+
+            if (modalTeamHeadMap[val]) {
+                $('#f_team_head').val(modalTeamHeadMap[val]);
+                $('#btnOpenDeclaration').prop('disabled', false).removeClass('btn-secondary').addClass(
+                    'btn-warning');
+                return;
+            }
+
+            $('#f_team_head').val('');
+            $('#btnOpenDeclaration').prop('disabled', true).removeClass('btn-warning').addClass('btn-secondary');
+
+            if (val.length >= 3) {
+                let ctx = window.userContext || {};
+                let roleLevel = ctx.role_level || (ctx.is_member ? 'member' : 'employee');
+                let profileId = ctx.profile_id || '';
+                $.get(`/api/v1/declarations/search-team-heads?q=${val}&company_id=${compId||''}&role_level=${roleLevel}&profile_id=${profileId}`,
+                    function(res) {
+                        let options = '';
+                        modalTeamHeadMap = {};
+                        res.data.forEach(m => {
+                            let disp = `${m.member_name} (${m.member_id})`;
+                            options += `<option value="${disp}">`;
+                            modalTeamHeadMap[disp] = m.member_id;
+                        });
+                        $('#teamHeadListOptions').html(options);
+                    });
+            }
+        });
+
+        $('#f_name, #f_aadhar').on('input', function() {
+            let name = $('#f_name').val() || '';
+            let aadhar = $('#f_aadhar').val() || '';
+            if (name.length >= 3 && aadhar.length >= 4) {
+                let pass = name.substring(0, 3).toLowerCase() + '@' + aadhar.substring(aadhar.length - 4);
+                $('#f_password').val(pass.charAt(0).toUpperCase() + pass.slice(1));
+            }
+        });
+
+        $('#btnOpenDeclaration').click(function() {
+            $('#unified_th_row').hide();
+            let thId = $('#f_team_head').val();
+            let thNameFull = $('#team_head_search_input').val();
+            let isOldCustomer = $('#is_old_customer').is(':checked');
+            let oldCustomerCode = $('#old_customer_code').val();
+
+            if (!thId) return Swal.fire('Error', 'Select a Team Head first!', 'error');
+            if ($('#f_declaration_token').val() !== '') {
+                $('#declarationModal').modal('show');
+                return;
+            }
+
+            if (isOldCustomer && oldCustomerCode) {
+                let custId = $('#edit_id').val() || $('#f_cust_id').val();
+                Swal.fire({
+                    title: 'Checking History...',
+                    allowOutsideClick: false,
+                    didOpen: () => {
+                        Swal.showLoading();
+                    }
+                });
+                $.get(`/api/v1/bookings/check-declaration/${custId}`, function(res) {
+                    Swal.close();
+                    if (res.success && res.has_declaration && res.forms && res.forms.length > 0) {
+                        Swal.fire({
+                            title: 'Existing Declaration Found!',
+                            text: 'Is customer ka pehle se Declaration Form majood hai.',
+                            icon: 'info',
+                            showCancelButton: true,
+                            confirmButtonText: '<i class="fas fa-check"></i> Use Existing',
+                            cancelButtonText: '<i class="fas fa-plus"></i> Make New Form',
+                            confirmButtonColor: '#28a745',
+                            cancelButtonColor: '#007bff'
+                        }).then((result) => {
+                            if (result.isConfirmed) {
+                                $('#f_declaration_token').val(res.latest_token);
+                                $('#btnOpenDeclaration').removeClass('btn-warning').addClass(
+                                    'btn-success text-white').html(
+                                    '<i class="fas fa-check-circle me-1"></i> Existing Attached'
+                                );
+                                Swal.fire('Linked!', 'Purana form link kar diya gaya hai.',
+                                    'success');
+                            } else if (result.dismiss === Swal.DismissReason.cancel) {
+                                $('#f_declaration_token').val('');
+                                $('#declarationBody').empty();
+                                window.rowCounter = 0;
+                                window.addDeclarationRow(thId, 12, true, thNameFull);
+                                $('#declarationModal').modal('show');
+                            }
+                        });
+                    } else {
+                        $('#declarationBody').empty();
+                        window.rowCounter = 0;
+                        window.addDeclarationRow(thId, 12, true, thNameFull);
+                        $('#declarationModal').modal('show');
+                    }
+                }).fail(function() {
+                    Swal.close();
+                    $('#declarationBody').empty();
+                    window.rowCounter = 0;
+                    window.addDeclarationRow(thId, 12, true, thNameFull);
+                    $('#declarationModal').modal('show');
+                });
+            } else {
+                $('#declarationBody').empty();
+                window.rowCounter = 0;
+                window.addDeclarationRow(thId, 12, true, thNameFull);
+                $('#declarationModal').modal('show');
+            }
+        });
+
+        $('#customerForm').submit(function(e) {
+            e.preventDefault();
+            if (!this.checkValidity()) return;
+            let formData = new FormData(this);
+            formData.append('_token', $('meta[name="csrf-token"]').attr('content'));
+            let btn = $('#saveBtn');
+            btn.prop('disabled', true).text('Saving...');
+            $.ajax({
+                url: '/api/v1/customers',
+                type: 'POST',
+                headers: {
+                    'Authorization': 'Bearer ' + apiToken
+                },
+                data: formData,
+                processData: false,
+                contentType: false,
+                success: function(res) {
+                    $('#customerModal').modal('hide');
+                    Swal.fire('Success', res.message, 'success');
+                    if (res.data) {
+                        let newOption = new Option(
+                            `${res.data.customer_name} (${res.data.customer_id}) - Mob: ${res.data.customer_mobile}`,
+                            res.data.id, true, true);
+                        let currentVals = $('#customer_id').val() || [];
+                        if (!Array.isArray(currentVals)) currentVals = [currentVals];
+                        currentVals.push(res.data.id);
+                        $('#customer_id').append(newOption).val(currentVals).trigger('change');
+                    }
+                },
+                error: function(err) {
+                    Swal.fire('Error', err.responseJSON?.message || 'Something went wrong!', 'error');
+                },
+                complete: function() {
+                    btn.prop('disabled', false).text('Save Customer Details');
+                }
+            });
+        });
+
+        function hexToRgba(hex, alpha) {
+            if (!/^#[0-9A-F]{6}$/i.test(hex)) return hex;
+            let r = parseInt(hex.slice(1, 3), 16),
+                g = parseInt(hex.slice(3, 5), 16),
+                b = parseInt(hex.slice(5, 7), 16);
+            return `rgba(${r},${g},${b},${alpha})`;
+        }
+
+        function getMapFocusZoom(containerW, containerH, units) {
+            let minX = Infinity,
+                minY = Infinity,
+                maxX = -Infinity,
+                maxY = -Infinity;
+            let hasShapes = false;
+            if (units && units.length > 0) {
+                units.forEach(u => {
+                    let eType = (u.entity_type || '').toLowerCase();
+                    let isBookable = eType.includes('plot') || eType.includes('commercial') || eType.includes(
+                        'villa') || eType.includes('simplex') || eType.includes('duplex');
+                    if (!isBookable) return;
+                    let coords = typeof u.map_coordinates === 'string' ? JSON.parse(u.map_coordinates) : u
+                        .map_coordinates;
+                    if (Array.isArray(coords)) {
+                        coords.forEach(p => {
+                            if (p.x < minX) minX = p.x;
+                            if (p.y < minY) minY = p.y;
+                            if (p.x > maxX) maxX = p.x;
+                            if (p.y > maxY) maxY = p.y;
+                            hasShapes = true;
+                        });
+                    }
+                });
+            }
+            if (!hasShapes) return {
+                zoom: 1,
+                cx: containerW / 2,
+                cy: containerH / 2
+            };
+            let padding = 10;
+            let focusW = (maxX - minX) + (padding * 2);
+            let focusH = (maxY - minY) + (padding * 2);
+            let cx = minX + (focusW - padding * 2) / 2;
+            let cy = minY + (focusH - padding * 2) / 2;
+            let zoom = Math.min(containerW / focusW, containerH / focusH);
+            zoom = zoom * 1.10;
+            if (zoom > 4.0) zoom = 4.0;
+            return {
+                zoom: zoom,
+                cx: cx,
+                cy: cy
+            };
+        }
+
+        function initBookingCanvas(imageUrl, units) {
+            let container = document.getElementById('bookingCanvasContainer');
+            $(container).empty().append('<canvas id="bookingMapCanvas"></canvas>');
+            bookingCanvas = new fabric.Canvas('bookingMapCanvas', {
+                width: container.clientWidth,
+                height: container.clientHeight,
+                selection: false,
+                hoverCursor: 'pointer'
+            });
+            let focus = getMapFocusZoom(container.clientWidth, container.clientHeight, units);
+            if (imageUrl) {
+                fabric.Image.fromURL(imageUrl, function(img) {
+                    img.set({
+                        left: 0,
+                        top: 0,
+                        originX: 'left',
+                        originY: 'top',
+                        selectable: false,
+                        evented: false
+                    });
+                    bookingCanvas.add(img);
+                    bookingCanvas.sendToBack(img);
+                    bookingCanvas.requestRenderAll();
+                });
+            }
+            bookingCanvas.setZoom(focus.zoom);
+            let vpt = bookingCanvas.viewportTransform;
+            vpt[4] = (container.clientWidth / 2) - (focus.cx * focus.zoom);
+            vpt[5] = (container.clientHeight / 2) - (focus.cy * focus.zoom);
+            window.currentMapUnits = units;
+            if (units && units.length > 0) {
+                units.forEach(unit => {
+                    let coords = typeof unit.map_coordinates === 'string' ? JSON.parse(unit.map_coordinates) : unit
+                        .map_coordinates;
+                    if (coords && coords.length > 0) {
+                        unit.map_coordinates = coords;
+                        createInteractivePlot(unit, bookingCanvas);
+                    }
+                });
+            }
+            bookingCanvas.renderAll();
+            enablePanAndZoom(bookingCanvas);
+        }
+
+        function checkSlicingGuardrails(selectedChain, newPlot, isMultiMode = false) {
+            for (let chainPlot of selectedChain) {
+                if (chainPlot.id === newPlot.id) return {
+                    valid: true
+                };
+            }
+            let rawNewBounds = (newPlot.is_sliced && newPlot.virtual_boundaries) ? newPlot.virtual_boundaries : newPlot
+                .boundaries;
+            let bNew = typeof rawNewBounds === 'string' ? JSON.parse(rawNewBounds) : (rawNewBounds || {});
+            let nName = newPlot.unit_number.toString().toLowerCase();
+            let primaryAnchor = selectedChain[0];
+            let rawPrimaryBounds = (primaryAnchor.is_sliced && primaryAnchor.virtual_boundaries) ? primaryAnchor
+                .virtual_boundaries : primaryAnchor.boundaries;
+            let bPrimary = typeof rawPrimaryBounds === 'string' ? JSON.parse(rawPrimaryBounds) : (rawPrimaryBounds || {});
+
+            let primaryRoads = Object.values(bPrimary).filter(v => v && v.toString().toLowerCase().includes('road')).length;
+            let newRoads = Object.values(bNew).filter(v => v && v.toString().toLowerCase().includes('road')).length;
+            if (primaryRoads >= 2 && newRoads >= 2) {
+                let hasStrictCommonRoad = false;
+                ['east', 'west', 'north', 'south'].forEach(d => {
+                    if (bPrimary[d]?.toString().toLowerCase().includes('road') && bNew[d]?.toString().toLowerCase()
+                        .includes('road')) hasStrictCommonRoad = true;
+                });
+                if (!hasStrictCommonRoad) return {
+                    valid: false,
+                    msg: "Two separate corner plots cannot be sliced together."
+                };
+            }
+
+            if (!isMultiMode) {
+                let isAdjacentToChain = false;
+                for (let chainPlot of selectedChain) {
+                    let bChain = typeof chainPlot.boundaries === 'string' ? JSON.parse(chainPlot.boundaries) : (chainPlot
+                        .boundaries || {});
+                    let cName = chainPlot.unit_number.toString().toLowerCase();
+                    Object.values(bChain).forEach(val => {
+                        if (val && val.toString().toLowerCase().includes(nName)) isAdjacentToChain = true;
+                    });
+                    Object.values(bNew).forEach(val => {
+                        if (val && val.toString().toLowerCase().includes(cName)) isAdjacentToChain = true;
+                    });
+                    if (isAdjacentToChain) break;
+                }
+                if (!isAdjacentToChain) return {
+                    valid: false,
+                    msg: `Plot ${newPlot.unit_number} is not adjacent to any of the currently selected plots in the chain.`
+                };
+
+                function hasRoad(b, dir) {
+                    return b[dir] && b[dir].toString().toLowerCase().includes('road');
+                }
+                let oppClash = false;
+                let oppMsg = "";
+                if ((hasRoad(bPrimary, 'east') && hasRoad(bNew, 'west')) || (hasRoad(bPrimary, 'west') && hasRoad(bNew,
+                        'east'))) {
+                    oppClash = true;
+                    oppMsg = "Opposite road clashing (East vs West). Slicing is not allowed.";
+                }
+                if ((hasRoad(bPrimary, 'north') && hasRoad(bNew, 'south')) || (hasRoad(bPrimary, 'south') && hasRoad(bNew,
+                        'north'))) {
+                    oppClash = true;
+                    oppMsg = "Opposite road clashing (North vs South). Slicing is not allowed.";
+                }
+                if (oppClash) return {
+                    valid: false,
+                    block_slicing: true,
+                    msg: oppMsg
+                };
+            }
+            return {
+                valid: true
+            };
+        }
+
+      // 🔥 THE FIX: Slicing logic now respects the push direction 🔥
+        function calculateSplitCoordinates(coords, boundaries, takeRatio, splitAxis, pushDirection) {
+            let pts = typeof coords === 'string' ? JSON.parse(coords) : coords;
+            let minX = Math.min(...pts.map(p => p.x)), maxX = Math.max(...pts.map(p => p.x));
+            let minY = Math.min(...pts.map(p => p.y)), maxY = Math.max(...pts.map(p => p.y));
+            let bCoords = [];
+            let rCoords = [];
+
+            if (splitAxis === 'Y') {
+                if (pushDirection === 'north') {
+                    // Moving North: Anchor is South. Booked should be Bottom.
+                    let cutY = maxY - ((maxY - minY) * takeRatio);
+                    bCoords = [{ x: minX, y: cutY }, { x: maxX, y: cutY }, { x: maxX, y: maxY }, { x: minX, y: maxY }]; // Bottom (touches Anchor)
+                    rCoords = [{ x: minX, y: minY }, { x: maxX, y: minY }, { x: maxX, y: cutY }, { x: minX, y: cutY }]; // Top
+                } else {
+                    // Moving South (Default): Anchor is North. Booked should be Top.
+                    let cutY = minY + ((maxY - minY) * takeRatio);
+                    bCoords = [{ x: minX, y: minY }, { x: maxX, y: minY }, { x: maxX, y: cutY }, { x: minX, y: cutY }]; // Top (touches Anchor)
+                    rCoords = [{ x: minX, y: cutY }, { x: maxX, y: cutY }, { x: maxX, y: maxY }, { x: minX, y: maxY }]; // Bottom
+                }
+            } else { 
+                if (pushDirection === 'west') {
+                    // Moving West: Anchor is East. Booked should be Right.
+                    let cutX = maxX - ((maxX - minX) * takeRatio);
+                    bCoords = [{ x: cutX, y: minY }, { x: maxX, y: minY }, { x: maxX, y: maxY }, { x: cutX, y: maxY }]; // Right (touches Anchor)
+                    rCoords = [{ x: minX, y: minY }, { x: cutX, y: minY }, { x: cutX, y: maxY }, { x: minX, y: maxY }]; // Left
+                } else {
+                    // Moving East (Default): Anchor is West. Booked should be Left.
+                    let cutX = minX + ((maxX - minX) * takeRatio);
+                    bCoords = [{ x: minX, y: minY }, { x: cutX, y: minY }, { x: cutX, y: maxY }, { x: minX, y: maxY }]; // Left (touches Anchor)
+                    rCoords = [{ x: cutX, y: minY }, { x: maxX, y: minY }, { x: maxX, y: maxY }, { x: cutX, y: maxY }]; // Right
+                }
+            }
+            return { booked_coords: bCoords, rem_coords: rCoords };
+        }
+
+        function createInteractivePlot(unit, targetCanvas) {
+            let rawCoords = (unit.is_sliced && unit.virtual_map_coordinates) ? unit.virtual_map_coordinates : unit
+                .map_coordinates;
+            if (!rawCoords) return;
+            let points = typeof rawCoords === 'string' ? JSON.parse(rawCoords) : rawCoords;
+            if (!points || points.length === 0) return;
+            let rawBounds = (unit.is_sliced && unit.virtual_boundaries) ? unit.virtual_boundaries : unit.boundaries;
+            let bData = typeof rawBounds === 'string' ? JSON.parse(rawBounds) : (rawBounds || {});
+
+            let isBooked = (unit.availability_status === 'booked');
+            let isHold = (unit.availability_status === 'hold');
+            let isLocked = (unit.availability_status === 'locked');
+            let entityType = unit.entity_type.toLowerCase();
+            let isBookableEntity = (entityType.includes('plot') || entityType.includes('commercial') || entityType.includes(
+                'villa') || entityType.includes('simplex') || entityType.includes('duplex'));
+            let bgColor = bData.color || 'transparent';
+            let txtColor = bData.text_color || '#000000';
+            let fillCol = bgColor !== 'transparent' ? hexToRgba(bgColor, 1) : bgColor;
+            let strokeCol = '#1a1a1a';
+            let sWidth = 1;
+
+            let isMyHold = false;
+            let dispName = unit.display_unit_number || unit.unit_number;
+
+            if (initialBookedPlotIds.includes(unit.id)) {
+                isMyHold = true;
+                if (!finalSelectedPlots.find(p => p.id === unit.id)) {
+                    finalSelectedPlots.push({
+                        id: unit.id,
+                        unit_number: unit.unit_number,
+                        area_taken: unit.virtual_area || unit.area?.area_name,
+                        is_sliced: unit.is_sliced,
+                        db_record: unit,
+                        added_at: Date.now()
+                    });
+                }
+            } else if (finalSelectedPlots.find(p => p.id === unit.id)) {
+                isMyHold = true;
+            }
+
+            if (isBookableEntity) {
+                if (fillCol === 'transparent') fillCol = 'rgba(255,255,255,0.7)';
+                if (isMyHold) {
+                    fillCol = 'rgba(0,123,255,0.6)';
+                    strokeCol = '#0056b3';
+                    isBooked = false;
+                    isHold = false;
+                    isLocked = false;
+                } else if (isBooked) {
+                    fillCol = 'rgba(220,53,69,1)';
+                    strokeCol = '#bd2130';
+                } else if (isHold) {
+                    fillCol = 'rgba(255,193,7,1)';
+                    strokeCol = '#d39e00';
+                } else if (isLocked) {
+                    fillCol = 'rgba(255,193,7,0.85)';
+                    strokeCol = '#d39e00';
+                }
+            } else {
+                strokeCol = 'transparent';
+                sWidth = 0;
+            }
+
+            let minX = Math.min(...points.map(p => p.x)),
+                minY = Math.min(...points.map(p => p.y));
+            let maxX = Math.max(...points.map(p => p.x)),
+                maxY = Math.max(...points.map(p => p.y));
+            let cx = minX + (maxX - minX) / 2,
+                cy = minY + (maxY - minY) / 2;
+            let polyW = maxX - minX,
+                polyH = maxY - minY;
+            let unitNumStr = unit.unit_number.toString();
+            let dispNameStr = dispName.toString();
+            let textToDraw = (unitNumStr === dispNameStr) ? dispNameStr : "";
+            if (unitNumStr !== dispNameStr) {
+                strokeCol = fillCol;
+                sWidth = 2.5;
+            }
+
+            let relativePoints = points.map(p => ({
+                x: p.x - cx,
+                y: p.y - cy
+            }));
+            let poly = new fabric.Polygon(relativePoints, {
+                fill: fillCol,
+                stroke: strokeCol,
+                strokeWidth: sWidth,
+                originX: 'center',
+                originY: 'center',
+                left: 0,
+                top: 0
+            });
+
+            let textAngle = bData.text_angle ? parseFloat(bData.text_angle) : 0;
+            let dbTextSize = bData.text_size ? parseFloat(bData.text_size) : 50;
+            let isRotated = (Math.abs(textAngle) === 90 || Math.abs(textAngle) === 270);
+            let textLenLimit = Math.max(1, dispNameStr.length * 0.55);
+            let maxAllowedWidth = (isRotated ? polyH : polyW) * 0.8 / textLenLimit;
+            let maxAllowedHeight = (isRotated ? polyW : polyH) * 0.7;
+            let textSize = Math.min(dbTextSize, maxAllowedHeight, maxAllowedWidth);
+            if (textSize < 8) textSize = 8;
+
+            let text = new fabric.Text(textToDraw, {
+                left: 0,
+                top: 0,
+                fontSize: textSize,
+                fill: txtColor,
+                originX: 'center',
+                originY: 'center',
+                fontWeight: 'bold',
+                angle: textAngle
+            });
+
+            let group = new fabric.Group([poly, text], {
+                left: cx,
+                top: cy,
+                originX: 'center',
+                originY: 'center',
+                selectable: false,
+                evented: true,
+                hoverCursor: (isBooked || (isHold && !isMyHold) || isLocked || !isBookableEntity) ? 'not-allowed' :
+                    'pointer',
+                db_data: unit
+            });
+
+            group.on('mousedown', function() {
+                let data = this.db_data;
+                let isBookableEntity = (data.property_area_id != null);
+                if (!isBookableEntity) return;
+
+                if (isMyHold) {
+                    let exists = finalSelectedPlots.find(p => p.id === data.id);
+                    if (exists) {
+                        currentSelectedArea -= parseFloat(exists.area_taken);
+                        finalSelectedPlots = finalSelectedPlots.filter(p => p.id !== data.id);
+                        let objectsToRemove = targetCanvas.getObjects().filter(obj => obj.db_data && obj.db_data
+                            .id === data.id);
+                        objectsToRemove.forEach(obj => targetCanvas.remove(obj));
+                        if (exists.is_sliced) {
+                            let remName = data.unit_number.toString();
+                            let lastChar = remName.slice(-1);
+                            remName = (!isNaN(lastChar)) ? remName + 'A' : remName + '1';
+                            let remObj = targetCanvas.getObjects().find(obj => obj.db_data && obj.db_data
+                                .unit_number === remName);
+                            if (remObj) targetCanvas.remove(remObj);
+                        }
+                        let tempRevert = JSON.parse(JSON.stringify(exists.db_record));
+                        tempRevert.availability_status = 'available';
+                        tempRevert.display_unit_number = tempRevert.unit_number;
+                        tempRevert.is_sliced = false;
+                        initialBookedPlotIds = initialBookedPlotIds.filter(id => id !== data.id);
+                        createInteractivePlot(tempRevert, targetCanvas);
+                        updateMapUI();
+                        if (finalSelectedPlots.length === 0) {
+                            $('#base_amount').val('0.00');
+                            $('#priceBreakdownBox').slideUp();
+                            calculateFinalMath();
+                        } else {
+                            fetchLivePrice(true);
+                        }
+                        $.post('/api/v1/bookings/toggle-hold', {
+                            unit_id: data.id,
+                            action: 'release',
+                            _token: $('meta[name="csrf-token"]').attr('content')
+                        });
+                    }
+                    return;
+                }
+
+                if (data.availability_status !== 'available' && !isMyHold) return Swal.fire('Oops',
+                    'This entity is not available!', 'warning');
+
+                let selectedTypeText = $('#property_type_id option:selected').text().toLowerCase();
+                let isSelectingMixed = selectedTypeText.includes('mixed');
+                let isEntityVilla = data.entity_type.toLowerCase().includes('villa') || data.entity_type
+                    .toLowerCase().includes('simplex') || data.entity_type.toLowerCase().includes('duplex');
+                let isEntityPlot = data.entity_type.toLowerCase().includes('plot') || data.entity_type.toLowerCase()
+                    .includes('commercial');
+                let clickedCatId = (data.area && data.area.property_category_id) ? data.area.property_category_id
+                    .toString() : null;
+
+                if (isSelectingMixed) {
+                    let reqPlotCatId = $('#property_category_id').val();
+                    let reqVillaCatId = $('#villa_category_id').val();
+                    if (isEntityPlot && clickedCatId !== reqPlotCatId) return Swal.fire('Category Mismatch!',
+                        'You clicked a Plot that does not belong to your selected Plot Category.', 'error');
+                    if (isEntityVilla && clickedCatId !== reqVillaCatId) return Swal.fire('Category Mismatch!',
+                        'You clicked a Villa that does not belong to your selected Villa Category.', 'error'
+                        );
+                } else {
+                    let isSelectingVilla = selectedTypeText.includes('villa') || selectedTypeText.includes(
+                        'house') || selectedTypeText.includes('duplex') || selectedTypeText.includes('simplex');
+                    if (isSelectingVilla && !isEntityVilla) return Swal.fire('Hold On!',
+                        'Selected Villa booking, but clicked a Plot.', 'error');
+                    if (!isSelectingVilla && isEntityVilla) return Swal.fire('Hold On!',
+                        'Selected Plot booking, but clicked a Villa.', 'error');
+                    let reqCatId = $('#property_category_id').val();
+                    if (clickedCatId && clickedCatId !== reqCatId) return Swal.fire('Category Mismatch!',
+                        'This entity does not match the selected Category.', 'error');
+                }
+
+                let mBData = (data.is_sliced && data.virtual_boundaries) ? (typeof data.virtual_boundaries ===
+                    'string' ? JSON.parse(data.virtual_boundaries) : data.virtual_boundaries) : (typeof data
+                    .boundaries === 'string' ? JSON.parse(data.boundaries) : (data.boundaries || {}));
+                let roadCount = 0;
+                ['east', 'west', 'north', 'south'].forEach(d => {
+                    if (mBData[d] && mBData[d].toString().toLowerCase().includes('road')) roadCount++;
+                });
+                let plotArea = data.virtual_area ? parseFloat(data.virtual_area) : (parseFloat(data.area
+                    ?.area_name) || (parseFloat(data.area?.front) * parseFloat(data.area?.length)));
+                if (!plotArea) return Swal.fire('Error', 'Dimensions missing in DB.', 'error');
+                let neededArea = targetArea - currentSelectedArea;
+
+                if (roadCount >= 2 && plotArea > neededArea) return Swal.fire('Action Blocked!',
+                    'Corner plots cannot be sliced.', 'error');
+
+                let isMultiMode = $('#multiLocationMode').is(':checked');
+                let forceFullTake = false;
+                if (finalSelectedPlots.length > 0) {
+                    let selectedChainDbData = finalSelectedPlots.map(fp => fp.db_record);
+                    let guardCheck = checkSlicingGuardrails(selectedChainDbData, data, isMultiMode);
+                    if (!guardCheck.valid) {
+                        if (guardCheck.block_slicing) {
+                            if (neededArea < plotArea) return Swal.fire('Action Blocked!', guardCheck.msg +
+                                ` You don't have enough required area to take this full plot (${plotArea} SqFt).`,
+                                'error');
+                            forceFullTake = true;
+                        } else {
+                            return Swal.fire('Action Blocked!', guardCheck.msg, 'error');
+                        }
+                    }
+                }
+
+                if (neededArea <= 0) return Swal.fire('Done', 'Required area already selected!', 'info');
+
+                Swal.fire({
+                    title: `Take Space from ${data.unit_number}`,
+                    html: `Plot Size: <b>${plotArea} SqFt</b><br>You Still Need: <b>${neededArea} SqFt</b><br><br><label class='small fw-bold'>Enter SqFt to take from this plot:</label>`,
+                    input: 'number',
+                    inputValue: forceFullTake ? plotArea : Math.min(plotArea, neededArea),
+                    showCancelButton: true,
+                    confirmButtonText: '<i class="fas fa-cart-plus"></i> Add to Cart',
+                    confirmButtonColor: '#28a745',
+                    inputValidator: (value) => {
+                        if (!value || value <= 0) return 'Please enter a valid area!';
+                        if (value > plotArea) return 'Cannot take more than plot size!';
+                        if (value > neededArea) return 'Cannot take more than remaining target area!';
+                        if (forceFullTake && parseFloat(value) !== plotArea)
+                        return `Slicing not allowed for opposite plots! You must take the full plot (${plotArea} SqFt).`;
+                    }
+                }).then((result) => {
+                    if (result.isConfirmed) {
+                        let takeArea = parseFloat(result.value);
+                        Swal.fire({
+                            title: 'Locking Plot...',
+                            allowOutsideClick: false,
+                            didOpen: () => {
+                                Swal.showLoading();
+                            }
+                        });
+                        $.post('/api/v1/bookings/toggle-hold', {
+                            unit_id: data.id,
+                            action: 'hold',
+                            _token: $('meta[name="csrf-token"]').attr('content')
+                        }).done(function(res) {
+                            if (!res.success) return Swal.fire('Too Late!', res.message ||
+                                'Someone else just selected this plot. Please refresh the map.',
+                                'error');
+
+                            let addTime = Date.now();
+                            if (plotArea === takeArea) {
+                                currentSelectedArea += plotArea;
+                                finalSelectedPlots.push({
+                                    id: data.id,
+                                    unit_number: data.unit_number,
+                                    area_taken: plotArea,
+                                    is_sliced: false,
+                                    db_record: data,
+                                    added_at: addTime
+                                });
+                                targetCanvas.remove(group);
+                                let tempFull = JSON.parse(JSON.stringify(data));
+                                tempFull.availability_status = 'hold';
+                                let anchorName = (finalSelectedPlots.length > 0) ?
+                                    finalSelectedPlots[0].unit_number : tempFull.unit_number;
+                                tempFull.display_unit_number = anchorName;
+                                createInteractivePlot(tempFull, targetCanvas);
+                                if (currentSelectedArea >= targetArea) Swal.fire({
+                                    toast: true,
+                                    position: 'top-end',
+                                    icon: 'success',
+                                    title: 'Target Area Reached!'
+                                });
+                                else Swal.close();
+                            } else {
+                                let remainingArea = plotArea - takeArea;
+                                let takeRatio = takeArea / plotArea;
+                                let anchorPlot = (finalSelectedPlots.length > 0) ? (
+                                        finalSelectedPlots[0].db_record || finalSelectedPlots[0]) :
+                                    data;
+                                let bAnchor = (anchorPlot.is_sliced && anchorPlot
+                                        .virtual_boundaries) ? (typeof anchorPlot
+                                        .virtual_boundaries === 'string' ? JSON.parse(anchorPlot
+                                            .virtual_boundaries) : anchorPlot.virtual_boundaries) :
+                                    (typeof anchorPlot.boundaries === 'string' ? JSON.parse(
+                                        anchorPlot.boundaries) : (anchorPlot.boundaries || {}));
+                                let bCurrent = mBData;
+                                let anchorNameStr = anchorPlot.unit_number.toString();
+                                let slicedNameStr = data.unit_number.toString();
+                                let commonRoad = null;
+                                ['east', 'west', 'north', 'south'].forEach(d => {
+                                    if (bCurrent[d] && bCurrent[d].toString().toLowerCase()
+                                        .includes('road')) commonRoad = d;
+                                });
+                                let pushDirection = '';
+                                if (bAnchor.south === slicedNameStr) pushDirection = 'south';
+                                else if (bAnchor.north === slicedNameStr) pushDirection = 'north';
+                                else if (bAnchor.east === slicedNameStr) pushDirection = 'east';
+                                else if (bAnchor.west === slicedNameStr) pushDirection = 'west';
+                                else pushDirection = (commonRoad === 'east' || commonRoad ===
+                                    'west') ? 'south' : 'east';
+
+                                let remName = data.unit_number.toString();
+                                let lastChar = remName.slice(-1);
+                                remName = (!isNaN(lastChar)) ? remName + 'A' : remName + '1';
+                                let bBooked = JSON.parse(JSON.stringify(bCurrent));
+                                let bRem = JSON.parse(JSON.stringify(bCurrent));
+                                if (pushDirection === 'south') {
+                                    bBooked.south = remName;
+                                    bRem.north = anchorNameStr;
+                                } else if (pushDirection === 'north') {
+                                    bBooked.north = remName;
+                                    bRem.south = anchorNameStr;
+                                } else if (pushDirection === 'east') {
+                                    bBooked.east = remName;
+                                    bRem.west = anchorNameStr;
+                                } else if (pushDirection === 'west') {
+                                    bBooked.west = remName;
+                                    bRem.east = anchorNameStr;
+                                }
+                               let splitAxis = (commonRoad === 'east' || commonRoad === 'west') ? 'Y' : 'X';
+                                let baseCoords = (data.is_sliced && data.virtual_map_coordinates) ? data.virtual_map_coordinates : data.map_coordinates;
+                                
+                                // 🔥 YAHAN PARAMETER PASS HUA 🔥
+                                let splitCoords = calculateSplitCoordinates(baseCoords, bCurrent, takeRatio, splitAxis, pushDirection);
+                                
+                                currentSelectedArea += takeArea;
+                                finalSelectedPlots.push({
+                                    id: data.id,
+                                    unit_number: data.unit_number,
+                                    area_taken: takeArea,
+                                    is_sliced: true,
+                                    original_area: plotArea,
+                                    remaining_area: remainingArea,
+                                    booked_coords: splitCoords.booked_coords,
+                                    rem_coords: splitCoords.rem_coords,
+                                    booked_boundaries: bBooked,
+                                    rem_boundaries: bRem,
+                                    db_record: data,
+                                    added_at: addTime
+                                });
+                                targetCanvas.remove(group);
+                                let tempBooked = JSON.parse(JSON.stringify(data));
+                                tempBooked.is_sliced = true;
+                                tempBooked.virtual_map_coordinates = splitCoords.booked_coords;
+                                tempBooked.virtual_boundaries = bBooked;
+                                tempBooked.display_unit_number = anchorNameStr;
+                                tempBooked.availability_status = 'hold';
+                                createInteractivePlot(tempBooked, targetCanvas);
+                                let tempRem = JSON.parse(JSON.stringify(data));
+                                tempRem.unit_number = remName;
+                                tempRem.is_sliced = false;
+                                tempRem.boundaries = bRem;
+                                tempRem.display_unit_number = tempRem.unit_number;
+                                tempRem.map_coordinates = splitCoords.rem_coords;
+                                tempRem.area = {
+                                    area_name: remainingArea,
+                                    measurement_unit: 'Sq Ft'
+                                };
+                                createInteractivePlot(tempRem, targetCanvas);
+                                Swal.fire({
+                                    toast: true,
+                                    position: 'top-end',
+                                    icon: 'success',
+                                    title: 'Added to Cart! 🛒',
+                                    html: `Took <b>${takeArea} SqFt</b> from ${data.unit_number}.`,
+                                    showConfirmButton: false,
+                                    timer: 3000
+                                });
+                            }
+                            updateMapUI();
+                            targetCanvas.renderAll();
+                        }).fail(function() {
+                            Swal.fire('Network Error', 'Failed to lock the plot.', 'error');
+                        });
+                    }
+                });
+            });
+            targetCanvas.add(group);
+        }
+
+        function updateMapUI() {
+            $('#ui_selected_area').text(currentSelectedArea);
+            if (currentSelectedArea >= targetArea) {
+                $('#ui_selected_area').removeClass('text-success').addClass('text-danger fw-bold');
+            } else {
+                $('#ui_selected_area').removeClass('text-danger fw-bold').addClass('text-success');
+            }
+        }
+
+        window.confirmMapSelection = function() {
+            if (currentSelectedArea < targetArea) return Swal.fire('Wait',
+                `You still need ${targetArea - currentSelectedArea} SqFt.`, 'warning');
+            let plotNames = finalSelectedPlots.map(p => p.is_sliced ? `${p.unit_number} (Sliced: ${p.area_taken})` : p
+                .unit_number).join(' + ');
+            $('#selected_plots_text').val(plotNames);
+            $('#booking_plot_data').val(JSON.stringify(finalSelectedPlots));
+            $('#bookingMapModal').modal('hide');
+            fetchLivePrice(true);
+        }
+
+        function fetchLivePrice(showLoader = true) {
+            if (!finalSelectedPlots || finalSelectedPlots.length === 0) return;
+            if (showLoader) {
+                Swal.fire({
+                    title: 'Calculating Price...',
+                    allowOutsideClick: false,
+                    didOpen: () => {
+                        Swal.showLoading();
+                    }
+                });
+            }
+
+            $.post('/api/v1/bookings/calculate-live-price', {
+                plots: JSON.stringify(finalSelectedPlots),
+                property_sub_type_id: $('#property_sub_type_id').val(),
+                emi_plan_id: $('#emi_plan_id').val(),
+                _token: $('meta[name="csrf-token"]').attr('content')
+            }, function(res) {
+                if (res.success) {
+                    if (showLoader) Swal.close();
+                    $('#base_amount').val(res.original_base_amount.toFixed(2));
+                    window.currentEmiDiscount = res.total_emi_discount;
+
+                    let breakdownHtml = '<ul class="mb-0 ps-3">';
+                    res.details.forEach(d => {
+                        let emiText = d.emi_discount_per_sqft > 0 ?
+                            `<span class="text-danger fw-bold">(EMI Discount: ₹${d.emi_discount_per_sqft}/SqFt)</span>` :
+                            '';
+                        breakdownHtml +=
+                            `<li class="mb-1"><b>${d.unit}:</b> Orig. Rate: ₹${d.original_rate}/SqFt ${emiText}. <br> <span class="ms-3 text-muted">Plot Value: ₹${d.plot_cost.toFixed(2)} + Additional Charges: ₹${d.charges_amount.toFixed(2)} = <b>Total Original: ₹${d.total_original_value.toFixed(2)}</b></span></li>`;
+                    });
+                    breakdownHtml += '</ul>';
+                    let emiTextVal = $('#emi_plan_id option:selected').text();
+                    if (emiTextVal && emiTextVal !== 'Select EMI Plan (Optional)' && emiTextVal !==
+                        'Select Option') {
+                        breakdownHtml +=
+                            `<div class="mt-2 text-success fw-bold"><i class="fas fa-check"></i> Applied EMI Plan: ${emiTextVal} <br> Total EMI Savings: ₹${res.total_emi_discount.toFixed(2)}</div>`;
+                    }
+                    $('#priceBreakdownContent').html(breakdownHtml);
+                    $('#priceBreakdownBox').slideDown();
+                    calculateFinalMath();
+                    if (showLoader) {
+                        Swal.fire({
+                            toast: true,
+                            position: 'top-end',
+                            icon: 'success',
+                            title: 'Live Price Updated!',
+                            showConfirmButton: false,
+                            timer: 3000
+                        });
+                    }
+                } else {
+                    if (showLoader) Swal.fire('Pricing Error', res.message, 'error');
+                    $('#base_amount').val('0.00');
+                    $('#priceBreakdownBox').slideUp();
+                }
+            });
+        }
+
+        function enablePanAndZoom(canvas) {
+            canvas.on('mouse:wheel', function(opt) {
+                let delta = opt.e.deltaY;
+                let zoom = canvas.getZoom() * (0.999 ** delta);
+                if (zoom > 20) zoom = 20;
+                if (zoom < 0.1) zoom = 0.1;
+                canvas.zoomToPoint({
+                    x: opt.e.offsetX,
+                    y: opt.e.offsetY
+                }, zoom);
+                opt.e.preventDefault();
+                opt.e.stopPropagation();
+            });
+            canvas.on('mouse:down', function(opt) {
+                let evt = opt.e;
+                if (evt.altKey === true) {
+                    this.isDragging = true;
+                    this.selection = false;
+                    this.lastPosX = evt.clientX;
+                    this.lastPosY = evt.clientY;
+                }
+            });
+            canvas.on('mouse:move', function(opt) {
+                if (this.isDragging) {
+                    let e = opt.e;
+                    let vpt = this.viewportTransform;
+                    vpt[4] += e.clientX - this.lastPosX;
+                    vpt[5] += e.clientY - this.lastPosY;
+                    this.requestRenderAll();
+                    this.lastPosX = e.clientX;
+                    this.lastPosY = e.clientY;
+                }
+            });
+            canvas.on('mouse:up', function(opt) {
+                this.setViewportTransform(this.viewportTransform);
+                this.isDragging = false;
+                this.selection = false;
+            });
+        }
+    </script>
+@endpush

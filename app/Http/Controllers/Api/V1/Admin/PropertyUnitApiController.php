@@ -320,19 +320,28 @@ class PropertyUnitApiController extends Controller
         return response()->stream($callback, 200, $headers);
     }
 
-public function getPhaseMapData($phase_id)
+       public function getPhaseMapData($phase_id)
     {
+        // 🔥 FIX: 5 Minute Auto-Release System 🔥
+        \App\Models\PropertyUnit::where('availability_status', 'hold')
+            ->where('updated_at', '<', now()->subMinutes(5)) // 10 ki jagah 5 kar diya
+            ->update(['availability_status' => 'available']);
+
         $phase = \App\Models\Phase::find($phase_id);
         if (!$phase) return response()->json(['success' => false, 'message' => 'Phase not found']);
 
-        // 🔥 FIX 4: Units ke sath Charges map karke frontend par bhejna 🔥
-        $units = PropertyUnit::with(['area.category'])->where('phase_id', $phase_id)->get()->map(function($unit) {
+        $allCharges = \App\Models\PropertyCharge::pluck('charge_name', 'id')->toArray();
+
+        $units = \App\Models\PropertyUnit::with(['area.category'])->where('phase_id', $phase_id)->get()->map(function($unit) use ($allCharges) {
             $chargeNames = [];
             if (!empty($unit->charge_ids)) {
-                // Safely JSON decode if it's a string
                 $cIds = is_string($unit->charge_ids) ? json_decode($unit->charge_ids, true) : $unit->charge_ids;
                 if(is_array($cIds)) {
-                    $chargeNames = \App\Models\PropertyCharge::whereIn('id', $cIds)->pluck('charge_name')->toArray();
+                    foreach($cIds as $cId) {
+                        if(isset($allCharges[$cId])) {
+                            $chargeNames[] = $allCharges[$cId];
+                        }
+                    }
                 }
             }
             $unit->charge_names = $chargeNames;
@@ -345,7 +354,6 @@ public function getPhaseMapData($phase_id)
             'units' => $units
         ]);
     }
-
 
   public function getPhaseAreas($phase_id)
     {

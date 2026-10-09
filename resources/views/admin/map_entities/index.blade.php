@@ -19,8 +19,9 @@
                 <thead class="table-light">
                     <tr>
                         <th width="5%"><input type="checkbox" id="selectAll"></th>
-                        <th>Entity Name</th>
-                        <th>Project & Phase</th>
+                       <th>Entity Name</th>
+        <th>Company Name</th> <!-- 👈 NAYA COLUMN YAHAN ADD HUA -->
+        <th>Project & Phase</th>
                         <th>Preview</th>
                         <th>Status</th>
                         <th width="12%">Actions</th>
@@ -30,6 +31,13 @@
             </table>
         </div>
     </div>
+
+    <div class="d-md-none mt-3" id="mobileCardsContainer"></div>
+    <div class="position-fixed bottom-0 start-50 translate-middle-x mb-5 pb-4 z-3" id="mobileFloatingAction" style="display: none; width: max-content;">
+        <button class="btn btn-danger rounded-pill shadow-lg secured-item px-4" data-permission="map_entity_delete" id="mobileBulkDeleteBtn"><i class="fas fa-trash me-2"></i> Delete (<span id="mobileSelectedCount">0</span>)</button>
+    </div>
+
+
 </div>
 
 <!-- ============================================================== -->
@@ -129,9 +137,16 @@
                 { data: 'id', orderable: false, searchable: false, render: data => `<input type="checkbox" class="row-checkbox" value="${data}">` },
                 { data: 'entity_name', render: data => `<span class="fw-bold">${data}</span>` },
                 { 
+                    data: 'company', 
+                    render: function(data) {
+                        return data ? `<span class="fw-bold"><i class="fas fa-building me-1 text-muted"></i> ${data.company_name}</span>` : 'N/A';
+                    }
+                },
+               { 
                     data: 'phase', 
                     render: function(data, type, row) {
-                        let projName = row.project ? row.project.project_name : 'N/A';
+                        // 👇 Fallback: Agar row.project nahi hai, toh row.phase.project check karega
+                        let projName = row.project ? row.project.project_name : (row.phase && row.phase.project ? row.phase.project.project_name : 'N/A');
                         let phaseName = data ? data.phase_name : 'N/A';
                         let branchName = row.branch ? row.branch.branch_name : 'HO';
                         return `<span class="text-info fw-bold">${projName}</span><br>${phaseName} <small class="text-muted">(${branchName})</small>`;
@@ -153,20 +168,77 @@
                         return buttons;
                     }
                 }
-            ]
+            ],
+
+            drawCallback: function(settings) {
+                if(typeof window.applyPermissions === 'function') window.applyPermissions();
+                let records = this.api().rows({page: 'current'}).data();
+                let mobileHtml = records.length === 0 ? `<div class="alert alert-secondary text-center">No Records found.</div>` : '';
+                
+                records.each(function(row) {
+                    let projName = row.project ? row.project.project_name : (row.phase && row.phase.project ? row.phase.project.project_name : 'N/A');
+                    let phaseName = row.phase ? row.phase.phase_name : 'N/A';
+                    let branchName = row.branch ? row.branch.branch_name : 'HO';
+                    let rowDataStr = encodeURIComponent(JSON.stringify(row));
+                    
+                    mobileHtml += `<div class="card shadow-sm border-0 mb-3">
+                        <div class="card-body">
+                            <div class="d-flex justify-content-between align-items-start mb-2">
+                                <div class="d-flex align-items-center gap-2">
+                                    <input type="checkbox" class="mobile-row-checkbox form-check-input mt-0" value="${row.id}" style="width: 1.2rem; height: 1.2rem;">
+                                    <h6 class="mb-0 fw-bold">${row.entity_name}</h6>
+                                </div>
+                                <span class="badge ${row.status === 'active' ? 'bg-success' : 'bg-warning'}">${row.status.toUpperCase()}</span>
+                            </div>
+                           <div class="text-muted small mb-3">
+                                <i class="fas fa-building me-1 text-secondary"></i> ${row.company ? row.company.company_name : 'N/A'}<br>
+                                <i class="fas fa-building me-1 text-info"></i> Project: ${projName}<br>
+                                <i class="fas fa-layer-group me-1"></i> Phase: ${phaseName} (${branchName})<br>
+                                <div class="mt-2" style="background-color: ${row.bg_color}; color: ${row.text_color}; padding: 3px 8px; border-radius: 4px; display: inline-block; font-size: 11px; font-weight: bold;">Preview</div>
+                            </div>
+                            <div class="d-flex justify-content-end border-top pt-2">
+                                <button type="button" class="btn btn-sm btn-info text-white" onclick="editRow(this)" data-row="${rowDataStr}"><i class="fas fa-edit"></i></button>
+                            </div>
+                        </div>
+                    </div>`;
+                });
+                $('#mobileCardsContainer').html(mobileHtml);
+                if(typeof window.applyPermissions === 'function') window.applyPermissions();
+            }
+
+
         });
 
         // Cascading Dropdowns
        $('#company_id').on('change', function() { let id = $(this).val(); $('#branch_id, #project_id, #phase_id').empty().trigger('change'); if(id) loadBranches([id]); });
-        $('#branch_id').on('change', function() { 
+       $('#branch_id').on('change', function() { 
             let cId = $('#company_id').val() || (globalContext.company_id ? globalContext.company_id.toString() : ''); 
             let bId = $(this).val() || (globalContext.branch_id ? globalContext.branch_id.toString() : ''); 
             $('#project_id, #phase_id').empty().trigger('change'); 
+            
             if(bId !== '') {
-                $.get(`/api/v1/projects/get-by-branch/${bId}`, function(res) {
-                    let o = '<option value="">Select Project</option>';
-                    res.data.forEach(p => o += `<option value="${p.id}">${p.project_name}</option>`);
-                    $('#project_id').html(o);
+                let apiParam = '';
+                let specificCompanyId = '';
+
+                // Check agar Head Office select kiya hai toh 'HO_' split karke actual ID nikalo
+                if (bId.startsWith('HO_')) {
+                    apiParam = 'null';
+                    specificCompanyId = bId.split('_')[1];
+                } else {
+                    apiParam = bId;
+                    specificCompanyId = cId; 
+                }
+
+                $.ajax({
+                    url: `/api/v1/projects/get-by-branch/${apiParam}`,
+                    type: 'GET',
+                    // 👇 Yahan specific company ID pass kar rahe hain
+                    data: specificCompanyId ? { company_id: specificCompanyId } : {},
+                    success: function(res) {
+                        let o = '<option value="">Select Project</option>';
+                        res.data.forEach(p => o += `<option value="${p.id}">${p.project_name}</option>`);
+                        $('#project_id').html(o);
+                    }
                 });
             }
         });
@@ -188,11 +260,32 @@
         // Bulk Delete
         $('#selectAll').on('change', function() { $('.row-checkbox').prop('checked', $(this).prop('checked')); toggleBulkDeleteBtn(); });
         $('#mapEntitiesTable').on('change', '.row-checkbox', toggleBulkDeleteBtn);
-        $('#bulkDeleteBtn').on('click', function() {
-            let ids = []; $('.row-checkbox:checked').each(function() { ids.push($(this).val()); });
+
+        $(document).on('change', '.mobile-row-checkbox', function() { 
+            let c = $('.mobile-row-checkbox:checked').length; 
+            if(c > 0) { 
+                $('#mobileSelectedCount').text(c); 
+                $('#mobileFloatingAction').fadeIn(); 
+            } else {
+                $('#mobileFloatingAction').fadeOut();
+            }
+        });
+
+        $('#bulkDeleteBtn, #mobileBulkDeleteBtn').on('click', function() {
+            let ids = [];
+            if ($(window).width() >= 768) {
+                $('.row-checkbox:checked').each(function() { ids.push($(this).val()); });
+            } else {
+                $('.mobile-row-checkbox:checked').each(function() { ids.push($(this).val()); });
+            }
             if (ids.length === 0) return;
             Swal.fire({ title: 'Are you sure?', icon: 'warning', showCancelButton: true, confirmButtonColor: '#E53E3E', confirmButtonText: 'Yes, delete!' }).then((result) => {
-                if (result.isConfirmed) $.post('/api/v1/map-entities/bulk-delete', { ids: ids }, function(res) { Swal.fire('Deleted!', res.message, 'success'); table.ajax.reload(null, false); toggleBulkDeleteBtn(); });
+                if (result.isConfirmed) $.post('/api/v1/map-entities/bulk-delete', { ids: ids }, function(res) { 
+                    Swal.fire('Deleted!', res.message, 'success'); 
+                    table.ajax.reload(null, false); 
+                    toggleBulkDeleteBtn(); 
+                    $('#mobileFloatingAction').fadeOut();
+                });
             });
         });
     });

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Agent;
 use App\Models\Branch;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class AgentController extends Controller
 {
@@ -14,32 +15,56 @@ class AgentController extends Controller
     // ==========================================
     public function index(Request $request)
     {
-        $query = Agent::with(['branch.company']);
-        $user = auth()->user();
+        // === DEBUGGING START ===
+        \Log::info('--- AGENT DATATABLE DEBUG START ---');
+
+        $user = auth('sanctum')->user() ?? request()->user();
+        
+        if (!$user) {
+            \Log::error('DEBUG FAIL: User is NULL. API Token is not authenticating.');
+            return response()->json([
+                'error' => 'Unauthorized', 
+                'debug_msg' => 'API Token pass nahi ho raha ya user login nahi hai.'
+            ], 401);
+        }
+
+        \Log::info('DEBUG: Logged in Email -> ' . $user->email);
+        
         $developerEmails = ['admin@jankivilla.com', 'superadmin@example.com', 'vedprakash@infoera.in'];
-        $isGod = $user->hasRole(['CEO', 'Director']) || in_array($user->email ?? '', $developerEmails);
+        $hasRole = method_exists($user, 'hasRole') ? $user->hasRole(['CEO', 'Director', 'Admin', 'Super Admin']) : false;
+        $isGod = $hasRole || in_array($user->email, $developerEmails);
+
+        \Log::info("DEBUG: Is God/Admin? -> " . ($isGod ? 'YES' : 'NO'));
+        \Log::info("DEBUG: User Branch ID -> " . $user->branch_id);
+
+        $query = Agent::with(['branch.company']);
 
         if (!$isGod) {
-            $query->where('branch_id', $user->branch_id);
+            if (empty($user->branch_id)) {
+                \Log::info('DEBUG: Normal User - No Branch. Fetching Head Office agents.');
+                $query->whereNull('branch_id');
+            } else {
+                \Log::info('DEBUG: Normal User - Branch ID: ' . $user->branch_id);
+                $query->where('branch_id', $user->branch_id);
+            }
         }
 
-        // 🔥 Page Type Logic
         $pageType = $request->input('page_type', 'daily');
+        \Log::info("DEBUG: Page Type Requested -> " . $pageType);
+
         if ($pageType === 'daily') {
-            $query->whereDate('created_at', now()->toDateString());
+            $today = now()->toDateString();
+            \Log::info("DEBUG: Filtering for TODAY -> " . $today);
+            $query->whereDate('agents.created_at', $today);
         }
 
-        if ($request->has('search') && $request->input('search.value')) {
-            $search = $request->input('search.value');
-            $query->where(function($q) use ($search) {
-                $q->where('full_name', 'LIKE', "%{$search}%")
-                  ->orWhere('agent_id', 'LIKE', "%{$search}%")
-                  ->orWhere('contact_no', 'LIKE', "%{$search}%");
-            });
-        }
+        // SQL Query kya ban rahi hai check karte hain
+        $sql = $query->toSql();
+        $bindings = $query->getBindings();
+        \Log::info("DEBUG: Executing SQL -> " . $sql, $bindings);
 
-        $totalData = Agent::count();
         $totalFiltered = $query->count();
+        \Log::info("DEBUG: Records Found (After Filter) -> " . $totalFiltered);
 
         $start = $request->input('start', 0);
         $length = $request->input('length', 10);
@@ -47,13 +72,20 @@ class AgentController extends Controller
             $query->offset($start)->limit($length);
         }
 
-        $agents = $query->orderBy('id', 'desc')->get();
+        $agents = $query->orderBy('agents.id', 'desc')->get();
+        \Log::info('--- AGENT DATATABLE DEBUG END ---');
+        // === DEBUGGING END ===
 
+        // DataTables response me custom debug data bhej rahe hain taaki Network Tab me dikhe
         return response()->json([
             "draw" => intval($request->input('draw')),
-            "recordsTotal" => $totalData,
+            "recordsTotal" => Agent::count(),
             "recordsFiltered" => $totalFiltered,
-            "data" => $agents
+            "data" => $agents,
+            // Ye 3 variables Network Tab me sachai bata denge
+            "DEBUG_EMAIL" => $user->email,
+            "DEBUG_IS_ADMIN" => $isGod ? 'Yes' : 'No',
+            "DEBUG_PAGE_TYPE" => $pageType
         ]);
     }
 
@@ -69,81 +101,96 @@ class AgentController extends Controller
         ]);
 
         $data = $request->except(['_token', 'page_type']);
-        $user = auth()->user();
-        $developerEmails = ['admin@jankivilla.com', 'superadmin@example.com', 'vedprakash@infoera.in'];
-        $isGod = $user->hasRole(['CEO', 'Director']) || in_array($user->email ?? '', $developerEmails);
-
-        // Branch aur Company Handle karna (Head Office / Branch)
-        if (!empty($request->branch_id)) {
-            $branch = Branch::with('company')->findOrFail($request->branch_id);
-            if (!$isGod && $branch->id != $user->branch_id) {
-                return response()->json(['status' => 'error', 'message' => 'Unauthorized!'], 403);
-            }
-            $companyPrefix = $branch->company ? $branch->company->company_code : 'CMP';
-            $data['company_id'] = $branch->company_id;
-
-            $branchParts = explode('/', $branch->branch_id);
-            $stateCode = $branchParts[1] ?? 'ST';
-            $rawBranchCode  = $branchParts[2] ?? 'DIST';
-            $distCode = preg_replace('/[^a-zA-Z]/', '', $rawBranchCode);
-            $branchNum = preg_replace('/[^0-9]/', '', $rawBranchCode);
-            if (empty($branchNum)) $branchNum = '1';
-        } else {
-            // Head Office Case (Branch id is null)
-            $data['company_id'] = $request->company_id;
-            $data['branch_id'] = null;
-            $companyPrefix = 'HO';
-            $stateCode = 'ST';
-            $distCode = 'HQ';
-            $branchNum = '1';
-        }
-
-        $formattedBranchNum = str_pad($branchNum, 2, '0', STR_PAD_LEFT);
-        $year = date('Y', strtotime($request->joining_date));
-
-        $lastAgent = Agent::where('branch_id', $data['branch_id'])->orderBy('id', 'desc')->first();
-        if ($lastAgent && $lastAgent->agent_id) {
-            $lastIdParts = explode('/', $lastAgent->agent_id);
-            $lastSeqStr = $lastIdParts[count($lastIdParts) - 2] ?? '0'; 
-            $nextSeq = ((int) $lastSeqStr) + 1;
-        } else {
-            $nextSeq = 1;
-        }
-
-        $sequence = str_pad($nextSeq, 3, '0', STR_PAD_LEFT);
-        $data['agent_id'] = "{$companyPrefix}/{$stateCode}/{$distCode}/{$formattedBranchNum}/AG/{$sequence}/{$year}";
+        $user = auth('sanctum')->user() ?? request()->user();
         
-        $firstName = explode(' ', $request->full_name)[0];
-        $namePart = ucfirst(strtolower(substr($firstName, 0, 3)));
-        $aadharPart = substr(preg_replace('/\D/', '', $request->aadhar_no ?? '0000'), -4);
-        $data['password'] = $namePart . '@' . str_pad($aadharPart, 4, '0', STR_PAD_LEFT);
+        $developerEmails = ['admin@jankivilla.com', 'superadmin@example.com', 'vedprakash@infoera.in'];
+        $hasRole = method_exists($user, 'hasRole') ? $user->hasRole(['CEO', 'Director', 'Admin', 'Super Admin']) : false;
+        $isGod = $hasRole || in_array($user?->email, $developerEmails);
 
-        // RBAC Status Check
-        $pageType = $request->input('page_type', 'daily');
-        $prefix = ($pageType === 'directory') ? 'agent_dir_' : 'agent_';
-        if ($user->can($prefix . 'add_direct')) {
-            $data['agent_status'] = 'active';
-        } else {
-            $data['agent_status'] = 'pending';
-        }
+        try {
+            DB::beginTransaction();
 
-        $fileFields = ['aadhar_pdf', 'pan_pdf', 'bank_passbook_pdf', 'driving_license_pdf', 'passport_pdf', 'passport_photo', 'tenth_pdf', 'twelfth_pdf', 'graduation_pdf', 'pg_pdf', 'other_pdf', 'nom_aadhar_pdf', 'nom_pan_pdf', 'nom_bank_passbook_pdf', 'nom_driving_license_pdf', 'nom_passport_pdf', 'nom_passport_photo', 'nom_tenth_pdf', 'nom_twelfth_pdf', 'nom_graduation_pdf', 'nom_pg_pdf', 'nom_other_pdf'];
-        foreach ($fileFields as $field) {
-            if ($request->hasFile($field)) {
-                $file = $request->file($field);
-                $filename = time() . '_' . uniqid() . '.' . $file->getClientOriginalExtension();
-                $file->move(public_path('uploads/agents'), $filename);
-                $data[$field] = 'uploads/agents/' . $filename;
+            $branch = null;
+            if (!empty($request->branch_id)) {
+                $branch = Branch::with('company')->findOrFail($request->branch_id);
+                if (!$isGod && $branch->id != $user->branch_id) {
+                    return response()->json(['status' => 'error', 'message' => 'Unauthorized!'], 403);
+                }
+                $data['company_id'] = $branch->company_id;
+                $data['branch_id'] = $branch->id;
+            } else {
+                $data['company_id'] = $request->company_id;
+                $data['branch_id'] = null;
             }
-        }
 
-        if ($data['agent_status'] == 'active') {
-            $data['d_o_l'] = null;
-            $data['leaving_remarks'] = null;
-        }
+            $lockedCompany = \App\Models\Company::where('id', $data['company_id'])->lockForUpdate()->first();
+            $companyCode = $lockedCompany ? $lockedCompany->company_code : 'CMP';
 
-        $agent = Agent::create($data);
-        return response()->json(['status' => 'success', 'message' => "Agent saved! ID: {$agent->agent_id}"]);
+            if (!empty($data['branch_id']) && $branch) {
+                $branchCode = $branch->branch_code ?? strtoupper(substr($branch->branch_name, 0, 3));
+                $prefix = "{$companyCode}-{$branchCode}-Agent/";
+            } else {
+                $prefix = "{$companyCode}-H-Agent/";
+            }
+
+            $maxSeq = 0;
+            $allAgentsIds = Agent::where('company_id', $data['company_id'])->pluck('agent_id');
+            
+            foreach ($allAgentsIds as $aid) {
+                if ($aid) {
+                    $parts = explode('/', $aid);
+                    $seqPart = end($parts);
+                    if (is_numeric($seqPart)) {
+                        $seq = (int)$seqPart;
+                        if ($seq > $maxSeq) {
+                            $maxSeq = $seq;
+                        }
+                    }
+                }
+            }
+
+            $nextSeq = str_pad($maxSeq + 1, 2, '0', STR_PAD_LEFT);
+            $data['agent_id'] = $prefix . $nextSeq;
+
+            $firstName = explode(' ', $request->full_name)[0];
+            $namePart = ucfirst(strtolower(substr($firstName, 0, 3)));
+            $aadharPart = substr(preg_replace('/\D/', '', $request->aadhar_no ?? '0000'), -4);
+            $data['password'] = $namePart . '@' . str_pad($aadharPart, 4, '0', STR_PAD_LEFT);
+
+            $pageType = $request->input('page_type', 'daily');
+            $permPrefix = ($pageType === 'directory') ? 'agent_dir_' : 'agent_';
+            
+            // Check permission safely
+            if (($user && method_exists($user, 'can') && $user->can($permPrefix . 'add_direct')) || $isGod) {
+                $data['agent_status'] = 'active';
+            } else {
+                $data['agent_status'] = 'pending';
+            }
+
+            $fileFields = ['aadhar_pdf', 'pan_pdf', 'bank_passbook_pdf', 'driving_license_pdf', 'passport_pdf', 'passport_photo', 'tenth_pdf', 'twelfth_pdf', 'graduation_pdf', 'pg_pdf', 'other_pdf', 'nom_aadhar_pdf', 'nom_pan_pdf', 'nom_bank_passbook_pdf', 'nom_driving_license_pdf', 'nom_passport_pdf', 'nom_passport_photo', 'nom_tenth_pdf', 'nom_twelfth_pdf', 'nom_graduation_pdf', 'nom_pg_pdf', 'nom_other_pdf'];
+            foreach ($fileFields as $field) {
+                if ($request->hasFile($field)) {
+                    $file = $request->file($field);
+                    $filename = time() . '_' . uniqid() . '.' . $file->getClientOriginalExtension();
+                    $file->move(public_path('uploads/agents'), $filename);
+                    $data[$field] = 'uploads/agents/' . $filename;
+                }
+            }
+
+            if ($data['agent_status'] == 'active') {
+                $data['d_o_l'] = null;
+                $data['leaving_remarks'] = null;
+            }
+
+            $agent = Agent::create($data);
+
+            DB::commit(); 
+            return response()->json(['status' => 'success', 'message' => "Agent saved! ID: {$agent->agent_id}"]);
+
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return response()->json(['status' => 'error', 'message' => $e->getMessage()], 500);
+        }
     }
 
     // ==========================================
@@ -152,9 +199,12 @@ class AgentController extends Controller
     public function show($id)
     {
         $agent = Agent::with(['branch.company'])->findOrFail($id);
-        $user = auth()->user();
+        $user = auth('sanctum')->user() ?? request()->user();
+        
         $developerEmails = ['admin@jankivilla.com', 'superadmin@example.com', 'vedprakash@infoera.in'];
-        if (!$user->hasRole(['CEO', 'Director']) && !in_array($user->email ?? '', $developerEmails)) {
+        $hasRole = method_exists($user, 'hasRole') ? $user->hasRole(['CEO', 'Director', 'Admin', 'Super Admin']) : false;
+        
+        if (!$hasRole && !in_array($user?->email, $developerEmails)) {
             if ($agent->branch_id != $user->branch_id && $agent->branch_id !== null) {
                 return response()->json(['status' => 'error', 'message' => 'Unauthorized Scope!'], 403);
             }
@@ -168,14 +218,17 @@ class AgentController extends Controller
     public function update(Request $request, $id)
     {
         $agent = Agent::findOrFail($id);
-        $user = auth()->user();
-        $developerEmails = ['admin@jankivilla.com', 'superadmin@example.com', 'vedprakash@infoera.in'];
+        $user = auth('sanctum')->user() ?? request()->user();
         
-        if (!$user->hasRole(['CEO', 'Director']) && !in_array($user->email ?? '', $developerEmails)) {
+        $developerEmails = ['admin@jankivilla.com', 'superadmin@example.com', 'vedprakash@infoera.in'];
+        $hasRole = method_exists($user, 'hasRole') ? $user->hasRole(['CEO', 'Director', 'Admin', 'Super Admin']) : false;
+        
+        if (!$hasRole && !in_array($user?->email, $developerEmails)) {
             if ($agent->branch_id != $user->branch_id && $agent->branch_id !== null) {
                 return response()->json(['status' => 'error', 'message' => 'Unauthorized Scope!'], 403);
             }
         }
+        
         $data = $request->except(['_token', 'agent_id', '_method', 'page_type']);
 
         if (empty($data['password'])) {
@@ -197,8 +250,54 @@ class AgentController extends Controller
             $data['leaving_remarks'] = null;
         }
 
-        $agent->update($data);
-        return response()->json(['status' => 'success', 'message' => 'Agent updated successfully']);
+        try {
+            DB::beginTransaction();
+
+            $companyIdForLock = $data['company_id'] ?? $agent->company_id;
+            $branchIdForLock = $data['branch_id'] ?? $agent->branch_id;
+
+            $lockedCompany = \App\Models\Company::where('id', $companyIdForLock)->lockForUpdate()->first();
+            $companyCode = $lockedCompany ? $lockedCompany->company_code : 'CMP';
+
+            if (empty($agent->agent_id) || str_contains($agent->agent_id, '/AG/')) {
+
+                if (!empty($branchIdForLock)) {
+                    $branch = \App\Models\Branch::find($branchIdForLock);
+                    $branchCode = $branch->branch_code ?? strtoupper(substr($branch->branch_name, 0, 3));
+                    $prefix = "{$companyCode}-{$branchCode}-Agent/";
+                } else {
+                    $prefix = "{$companyCode}-H/";
+                }
+
+                $maxSeq = 0;
+                $allAgentsIds = Agent::where('company_id', $companyIdForLock)->pluck('agent_id');
+
+                foreach ($allAgentsIds as $aid) {
+                    if ($aid && (str_contains($aid, '-Agent/') || str_contains($aid, '-H/'))) {
+                        $parts = explode('/', $aid);
+                        $seqPart = end($parts);
+                        if (is_numeric($seqPart)) {
+                            $seq = (int)$seqPart;
+                            if ($seq > $maxSeq) {
+                                $maxSeq = $seq;
+                            }
+                        }
+                    }
+                }
+
+                $nextSeq = str_pad($maxSeq + 1, 2, '0', STR_PAD_LEFT);
+                $data['agent_id'] = $prefix . $nextSeq;
+            }
+
+            $agent->update($data);
+
+            DB::commit();
+            return response()->json(['status' => 'success', 'message' => 'Agent updated successfully']);
+
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return response()->json(['status' => 'error', 'message' => $e->getMessage()], 500);
+        }
     }
 
     // ==========================================
@@ -207,10 +306,12 @@ class AgentController extends Controller
     public function destroy($id)
     {
         $agent = Agent::findOrFail($id);
-        $user = auth()->user();
-        $developerEmails = ['admin@jankivilla.com', 'superadmin@example.com', 'vedprakash@infoera.in'];
+        $user = auth('sanctum')->user() ?? request()->user();
         
-        if (!$user->hasRole(['CEO', 'Director']) && !in_array($user->email ?? '', $developerEmails)) {
+        $developerEmails = ['admin@jankivilla.com', 'superadmin@example.com', 'vedprakash@infoera.in'];
+        $hasRole = method_exists($user, 'hasRole') ? $user->hasRole(['CEO', 'Director', 'Admin', 'Super Admin']) : false;
+        
+        if (!$hasRole && !in_array($user?->email, $developerEmails)) {
             if ($agent->branch_id != $user->branch_id && $agent->branch_id !== null) {
                 return response()->json(['status' => 'error', 'message' => 'Unauthorized Scope!'], 403);
             }
@@ -219,15 +320,16 @@ class AgentController extends Controller
         return response()->json(['status' => 'success', 'message' => 'Deleted successfully']);
     }
 
-    // ==========================================
-    // 6. BULK DELETE
-    // ==========================================
+    
     public function bulkDelete(Request $request)
     {
-        $user = auth()->user();
+        $user = auth('sanctum')->user() ?? request()->user();
         $query = Agent::query();
+        
         $developerEmails = ['admin@jankivilla.com', 'superadmin@example.com', 'vedprakash@infoera.in'];
-        if (!$user->hasRole(['CEO', 'Director']) && !in_array($user->email ?? '', $developerEmails)) {
+        $hasRole = method_exists($user, 'hasRole') ? $user->hasRole(['CEO', 'Director', 'Admin', 'Super Admin']) : false;
+        
+        if (!$hasRole && !in_array($user?->email, $developerEmails)) {
             $query->where('branch_id', $user->branch_id);
         }
 
@@ -267,5 +369,36 @@ class AgentController extends Controller
         $agent = Agent::findOrFail($id);
         $agent->update(['agent_status' => 'inactive']);
         return response()->json(['status' => 'success', 'message' => 'Agent Rejected']);
+    }
+
+    // ==========================================
+    // 8. OTHERS
+    // ==========================================
+    public function getActiveAgents() 
+    {
+        $agents = Agent::where('agent_status', 'active')->get(['agent_id', 'full_name']);
+        return response()->json(['status' => 'success', 'data' => $agents]);
+    }
+
+    public function searchDynamic(Request $request)
+    {
+        $companyId = $request->input('company_id');
+        $branchId = $request->input('branch_id');
+        
+        $query = Agent::where('agent_status', 'active');
+        
+        if ($companyId) {
+            $query->where('company_id', $companyId);
+        }
+        
+        if ($branchId) {
+            $query->where('branch_id', $branchId);
+        } elseif ($request->has('branch_id') && empty($branchId)) {
+            $query->whereNull('branch_id');
+        }
+
+        $agents = $query->orderBy('full_name', 'asc')->get(['agent_id', 'full_name']);
+        
+        return response()->json(['status' => 'success', 'data' => $agents]);
     }
 }

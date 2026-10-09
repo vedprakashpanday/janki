@@ -57,41 +57,57 @@ class Task extends Model
         }
 
         $newCount = $this->achieved_count;
+        $module = $this->trackingModule;
 
-        if ($this->trackingModule && $this->trackingModule->task_category_name == 'Interested Customer Tracking') {
-            $memberId = null;
-            
-            if ($this->assignee) { 
-                $memberId = $this->assignee->member_id;
-            }
+        if ($module) {
+            // ==========================================
+            // 1. OLD LOGIC (Sirf Interested Customers ke liye)
+            // ==========================================
+            if ($module->task_category_name == 'Interested Customer Tracking') {
+                $memberId = null;
+                
+                if ($this->assignee) { 
+                    $memberId = $this->assignee->member_id;
+                }
 
-            if ($memberId) {
-                $newCount = \Illuminate\Support\Facades\DB::table('interested_customers')
-                    ->where('assigned_telecaller', $memberId)
-                    ->where('created_at', '>=', $this->created_at)
-                    ->when($this->due_datetime, function($query) {
-                        return $query->where('created_at', '<=', $this->due_datetime);
-                    })
-                    ->count();
+                if ($memberId) {
+                    $newCount = \Illuminate\Support\Facades\DB::table('interested_customers')
+                        ->where('assigned_telecaller', $memberId)
+                        ->where('created_at', '>=', $this->created_at)
+                        ->when($this->due_datetime, function($query) {
+                            return $query->where('created_at', '<=', $this->due_datetime);
+                        })
+                        ->count();
+                }
+            } 
+            // ==========================================
+            // 2. NEW DYNAMIC LOGIC (Visitors, etc. ke liye)
+            // ==========================================
+            else {
+                $matchValue = null;
+                
+                if ($this->assignee) {
+                    // Developer setup ke hisaab se id ya member_id uthayega
+                    $matchValue = ($module->join_column === 'member_id') ? $this->assignee->member_id : $this->assignee->id;
+                }
+
+                if ($matchValue) {
+                    $newCount = \Illuminate\Support\Facades\DB::table($module->target_table)
+                        ->where($module->user_id_column, $matchValue)
+                        ->where($module->date_column, '>=', $this->created_at)
+                        ->when($this->due_datetime, function($query) use ($module) {
+                            return $query->where($module->date_column, '<=', $this->due_datetime);
+                        })
+                        ->count();
+                }
             }
         }
 
-        // 🔥 NAYA: Agar count me farq aaya hai toh Progress Log table me entry daalein
+        // 🔥 SPAM HATAYA GAYA: Sirf Achieved/Completed par log banega 🔥
         if ($newCount != $this->achieved_count) {
-            $difference = $newCount - $this->achieved_count;
-            $diffText = $difference > 0 ? "+{$difference}" : "{$difference}";
-
-            \App\Models\TaskProgressLog::create([
-                'task_id' => $this->id,
-                'actor_type' => $this->assignee_type,
-                'actor_id' => $this->assignee_id,
-                'log_type' => 'progress_update',
-                'message_or_remark' => "System Note: Live Tracking detected {$diffText} new entries. (Total Achieved: {$newCount})",
-                'entries_completed' => $difference
-            ]);
-
             $this->update(['achieved_count' => $newCount]);
             
+            // Sirf tab chat me system note jayega jab Task poora ho jayega
             if ($newCount >= $this->target_count && $this->status !== 'Completed') {
                 $this->update(['status' => 'Completed']);
                 
@@ -100,7 +116,7 @@ class Task extends Model
                     'actor_type' => $this->assignee_type,
                     'actor_id' => $this->assignee_id,
                     'log_type' => 'progress_update',
-                    'message_or_remark' => "System Note: Target of {$this->target_count} achieved! Task Auto-Completed.",
+                    'message_or_remark' => "🎉 System Note: Target of {$this->target_count} achieved! Task Auto-Completed.",
                     'entries_completed' => 0
                 ]);
             } elseif ($newCount > 0 && $this->status === 'Pending') {

@@ -22,22 +22,22 @@ class TaskController extends Controller
         $this->mediaConverter = $mediaConverter;
     }
 
-    public function index(\Illuminate\Http\Request $request)
+   public function index(\Illuminate\Http\Request $request)
     {
         $context = $this->getGlobalContext();
         $user = auth()->user();
         
+        // 🔥 LIVE SYNC: Tasks return karne se theek pehle database live count update karega
+        $this->autoSyncDynamicTasks($user);
+        
         $query = \App\Models\Task::with(['assignee', 'phase', 'progressLogs.actor', 'attachments']);
         
-        // 1. Separation: Staff ya Associate (Default Staff)
         $assigneeType = $request->get('type', 'App\Models\Employee'); 
         $query->where('assignee_type', $assigneeType);
         
-        // 2. Sirf Aaj Ke Tasks (Current Date)
         $today = now()->toDateString();
         $query->whereDate('created_at', $today);
         
-        // 3. Sirf "Active" Staff ya Members ke Tasks
         $query->whereHasMorph('assignee', [$assigneeType], function($q) use ($assigneeType) {
              if ($assigneeType === 'App\Models\Employee') {
                  $q->where('emp_status', 'active');
@@ -46,16 +46,13 @@ class TaskController extends Controller
              }
         });
 
-        // 4. 🔥 THE BYPASS & SECURITY LOGIC 🔥
         if ($context->is_god || $context->role_level === 'ceo') {
-            // God / Developer / CEO: Sab kuch dikhega (Full Bypass)
+            // God / Developer / CEO: Sab kuch dikhega 
         } 
         elseif ($context->is_director) {
-            // Director: Sirf apni company ka dikhega
             $query->where('company_id', $context->company_id);
         } 
         else {
-            // Normal Employee / Assigned Member
             if (in_array('task_view_all', $context->permissions ?? [])) {
                  $query->where('branch_id', $context->branch_id);
             } else {
@@ -66,15 +63,14 @@ class TaskController extends Controller
             }
         }
         
-        // Sort karke return karein
-        $tasks = $query->latest()->get();
+        // 🔥 AUTO-SORT LOGIC: Jo task sabse pehle complete hoga ya jisme latest progress hui hogi wo sabse TOP par aayega
+        $tasks = $query->orderBy('updated_at', 'desc')->get();
         
         return response()->json([
             'status' => 'success', 
             'data' => $tasks
         ]);
     }
-
     private function autoSyncDynamicTasks($user)
     {
         $tasks = Task::where('assignee_type', get_class($user))
@@ -102,19 +98,8 @@ class TaskController extends Controller
                     })
                     ->count();
 
+           // 🔥 Yahan se bhi chat spam hata diya gaya 🔥
                 if ($count != $task->achieved_count) {
-                    $difference = $count - $task->achieved_count;
-                    $diffText = $difference > 0 ? "+{$difference}" : "{$difference}";
-
-                    \App\Models\TaskProgressLog::create([
-                        'task_id' => $task->id,
-                        'actor_type' => $task->assignee_type,
-                        'actor_id' => $task->assignee_id,
-                        'log_type' => 'progress_update',
-                        'message_or_remark' => "System Note: Detected {$diffText} new entries. (Total Achieved: {$count})",
-                        'entries_completed' => $difference
-                    ]);
-
                     $task->achieved_count = $count;
 
                     if ($task->target_count > 0 && $count >= $task->target_count && $task->status !== 'Completed') {
@@ -125,7 +110,7 @@ class TaskController extends Controller
                             'actor_type' => $task->assignee_type,
                             'actor_id' => $task->assignee_id,
                             'log_type' => 'progress_update',
-                            'message_or_remark' => "System Note: Target of {$task->target_count} achieved! Task Auto-Completed.",
+                            'message_or_remark' => "🎉 System Note: Target of {$task->target_count} achieved! Task Auto-Completed.",
                             'entries_completed' => 0
                         ]);
                     } elseif ($count > 0 && $task->status === 'Pending') {
@@ -231,10 +216,12 @@ class TaskController extends Controller
                         'phase_id' => $taskItem['phase_id'] ?? null,
                         'provider_id' => $taskItem['provider_id'] ?? null, 
                         'provider_percent' => $providerCount, 
-                        'target_count' => $targetCount, // Updated Target Count
+                        'target_count' => $targetCount, // Pehle se hoga
+                        'is_strict_my_data' => $taskItem['is_strict_my_data'] ?? 0, // 🔥 NAYA ADD KIYA // Updated Target Count
                         'description' => $request->description,
                         'priority' => $request->priority,
                         'due_datetime' => $request->due_datetime,
+                        'allocation_mode' => $request->allocation_mode ?? 'mixed',
                         'status' => 'Pending',
                     ]);
 
@@ -591,6 +578,8 @@ class TaskController extends Controller
                 'provider_percent' => $request->provider_percent ?? null,
                 'target_count' => $request->target_count ?? 0,
                 'due_datetime' => $request->due_datetime,
+                'allocation_mode' => $request->allocation_mode ?? 'mixed', // Pehle se hoga
+                'is_strict_my_data' => $request->is_strict_my_data ?? 0, // 🔥 NAYA ADD KIYA
             ]);
 
             \App\Models\TaskProgressLog::create([

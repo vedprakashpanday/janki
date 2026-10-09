@@ -11,7 +11,7 @@ class MapEntityApiController extends Controller
     public function index(Request $request)
     {
         $context = $this->getGlobalContext();
-        $query = MapEntity::with(['company', 'branch', 'project', 'phase']);
+        $query = MapEntity::with(['company', 'branch', 'project', 'phase.project']);
 
         if (!$context->is_god) {
             $query->where('company_id', $context->company_id);

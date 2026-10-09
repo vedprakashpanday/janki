@@ -227,12 +227,13 @@ class TelecallingController extends Controller
         // ==========================================================
         // 🔥 STRICT COLUMN SELECTION (SELECT * HATA DIYA) 🔥
         // ==========================================================
-        $query->select(
+       $query->select(
             'telecaller_allocations.id', 'telecaller_allocations.customer_id', 'telecaller_allocations.task_id', 
             'telecaller_allocations.phase_id', 'telecaller_allocations.assignee_id', 'telecaller_allocations.assignee_type', 
             'telecaller_allocations.call_status', 'telecaller_allocations.assigned_status', 'telecaller_allocations.remark', 
             'telecaller_allocations.is_rollover', 'telecaller_allocations.created_at', 'telecaller_allocations.called_at', 
-            'telecaller_allocations.followup_date', 'telecaller_allocations.followup_month', 'telecaller_allocations.followup_time'
+            'telecaller_allocations.followup_date', 'telecaller_allocations.followup_month', 'telecaller_allocations.followup_time',
+            'telecaller_allocations.probability' // 🔥 YE ADD KIYA
         );
 
         $query->with([
@@ -315,37 +316,38 @@ class TelecallingController extends Controller
             
             $isLate = false;
             $lateByMinutes = 0;
-            $callingTime = \Carbon\Carbon::parse($todayStr . ' ' . $request->calling_time);
-            $expectedEndTime = $callingTime->copy()->addMinutes((int)$request->calling_duration)->addMinute();
+            // $callingTime = \Carbon\Carbon::parse($todayStr . ' ' . $request->calling_time);
+            // $expectedEndTime = $callingTime->copy()->addMinutes((int)$request->calling_duration)->addMinute();
             
-            if ($now->greaterThan($expectedEndTime->copy()->addSeconds(20))) {
-                $isLate = true;
-                $lateByMinutes += abs((int) $expectedEndTime->diffInMinutes($now)); 
-            }
+            // if ($now->greaterThan($expectedEndTime->copy()->addSeconds(20))) {
+            //     $isLate = true;
+            //     $lateByMinutes += abs((int) $expectedEndTime->diffInMinutes($now)); 
+            // }
 
-            $lastCall = TelecallerAllocation::where('assignee_id', $allocation->assignee_id)
-                ->where('assignee_type', $allocation->assignee_type)
-                ->whereBetween('called_at', [$startOfDay, $endOfDay]) 
-                ->where('id', '!=', $allocation->id)
-                ->whereNotNull('called_at')
-                ->latest('called_at')
-                ->first();
+            // $lastCall = TelecallerAllocation::where('assignee_id', $allocation->assignee_id)
+            //     ->where('assignee_type', $allocation->assignee_type)
+            //     ->whereBetween('called_at', [$startOfDay, $endOfDay]) 
+            //     ->where('id', '!=', $allocation->id)
+            //     ->whereNotNull('called_at')
+            //     ->latest('called_at')
+            //     ->first();
 
-            if ($lastCall) {
-                $lastCallTime = \Carbon\Carbon::parse($lastCall->called_at);
-                $expectedNextCallTime = $lastCallTime->copy()->addMinute();
-                if ($callingTime->greaterThan($expectedNextCallTime)) {
-                    $isLate = true;
-                    $gapLate = abs((int) $expectedNextCallTime->diffInMinutes($callingTime));
-                    $lateByMinutes += $gapLate;
-                }
-            }
+            // if ($lastCall) {
+            //     $lastCallTime = \Carbon\Carbon::parse($lastCall->called_at);
+            //     $expectedNextCallTime = $lastCallTime->copy()->addMinute();
+            //     if ($callingTime->greaterThan($expectedNextCallTime)) {
+            //         $isLate = true;
+            //         $gapLate = abs((int) $expectedNextCallTime->diffInMinutes($callingTime));
+            //         $lateByMinutes += $gapLate;
+            //     }
+            // }
 
             // 🔥 ONLY UPDATE ALLOCATION TABLE (Ultra Fast)
-            $allocation->update([
+          $allocation->update([
                 'call_status'      => $request->call_status,
                 'interested_for'   => $request->interested_for,
                 'budget'           => $request->budget,
+                'probability'      => $request->probability ?? 0, // 🔥 YE LINE ADD KAREIN
                 'followup_date'    => $request->followup_date,
                 'followup_time'    => $request->followup_time,
                 'followup_month'   => $request->followup_month,
@@ -374,8 +376,8 @@ class TelecallingController extends Controller
                 'user_name'        => $user->name ?? $user->full_name ?? 'Telecaller',
                 'user_member_id'   => $user->member_id ?? $user->id,
                 'user_class'       => get_class($user),
-                'is_late'          => $isLate,
-                'late_by_minutes'  => $lateByMinutes,
+                'is_late'          => false,  // 🔥 NAYA: Sirf Job/Timeline ke liye isko false bhej rahe hain
+                'late_by_minutes'  => 0,
                 'phone'            => $allocation->customer ? $allocation->customer->mobile : 'N/A',
                 'time_formatted'   => \Carbon\Carbon::parse($request->calling_time)->format('h:i A'),
                 'calling_duration' => ceil($totalSeconds / 60),
@@ -598,7 +600,7 @@ class TelecallingController extends Controller
         }
 
         $query->orderByRaw("FIELD(call_status, 'Pending') DESC")->orderBy('created_at', 'desc');
-       $allocations = $query->select('id', 'customer_id', 'task_id', 'phase_id', 'assignee_id', 'assignee_type', 'call_status', 'remark', 'created_at', 'called_at', 'preferred_location')->get(); // 🔥 NAYA ADD KIYA
+       $allocations = $query->select('id', 'customer_id', 'task_id', 'phase_id', 'assignee_id', 'assignee_type', 'call_status', 'remark', 'created_at', 'called_at', 'preferred_location', 'probability')->get(); // 🔥 probability add kiya
 
         return view('employee.print_calling_report', compact('allocations', 'company', 'branch'));
     }
@@ -614,7 +616,7 @@ class TelecallingController extends Controller
         $query = \App\Models\TelecallerAllocation::select(
             'id', 'customer_id', 'assignee_id', 'assignee_type', 
             'call_status', 'assigned_status', 'remark', 
-            'created_at', 'called_at', 'is_rollover', 'calling_duration', 'is_late', 'calling_time', 'preferred_location'
+            'created_at', 'called_at', 'is_rollover', 'calling_duration', 'is_late', 'calling_time', 'preferred_location', 'probability' // 🔥 YE ADD KIYA
         )
         ->with(['customer:id,cust_name,mobile,refer_by,address,preferred_location']) // 🔥 address add kiya
         ->where('assignee_id', $empId)
@@ -811,7 +813,7 @@ class TelecallingController extends Controller
                     ];
                 }
 
-                // Har completed call ki details table ke liye
+               // Har completed call ki details table ke liye
                 if ($alloc->customer) {
                     $durSecs = (int) $alloc->calling_duration;
                     $durMins = floor($durSecs / 60);
@@ -819,12 +821,14 @@ class TelecallingController extends Controller
                     $durStr = ($durMins > 0 ? "{$durMins}m " : "") . "{$remSecs}s";
 
                     $completedCalls[] = [
-                        'name' => $alloc->customer->cust_name,
-                        'refer_by' => $alloc->customer->refer_by ?? 'N/A',
-                        'call_status' => $status,
-                        'calling_time' => $alloc->calling_time ? date('h:i A', strtotime($alloc->calling_time)) : 'N/A',
+                        'name'          => $alloc->customer->cust_name,
+                        'mobile'        => $alloc->customer->mobile ?? 'N/A', // 🔥 Naya add kiya
+                        'refer_by'      => $alloc->customer->refer_by ?? 'N/A',
+                        'call_status'   => $status,
+                        'calling_time'  => $alloc->calling_time ? date('h:i A', strtotime($alloc->calling_time)) : 'N/A',
                         'call_duration' => $durStr ?: '0s',
-                        'remark' => $alloc->remark ?? '-'
+                        'remark'        => $alloc->remark ?? '-',
+                        'probability'   => $alloc->probability ?? 0 // 🔥 Naya add kiya
                     ];
                 }
             }

@@ -34,6 +34,7 @@
                         <tr>
                             <th width="5%"><input type="checkbox" id="selectAll"></th>
                             <th>Unit Number</th>
+                            <th>Company Name</th>
                             <th>Project & Phase</th>
                             <th>Category / Area</th>
                             <th>Additional Charges</th>
@@ -889,6 +890,12 @@
                         render: data => `<span class="fw-bold text-primary">${data}</span>`
                     },
                     {
+                        data: 'company',
+                        render: function(data) {
+                            return data ? `<span class="fw-bold"><i class="fas fa-building me-1 text-muted"></i> ${data.company_name}</span>` : 'N/A';
+                        }
+                    },
+                    {
                         data: 'project',
                         render: function(data, type, row) {
                             let p = data ? data.project_name : 'N/A';
@@ -989,7 +996,9 @@
                             `<button type="button" class="btn btn-sm btn-info me-1 text-white" onclick="editRow(this)" data-row="${rowDataStr}"><i class="fas fa-edit"></i></button>`;
 
                         mobileHtml +=
-                            `<div class="card shadow-sm border-0 mb-3"><div class="card-body"><div class="d-flex justify-content-between align-items-start mb-2"><div class="d-flex align-items-center gap-2"><input type="checkbox" class="mobile-row-checkbox form-check-input mt-0" value="${row.id}" style="width: 1.2rem; height: 1.2rem;"><h6 class="mb-0 fw-bold text-primary">${row.unit_number}</h6></div><span class="badge ${row.status === 'active' ? 'bg-success' : 'bg-warning'}">${row.status.toUpperCase()}</span></div><div class="text-muted small mb-3"><i class="fas fa-building me-1 text-info"></i> Project: ${projStr} (${phaseStr})<br><i class="fas fa-list me-1"></i> ${catName} | Area: ${areaStr}<br><i class="fas fa-layer-group me-1"></i> ${chargeTags}<br><i class="fas fa-map me-1"></i> E:${row.boundaries?.east||'-'} W:${row.boundaries?.west||'-'} N:${row.boundaries?.north||'-'} S:${row.boundaries?.south||'-'}</div><div class="d-flex justify-content-end border-top pt-2">${buttons}</div></div></div>`;
+                            `<div class="card shadow-sm border-0 mb-3"><div class="card-body"><div class="d-flex justify-content-between align-items-start mb-2"><div class="d-flex align-items-center gap-2"><input type="checkbox" class="mobile-row-checkbox form-check-input mt-0" value="${row.id}" style="width: 1.2rem; height: 1.2rem;"><h6 class="mb-0 fw-bold text-primary">${row.unit_number}</h6></div><span class="badge ${row.status === 'active' ? 'bg-success' : 'bg-warning'}">${row.status.toUpperCase()}</span></div><div class="text-muted small mb-3">
+    <i class="fas fa-building me-1 text-secondary"></i> ${row.company ? row.company.company_name : 'N/A'}<br>
+    <i class="fas fa-building me-1 text-info"></i> Project: ${projStr} (${phaseStr})<br><i class="fas fa-list me-1"></i> ${catName} | Area: ${areaStr}<br><i class="fas fa-layer-group me-1"></i> ${chargeTags}<br><i class="fas fa-map me-1"></i> E:${row.boundaries?.east||'-'} W:${row.boundaries?.west||'-'} N:${row.boundaries?.north||'-'} S:${row.boundaries?.south||'-'}</div><div class="d-flex justify-content-end border-top pt-2">${buttons}</div></div></div>`;
                     });
                     $('#mobileCardsContainer').html(mobileHtml);
                     if (typeof window.applyPermissions === 'function') window.applyPermissions();
@@ -1003,18 +1012,32 @@
                 if (id) loadBranches([id]);
             });
 
-            $('#branch_id').on('change', function() {
-                let bId = $(this).val() || '';
-                $('#project_id, #phase_id, #property_type_id, #property_category_id, #property_area_id, #charge_ids, #entity_type')
+           $('#branch_id').on('change', function() {
+                let bId = $(this).val() || '';$('#project_id, #phase_id, #property_type_id, #property_category_id, #property_area_id, #charge_ids, #entity_type')
                     .empty().trigger('change');
+                
                 if (bId !== '') {
-                    // 👈 FIX: 'HO_1' ko 'null' me convert karke backend bhejo
-                    let apiParam = bId.startsWith('HO_') ? 'null' : bId;
-                    $.get(`/api/v1/projects/get-by-branch/${apiParam}`, function(res) {
-                        let o = '<option value="">Select Project</option>';
-                        res.data.forEach(p => o +=
-                            `<option value="${p.id}">${p.project_name}</option>`);
-                        $('#project_id').html(o);
+                    let apiParam = '';
+                    let compId = '';
+                    
+                    if (bId.startsWith('HO_')) {
+                        apiParam = 'null';
+                        compId = bId.split('_')[1];
+                    } else {
+                        apiParam = bId;
+                        compId = $('#company_id').val();
+                    }
+
+                    $.ajax({
+                        url: `/api/v1/projects/get-by-branch/${apiParam}`,
+                        type: 'GET',
+                        // 👇 Ab company_id specifically bhej rahe hain
+                        data: compId ? { company_id: compId } : {},
+                        success: function(res) {
+                            let o = '<option value="">Select Project</option>';
+                            res.data.forEach(p => o += `<option value="${p.id}">${p.project_name}</option>`);
+                            $('#project_id').html(o);
+                        }
                     });
                 }
             });
@@ -2714,23 +2737,27 @@
                         }
                     });
 
-                    $('#swal_branch_id').on('change', function() {
+                   $('#swal_branch_id').on('change', function() {
                         let bId = $(this).val();
-                        $('#swal_project_id, #swal_phase_id').html(
-                            '<option value="">Select</option>');
+                        let cId = $('#swal_company_id').val(); // 👈 Company ID nikal rahe hain
+                        $('#swal_project_id, #swal_phase_id').html('<option value="">Select</option>');
                         if (bId !== '') {
-                            $.get(`/api/v1/projects/get-by-branch/${bId}`, function(res) {
-                                let oP = '<option value="">Select Project</option>';
-                                res.data.forEach(p => oP +=
-                                    `<option value="${p.id}">${p.project_name}</option>`
-                                    );
-                                $('#swal_project_id').html(oP);
+                            $.ajax({
+                                url: `/api/v1/projects/get-by-branch/${bId}`,
+                                type: 'GET',
+                                data: cId ? { company_id: cId } : {}, // 👇 Company filter pass kiya
+                                success: function(res) {
+                                    let oP = '<option value="">Select Project</option>';
+                                    res.data.forEach(p => oP += `<option value="${p.id}">${p.project_name}</option>`);
+                                    $('#swal_project_id').html(oP);
+                                }
                             });
                         }
                     });
 
                     $('#swal_project_id').on('change', function() {
                         let pId = $(this).val();
+                        let cId = $('#swal_company_id').val(); // 👈 Company ID nikal rahe hain
                         $('#swal_phase_id').html('<option value="">Select Phase</option>');
                         if (pId) {
                             $.get(`/api/v1/phases/get-by-project/${pId}`, function(res) {

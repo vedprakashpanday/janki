@@ -274,8 +274,11 @@
 
 
             // Dependent Dropdown for Projects
+// Dependent Dropdown for Projects
 $('#branch_id').on('change', function() {
     let branchId = $(this).val();
+    // 1. Company ID fetch karein
+    let companyId = $('#company_id').val(); 
     let projectSelect = $('#project_id');
 
     projectSelect.empty().append('<option value="">Loading Projects...</option>');
@@ -285,6 +288,8 @@ $('#branch_id').on('change', function() {
     $.ajax({
         url: '/api/v1/projects/get-by-branch/' + apiParam,
         type: 'GET',
+        // 2. Data parameter mein company_id bhejein
+        data: { company_id: companyId }, 
         success: function(res) {
             projectSelect.empty().append('<option value="">Select Project</option>');
             if (res.success && res.data.length > 0) {

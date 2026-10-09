@@ -244,108 +244,108 @@ class AuthController extends Controller
         ]);
 
         // 🔥 1. Strict Location Check
-    if (empty($request->latitude) || empty($request->longitude) || $request->latitude == 'Location Denied') {
-        return response()->json(['status' => 'error', 'message' => 'Punch In ke liye Location permission ON hona zaroori hai!'], 422);
-    }
+                if (empty($request->latitude) || empty($request->longitude) || $request->latitude == 'Location Denied') {
+                    return response()->json(['status' => 'error', 'message' => 'Punch In ke liye Location permission ON hona zaroori hai!'], 422);
+                }
 
-        $login = EmployeeLogin::where('panel_id', $request->panel_id)->first();
-        if (!$login) {
-            return response()->json(['status' => 'error', 'message' => 'User not found or invalid device panel.'], 404);
-        }
+                    $login = EmployeeLogin::where('panel_id', $request->panel_id)->first();
+                    if (!$login) {
+                        return response()->json(['status' => 'error', 'message' => 'User not found or invalid device panel.'], 404);
+                    }
 
-        $user = $request->user();
-        $today = Carbon::now()->format('Y-m-d');
-        $systemTime = Carbon::now();
+                    $user = $request->user();
+                    $today = Carbon::now()->format('Y-m-d');
+                    $systemTime = Carbon::now();
 
-        $timeWindow = AttendanceTimeWindow::where('company_id', $user->company_id)
-            ->where(function ($q) use ($user) {
-                if ($user->branch_id) $q->where('branch_id', $user->branch_id)->orWhereNull('branch_id');
-                else $q->whereNull('branch_id');
-            })
-            ->where('status', 'active')
-            ->orderBy('branch_id', 'desc')
-            ->first();
+                    $timeWindow = AttendanceTimeWindow::where('company_id', $user->company_id)
+                        ->where(function ($q) use ($user) {
+                            if ($user->branch_id) $q->where('branch_id', $user->branch_id)->orWhereNull('branch_id');
+                            else $q->whereNull('branch_id');
+                        })
+                        ->where('status', 'active')
+                        ->orderBy('branch_id', 'desc')
+                        ->first();
 
-        $claimedTimeStr = $request->claimed_time ?? $systemTime->format('H:i:s');
-        $claimedTime = Carbon::parse($today . ' ' . $claimedTimeStr);
+                    $claimedTimeStr = $request->claimed_time ?? $systemTime->format('H:i:s');
+                    $claimedTime = Carbon::parse($today . ' ' . $claimedTimeStr);
 
-        $diffInMinutes = $systemTime->diffInMinutes($claimedTime);
-        $needsProof = $diffInMinutes > 5;
+                    $diffInMinutes = $systemTime->diffInMinutes($claimedTime);
+                    $needsProof = $diffInMinutes > 5;
 
-        if ($needsProof && (!$request->has('reason') || !$request->hasFile('proof_images'))) {
-            return response()->json(['status' => 'error', 'message' => 'Time discrepancy detected! Proof Images and Reason are strictly required.'], 422);
-        }
+                    if ($needsProof && (!$request->has('reason') || !$request->hasFile('proof_images'))) {
+                        return response()->json(['status' => 'error', 'message' => 'Time discrepancy detected! Proof Images and Reason are strictly required.'], 422);
+                    }
 
-        $isLate = false;
-        if ($timeWindow) {
-            $lateLimit = !empty($timeWindow->late_time) ? Carbon::parse($today . ' ' . $timeWindow->late_time) : Carbon::parse($today . ' ' . $timeWindow->login_start)->addMinutes(60);
-            $isLate = $claimedTime->greaterThan($lateLimit);
-        }
+                    $isLate = false;
+                    if ($timeWindow) {
+                        $lateLimit = !empty($timeWindow->late_time) ? Carbon::parse($today . ' ' . $timeWindow->late_time) : Carbon::parse($today . ' ' . $timeWindow->login_start)->addMinutes(60);
+                        $isLate = $claimedTime->greaterThan($lateLimit);
+                    }
 
-        $proofPaths = [];
-        if ($request->hasFile('proof_images')) {
-            foreach ($request->file('proof_images') as $file) {
-                $media = $mediaConverter->uploadAndConvert($file);
-                if ($media) $proofPaths[] = $media->file_path;
-            }
-        }
+                    $proofPaths = [];
+                    if ($request->hasFile('proof_images')) {
+                        foreach ($request->file('proof_images') as $file) {
+                            $media = $mediaConverter->uploadAndConvert($file);
+                            if ($media) $proofPaths[] = $media->file_path;
+                        }
+                    }
 
-        $employeeId = $login->employee->id ?? 0;
-        $activeLeave = null;
-        if ($employeeId) {
-            $activeLeave = LeaveApplication::where('user_id', $employeeId)
-                ->where('status', 'approved')
-                ->where('application_type', '!=', 'Short Leave')
-                ->where(function ($q) use ($today) {
-                    $q->where(function ($subQ) use ($today) {
-                        $subQ->where('is_custom_date', 0)
-                            ->whereNotNull('approved_start_datetime')
-                            ->where('approved_start_datetime', '<=', $today . ' 23:59:59')
-                            ->where('approved_end_datetime', '>=', $today . ' 00:00:00');
-                    })->orWhere(function ($subQ) use ($today) {
-                        $subQ->where('is_custom_date', 1)
-                            ->whereNotNull('approved_custom_dates')
-                            ->whereJsonContains('approved_custom_dates', $today);
-                    });
-                })
-                ->first();
-        }
+                    $employeeId = $login->employee->id ?? 0;
+                    $activeLeave = null;
+                    if ($employeeId) {
+                        $activeLeave = LeaveApplication::where('user_id', $employeeId)
+                            ->where('status', 'approved')
+                            ->where('application_type', '!=', 'Short Leave')
+                            ->where(function ($q) use ($today) {
+                                $q->where(function ($subQ) use ($today) {
+                                    $subQ->where('is_custom_date', 0)
+                                        ->whereNotNull('approved_start_datetime')
+                                        ->where('approved_start_datetime', '<=', $today . ' 23:59:59')
+                                        ->where('approved_end_datetime', '>=', $today . ' 00:00:00');
+                                })->orWhere(function ($subQ) use ($today) {
+                                    $subQ->where('is_custom_date', 1)
+                                        ->whereNotNull('approved_custom_dates')
+                                        ->whereJsonContains('approved_custom_dates', $today);
+                                });
+                            })
+                            ->first();
+                    }
 
-        $verificationStatus = (count($proofPaths) > 0 || $request->reason) ? 'pending' : 'none';
-        $finalReason = $request->reason;
+                    $verificationStatus = (count($proofPaths) > 0 || $request->reason) ? 'pending' : 'none';
+                    $finalReason = $request->reason;
 
-        if ($activeLeave) {
-            $verificationStatus = 'pending';
-            $alertMsg = "⚠️ SYSTEM ALERT: Punch attempted during an active Approved Leave.";
-            $finalReason = $finalReason ? $alertMsg . " | Employee Note: " . $finalReason : $alertMsg;
-        }
+                    if ($activeLeave) {
+                        $verificationStatus = 'pending';
+                        $alertMsg = "⚠️ SYSTEM ALERT: Punch attempted during an active Approved Leave.";
+                        $finalReason = $finalReason ? $alertMsg . " | Employee Note: " . $finalReason : $alertMsg;
+                    }
 
-        $attendance = Attendance::where('user_id', $login->user_id)->where('date', $today)->first();
+                    $attendance = Attendance::where('user_id', $login->user_id)->where('date', $today)->first();
 
-        $newSession = ['in' => $claimedTimeStr, 'out' => null, 'lat' => $request->latitude ?? null, 'lng' => $request->longitude ?? null];
+                    $newSession = ['in' => $claimedTimeStr, 'out' => null, 'lat' => $request->latitude ?? null, 'lng' => $request->longitude ?? null];
 
-        if (!$attendance) {
-            Attendance::create([
-                'user_id' => $login->user_id,
-                'date' => $today,
-                'present' => 1,
-                'login_time' => $claimedTimeStr,
-                'latitude' => $request->latitude,
-                'longitude' => $request->longitude,
-                'remarks' => 'Manual Punch via Dashboard',
-                'session_logs' => json_encode([$newSession]),
-                'is_late_punch' => $isLate,
-                'punch_reason' => $finalReason,
-                'punch_proof_images' => count($proofPaths) > 0 ? $proofPaths : null,
-                'hr_verification_status' => $verificationStatus
-            ]);
-        } else {
-            $logs = $attendance->session_logs ? json_decode($attendance->session_logs, true) : [];
-            $logs[] = $newSession;
-            $attendance->update(['session_logs' => json_encode($logs)]);
-        }
+                    if (!$attendance) {
+                        Attendance::create([
+                            'user_id' => $login->user_id,
+                            'date' => $today,
+                            'present' => 1,
+                            'login_time' => $claimedTimeStr,
+                            'latitude' => $request->latitude,
+                            'longitude' => $request->longitude,
+                            'remarks' => 'Manual Punch via Dashboard',
+                            'session_logs' => json_encode([$newSession]),
+                            'is_late_punch' => $isLate,
+                            'punch_reason' => $finalReason,
+                            'punch_proof_images' => count($proofPaths) > 0 ? $proofPaths : null,
+                            'hr_verification_status' => $verificationStatus
+                        ]);
+                    } else {
+                        $logs = $attendance->session_logs ? json_decode($attendance->session_logs, true) : [];
+                        $logs[] = $newSession;
+                        $attendance->update(['session_logs' => json_encode($logs)]);
+                    }
 
-        return response()->json(['status' => 'success', 'message' => $verificationStatus === 'pending' ? 'Punch Recorded. Sent to HR for Validation!' : 'Attendance Marked Successfully!']);
+                    return response()->json(['status' => 'success', 'message' => $verificationStatus === 'pending' ? 'Punch Recorded. Sent to HR for Validation!' : 'Attendance Marked Successfully!']);
     }
 
   public function logout(Request $request)
@@ -375,9 +375,28 @@ class AuthController extends Controller
                     $logs[$lastIndex]['out_lng'] = $request->longitude;
                 }
             }
+            // 🔥 NAYA: Mark early off availed so it stays valid even if canceled later
+            $emp = Employee::where('member_id', $login->user_id)->first();
+            $remarks = $attendance->remarks;
+            
+            if ($emp) {
+                $isEarlyOffActive = \Illuminate\Support\Facades\DB::table('early_duty_offs')
+                    ->where('date', $today)
+                    ->where('company_id', $emp->company_id)
+                    ->where(function($query) use ($emp) {
+                        $query->where('branch_id', $emp->branch_id)
+                              ->orWhereNull('branch_id');
+                    })->exists();
+
+                if ($isEarlyOffActive && !$isAutoLogout && strpos($remarks ?? '', '(Availed Early Off)') === false) {
+                    $remarks = $remarks ? $remarks . ' | (Availed Early Off)' : '(Availed Early Off)';
+                }
+            }
+
             $attendance->update([
                 'session_logs' => json_encode($logs),
-                'logout_time' => !$isAutoLogout ? $currentTime : $attendance->logout_time
+                'logout_time' => !$isAutoLogout ? $currentTime : $attendance->logout_time,
+                'remarks' => $remarks
             ]);
         } else {
             // 🔥 2. BUG FIX: Agar Punch In miss hua tha, toh naya record create karo (Half Day banega)
@@ -399,6 +418,22 @@ class AuthController extends Controller
     }
     return response()->json(['status' => 'success', 'message' => 'Punched Out Successfully!']);
 }
+
+public function checkEarlyOffStatus(Request $request)
+    {
+        $user = $request->user();
+        $todayStr = date('Y-m-d');
+        
+        $isEarlyOffToday = \Illuminate\Support\Facades\DB::table('early_duty_offs')
+            ->where('date', $todayStr)
+            ->where('company_id', $user->company_id)
+            ->where(function($query) use ($user) {
+                $query->where('branch_id', $user->branch_id)
+                      ->orWhereNull('branch_id');
+            })->exists();
+
+        return response()->json(['status' => 'success', 'is_early_off' => $isEarlyOffToday]);
+    }
 
     public function me(Request $request)
     {
@@ -639,13 +674,8 @@ class AuthController extends Controller
             $status = 'n_a';
             $remark = 'Before Joining';
         } elseif ($onLeave) {
-            if ($leaveType === 'SL' && !$isFuture && $dateStr < $todayDate) {
-                $status = 'absent';
-                $remark = 'Absent (No punch on Short Leave day)';
-            } else {
-                $status = $leaveType === 'SL' ? 'sl' : 'leave';
-                $remark = $leaveType === 'SL' ? 'Approved Short Leave' : 'Approved Leave';
-            }
+            $status = $leaveType === 'SL' ? 'sl' : 'leave';
+            $remark = $leaveType === 'SL' ? 'Approved Short Leave' : 'Approved Leave';
         } elseif ($corrections->has($dateStr)) {
             $corr = $corrections->get($dateStr);
             $statusMap = ['P' => 'present', 'A' => 'absent', 'HD' => 'half_day', 'L' => 'leave', 'SL' => 'sl', 'WO' => 'off', 'HO' => 'holiday', 'LT' => 'lt'];
@@ -688,15 +718,22 @@ class AuthController extends Controller
                         $remark = 'Present In-Office (Active)';
                     }
                 } else {
-                    $status = 'half_day';
-                    $remark = 'Missed Punch-Out';
+                    if ($onLeave && $leaveType === 'SL') {
+                        $status = 'sl';
+                        $remark = 'Short Leave (Missed Punch-Out)';
+                    } else {
+                        $status = 'half_day';
+                        $remark = 'Missed Punch-Out';
+                    }
                 }
             } elseif (empty($att->login_time) && !empty($att->logout_time)) {
-                $status = 'half_day';
-                $remark = 'Missed Punch-In';
-            } elseif (empty($att->login_time) && empty($att->logout_time)) {
-                $status = 'absent';
-                $remark = 'Did not punch In/Out';
+                if ($onLeave && $leaveType === 'SL') {
+                    $status = 'sl';
+                    $remark = 'Short Leave (Missed Punch-In)';
+                } else {
+                    $status = 'half_day';
+                    $remark = 'Missed Punch-In';
+                }
             } else {
                 $isLateToday = false;
                 if ($timeWindow) {
@@ -727,8 +764,10 @@ class AuthController extends Controller
                 $m = $workedMins % 60;
                 $workedHoursStr = "{$h}h {$m}m";
 
-                // Early Duty Off Bypass Logic
-                if ($isEarlyOff) {
+               // Early Duty Off Bypass Logic
+                $availedEarlyOff = ($att && strpos($att->remarks ?? '', '(Availed Early Off)') !== false);
+
+                if ($isEarlyOff || $availedEarlyOff) {
                     $isShortHours = false;
                     $remarkExtra = ' (Early Duty Off)';
                 } else {
@@ -784,7 +823,7 @@ class AuthController extends Controller
 
         // Strict Punch-Out Time Limit & Early Off Button State
         $canPunchOut = true;
-        if ($dateStr === $todayDate && $timeWindow && !$isEarlyOff) {
+        if ($dateStr === $todayDate && $timeWindow) {
             $logoutEndLimit = Carbon::parse($dateStr . ' ' . $timeWindow->logout_end);
             $tempAttToday = $attendances->get($dateStr);
             if (Carbon::now()->gt($logoutEndLimit) && $tempAttToday && empty($tempAttToday->logout_time)) {

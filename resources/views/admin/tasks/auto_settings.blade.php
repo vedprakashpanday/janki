@@ -248,15 +248,39 @@
                                 <input type="number" name="daily_target_count" class="form-control shadow-none"
                                     value="0" min="0">
                             </div>
-                  <div class="col-md-3 target-fields d-none mt-2">
-    <label class="form-label small fw-bold text-muted">Lead Provider & Count</label>
-    <div class="input-group input-group-sm">
-        <select name="provider_id" id="providerSelect" class="form-select shadow-none border-primary">
-            <option value="">-- Mixed Data --</option>
-        </select>
-        <input type="number" name="provider_percent" class="form-control border-primary shadow-none" value="50" min="0" style="max-width: 65px;" title="Provider Lead Count">
+                              <!-- REPLACE EXISTING PROVIDER COLUMN WITH THIS -->
+                                <div class="col-md-3 target-fields d-none mt-2">
+                                    <label class="form-label small fw-bold text-muted">Lead Provider & Max Count</label>
+                                    <div class="input-group input-group-sm">
+                                        <select name="provider_id" id="providerSelect" class="form-select shadow-none border-primary task-provider-dropdown">
+                                            <option value="">-- Mixed Data --</option>
+                                        </select>
+                                        <!-- Naya: "Max Count" placeholder ke sath aur min="0" -->
+                                        <input type="number" name="provider_percent" class="form-control border-primary shadow-none" value="50" min="0" style="max-width: 65px;" title="Max Lead Count from this Provider">
+                                    </div>
+                                </div>
+
+                                <!-- NAYA: Strict My Data Checkbox -->
+<div class="col-md-12 target-fields d-none mt-2">
+    <div class="form-check form-switch bg-warning bg-opacity-10 p-2 rounded border border-warning d-inline-block">
+        <input class="form-check-input ms-0 me-2" type="checkbox" name="is_strict_my_data" id="strictMyDataCheck" value="1">
+        <label class="form-check-label small fw-bold text-dark" for="strictMyDataCheck" style="cursor: pointer;">
+            <i class="fas fa-lock text-warning"></i> Strict My Data Only (Assign explicitly mapped data)
+        </label>
     </div>
 </div>
+
+                                <!-- NAYA: Allocation Mode Dropdown (Ise theek iske baad add karein) -->
+                                <div class="col-md-3 target-fields d-none mt-2">
+                                    <label class="form-label small fw-bold text-dark"><i class="fas fa-random text-primary me-1"></i> Allocation Mode</label>
+                                    <select name="allocation_mode" class="form-select form-select-sm border-primary shadow-none">
+                                        <option value="mixed">🔀 Mixed (All Data)</option>
+                                        <option value="fresh_only">🌱 Fresh & Rollovers Only</option>
+                                        <option value="priority_only">🔥 Priority / Follow-ups Only</option>
+                                    </select>
+                                </div>
+
+
                             <div class="col-md-12 target-fields d-none mt-2">
                                 <div class="form-check form-switch">
                                     <input class="form-check-input" type="checkbox" name="carry_forward_pending"
@@ -348,15 +372,38 @@
                                 <input type="number" name="daily_target_count" id="editTargetCount"
                                     class="form-control shadow-none" min="0">
                             </div>
-<div class="col-md-3 edit-target-fields d-none mt-2">
-    <label class="form-label small fw-bold text-muted">Lead Provider & Count</label>
-    <div class="input-group input-group-sm">
-        <select name="provider_id" id="editProviderSelect" class="form-select shadow-none border-warning task-provider-dropdown">
-            <option value="">Loading providers...</option>
-        </select>
-        <input type="number" name="provider_percent" id="editProviderPercent" class="form-control shadow-none border-warning" value="50" min="0" style="max-width: 65px;">
+                            <!-- REPLACE EXISTING EDIT PROVIDER COLUMN WITH THIS -->
+                                <div class="col-md-3 edit-target-fields d-none mt-2">
+                                    <label class="form-label small fw-bold text-muted">Lead Provider & Max Count</label>
+                                    <div class="input-group input-group-sm">
+                                        <select name="provider_id" id="editProviderSelect" class="form-select shadow-none border-warning task-provider-dropdown">
+                                            <option value="">Loading providers...</option>
+                                        </select>
+                                        <input type="number" name="provider_percent" id="editProviderPercent" class="form-control shadow-none border-warning" value="50" min="0" style="max-width: 65px;" title="Max Lead Count">
+                                    </div>
+                                </div>
+
+                                <!-- NAYA: Edit form me Allocation Mode Dropdown add karein -->
+                                <div class="col-md-3 edit-target-fields d-none mt-2">
+                                    <label class="form-label small fw-bold text-dark"><i class="fas fa-random text-primary me-1"></i> Allocation Mode</label>
+                                    <select name="allocation_mode" id="editAllocationMode" class="form-select form-select-sm border-warning shadow-none">
+                                        <option value="mixed">🔀 Mixed (All Data)</option>
+                                        <option value="fresh_only">🌱 Fresh & Rollovers Only</option>
+                                        <option value="priority_only">🔥 Priority / Follow-ups Only</option>
+                                    </select>
+                                </div>
+
+                                <!-- NAYA: Edit Strict My Data Checkbox -->
+<div class="col-md-12 edit-target-fields d-none mt-2">
+    <div class="form-check form-switch bg-warning bg-opacity-10 p-2 rounded border border-warning d-inline-block">
+        <input class="form-check-input ms-0 me-2" type="checkbox" name="is_strict_my_data" id="editStrictMyDataCheck" value="1">
+        <label class="form-check-label small fw-bold text-dark" for="editStrictMyDataCheck" style="cursor: pointer;">
+            <i class="fas fa-lock text-warning"></i> Strict My Data Only
+        </label>
     </div>
 </div>
+
+
                             <div class="col-md-12 edit-target-fields d-none">
                                 <div class="form-check form-switch">
                                     <input class="form-check-input" type="checkbox" name="carry_forward_pending"
@@ -857,12 +904,16 @@ function loadUsers() {
 
                     if (isTarget) {
                         $('#editTrackingModule').val(d.tracking_module_id);
-                       $('#editPhaseSelect').val(d.phase_id);
+                        $('#editPhaseSelect').val(d.phase_id);
                         $('#editTargetCount').val(d.daily_target_count);
                         $('#editCarryForward').prop('checked', d.carry_forward_pending);
                         
                         $('#editProviderSelect').val(d.provider_id || '');
-                        $('#editProviderPercent').val(d.provider_percent || 50); // 🔥 YAHAN ADD KAREIN
+                        $('#editProviderPercent').val(d.provider_percent || 0); // Isko update karein!
+                        
+                        // 🔥 YAHAN ADD KAREIN: Mode Data Binding
+                        $('#editAllocationMode').val(d.allocation_mode || 'mixed');
+                        $('#editStrictMyDataCheck').prop('checked', d.is_strict_my_data == 1);
                     }
                     $('#editRuleModal').modal('show');
                 }).always(function() {

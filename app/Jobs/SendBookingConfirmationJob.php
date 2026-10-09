@@ -9,36 +9,63 @@ use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Mail;
 use App\Models\Booking;
+use Barryvdh\DomPDF\Facade\Pdf; 
 
-class SendBookingConfirmationJob implements ShouldQueue
+
+
+    class SendBookingConfirmationJob implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
     protected $bookingId;
+    protected $isUpdate;
 
-    public function __construct($bookingId)
+    public function __construct($bookingId, $isUpdate = false)
     {
         $this->bookingId = $bookingId;
+        $this->isUpdate = $isUpdate;
     }
 
-    public function handle()
-{
-    $booking = \App\Models\Booking::with(['customer', 'company'])->find($this->bookingId);
-    if (!$booking) return;
+   public function handle()
+    {
+        $booking = Booking::with(['customer', 'company', 'branch', 'phase', 'project', 'bookingUnits.propertyUnit', 'emiPlan'])->find($this->bookingId);
+        if (!$booking) return;
 
-    $customerEmail = $booking->customer->customer_email;
-    $ceoEmail = 'ved526543@gmail.com'; // Ise apne actual CEO email se replace karein
+        $adminEmail = 'ved526543@gmail.com'; // Admin/CEO email
 
-    $text = "Dear {$booking->customer->customer_name},\nYour booking ({$booking->booking_number}) with {$booking->company->company_name} is confirmed. Net Payable: Rs. {$booking->net_payable}.\n\nRegards,\nManagement";
-
-    \Illuminate\Support\Facades\Mail::raw($text, function ($message) use ($customerEmail, $ceoEmail, $booking) {
-        if (!empty($customerEmail)) {
-            $message->to($customerEmail)->cc($ceoEmail);
-        } else {
-            // Customer ka email nahi hai toh seedha CEO ko 'To' me bhejein
-            $message->to($ceoEmail);
+        // 🔥 NAYA FIX: Saare Customers (Primary + Co-Applicants) ki list banana 🔥
+        $allCustomerIds = [$booking->customer_id];
+        if (!empty($booking->co_applicant_ids)) {
+            $coAppIds = is_string($booking->co_applicant_ids) ? json_decode($booking->co_applicant_ids, true) : $booking->co_applicant_ids;
+            if (is_array($coAppIds)) {
+                $allCustomerIds = array_merge($allCustomerIds, $coAppIds);
+            }
         }
-        $message->subject('Booking Confirmation - ' . $booking->booking_number);
-    });
-}
+        
+        $allCustomers = \App\Models\Customer::whereIn('id', $allCustomerIds)->get();
+
+        // 🟢 PDF Generate karna DOMPDF se 🟢
+        $pdf = Pdf::loadView('pdfs.booking_receipt', compact('booking'));
+        $pdfContent = $pdf->output();
+
+        // 🟢 Mailable Object 🟢
+        $mailable = new \App\Mail\BookingConfirmationMail($booking, $pdfContent, $this->isUpdate);
+
+        $sentToAtLeastOne = false;
+
+        // 🔥 Saare customers ko alag-alag loop me bhejenge aur admin ko har baar CC jayega 🔥
+        foreach ($allCustomers as $cust) {
+            $customerEmail = $cust->customer_email;
+            if (!empty($customerEmail)) {
+                Mail::to($customerEmail)->cc($adminEmail)->send($mailable);
+                $sentToAtLeastOne = true;
+            }
+        }
+
+        // Agar kisi bhi customer ka email id nahi hai, toh kam se kam ek baar admin ko bhej do
+        if (!$sentToAtLeastOne) {
+            Mail::to($adminEmail)->send($mailable);
+        }
+    }
+
 }

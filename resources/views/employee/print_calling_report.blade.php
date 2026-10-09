@@ -152,12 +152,13 @@
                     <th style="width: 12%;">Telecaller</th>
                     <th style="width: 11%;">Customer</th>
                     <th style="width: 11%;">Mobile & Alt</th>
-                    <th style="width: 9%;">Phase</th>
+                    <th style="width: 8%;">Phase</th>
                     <th style="width: 8%;">Status</th>
-                    <th style="width: 9%;">Int. For</th>
-                    <th style="width: 8%;">Budget</th>
+                    <th style="width: 4%;">Prob</th> <!-- 🔥 Naya Column -->
+                    <th style="width: 8%;">Int. For</th>
+                    <th style="width: 7%;">Budget</th>
                     <th style="width: 8%;">Follow-Up</th>
-                    <th style="width: 11%;">Remarks</th>
+                    <th style="width: 10%;">Remarks</th>
                     <th style="width: 10%;">Authority Remark</th>
                 </tr>
             </thead>
@@ -198,6 +199,12 @@
                         </td>
                         <td class="text-center">{{ $phaseName }}</td>
                         <td class="text-center fw-bold">{{ $item->call_status }}</td>
+                        
+                        <!-- 🔥 Naya Probability Data -->
+                        <td class="text-center fw-bold" style="color: {{ ($item->probability >= 7) ? 'green' : (($item->probability >= 4) ? 'orange' : 'red') }}">
+                            {{ $item->probability ?? 0 }}/10
+                        </td>
+
                         <td class="text-center">{{ $item->interested_for ?? '-' }}</td>
                         <td class="text-center">{{ $item->budget ?? '-' }}</td>
                         <td class="text-center text-danger fw-bold">{{ $fDate }}</td>

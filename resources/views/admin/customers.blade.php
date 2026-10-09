@@ -135,10 +135,15 @@
                         onclick="bulkDelete()">Delete Selected</button>
                 </span>
 
+                <!-- 🔥 NAYA: New Booking Button (Hidden by default, JS se show hoga) 🔥 -->
+                <a href="/admin/bookings/create" class="btn btn-success px-3 py-2 shadow-sm" id="newBookingBtn" style="display: none;">
+                    <i class="fas fa-file-signature me-1"></i> New Booking
+                </a>
+
                 <button type="button" class="btn text-white px-3 py-2 shadow-sm secured-item" id="addCustomerBtn"
                     data-permission="customer_add" style="background-color: var(--brand-primary);"
                     onclick="openModal('add')">
-                    <i class="fas fa-plus me-1"></i> Register Customer
+                    <i class="fas fa-plus me-1"></i>New Customer Registration
                 </button>
             </div>
         </div>
@@ -239,37 +244,39 @@
                                         </div>
                                     </div>
 
-                                    <div class="col-md-4" id="wrap_company">
-                                        <label class="form-label text-secondary small">Select Company <span
-                                                class="text-danger">*</span></label>
-                                        <input type="text" class="form-control" id="f_company" list="companyList"
-                                            placeholder="Search Company..." autocomplete="nope">
+                               
+                            <!-- STANDARD FORM FIELDS -->
+                                <div class="row g-3 mb-4 pb-3 border-bottom" id="standardFormFields">
+                                    
+                                    <div class="col-md-3" id="wrap_company">
+                                        <label class="form-label text-secondary small">Select Company <span class="text-danger">*</span></label>
+                                        <input type="text" class="form-control" id="f_company" list="companyList" placeholder="Search Company..." autocomplete="nope" required>
                                         <input type="hidden" name="company_id" id="hidden_company_id">
                                         <datalist id="companyList"></datalist>
                                     </div>
 
-                                    <div class="col-md-4" id="wrap_branch">
-                                        <label class="form-label text-secondary small">Select Branch <span
-                                                class="text-info">(Leave blank for Head Office)</span></label>
-                                        <input type="text" class="form-control" id="f_branch" list="branchList"
-                                            placeholder="Search Branch..." autocomplete="nope">
+                                    <div class="col-md-3" id="wrap_branch">
+                                        <label class="form-label text-secondary small">Select Branch <span class="text-info">(Leave blank for HO)</span></label>
+                                        <input type="text" class="form-control" id="f_branch" list="branchList" placeholder="Search Branch..." autocomplete="nope">
                                         <input type="hidden" name="branch_id" id="branch_id_hidden">
                                         <datalist id="branchList"></datalist>
-                                        <small id="branch_error" class="text-danger fw-bold mt-1"
-                                            style="display: none;"></small>
+                                        <small id="branch_error" class="text-danger fw-bold mt-1" style="display: none;"></small>
                                     </div>
 
-                                    <div class="col-md-4">
-                                        <label class="form-label text-secondary small">Associate Member (Optional)</label>
-                                        <input type="text" id="member_search_input" class="form-control"
-                                            list="memberListOptions" placeholder="Search Member..." autocomplete="nope">
-                                        <input type="hidden" name="member_id" id="f_member_id">
-                                        <datalist id="memberListOptions"></datalist>
+                                     <!-- NAYA CUSTOMER CODE AUR ID -->
+                                    <div class="col-md-3">
+                                        <label class="form-label text-secondary small">Customer ID <span class="text-danger">*</span></label>
+                                        <input type="text" name="customer_id" class="form-control fw-bold text-primary bg-light" id="f_cust_id" readonly>
                                     </div>
+                                    <div class="col-md-3">
+                                        <label class="form-label text-secondary small">Customer Code <span class="text-danger">*</span></label>
+                                        <input type="text" name="customer_code" class="form-control fw-bold text-success bg-light" id="f_cust_code" readonly>
+                                    </div>
+                                    
 
-                                    <div class="col-md-4 status-div" style="display: none;">
-                                        <label class="form-label text-secondary small">Customer Status <span
-                                                class="text-danger">*</span></label>
+                                    <!-- Customer Status (Hidden by default, shown in edit) -->
+                                    <div class="col-md-3 status-div" style="display: none;">
+                                        <label class="form-label text-secondary small">Customer Status <span class="text-danger">*</span></label>
                                         <select class="form-select fw-bold" name="status" id="f_status">
                                             <option value="active" class="text-success">Active</option>
                                             <option value="pending" class="text-warning">Pending</option>
@@ -277,24 +284,41 @@
                                         </select>
                                     </div>
 
-                                    <div class="col-md-4">
-                                        <label class="form-label text-secondary small">Customer ID <span
-                                                class="text-danger">*</span></label>
-                                        <input type="text" name="customer_id"
-                                            class="form-control fw-bold text-primary bg-light" id="f_cust_id" required>
+                                    <!-- 🔥 Team Head & Declaration Form Button ek line me 🔥 -->
+                                    <div class="col-md-6 position-relative">
+                                        <label class="form-label text-secondary small">Team Head <span class="text-danger">*</span></label>
+                                        <div class="input-group shadow-sm">
+                                            <input type="text" id="team_head_search_input" class="form-control fw-bold border-warning" list="teamHeadListOptions" placeholder="Search Team Head..." required autocomplete="nope">
+                                            <button type="button" class="btn btn-warning fw-bold px-3 text-dark" id="btnOpenDeclaration" disabled>
+                                                <i class="fas fa-sitemap me-1"></i> Declaration Form
+                                            </button>
+                                        </div>
+                                        <input type="hidden" name="team_head" id="f_team_head" required>
+                                        <datalist id="teamHeadListOptions"></datalist>
+                                        <!-- Token saved here -->
+                                        <input type="hidden" name="declaration_token" id="f_declaration_token">
                                     </div>
+                                    <!-- 🔥 WAPAS LAYA GAYA: Associate Member 🔥 -->
                                     <div class="col-md-4">
-                                        <label class="form-label text-secondary small">Login Password <span
-                                                class="text-danger">*</span></label>
-                                        <input type="text" name="password"
-                                            class="form-control fw-bold text-danger bg-light" id="f_password" required>
+                                        <label class="form-label text-secondary small">Associate Member (Optional)</label>
+                                        <input type="text" id="member_search_input" class="form-control" list="memberListOptions" placeholder="Search Member..." autocomplete="nope">
+                                        <input type="hidden" name="member_id" id="f_member_id">
+                                        <datalist id="memberListOptions"></datalist>
                                     </div>
-                                    <div class="col-md-4">
-                                        <label class="form-label text-secondary small">Registration Date <span
-                                                class="text-danger">*</span></label>
-                                        <input type="date" name="registration_date" class="form-control"
-                                            id="f_joining" required>
+
+                                   
+
+                                    <!-- PASSWORD & DATE -->
+                                    <div class="col-md-3">
+                                        <label class="form-label text-secondary small">Login Password <span class="text-danger">*</span></label>
+                                        <input type="text" name="password" class="form-control fw-bold text-danger bg-light" id="f_password" required>
                                     </div>
+                                    <div class="col-md-3">
+                                        <label class="form-label text-secondary small">Registration Date <span class="text-danger">*</span></label>
+                                        <input type="date" name="registration_date" class="form-control" id="f_joining" required>
+                                    </div>
+
+                                </div>
 
                                     <div class="col-md-4">
                                         <label class="form-label text-secondary small">Name in Full <span
@@ -744,6 +768,41 @@
             </div>
         </div>
     </div>
+
+<!-- 🔥 DECLARATION FORM MODAL 🔥 -->
+    <div class="modal fade" id="declarationModal" tabindex="-1" style="z-index: 1060;">
+        <div class="modal-dialog modal-xl modal-dialog-centered">
+            <div class="modal-content border-0 shadow-lg">
+                <div class="modal-header bg-warning text-dark border-0">
+                    <h5 class="modal-title fw-bold"><i class="fas fa-sitemap me-2"></i> Commission Declaration Form</h5>
+                    <button type="button" class="btn-close shadow-none" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body bg-light">
+                    <div class="table-responsive">
+                        <table class="table table-bordered bg-white shadow-sm" id="declarationTable">
+                            <thead class="bg-dark text-white">
+                                <tr>
+                                    <th style="width: 35%;">Select Downline Member</th>
+                                    <th style="width: 25%;">Designation From</th>
+                                    <th style="width: 25%;">Designation To</th>
+                                    <th style="width: 15%; text-align: center;">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody id="declarationBody">
+                                <!-- Rows dynamically JS se aayengi -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="modal-footer border-top-0 d-flex justify-content-between">
+                    <button type="button" class="btn btn-secondary px-4 fw-bold rounded-pill" data-bs-dismiss="modal" id="skipDeclarationBtn">Skip For Now</button>
+                    <button type="button" class="btn btn-success px-5 fw-bold shadow-sm rounded-pill" id="saveDeclarationBtn">Save Declaration Form</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+
 @endsection
 
 @push('scripts')
@@ -826,6 +885,13 @@
                     let hasDirect = isG || p.includes('customer_add_direct') || p.includes('customer_add');
                     let hasReq = p.includes('customer_add_request');
                     if (!hasDirect && hasReq) $('#addCustomerBtn').html('<i class="fas fa-paper-plane me-1"></i> Request Customer Register');
+
+                    let hasBookingPerm = isG || p.includes('customer_add_direct') || p.includes('booking_add');
+                    if (hasBookingPerm) {
+                        $('#newBookingBtn').show();
+                    } else {
+                        $('#newBookingBtn').hide();
+                    }
                 }
             });
 
@@ -903,12 +969,46 @@
                     }
                 }
 
-                // Agar member login hai, toh usko Associate wale dibbe me khudko daal kar lock kardo
-                if (isMember) {
-                    $('#f_company, #f_branch, #member_search_input').css('pointer-events', 'none').addClass('bg-light').prop('readonly', true);
-                    let memberName = ctx.name ? `${ctx.name} (${ctx.profile_id})` : ctx.profile_id;
-                    $('#member_search_input').val(memberName);
-                    $('#f_member_id').val(ctx.profile_id);
+              if (isMember) {
+                    // 1. Sabse pehle dono fields (Team Head aur Associate) ko completely lock kar do
+                    $('#f_company, #f_branch, #member_search_input, #team_head_search_input').css('pointer-events', 'none').addClass('bg-light').prop('readonly', true);
+
+                    // 2. 🔥 Upline API Call: Check karega ki login member khud Team Head hai ya Associate
+                    $.get({
+                        url: `/api/v1/declarations/get-upline-team-head?member_id=${ctx.profile_id}`,
+                        headers: { 'Authorization': 'Bearer ' + apiToken },
+                        success: function(res) {
+                            if (res.status === 'success') {
+                                let th = res.data;
+                                let memberNameDisp = ctx.name ? `${ctx.name} (${ctx.profile_id})` : ctx.profile_id;
+                                let thDisp = `${th.member_name} (${th.member_id}) - ${th.company_name}`;
+
+                                // CONDITION 1: Agar login member khud Marketing Director ya usse upar ka hai (Team Head)
+                                if (th.member_id === ctx.profile_id) {
+                                    // Team Head me usko khud ko lock kar do
+                                    $('#team_head_search_input').val(thDisp);
+                                    $('#f_team_head').val(th.member_id);
+                                    
+                                    // Associate Member wale box ko UNLOCK kar do aur khali kar do, taaki wo apni downline search kar sake
+                                    $('#member_search_input').css('pointer-events', 'auto').removeClass('bg-light').prop('readonly', false).val('');
+                                    $('#f_member_id').val('');
+                                } 
+                                // CONDITION 2: Agar login member Marketing Director se niche ka hai (Associate)
+                                else {
+                                    // Associate me usko khud ko lock kar do
+                                    $('#member_search_input').val(memberNameDisp);
+                                    $('#f_member_id').val(ctx.profile_id);
+                                    
+                                    // Team Head me uske senior (Marketing Director) ko lock kar do
+                                    $('#team_head_search_input').val(thDisp);
+                                    $('#f_team_head').val(th.member_id);
+                                }
+                                
+                                // Form data load hone ke baad declaration button on kar do
+                                $('#btnOpenDeclaration').prop('disabled', false).removeClass('btn-secondary').addClass('btn-warning');
+                            }
+                        }
+                    });
                     return; 
                 }
 
@@ -947,136 +1047,209 @@
                 modal.modal('show');
             };
 
-            function loadCompanies() {
-                $.ajax({
-                    url: '/api/v1/get-active-companies',
-                    type: 'GET',
-                    headers: {
-                        'Authorization': 'Bearer ' + apiToken
-                    },
-                    success: function(res) {
-                        let opts = '';
-                        companyMap = {};
-                        res.data.forEach(c => {
-                            opts += `<option value="${c.company_name}">`;
-                            companyMap[c.company_name] = c.id;
-                        });
-                        $('#companyList').html(opts);
-                        applyAutoLockUI();
-                    }
-                });
-            }
-            loadCompanies();
+    //         function loadCompanies() {
+    //             $.ajax({
+    //                 url: '/api/v1/get-active-companies',
+    //                 type: 'GET',
+    //                 headers: {
+    //                     'Authorization': 'Bearer ' + apiToken
+    //                 },
+    //                 success: function(res) {
+    //                     let opts = '';
+    //                     companyMap = {};
+    //                     res.data.forEach(c => {
+    //                         opts += `<option value="${c.company_name}">`;
+    //                         companyMap[c.company_name] = c.id;
+    //                     });
+    //                     $('#companyList').html(opts);
+    //                     applyAutoLockUI();
+    //                 }
+    //             });
+    //         }
+    //         loadCompanies();
 
-            function validateBranchField() {
-                let val = $('#f_branch').val().trim();
-                let errorSpan = $('#branch_error');
-                let hiddenId = $('#branch_id_hidden');
+    //         function validateBranchField() {
+    //             let val = $('#f_branch').val().trim();
+    //             let errorSpan = $('#branch_error');
+    //             let hiddenId = $('#branch_id_hidden');
 
-                if (val === '') {
-                    hiddenId.val('');
-                    errorSpan.hide().text('');
-                    document.getElementById('f_branch').setCustomValidity('');
-                } else if (branchMap[val]) {
-                    hiddenId.val(branchMap[val]);
-                    errorSpan.hide().text('');
-                    document.getElementById('f_branch').setCustomValidity('');
-                } else {
-                    let isTyping = false;
-                    for (let key in branchMap) {
-                        if (key.toLowerCase().includes(val.toLowerCase())) {
-                            isTyping = true;
-                            break;
-                        }
-                    }
-                    if (isTyping) {
-                        hiddenId.val('');
-                        errorSpan.hide().text('');
-                        document.getElementById('f_branch').setCustomValidity('Incomplete branch name');
-                    } else {
-                        hiddenId.val('');
-                        errorSpan.text('❌ This branch does not belong to the selected company!').show();
-                        document.getElementById('f_branch').setCustomValidity('Invalid branch');
-                    }
-                }
-            }
+    //             if (val === '') {
+    //                 hiddenId.val('');
+    //                 errorSpan.hide().text('');
+    //                 document.getElementById('f_branch').setCustomValidity('');
+    //             } else if (branchMap[val]) {
+    //                 hiddenId.val(branchMap[val]);
+    //                 errorSpan.hide().text('');
+    //                 document.getElementById('f_branch').setCustomValidity('');
+    //             } else {
+    //                 let isTyping = false;
+    //                 for (let key in branchMap) {
+    //                     if (key.toLowerCase().includes(val.toLowerCase())) {
+    //                         isTyping = true;
+    //                         break;
+    //                     }
+    //                 }
+    //                 if (isTyping) {
+    //                     hiddenId.val('');
+    //                     errorSpan.hide().text('');
+    //                     document.getElementById('f_branch').setCustomValidity('Incomplete branch name');
+    //                 } else {
+    //                     hiddenId.val('');
+    //                     errorSpan.text('❌ This branch does not belong to the selected company!').show();
+    //                     document.getElementById('f_branch').setCustomValidity('Invalid branch');
+    //                 }
+    //             }
+    //         }
 
-     $('#f_company').on('change blur', function() {
-                let val = $(this).val();
-                //console.log("--- DEBUG: Company Field Changed to:", val, "---");
+    //  $('#f_company').on('change blur', function() {
+    //             let val = $(this).val();
+    //             //console.log("--- DEBUG: Company Field Changed to:", val, "---");
                 
-                if (companyMap[val]) {
-                    let cId = companyMap[val];
-                    $('#hidden_company_id').val(cId);
+    //             if (companyMap[val]) {
+    //                 let cId = companyMap[val];
+    //                 $('#hidden_company_id').val(cId);
                     
-                    let ctx = window.userContext || {};
-                    let isMember = ctx.is_member === true || ctx.role_level === 'member';
+    //                 let ctx = window.userContext || {};
+    //                 let isMember = ctx.is_member === true || ctx.role_level === 'member';
                     
-                    if (!isMember) {
-                        $('#member_search_input').val('');
-                        $('#f_member_id').val('');
-                        $('#memberListOptions').empty();
-                    }
+    //                 if (!isMember) {
+    //                     $('#member_search_input').val('');
+    //                     $('#f_member_id').val('');
+    //                     $('#memberListOptions').empty();
+    //                 }
 
-                    // 🔥 CRITICAL FIX: Explicitly company id pass karke ID fetch karein
-                    if (mode === 'add') {
-                        //console.log("DEBUG: Fetching new ID for Company:", cId);
-                        $.ajax({
-                            url: `/api/v1/customers/generate-id?company_id=${cId}`,
-                            type: 'GET',
-                            headers: { 'Authorization': 'Bearer ' + apiToken },
-                            success: function(res) {
-                                if (res && res.customer_id) {
-                                    //console.log("DEBUG: New ID Generated:", res.customer_id);
-                                    $('#f_cust_id').val(res.customer_id);
-                                }
-                            }
-                        });
-                    }
+    //                 // 🔥 CRITICAL FIX: Explicitly company id pass karke ID fetch karein
+    //                 if (mode === 'add') {
+    //                     //console.log("DEBUG: Fetching new ID for Company:", cId);
+    //                     $.ajax({
+    //                         url: `/api/v1/customers/generate-id?company_id=${cId}`,
+    //                         type: 'GET',
+    //                         headers: { 'Authorization': 'Bearer ' + apiToken },
+    //                         success: function(res) {
+    //                             if (res && res.customer_id) {
+    //                                 //console.log("DEBUG: New ID Generated:", res.customer_id);
+    //                                 $('#f_cust_id').val(res.customer_id);
+    //                             }
+    //                         }
+    //                     });
+    //                 }
 
+    //                 $.ajax({
+    //                     url: '/api/v1/branches?company_id=' + cId,
+    //                     type: 'GET',
+    //                     headers: { 'Authorization': 'Bearer ' + apiToken },
+    //                     success: function(res) {
+    //                         //console.log("DEBUG: Branches Fetched for Company", res.data);
+    //                         let bOpts = '<option value="Head Office">';
+    //                         branchMap = { "Head Office": "" };
+
+    //                         // Agar userContext me company nahi mili, toh API result se fallback karo
+    //                         if(res.data && res.data.length > 0 && res.data[0].company && $('#f_company').val() === '') {
+    //                             $('#f_company').val(res.data[0].company.company_name);
+    //                         }
+
+    //                         res.data.forEach(b => {
+    //                             bOpts += `<option value="${b.branch_name}">`;
+    //                             branchMap[b.branch_name] = b.id;
+    //                         });
+    //                         $('#branchList').html(bOpts);
+    //                         validateBranchField();
+                            
+    //                         // Wapas branch set karna zaroori hai
+    //                         let isGodMode = window.userGodMode === true || window.userGodMode === 'true' || (ctx && ctx.is_god);
+    //                         if (mode === 'add' && !isGodMode) {
+    //                             if (ctx.branch_id && ctx.branch_id !== 0) {
+    //                                 let branchDisp = Object.keys(branchMap).find(key => branchMap[key] == ctx.branch_id);
+    //                                 if (branchDisp) {
+    //                                     $('#f_branch').val(branchDisp);
+    //                                     $('#branch_id_hidden').val(ctx.branch_id);
+    //                                 }
+    //                             } else {
+    //                                 $('#f_branch').val('Head Office');
+    //                                 $('#branch_id_hidden').val('');
+    //                             }
+    //                         }
+    //                     }
+    //                 });
+    //             }
+    //         });
+
+
+    //         $('#f_branch').on('input change blur', function() {
+    //             validateBranchField();
+    //         });
+
+    // ==========================================
+            // 🔥 COMPANY & BRANCH DYNAMIC SEARCH LOGIC 🔥
+            // ==========================================
+            $('#f_company').on('input', function() {
+                let val = $(this).val();
+                if (val.length >= 3) {
                     $.ajax({
-                        url: '/api/v1/branches?company_id=' + cId,
+                        url: '/api/v1/companies/search-dynamic?q=' + val,
                         type: 'GET',
                         headers: { 'Authorization': 'Bearer ' + apiToken },
                         success: function(res) {
-                            //console.log("DEBUG: Branches Fetched for Company", res.data);
-                            let bOpts = '<option value="Head Office">';
-                            branchMap = { "Head Office": "" };
-
-                            // Agar userContext me company nahi mili, toh API result se fallback karo
-                            if(res.data && res.data.length > 0 && res.data[0].company && $('#f_company').val() === '') {
-                                $('#f_company').val(res.data[0].company.company_name);
-                            }
-
-                            res.data.forEach(b => {
-                                bOpts += `<option value="${b.branch_name}">`;
-                                branchMap[b.branch_name] = b.id;
+                            let options = '';
+                            companyMap = {};
+                            res.data.forEach(c => {
+                                options += `<option value="${c.company_name}">`;
+                                companyMap[c.company_name] = c.id;
                             });
-                            $('#branchList').html(bOpts);
-                            validateBranchField();
-                            
-                            // Wapas branch set karna zaroori hai
-                            let isGodMode = window.userGodMode === true || window.userGodMode === 'true' || (ctx && ctx.is_god);
-                            if (mode === 'add' && !isGodMode) {
-                                if (ctx.branch_id && ctx.branch_id !== 0) {
-                                    let branchDisp = Object.keys(branchMap).find(key => branchMap[key] == ctx.branch_id);
-                                    if (branchDisp) {
-                                        $('#f_branch').val(branchDisp);
-                                        $('#branch_id_hidden').val(ctx.branch_id);
-                                    }
-                                } else {
-                                    $('#f_branch').val('Head Office');
-                                    $('#branch_id_hidden').val('');
-                                }
-                            }
+                            $('#companyList').html(options);
                         }
                     });
                 }
             });
 
+            $('#f_company').on('change', function() {
+                let val = $(this).val();
+                if (companyMap[val]) {
+                    let cId = companyMap[val];
+                    $('#hidden_company_id').val(cId);
+                    $('#branchList').html(`<option value="Head Office (${val})">`);
+                    branchMap[`Head Office (${val})`] = '';
 
-            $('#f_branch').on('input change blur', function() {
-                validateBranchField();
+                    // Naya Customer ID generate karein jab company select ho
+                    if (mode === 'add') {
+                        fetchNewID();
+                    }
+                } else {
+                    $('#hidden_company_id').val('');
+                }
+            });
+
+            $('#f_branch').on('input', function() {
+                let val = $(this).val();
+                let compId = $('#hidden_company_id').val();
+                if (val.length >= 3 && compId) {
+                    $.ajax({
+                        url: `/api/v1/branches/search-dynamic?q=${val}&company_id=${compId}`,
+                        type: 'GET',
+                        headers: { 'Authorization': 'Bearer ' + apiToken },
+                        success: function(res) {
+                            let compName = $('#f_company').val();
+                            let options = `<option value="Head Office (${compName})">`;
+                            branchMap = {};
+                            branchMap[`Head Office (${compName})`] = '';
+
+                            res.data.forEach(b => {
+                                options += `<option value="${b.branch_name}">`;
+                                branchMap[b.branch_name] = b.id;
+                            });
+                            $('#branchList').html(options);
+                        }
+                    });
+                }
+            });
+
+            $('#f_branch').on('change', function() {
+                let val = $(this).val();
+                if (branchMap[val] !== undefined) {
+                    $('#branch_id_hidden').val(branchMap[val]);
+                } else {
+                    $('#branch_id_hidden').val('');
+                }
             });
 
             let dtButtons = [];
@@ -1303,11 +1476,7 @@
                 table.search(v).draw();
             });
 
-            $('#member_search_input').on('input change', function() {
-                let val = $(this).val();
-                if (memberMap[val]) $('#f_member_id').val(memberMap[val]);
-                else $('#f_member_id').val('');
-            });
+         
 
             $('input[type="file"]').each(function() {
                 $(this).after(`
@@ -1388,12 +1557,23 @@
                 input.val('');
                 wrapper.slideUp();
             });
+                let memberDataMap = {};
 
-            let memberDataMap = {};
-
-            $('#member_search_input').on('input', function() {
+              // 🔥 FIX: Associate Member Downline Search Logic
+            $('#member_search_input').on('input change', function() {
                 let val = $(this).val();
                 let compId = $('#hidden_company_id').val();
+                let teamHeadId = $('#f_team_head').val(); // Team head ki ID
+
+                let ctx = window.userContext || {};
+                let isMember = ctx.is_member === true || ctx.role_level === 'member';
+
+                // 🔥 Employee validation: Team Head pehle select karna zaruri hai
+                if (!isMember && !teamHeadId && val.length > 0) {
+                    alert('Please select a Team Head first to search Associate Members in their downline.');
+                    $(this).val('');
+                    return;
+                }
 
                 if (memberDataMap[val]) {
                     $('#f_member_id').val(memberDataMap[val]);
@@ -1403,24 +1583,21 @@
                 $('#f_member_id').val('');
 
                 if (val.length >= 3) {
-                    let url = `/api/v1/members/search-dynamic?q=${val}`;
+                    // Nayi API jo sirf downline me search karegi
+                    let url = `/api/v1/declarations/search-associate?q=${val}&team_head_id=${teamHeadId}`;
                     if (compId) url += `&company_id=${compId}`;
 
                     $.ajax({
                         url: url,
                         type: 'GET',
-                        headers: {
-                            'Authorization': 'Bearer ' + apiToken
-                        },
+                        headers: { 'Authorization': 'Bearer ' + apiToken },
                         success: function(res) {
                             let options = '';
-                            memberDataMap = {};
+                            memberDataMap = {}; // Reset
 
                             res.data.forEach(m => {
-                                let compName = m.company ? m.company.company_name :
-                                    'N/A';
-                                let disp =
-                                    `${m.member_name} (${m.member_id}) - ${compName}`;
+                                let compName = m.company ? m.company.company_name : 'N/A';
+                                let disp = `${m.member_name} (${m.member_id}) - ${compName}`;
                                 options += `<option value="${disp}">`;
                                 memberDataMap[disp] = m.member_id;
                             });
@@ -1433,7 +1610,7 @@
                 }
             });
 
-       window.openModal = function(type, id = null) {
+        window.openModal = function(type, id = null) {
                 //console.log("--- DEBUG: Modal Opened. Mode:", type, "---");
                 mode = type;
                 $('#customerForm')[0].reset();
@@ -1472,31 +1649,24 @@
                 applyScopeUI(); 
                 applyAutoLockUI(); 
 
-                if (type === 'add') {
+               if (type === 'add') {
                     if (!isGodMode && ctx.company_id) {
-                        //console.log("DEBUG: Add mode triggered. Setting initial company.");
-                        let compName = Object.keys(companyMap).find(key => companyMap[key] == ctx.company_id);
-                        if (compName) {
-                            $('#f_company').val(compName);
-                            $('#hidden_company_id').val(ctx.company_id);
-                            // 🔥 TRIGGER SE SABHI ID/BRANCH AUTO LOAD HO JAYENGE 🔥
-                            $('#f_company').trigger('change'); 
+                        let compName = ctx.company ? ctx.company.company_name : 'Master Company';
+                        $('#f_company').val(compName).css('pointer-events', 'none').addClass('bg-light');
+                        $('#hidden_company_id').val(ctx.company_id);
+                        
+                        if (ctx.branch_id) {
+                            let brName = ctx.branch_name || 'Allocated Branch';
+                            $('#f_branch').val(brName).css('pointer-events', 'none').addClass('bg-light');
+                            $('#branch_id_hidden').val(ctx.branch_id);
                         } else {
-                            // Agar JS fast chal gaya map load hone se pehle (Fallback)
-                            //console.log("DEBUG: Map delayed. Waiting 500ms for fallback");
-                            setTimeout(() => {
-                                let delayedName = Object.keys(companyMap).find(key => companyMap[key] == ctx.company_id);
-                                if(delayedName) {
-                                    $('#f_company').val(delayedName);
-                                    $('#hidden_company_id').val(ctx.company_id);
-                                    $('#f_company').trigger('change');
-                                } else {
-                                    fetchNewID();
-                                }
-                            }, 500);
+                            $('#f_branch').val('Head Office').css('pointer-events', 'none').addClass('bg-light');
+                            $('#branch_id_hidden').val('');
                         }
+                        
+                        // Form load hote hi auto-generate id API hit hogi
+                        fetchNewID();
                     } else {
-                        //console.log("DEBUG: God Mode or no company. Triggering blank ID fetch.");
                         fetchNewID();
                     }
                 }
@@ -1897,6 +2067,312 @@
                 }
             }
             $('#f_name, #f_aadhar').on('input', generatePassword);
+
+
+
+          // ==========================================
+            // 🔥 ID FETCH UPDATE LOGIC (-REG AND -CUST)
+            // ==========================================
+            function fetchNewID() {
+                let ctx = window.userContext || {};
+                let cId = $('#hidden_company_id').val() || ctx.company_id || 1;
+
+                $.get({
+                    url: `/api/v1/customers/generate-id?company_id=${cId}`,
+                    headers: { 'Authorization': 'Bearer ' + apiToken },
+                    success: function(res) {
+                        if (res && res.status === 'success') {
+                            $('#f_cust_id').val(res.customer_id);
+                            $('#f_cust_code').val(res.customer_code); // Naya field populate hoga
+                        }
+                    }
+                });
+            }
+
+            // ==========================================
+            // 🔥 TEAM HEAD & DECLARATION FORM LOGIC 🔥
+            // ==========================================
+            let teamHeadDataMap = {};
+          // Load Designations once and SORT highest to lowest
+            let allDesignations = [];
+            window.rowCounter = 0;
+            
+            $.get({
+                url: '/api/v1/declarations/get-all-designations',
+                headers: { 'Authorization': 'Bearer ' + apiToken },
+                success: function(res) {
+                    if (res.status === 'success') {
+                        // 🔥 THE FIX: Position sort descending (e.g. 14, 13, 12... 1)
+                        allDesignations = res.data.sort((a, b) => b.position - a.position);
+                    }
+                }
+            });
+
+       $('#team_head_search_input').on('input change', function() {
+            let val = $(this).val();
+            let compId = $('#hidden_company_id').val();
+
+            // Agar dropdown list me se sahi naam select ho gaya hai
+            if (teamHeadDataMap[val]) {
+                $('#f_team_head').val(teamHeadDataMap[val]);
+                // 🔥 THE FIX: Button Turant ON hoga 🔥
+                $('#btnOpenDeclaration').prop('disabled', false).removeClass('btn-secondary').addClass('btn-warning');
+                return;
+            }
+
+            // Agar galat naam hai ya khali hai toh button wapas band
+            $('#f_team_head').val('');
+            $('#btnOpenDeclaration').prop('disabled', true).removeClass('btn-warning').addClass('btn-secondary');
+
+            if (val.length >= 3) {
+                let ctx = window.userContext || {};
+                let roleLevel = ctx.role_level || (ctx.is_member ? 'member' : 'employee');
+                let profileId = ctx.profile_id || '';
+
+                $.get(`/api/v1/declarations/search-team-heads?q=${val}&company_id=${compId||''}&role_level=${roleLevel}&profile_id=${profileId}`, function(res) {
+                    let options = '';
+                    teamHeadDataMap = {}; // 🔥 THE FIX: Sahi variable use kiya
+                    res.data.forEach(m => {
+                        let disp = `${m.member_name} (${m.member_id})`;
+                        options += `<option value="${disp}">`;
+                        teamHeadDataMap[disp] = m.member_id; // 🔥 THE FIX
+                    });
+                    $('#teamHeadListOptions').html(options);
+                });
+            } else {
+                $('#teamHeadListOptions').empty();
+            }
+        });
+
+            // Declaration Logic Variables
+            let rowCounter = 0;
+
+         // 🔥 NAYA: Smart Old Customer Declaration Check 🔥
+      $('#btnOpenDeclaration').click(function() {
+            let thId = $('#f_team_head').val();
+            // 🔥 NAYA: Team head ka pura naam yahan se nikalenge
+            let thNameFull = $('#team_head_search_input').val(); 
+            let isOldCustomer = $('#is_old_customer').is(':checked');
+            let oldCustomerCode = $('#old_customer_code').val();
+
+            if (!thId) return Swal.fire('Error', 'Select a Team Head first!', 'error');
+
+            if ($('#f_declaration_token').val() !== '') {
+                $('#declarationModal').modal('show');
+                return;
+            }
+
+            if (isOldCustomer && oldCustomerCode) {
+                let custId = $('#edit_id').val() || $('#f_cust_id').val();
+                Swal.fire({ title: 'Checking History...', allowOutsideClick: false, didOpen: () => { Swal.showLoading(); }});
+                
+                $.get(`/api/v1/bookings/check-declaration/${custId}`, function(res) {
+                    Swal.close();
+                    if (res.success && res.has_declaration && res.forms && res.forms.length > 0) {
+                        Swal.fire({
+                            title: 'Existing Declaration Found!',
+                            text: 'Is customer ka pehle se Declaration Form majood hai.',
+                            icon: 'info',
+                            showCancelButton: true,
+                            confirmButtonText: '<i class="fas fa-check"></i> Use Existing',
+                            cancelButtonText: '<i class="fas fa-plus"></i> Make New Form',
+                            confirmButtonColor: '#28a745',
+                            cancelButtonColor: '#007bff'
+                        }).then((result) => {
+                            if (result.isConfirmed) {
+                                $('#f_declaration_token').val(res.latest_token);
+                                $('#btnOpenDeclaration').removeClass('btn-warning').addClass('btn-success text-white').html('<i class="fas fa-check-circle me-1"></i> Existing Attached');
+                                Swal.fire('Linked!', 'Purana form link kar diya gaya hai.', 'success');
+                            } else if (result.dismiss === Swal.DismissReason.cancel) {
+                                $('#f_declaration_token').val(''); 
+                                $('#declarationBody').empty(); window.rowCounter = 0; 
+                                // 🔥 YAHAN UPDATE KAREIN (True = isFirstRow, thNameFull bheja) 🔥
+                                window.addDeclarationRow(thId, 12, true, thNameFull); 
+                                $('#declarationModal').modal('show');
+                            }
+                        });
+                    } else {
+                        $('#declarationBody').empty(); window.rowCounter = 0; 
+                        // 🔥 YAHAN UPDATE KAREIN 🔥
+                        window.addDeclarationRow(thId, 12, true, thNameFull); 
+                        $('#declarationModal').modal('show');
+                    }
+                }).fail(function() {
+                    Swal.close();
+                    $('#declarationBody').empty(); window.rowCounter = 0; 
+                    // 🔥 YAHAN UPDATE KAREIN 🔥
+                    window.addDeclarationRow(thId, 12, true, thNameFull); 
+                    $('#declarationModal').modal('show');
+                });
+            } else {
+                $('#declarationBody').empty(); window.rowCounter = 0; 
+                // 🔥 YAHAN UPDATE KAREIN 🔥
+                window.addDeclarationRow(thId, 12, true, thNameFull); 
+                $('#declarationModal').modal('show');
+            }
+        });
+
+
+   window.addDeclarationRow = function(parentSponsorId, maxDesigFromPosition, isFirstRow = false, firstRowName = '') {
+            window.rowCounter++;
+            let rowId = `dec_row_${window.rowCounter}`;
+            let desigFromOptions = '<option value="">-- Select Designation From --</option>';
+
+            // 🔥 THE FIX: First Row hamesha Max 12 (Marketing Director) se aayegi 🔥
+            let effectiveMaxPos = maxDesigFromPosition > 12 ? 12 : maxDesigFromPosition;
+
+            allDesignations.forEach(d => {
+                if (d.position <= effectiveMaxPos) {
+                    desigFromOptions += `<option value="${d.id}" data-pos="${d.position}">${d.designation_name} (Pos: ${d.position})</option>`;
+                }
+            });
+
+            let html = `
+                <tr id="${rowId}" data-row="${window.rowCounter}">
+                    <td><select class="form-select border-primary fw-bold dec-member-select" required><option value="">Loading...</option></select></td>
+                    <td><select class="form-select dec-desig-from" required>${desigFromOptions}</select></td>
+                    <td><select class="form-select dec-desig-to" required disabled><option value="">-- Select Designation To --</option></select></td>
+                    <td class="text-center align-middle">
+                        <button type="button" class="btn btn-sm btn-primary add-dec-row-btn shadow-sm" disabled><i class="fas fa-plus"></i></button>
+                        ${window.rowCounter > 1 ? `<button type="button" class="btn btn-sm btn-danger ms-1 remove-dec-row-btn shadow-sm"><i class="fas fa-trash"></i></button>` : ''}
+                    </td>
+                </tr>
+            `;
+
+            $('#declarationBody').append(html);
+
+            if (isFirstRow) {
+                // 🔥 THE FIX: Agar pehli row hai, toh Member Dropdown me Wahi Team Head aayega aur Lock rahega 🔥
+                $(`#${rowId} .dec-member-select`)
+                    .html(`<option value="${parentSponsorId}" selected>${firstRowName}</option>`)
+                    .css('pointer-events', 'none').addClass('bg-light');
+            } else {
+                // Agar dusri ya aage ki row hai, tab uske downlines API se mangwao
+                $.get({
+                    url: `/api/v1/declarations/get-downline?sponsor_id=${parentSponsorId}`,
+                    headers: { 'Authorization': 'Bearer ' + apiToken },
+                    success: function(res) {
+                        let memOpts = `<option value="">-- Select Downline Member --</option>`;
+                        if (res.data.length === 0) {
+                            memOpts = `<option value="">No downline found!</option>`;
+                        } else {
+                            res.data.forEach(m => {
+                                memOpts += `<option value="${m.member_id}">${m.member_name} (${m.member_id})</option>`;
+                            });
+                        }
+                        $(`#${rowId} .dec-member-select`).html(memOpts);
+                    }
+                });
+            }
+        };
+
+            // When Designation From changes, load Designation To (Must be less than Designation From position)
+            $(document).on('change', '.dec-desig-from', function() {
+                let row = $(this).closest('tr');
+                let selectedPos = $(this).find('option:selected').data('pos');
+                let desigToSelect = row.find('.dec-desig-to');
+
+                desigToSelect.empty().append('<option value="">-- Select Designation To --</option>').prop('disabled', true);
+                row.find('.add-dec-row-btn').prop('disabled', true);
+
+                if (selectedPos) {
+                    allDesignations.forEach(d => {
+                        if (d.position < selectedPos) {
+                            desigToSelect.append(`<option value="${d.id}" data-pos="${d.position}">${d.designation_name} (Pos: ${d.position})</option>`);
+                        }
+                    });
+                    desigToSelect.prop('disabled', false);
+                }
+            });
+
+            // Enable (+) Button only when 'Designation To' is selected
+            $(document).on('change', '.dec-desig-to', function() {
+                let row = $(this).closest('tr');
+                if ($(this).val() !== '') {
+                    row.find('.add-dec-row-btn').prop('disabled', false);
+                } else {
+                    row.find('.add-dec-row-btn').prop('disabled', true);
+                }
+            });
+
+          // Add (+) Next Row Action
+            $(document).on('click', '.add-dec-row-btn', function() {
+                let currentRow = $(this).closest('tr');
+                $(this).hide(); 
+
+                let sponsorId = currentRow.find('.dec-member-select').val();
+                let nextDesigFromPos = currentRow.find('.dec-desig-to option:selected').data('pos');
+
+                if(!sponsorId) {
+                    alert('Please select a downline member first before adding next hierarchy!');
+                    $(this).show();
+                    return;
+                }
+                
+                // 🔥 THE FIX: Agli row pichli row ke 'To' rank se strict ek position niche se shuru hogi 🔥
+                let strictNextPos = parseInt(nextDesigFromPos) - 1;
+
+                // Function me strictNextPos pass kiya gaya hai
+                window.addDeclarationRow(sponsorId, strictNextPos, false);
+            });
+
+            // Remove Row
+            $(document).on('click', '.remove-dec-row-btn', function() {
+                let row = $(this).closest('tr');
+                row.prev('tr').find('.add-dec-row-btn').show(); 
+                row.remove();
+            });
+
+            // Final Save Button
+            $('#saveDeclarationBtn').click(function() {
+                let isValid = true;
+                let declarationData = [];
+
+                $('#declarationBody tr').each(function() {
+                    let memId = $(this).find('.dec-member-select').val();
+                    let dFrom = $(this).find('.dec-desig-from').val();
+                    let dTo = $(this).find('.dec-desig-to').val();
+
+                    if (!memId || !dFrom || !dTo) {
+                        isValid = false;
+                    } else {
+                        declarationData.push({
+                            member_id: memId,
+                            designation_from: dFrom,
+                            designation_to: dTo
+                        });
+                    }
+                });
+
+                if (!isValid) {
+                    alert("Please fill all required fields before saving.");
+                    return;
+                }
+
+                let btn = $(this);
+                btn.text('Saving...').prop('disabled', true);
+
+                $.post({
+                    url: '/api/v1/declarations/save-declaration',
+                    headers: { 'Authorization': 'Bearer ' + apiToken },
+                    data: { rows: declarationData },
+                    success: function(res) {
+                        if(res.status === 'success') {
+                            $('#f_declaration_token').val(res.token_no);
+                            $('#btnOpenDeclaration')
+                                .removeClass('btn-warning').addClass('btn-success text-white')
+                                .html('<i class="fas fa-check-circle me-1"></i> Declaration Attached!');
+                            $('#declarationModal').modal('hide');
+                        }
+                    },
+                    complete: function() {
+                        btn.text('Save Declaration Form').prop('disabled', false);
+                    }
+                });
+            });
+
+
+
         });
     </script>
 @endpush

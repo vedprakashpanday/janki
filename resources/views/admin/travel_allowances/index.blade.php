@@ -56,92 +56,112 @@
     <div class="container-fluid py-3">
         <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
             <h4 class="mb-0 fw-bold">Travelling & Conveyance Expenses</h4>
-            <div class="d-flex flex-grow-1 mx-md-3" style="max-width: 400px;">
+
+            <div class="d-flex flex-grow-1 mx-md-3 gap-2" style="max-width: 500px;">
+                <!-- 🔥 ADDED: Naya Global Month Filter (Bina purana hataye) 🔥 -->
+                <input type="month" id="global_month_filter" class="form-control fw-bold text-primary"
+                    style="max-width: 160px;" value="{{ date('Y-m') }}" title="Filter by Month">
+
                 <div class="input-group">
                     <span class="input-group-text bg-white"><i class="fas fa-search"></i></span>
                     <input type="text" id="searchInput" class="form-control border-start-0 ps-0"
                         placeholder="Search employee, destination...">
                 </div>
             </div>
+
             <button class="btn btn-primary text-nowrap" onclick="openTAModal()">
-                Travelling & Conveyance Expenses
+                <i class="fas fa-plus"></i> Request TA
             </button>
         </div>
 
-<!-- Top Filters Section (Visible for Admin, Approvers, and Users with Print/Export Permissions) -->
-<div class="card border-0 shadow-sm mb-4 bg-white" id="adminTopFilters" style="display: none;">
-    <div class="card-body p-3">
-        <div class="d-flex justify-content-between align-items-center mb-3">
-            <h6 class="fw-bold text-primary mb-0"><i class="fas fa-filter"></i> Advanced Filters & Reports</h6>
-            <div class="d-flex gap-2">
-                <button class="btn btn-success btn-sm fw-bold" id="exportExcelBtn">
-                    <i class="fas fa-file-excel"></i> Export Excel
-                </button>
-                <button class="btn btn-dark btn-sm fw-bold" id="printReportBtn">
-                    <i class="fas fa-print"></i> Print Report
-                </button>
+        <!-- Top Filters Section (Visible for Admin, Approvers, and Users with Print/Export Permissions) -->
+        <div class="card border-0 shadow-sm mb-4 bg-white" id="adminTopFilters" style="display: none;">
+            <div class="card-body p-3">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h6 class="fw-bold text-primary mb-0"><i class="fas fa-filter"></i> Advanced Filters & Reports</h6>
+                    <div class="d-flex gap-2">
+                        <button class="btn btn-success btn-sm fw-bold" id="exportExcelBtn">
+                            <i class="fas fa-file-excel"></i> Export Excel
+                        </button>
+                        <button class="btn btn-dark btn-sm fw-bold" id="printReportBtn">
+                            <i class="fas fa-print"></i> Print Report
+                        </button>
+                    </div>
+                </div>
+
+                <div class="row g-2 align-items-end">
+                    <!-- 1. Company Filter -->
+                    <div class="col-md-2 position-relative">
+                        <label class="small text-muted fw-bold">Company</label>
+                        <input type="text" class="form-control form-control-sm" id="search_company"
+                            placeholder="Type company...">
+                        <input type="hidden" id="filter_company_id">
+                        <ul class="dropdown-menu w-100 autocomplete-dropdown shadow-sm" id="suggest_company"
+                            style="max-height: 200px; overflow-y: auto;"></ul>
+                    </div>
+
+                    <!-- 2. Branch Filter -->
+                    <div class="col-md-2 position-relative">
+                        <label class="small text-muted fw-bold">Branch</label>
+                        <input type="text" class="form-control form-control-sm" id="search_branch"
+                            placeholder="Type branch...">
+                        <input type="hidden" id="filter_branch_id">
+                        <ul class="dropdown-menu w-100 autocomplete-dropdown shadow-sm" id="suggest_branch"
+                            style="max-height: 200px; overflow-y: auto;"></ul>
+                    </div>
+
+                    <!-- 3. Department Filter -->
+                    <div class="col-md-2 position-relative">
+                        <label class="small text-muted fw-bold">Department</label>
+                        <input type="text" class="form-control form-control-sm" id="search_department"
+                            placeholder="Type department...">
+                        <input type="hidden" id="filter_department_id">
+                        <ul class="dropdown-menu w-100 autocomplete-dropdown shadow-sm" id="suggest_department"
+                            style="max-height: 200px; overflow-y: auto;"></ul>
+                    </div>
+
+                    <!-- 4. Designation Filter -->
+                    <div class="col-md-2 position-relative">
+                        <label class="small text-muted fw-bold">Designation</label>
+                        <input type="text" class="form-control form-control-sm" id="search_designation"
+                            placeholder="Type designation...">
+                        <input type="hidden" id="filter_designation_id">
+                        <ul class="dropdown-menu w-100 autocomplete-dropdown shadow-sm" id="suggest_designation"
+                            style="max-height: 200px; overflow-y: auto;"></ul>
+                    </div>
+
+                    <!-- 5. Employee Filter -->
+                    <div class="col-md-2 position-relative">
+                        <label class="small text-muted fw-bold">Employee</label>
+                        <input type="text" class="form-control form-control-sm" id="search_employee"
+                            placeholder="Type employee...">
+                        <input type="hidden" id="filter_employee_id">
+                        <ul class="dropdown-menu w-100 autocomplete-dropdown shadow-sm" id="suggest_employee"
+                            style="max-height: 200px; overflow-y: auto;"></ul>
+                    </div>
+
+                    <!-- 6. Month Filter (PURANA WALA AS IT IS CHHOD DIYA) -->
+                    <div class="col-md-2">
+                        <label class="small text-muted fw-bold">Month (Optional)</label>
+                        <input type="month" class="form-control form-control-sm" id="filter_month">
+                    </div>
+
+                    <div class="col-md-12 mt-2 text-end">
+                        <button class="btn btn-outline-secondary btn-sm fw-bold px-3" id="resetFilterBtn">
+                            <i class="fas fa-redo"></i> Reset Filters
+                        </button>
+                        <button class="btn btn-primary btn-sm fw-bold px-4" id="applyFilterBtn">
+                            <i class="fas fa-check"></i> Apply Filter
+                        </button>
+                        <!-- 🔥 ADDED: Generate Report Button 🔥 -->
+                        <button class="btn btn-warning btn-sm fw-bold px-4 ms-1" id="generateReportBtn">
+                            <i class="fas fa-list-alt"></i> Generate Report
+                        </button>
+                    </div>
+                </div>
             </div>
         </div>
-        
-        <div class="row g-2 align-items-end">
-            <!-- 1. Company Filter -->
-            <div class="col-md-2 position-relative">
-                <label class="small text-muted fw-bold">Company</label>
-                <input type="text" class="form-control form-control-sm" id="search_company" placeholder="Type company...">
-                <input type="hidden" id="filter_company_id">
-                <ul class="dropdown-menu w-100 autocomplete-dropdown shadow-sm" id="suggest_company" style="max-height: 200px; overflow-y: auto;"></ul>
-            </div>
 
-            <!-- 2. Branch Filter -->
-            <div class="col-md-2 position-relative">
-                <label class="small text-muted fw-bold">Branch</label>
-                <input type="text" class="form-control form-control-sm" id="search_branch" placeholder="Type branch...">
-                <input type="hidden" id="filter_branch_id">
-                <ul class="dropdown-menu w-100 autocomplete-dropdown shadow-sm" id="suggest_branch" style="max-height: 200px; overflow-y: auto;"></ul>
-            </div>
-
-            <!-- 3. Department Filter -->
-            <div class="col-md-2 position-relative">
-                <label class="small text-muted fw-bold">Department</label>
-                <input type="text" class="form-control form-control-sm" id="search_department" placeholder="Type department...">
-                <input type="hidden" id="filter_department_id">
-                <ul class="dropdown-menu w-100 autocomplete-dropdown shadow-sm" id="suggest_department" style="max-height: 200px; overflow-y: auto;"></ul>
-            </div>
-
-            <!-- 4. Designation Filter -->
-            <div class="col-md-2 position-relative">
-                <label class="small text-muted fw-bold">Designation</label>
-                <input type="text" class="form-control form-control-sm" id="search_designation" placeholder="Type designation...">
-                <input type="hidden" id="filter_designation_id">
-                <ul class="dropdown-menu w-100 autocomplete-dropdown shadow-sm" id="suggest_designation" style="max-height: 200px; overflow-y: auto;"></ul>
-            </div>
-
-            <!-- 5. Employee Filter -->
-            <div class="col-md-2 position-relative">
-                <label class="small text-muted fw-bold">Employee</label>
-                <input type="text" class="form-control form-control-sm" id="search_employee" placeholder="Type employee...">
-                <input type="hidden" id="filter_employee_id">
-                <ul class="dropdown-menu w-100 autocomplete-dropdown shadow-sm" id="suggest_employee" style="max-height: 200px; overflow-y: auto;"></ul>
-            </div>
-
-            <!-- 6. Month Filter -->
-            <div class="col-md-2">
-                <label class="small text-muted fw-bold">Month (Optional)</label>
-                <input type="month" class="form-control form-control-sm" id="filter_month">
-            </div>
-
-            <div class="col-md-12 mt-2 text-end">
-                <button class="btn btn-outline-secondary btn-sm fw-bold px-3" id="resetFilterBtn">
-                    <i class="fas fa-redo"></i> Reset Filters
-                </button>
-                <button class="btn btn-primary btn-sm fw-bold px-4" id="applyFilterBtn">
-                    <i class="fas fa-check"></i> Apply Filter
-                </button>
-            </div>
-        </div>
-    </div>
-</div>
-        
         <!-- 🔥 DYNAMIC SUMMARY SECTION (Hidden by default) 🔥 -->
         <div class="row mb-4" id="summarySection" style="display: none;">
             <div class="col-md-6">
@@ -162,38 +182,61 @@
             </div>
         </div>
 
-        <div class="card border-0 shadow-sm d-none d-md-block mb-3">
+        <!-- 🔥 ADDED: GENERATED REPORT CONTAINER (Hidden by default) 🔥 -->
+        <div class="card border-0 shadow-sm mb-4" id="detailedReportCard"
+            style="display: none; border-top: 4px solid #ffc107 !important;">
+            <div class="card-header bg-white fw-bold text-dark d-flex justify-content-between align-items-center">
+                <span><i class="fas fa-file-invoice-dollar text-warning"></i> Detailed Breakdown Report</span>
+                <button type="button" class="btn btn-sm btn-outline-danger"
+                    onclick="$('#detailedReportCard').slideUp();$('#mainTableContainer').slideDown();">
+                    <i class="fas fa-times"></i> Close Report
+                </button>
+            </div>
             <div class="card-body p-0">
-                <div class="table-responsive">
-                    <table class="table table-hover align-middle mb-0" id="taTable">
-                        <thead class="table-light">
-                            <tr>
-                                <th class="ps-3"><input type="checkbox" id="selectAllDesktop" class="form-check-input">
-                                </th>
-                                <th>Date</th>
-                                <th>Employee</th>
-                                <th>Person Info</th>
-                                <th>Purpose & Destination</th>
-                                <th>Amount</th>
-                                <th>Status</th>
-                                <th class="pe-3">Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody id="taTableBody"></tbody>
-                    </table>
+                <div class="table-responsive" id="detailedReportContent">
+                    <!-- Data JS se aayega -->
                 </div>
             </div>
         </div>
 
-        <div class="d-block d-md-none" id="taMobileContainer"></div>
-
-        <div class="d-flex justify-content-between align-items-center mt-3 bg-white p-3 rounded shadow-sm">
-            <span class="small text-muted" id="paginationInfo">Showing 0 of 0</span>
-            <div class="d-flex gap-2">
-                <button class="btn btn-sm btn-outline-secondary" id="btnPrevPage" onclick="changePage(-1)">Previous</button>
-                <button class="btn btn-sm btn-outline-secondary" id="btnNextPage" onclick="changePage(1)">Next</button>
+        <!-- 🔥 ADDED WRAPPER: To hide tables when viewing detailed report 🔥 -->
+        <div id="mainTableContainer">
+            <div class="card border-0 shadow-sm d-none d-md-block mb-3">
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0" id="taTable">
+                            <thead class="table-light">
+                                <tr>
+                                    <th class="ps-3"><input type="checkbox" id="selectAllDesktop"
+                                            class="form-check-input">
+                                    </th>
+                                    <th>Date</th>
+                                    <th>Employee</th>
+                                    <th>Person Info</th>
+                                    <th>Purpose & Destination</th>
+                                    <th>Amount</th>
+                                    <th>Status</th>
+                                    <th class="pe-3">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="taTableBody"></tbody>
+                        </table>
+                    </div>
+                </div>
             </div>
-        </div>
+
+            <div class="d-block d-md-none" id="taMobileContainer"></div>
+
+            <div class="d-flex justify-content-between align-items-center mt-3 bg-white p-3 rounded shadow-sm">
+                <span class="small text-muted" id="paginationInfo">Showing 0 of 0</span>
+                <div class="d-flex gap-2">
+                    <button class="btn btn-sm btn-outline-secondary" id="btnPrevPage"
+                        onclick="changePage(-1)">Previous</button>
+                    <button class="btn btn-sm btn-outline-secondary" id="btnNextPage"
+                        onclick="changePage(1)">Next</button>
+                </div>
+            </div>
+        </div> <!-- End of mainTableContainer -->
     </div>
 
     <div id="bulkActionBar" class="secured-item" data-permission="ta_delete">
@@ -202,6 +245,7 @@
         <button class="btn btn-danger btn-sm fw-bold" onclick="executeBulkDelete()"><i class="fas fa-trash"></i>
             Delete</button>
     </div>
+
     <div class="modal fade" id="taModal" tabindex="-1" aria-labelledby="taModalTitle" aria-hidden="true">
         <div class="modal-dialog modal-lg modal-dialog-scrollable mobile-bottom-sheet">
 
@@ -304,6 +348,7 @@
 
         </div>
     </div>
+
     <div class="modal fade" id="viewModal" tabindex="-1">
         <div class="modal-dialog modal-lg">
             <div class="modal-content">
@@ -343,29 +388,69 @@
         let totalPages = 1;
         let searchTimer;
 
-      $(document).ready(function() {
+        $(document).ready(function() {
             loadData(1);
             setupDropdowns();
-            
+
             let isSuperAdmin = window.userGodMode === true;
             let hasAdminPerms = Array.isArray(window.userPerms) && (
-                window.userPerms.includes('ta_appr') || 
-                window.userPerms.includes('ta_rej') || 
-                window.userPerms.includes('ta_print') || 
+                window.userPerms.includes('ta_appr') ||
+                window.userPerms.includes('ta_rej') ||
+                window.userPerms.includes('ta_print') ||
                 window.userPerms.includes('ta_export')
             );
             let isPortalAdmin = portal === 'admin';
 
             if (isSuperAdmin || hasAdminPerms || isPortalAdmin) {
                 $('#adminTopFilters').show();
-                setupTopFilters(); 
+                setupTopFilters();
             }
-            
-            $('#resetFilterBtn').on('click', function() {
-                $('#search_company, #search_branch, #search_department, #search_designation, #search_employee, #filter_company_id, #filter_branch_id, #filter_department_id, #filter_designation_id, #filter_employee_id, #filter_month').val('');
+
+            // 🔥 ADDED: Naye Global Month Filter ko purane filter se Sync karne ka logic 🔥
+            $('#global_month_filter').on('change', function() {
+                $('#filter_month').val($(this).val()); // Sync
+                currentPage = 1;
                 loadData(1);
                 $('#matrixSummaryCard').slideUp();
+                $('#detailedReportCard').slideUp();
+                $('#mainTableContainer').slideDown();
             });
+
+            $('#resetFilterBtn').on('click', function() {
+                $('#search_company, #search_branch, #search_department, #search_designation, #search_employee, #filter_company_id, #filter_branch_id, #filter_department_id, #filter_designation_id, #filter_employee_id, #filter_month')
+                    .val('');
+
+                // Reset Global Filter back to Current Month
+                let now = new Date();
+                let m = (now.getMonth() + 1).toString().padStart(2, '0');
+                $('#global_month_filter').val(`${now.getFullYear()}-${m}`);
+
+                loadData(1);
+                $('#matrixSummaryCard').slideUp();
+                $('#detailedReportCard').slideUp();
+                $('#mainTableContainer').slideDown();
+            });
+
+            // 🔥 ADDED: Generate Report Logic 🔥
+            $('#generateReportBtn').on('click', function(e) {
+                e.preventDefault();
+                let btn = $(this);
+                let originalHtml = btn.html();
+                btn.html('<i class="fas fa-spinner fa-spin"></i> Generating...').prop('disabled', true);
+
+                let f_month = $('#global_month_filter').val() || $('#filter_month').val() || '';
+                let params =
+                    `?company_id=${$('#filter_company_id').val()}&branch_id=${$('#filter_branch_id').val()}&department_id=${$('#filter_department_id').val()}&designation_id=${$('#filter_designation_id').val()}&employee_id=${$('#filter_employee_id').val()}&month=${f_month}`;
+
+                $.get(`${apiUrl}/generate-report${params}`, function(res) {
+                    renderDetailedReport(res.data);
+                    btn.html(originalHtml).prop('disabled', false);
+                }).fail(function() {
+                    Swal.fire('Error', 'Failed to generate report or unauthorized.', 'error');
+                    btn.html(originalHtml).prop('disabled', false);
+                });
+            });
+
             $('#taForm').on('submit', function(e) {
                 e.preventDefault();
                 saveTA();
@@ -399,6 +484,71 @@
             });
         });
 
+        // 🔥 ADDED: Render Detailed Report View Function 🔥
+        function renderDetailedReport(data) {
+            if (Object.keys(data).length === 0) {
+                Swal.fire('Info', 'No records found for the selected month/filters.', 'info');
+                return;
+            }
+
+            let html =
+                '<table class="table table-bordered table-sm align-middle mb-0"><thead class="table-dark"><tr><th>Company</th><th>Branch</th><th>Employee Details</th><th>Applied TA Amount</th><th>Approved TA Amount</th></tr></thead><tbody>';
+
+            for (const [company, branches] of Object.entries(data)) {
+                for (const [branch, employees] of Object.entries(branches)) {
+                    for (const [empId, empData] of Object.entries(employees)) {
+                        let reqs = empData.requests;
+                        let appliedStr = [];
+                        let totalApplied = 0;
+                        let approvedStr = [];
+                        let totalApproved = 0;
+
+                        reqs.forEach(r => {
+                            let amountLink =
+                                `<a href="javascript:void(0)" onclick="viewTA(${r.id})" class="text-primary fw-bold text-decoration-none border-bottom border-primary px-1" title="Click to view details">${parseFloat(r.amount)}</a>`;
+                            appliedStr.push(amountLink);
+                            totalApplied += parseFloat(r.amount);
+
+                            if (r.status === 'active') {
+                                approvedStr.push(
+                                    `<span class="text-success fw-bold">${parseFloat(r.approved_amount)}</span>`
+                                    );
+                                totalApproved += parseFloat(r.approved_amount);
+                            } else if (r.status === 'rejected') {
+                                approvedStr.push(
+                                    `<span class="text-danger" title="Rejected"><del>${parseFloat(r.amount)}</del></span>`
+                                    );
+                            } else {
+                                approvedStr.push(`<span class="text-warning" title="Pending">Wait</span>`);
+                            }
+                        });
+
+                        let appliedDisplay = appliedStr.join(' <span class="text-muted">+</span> ') +
+                            ` <span class="fw-bold text-dark mx-2">=</span> <span class="badge bg-primary fs-6">₹${totalApplied.toFixed(2)}</span>`;
+                        let approvedDisplay = approvedStr.join(' <span class="text-muted">+</span> ') +
+                            ` <span class="fw-bold text-dark mx-2">=</span> <span class="badge bg-success fs-6">₹${totalApproved.toFixed(2)}</span>`;
+
+                        html += `<tr>
+                            <td class="fw-bold bg-light">${company}</td>
+                            <td class="bg-light">${branch}</td>
+                            <td>
+                                <div class="fw-bold text-dark">${empData.employee_name}</div>
+                                <small class="text-muted">${empData.designation} | ${empData.member_id}</small>
+                            </td>
+                            <td>${appliedDisplay}</td>
+                            <td>${approvedDisplay}</td>
+                        </tr>`;
+                    }
+                }
+            }
+
+            html += '</tbody></table>';
+            $('#detailedReportContent').html(html);
+            $('#mainTableContainer').slideUp();
+            $('#matrixSummaryCard').slideUp();
+            $('#detailedReportCard').slideDown();
+        }
+
         // ===============================
         // 🔥 SMART AUTOCOMPLETE FILTERS 🔥
         // ===============================
@@ -406,16 +556,16 @@
             // 1. Reusable Autocomplete Binder Function
             function bindAutocomplete(type, inputId, hiddenId, suggestId, getDependencies, resetNext) {
                 let timer;
-                
+
                 $(inputId).on('keyup', function() {
                     clearTimeout(timer);
                     let q = $(this).val();
                     let suggestBox = $(suggestId);
-                    
-                    if(q.trim() === '') {
+
+                    if (q.trim() === '') {
                         $(hiddenId).val('');
                         suggestBox.removeClass('show');
-                        if(resetNext) resetNext();
+                        if (resetNext) resetNext();
                         return;
                     }
 
@@ -426,18 +576,24 @@
 
                     let deps = getDependencies();
                     timer = setTimeout(() => {
-                        $.get(`/api/v1/travel-allowances/search-filters`, { type: type, q: q, ...deps }, function(res) {
+                        $.get(`/api/v1/travel-allowances/search-filters`, {
+                            type: type,
+                            q: q,
+                            ...deps
+                        }, function(res) {
                             let html = '';
                             if (res.length > 0) {
                                 res.forEach(item => {
-                                    html += `<li><a class="dropdown-item small select-item py-1" href="#" data-id="${item.id}" data-text="${item.text}">${item.text}</a></li>`;
+                                    html +=
+                                        `<li><a class="dropdown-item small select-item py-1" href="#" data-id="${item.id}" data-text="${item.text}">${item.text}</a></li>`;
                                 });
                             } else {
-                                html = `<li><span class="dropdown-item small text-muted">No matching record</span></li>`;
+                                html =
+                                    `<li><span class="dropdown-item small text-muted">No matching record</span></li>`;
                             }
                             suggestBox.html(html).addClass('show');
                         });
-                    }, 400); 
+                    }, 400);
                 });
 
                 $(suggestId).on('click', '.select-item', function(e) {
@@ -445,7 +601,7 @@
                     $(inputId).val($(this).data('text'));
                     $(hiddenId).val($(this).data('id'));
                     $(suggestId).removeClass('show');
-                    if(resetNext) resetNext(); 
+                    if (resetNext) resetNext();
                 });
             }
 
@@ -455,29 +611,48 @@
                 }
             });
 
-            bindAutocomplete('company', '#search_company', '#filter_company_id', '#suggest_company', 
-                () => ({}), 
-                () => { $('#search_branch, #search_department, #search_designation, #search_employee').val(''); $('#filter_branch_id, #filter_department_id, #filter_designation_id, #filter_employee_id').val(''); }
+            bindAutocomplete('company', '#search_company', '#filter_company_id', '#suggest_company',
+                () => ({}),
+                () => {
+                    $('#search_branch, #search_department, #search_designation, #search_employee').val('');
+                    $('#filter_branch_id, #filter_department_id, #filter_designation_id, #filter_employee_id').val('');
+                }
             );
 
-            bindAutocomplete('branch', '#search_branch', '#filter_branch_id', '#suggest_branch', 
-                () => ({ company_id: $('#filter_company_id').val() }), 
-                () => { $('#search_department, #search_designation, #search_employee').val(''); $('#filter_department_id, #filter_designation_id, #filter_employee_id').val(''); }
+            bindAutocomplete('branch', '#search_branch', '#filter_branch_id', '#suggest_branch',
+                () => ({
+                    company_id: $('#filter_company_id').val()
+                }),
+                () => {
+                    $('#search_department, #search_designation, #search_employee').val('');
+                    $('#filter_department_id, #filter_designation_id, #filter_employee_id').val('');
+                }
             );
 
-            bindAutocomplete('department', '#search_department', '#filter_department_id', '#suggest_department', 
-                () => ({ company_id: $('#filter_company_id').val(), branch_id: $('#filter_branch_id').val() }), 
-                () => { $('#search_designation, #search_employee').val(''); $('#filter_designation_id, #filter_employee_id').val(''); }
+            bindAutocomplete('department', '#search_department', '#filter_department_id', '#suggest_department',
+                () => ({
+                    company_id: $('#filter_company_id').val(),
+                    branch_id: $('#filter_branch_id').val()
+                }),
+                () => {
+                    $('#search_designation, #search_employee').val('');
+                    $('#filter_designation_id, #filter_employee_id').val('');
+                }
             );
 
-            bindAutocomplete('designation', '#search_designation', '#filter_designation_id', '#suggest_designation', 
-                () => ({ department_id: $('#filter_department_id').val() }), 
-                () => { $('#search_employee').val(''); $('#filter_employee_id').val(''); }
+            bindAutocomplete('designation', '#search_designation', '#filter_designation_id', '#suggest_designation',
+                () => ({
+                    department_id: $('#filter_department_id').val()
+                }),
+                () => {
+                    $('#search_employee').val('');
+                    $('#filter_employee_id').val('');
+                }
             );
 
-            bindAutocomplete('employee', '#search_employee', '#filter_employee_id', '#suggest_employee', 
-                () => ({ 
-                    company_id: $('#filter_company_id').val(), 
+            bindAutocomplete('employee', '#search_employee', '#filter_employee_id', '#suggest_employee',
+                () => ({
+                    company_id: $('#filter_company_id').val(),
                     branch_id: $('#filter_branch_id').val(),
                     department_id: $('#filter_department_id').val(),
                     designation_id: $('#filter_designation_id').val()
@@ -489,7 +664,7 @@
                 let btn = $(this);
                 let originalHtml = btn.html();
                 btn.html('<i class="fas fa-spinner fa-spin"></i> Loading...').prop('disabled', true);
-                
+
                 loadData(1);
 
                 setTimeout(() => {
@@ -509,42 +684,53 @@
             let f_dept = $('#filter_department_id').val() || '';
             let f_desig = $('#filter_designation_id').val() || '';
             let f_emp = $('#filter_employee_id').val() || '';
-            let f_month = $('#filter_month').val() || '';
+            // 🔥 UPDATE: Dono month filter check kar raha hai 🔥
+            let f_month = $('#global_month_filter').val() || $('#filter_month').val() || '';
 
-            let queryParams = `?page=${page}&search=${search}&company_id=${f_company}&branch_id=${f_branch}&department_id=${f_dept}&designation_id=${f_desig}&employee_id=${f_emp}&month=${f_month}`;
+            let queryParams =
+                `?page=${page}&search=${search}&company_id=${f_company}&branch_id=${f_branch}&department_id=${f_dept}&designation_id=${f_desig}&employee_id=${f_emp}&month=${f_month}`;
 
             $.get(`${apiUrl}${queryParams}`, function(res) {
-                let records = res.data; 
+                let records = res.data;
                 window.taDataList = records;
 
-                if (res.summary && res.summary.employee_breakdown) {
-    let breakdown = res.summary.employee_breakdown;
-    let matrixHtml = '';
-    let gApplied = 0;
-    let gApproved = 0;
+                // 🔥 ADDED: API Permission hide/show logic 🔥
+                if (res.show_filters) {
+                    if (!$('#adminTopFilters').is(':visible')) {
+                        $('#adminTopFilters').slideDown();
+                    }
+                } else {
+                    $('#adminTopFilters').hide();
+                }
 
-    if (breakdown.length > 0) {
-        breakdown.forEach(row => {
-            gApplied += parseFloat(row.total_applied || 0);
-            gApproved += parseFloat(row.total_approved || 0);
-            matrixHtml += `
-                <tr>
-                    <td>${row.company_name}</td>
-                    <td>${row.branch_name}</td>
-                    <td>${row.employee_name}</td>
-                    <td>₹${parseFloat(row.total_applied).toFixed(2)}</td>
-                    <td>₹${parseFloat(row.total_approved).toFixed(2)}</td>
-                </tr>
-            `;
-        });
-        $('#matrixTableBody').html(matrixHtml);
-        $('#grandTotalApplied').text(`₹${gApplied.toFixed(2)}`);
-        $('#grandTotalApproved').text(`₹${gApproved.toFixed(2)}`);
-        $('#matrixSummaryCard').slideDown();
-    } else {
-        $('#matrixSummaryCard').slideUp();
-    }
-}
+                if (res.summary && res.summary.employee_breakdown) {
+                    let breakdown = res.summary.employee_breakdown;
+                    let matrixHtml = '';
+                    let gApplied = 0;
+                    let gApproved = 0;
+
+                    if (breakdown.length > 0) {
+                        breakdown.forEach(row => {
+                            gApplied += parseFloat(row.total_applied || 0);
+                            gApproved += parseFloat(row.total_approved || 0);
+                            matrixHtml += `
+                                <tr>
+                                    <td>${row.company_name}</td>
+                                    <td>${row.branch_name}</td>
+                                    <td>${row.employee_name}</td>
+                                    <td>₹${parseFloat(row.total_applied).toFixed(2)}</td>
+                                    <td>₹${parseFloat(row.total_approved).toFixed(2)}</td>
+                                </tr>
+                            `;
+                        });
+                        $('#matrixTableBody').html(matrixHtml);
+                        $('#grandTotalApplied').text(`₹${gApplied.toFixed(2)}`);
+                        $('#grandTotalApproved').text(`₹${gApproved.toFixed(2)}`);
+                        $('#matrixSummaryCard').slideDown();
+                    } else {
+                        $('#matrixSummaryCard').slideUp();
+                    }
+                }
 
                 totalPages = res.last_page || 1;
                 $('#paginationInfo').text(`Showing Page ${currentPage} of ${totalPages}`);
@@ -552,8 +738,12 @@
                 $('#btnNextPage').prop('disabled', currentPage >= totalPages);
 
                 if (records.length === 0) {
-                    $('#taTableBody').html('<tr><td colspan="7" class="text-center text-muted py-4 fw-bold">No Records Found</td></tr>');
-                    $('#taMobileContainer').html('<div class="text-center text-muted py-4 bg-white border rounded shadow-sm fw-bold">No Records Found</div>');
+                    $('#taTableBody').html(
+                        '<tr><td colspan="7" class="text-center text-muted py-4 fw-bold">No Records Found</td></tr>'
+                        );
+                    $('#taMobileContainer').html(
+                        '<div class="text-center text-muted py-4 bg-white border rounded shadow-sm fw-bold">No Records Found</div>'
+                        );
                     return;
                 }
 
@@ -561,17 +751,22 @@
                 let mobileHtml = '';
 
                 records.forEach(item => {
-                    let statusLabel = item.status === 'active' ? 'APPROVED' : (item.status === 'rejected' ? 'REJECTED' : 'PENDING');
-                    let badgeClass = item.status === 'active' ? 'bg-success' : (item.status === 'rejected' ? 'bg-danger' : 'bg-warning text-dark');
-                    let employeeName = item.employee ? `${item.employee.full_name} (${item.employee.member_id})` : 'N/A';
+                    let statusLabel = item.status === 'active' ? 'APPROVED' : (item.status === 'rejected' ?
+                        'REJECTED' : 'PENDING');
+                    let badgeClass = item.status === 'active' ? 'bg-success' : (item.status === 'rejected' ?
+                        'bg-danger' : 'bg-warning text-dark');
+                    let employeeName = item.employee ?
+                        `${item.employee.full_name} (${item.employee.member_id})` : 'N/A';
                     let isOwnTA = (item.employee_id == window.userId);
 
                     let amountDisplay = `<span class="fw-bold">₹${item.amount}</span>`;
                     if (item.status === 'active' && item.approved_amount) {
                         if (parseFloat(item.amount) !== parseFloat(item.approved_amount)) {
-                            amountDisplay = `<del class="text-muted small">₹${item.amount}</del> <br> <span class="fw-bold text-success">₹${item.approved_amount}</span>`;
+                            amountDisplay =
+                                `<del class="text-muted small">₹${item.amount}</del> <br> <span class="fw-bold text-success">₹${item.approved_amount}</span>`;
                         } else {
-                            amountDisplay = `<span class="fw-bold text-success">₹${item.approved_amount}</span>`;
+                            amountDisplay =
+                                `<span class="fw-bold text-success">₹${item.approved_amount}</span>`;
                         }
                     }
 
@@ -583,14 +778,17 @@
                     if (item.status === 'pending') {
                         let hasEditPerm = (window.userPerms || []).includes('ta_edit');
                         if (isOwnTA || hasEditPerm || window.userGodMode) {
-                            actions += `<button class="btn btn-sm btn-primary" onclick="editTA(${item.id})" title="Edit Details"><i class="fas fa-pencil-alt"></i></button>`;
+                            actions +=
+                                `<button class="btn btn-sm btn-primary" onclick="editTA(${item.id})" title="Edit Details"><i class="fas fa-pencil-alt"></i></button>`;
                         }
                     }
 
                     if (!isOwnTA || window.userGodMode) {
                         // 🔥 FINAL FIX: No amount/remark passing in HTML to avoid syntax errors
-                        actions += `<button class="btn btn-sm btn-success secured-item" data-permission="ta_appr" onclick="updateStatus(${item.id}, 'approve')" title="Approve / Re-Approve"><i class="fas fa-check-double"></i></button>`;
-                        actions += `<button class="btn btn-sm btn-danger secured-item" data-permission="ta_rej" onclick="updateStatus(${item.id}, 'reject')" title="Reject / Re-Reject"><i class="fas fa-ban"></i></button>`;
+                        actions +=
+                            `<button class="btn btn-sm btn-success secured-item" data-permission="ta_appr" onclick="updateStatus(${item.id}, 'approve')" title="Approve / Re-Approve"><i class="fas fa-check-double"></i></button>`;
+                        actions +=
+                            `<button class="btn btn-sm btn-danger secured-item" data-permission="ta_rej" onclick="updateStatus(${item.id}, 'reject')" title="Reject / Re-Reject"><i class="fas fa-ban"></i></button>`;
                     }
 
                     let personInfoDisplay = `
@@ -647,7 +845,9 @@
         // 2. VIEW, ADD & EDIT
         // ===============================
         function viewTA(id) {
-            $('#viewModalBody').html('<div class="text-center py-5"><i class="fas fa-spinner fa-spin fa-2x text-primary"></i><p class="mt-2 text-muted">Loading Preview...</p></div>');
+            $('#viewModalBody').html(
+                '<div class="text-center py-5"><i class="fas fa-spinner fa-spin fa-2x text-primary"></i><p class="mt-2 text-muted">Loading Preview...</p></div>'
+                );
             $('#viewModal').modal('show');
             $.get(`${apiUrl}/${id}`, function(res) {
                 $('#viewModalBody').html(res.html);
@@ -662,7 +862,7 @@
             for (let i = 0; i < files.length; i++) {
                 selectedFiles.push(files[i]);
             }
-            $(this).val(''); 
+            $(this).val('');
             renderPreviews();
         });
 
@@ -671,7 +871,8 @@
 
             existingFiles.forEach((path, index) => {
                 let isPdf = path.toLowerCase().endsWith('.pdf');
-                let content = isPdf ? '<i class="fas fa-file-pdf fa-2x text-danger mt-3"></i>' : `<img src="/${path}" style="width:100%; height:100%; object-fit:cover;">`;
+                let content = isPdf ? '<i class="fas fa-file-pdf fa-2x text-danger mt-3"></i>' :
+                    `<img src="/${path}" style="width:100%; height:100%; object-fit:cover;">`;
 
                 $('#proof_preview_container').append(`
                     <div class="position-relative border rounded shadow-sm" style="width: 80px; height: 80px; overflow: hidden; background: #f8f9fa; text-align:center;">
@@ -684,7 +885,8 @@
             selectedFiles.forEach((file, index) => {
                 let isPdf = file.type === 'application/pdf';
                 let url = URL.createObjectURL(file);
-                let content = isPdf ? '<i class="fas fa-file-pdf fa-2x text-danger mt-3"></i>' : `<img src="${url}" style="width:100%; height:100%; object-fit:cover;">`;
+                let content = isPdf ? '<i class="fas fa-file-pdf fa-2x text-danger mt-3"></i>' :
+                    `<img src="${url}" style="width:100%; height:100%; object-fit:cover;">`;
 
                 $('#proof_preview_container').append(`
                     <div class="position-relative border border-primary border-2 rounded shadow-sm" style="width: 80px; height: 80px; overflow: hidden; background: #e3f2fd; text-align:center;">
@@ -757,7 +959,7 @@
             if (portal === 'employee' || (!window.userGodMode && !window.userPerms.includes('ta_appr'))) {
                 $('#adminSelectionArea').hide();
                 $('.admin-select').removeAttr('required').prop('disabled', true);
-                
+
                 $.get(`/api/v1/${portal}/auth/me`, function(res) {
                     let user = res.data;
                     if ($('#hidden_emp_inputs').length === 0) {
@@ -827,13 +1029,15 @@
 
             let requestedAmount = item.amount;
             let currentApprovedAmount = item.approved_amount;
-            
+
             // 🔥 FIX: Guarding against HTML injection inside textarea via replace
-            let safeRemark = item.remarks ? item.remarks.replace(/</g, "&lt;").replace(/>/g, "&gt;") : ''; 
-            let safeApproved = currentApprovedAmount !== null && currentApprovedAmount !== undefined ? currentApprovedAmount : requestedAmount;
-            
+            let safeRemark = item.remarks ? item.remarks.replace(/</g, "&lt;").replace(/>/g, "&gt;") : '';
+            let safeApproved = currentApprovedAmount !== null && currentApprovedAmount !== undefined ?
+                currentApprovedAmount : requestedAmount;
+
             // 🔥 FIX: Guarding against HTML breaking in Purpose box
-            let purposeText = item.purpose ? item.purpose.replace(/</g, "&lt;").replace(/>/g, "&gt;") : 'No purpose provided.';
+            let purposeText = item.purpose ? item.purpose.replace(/</g, "&lt;").replace(/>/g, "&gt;") :
+                'No purpose provided.';
 
             if (action === 'approve') {
                 Swal.fire({
@@ -889,7 +1093,9 @@
                     confirmButtonColor: '#dc3545',
                     confirmButtonText: 'Confirm Reject',
                     preConfirm: () => {
-                        return { remarks: document.getElementById('swal-remark').value }
+                        return {
+                            remarks: document.getElementById('swal-remark').value
+                        }
                     }
                 }).then((result) => {
                     if (result.isConfirmed) {
@@ -905,7 +1111,8 @@
         function openRemarks(id, currentRemark, isOwnTA) {
             $('#remark_ta_id').val(id);
             $('#ta_remark_text').val(currentRemark !== 'null' && currentRemark ? currentRemark : '');
-            let canModifyRemarks = window.userPerms.includes('ta_appr') || window.userPerms.includes('ta_rej') || window.userPerms.includes('ta_remark');
+            let canModifyRemarks = window.userPerms.includes('ta_appr') || window.userPerms.includes('ta_rej') || window
+                .userPerms.includes('ta_remark');
 
             if (isOwnTA || (!canModifyRemarks && !window.userGodMode)) {
                 $('#ta_remark_text').prop('readonly', true);
@@ -1002,7 +1209,8 @@
             let companyName = $("#company_id option:selected").text();
             return $.get(`/api/v1/branches?company_id=${cid}`).then(res => {
                 let arr = getArray(res);
-                let opts = `<option value="">Select Branch</option><option value="HO">${companyName} (Head Office)</option>`;
+                let opts =
+                    `<option value="">Select Branch</option><option value="HO">${companyName} (Head Office)</option>`;
                 arr.forEach(b => opts += `<option value="${b.id}">${b.branch_name}</option>`);
                 $('#branch_id').html(opts);
             });
@@ -1049,7 +1257,8 @@
                 loadDesignationsAsync($(this).val());
             });
             $('#designation_id').change(function() {
-                loadEmployeesAsync($(this).val(), $('#branch_id').val(), $('#company_id').val(), $('#department_id').val());
+                loadEmployeesAsync($(this).val(), $('#branch_id').val(), $('#company_id').val(), $('#department_id')
+                    .val());
             });
         }
 
@@ -1060,14 +1269,23 @@
         function printTA(id) {
             window.open(`/${portal}/travel-allowances/print/${id}`, '_blank');
         }
-        $('#exportExcelBtn').on('click', function() {
-    let params = `?company_id=${$('#filter_company_id').val()}&branch_id=${$('#filter_branch_id').val()}&department_id=${$('#filter_department_id').val()}&designation_id=${$('#filter_designation_id').val()}&employee_id=${$('#filter_employee_id').val()}&month=${$('#filter_month').val()}`;
-    window.location.href = `/admin/travel-allowances/export-excel${params}`;
-});
 
-$('#printReportBtn').on('click', function() {
-    let params = `?company_id=${$('#filter_company_id').val()}&branch_id=${$('#filter_branch_id').val()}&department_id=${$('#filter_department_id').val()}&designation_id=${$('#filter_designation_id').val()}&employee_id=${$('#filter_employee_id').val()}&month=${$('#filter_month').val()}`;
-    window.open(`/admin/travel-allowances/print-report${params}`, '_blank');
-});
+        $('#exportExcelBtn').on('click', function() {
+            // 🔥 ADDED: f_month sync for export
+            let f_month = $('#global_month_filter').val()||
+            $('#filter_month').val() || '';
+            let params =
+                `?company_id=${$('#filter_company_id').val()}&branch_id=${$('#filter_branch_id').val()}&department_id=${$('#filter_department_id').val()}&designation_id=${$('#filter_designation_id').val()}&employee_id=${$('#filter_employee_id').val()}&month=${f_month}`;
+            window.location.href = `/admin/travel-allowances/export-excel${params}`;
+        });
+
+        $('#printReportBtn').on('click', function() {
+            // 🔥 ADDED: f_month sync for print report
+            let f_month = $('#global_month_filter').val()||
+            $('#filter_month').val() || '';
+            let params =
+                `?company_id=${$('#filter_company_id').val()}&branch_id=${$('#filter_branch_id').val()}&department_id=${$('#filter_department_id').val()}&designation_id=${$('#filter_designation_id').val()}&employee_id=${$('#filter_employee_id').val()}&month=${f_month}`;
+            window.open(`/admin/travel-allowances/print-report${params}`, '_blank');
+        });
     </script>
 @endpush

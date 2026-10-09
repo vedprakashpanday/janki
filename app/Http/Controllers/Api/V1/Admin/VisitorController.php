@@ -120,6 +120,7 @@ class VisitorController extends Controller
         $request->validate([
             'visitor_name' => 'required|string|max:255',
             'visitor_mobile' => 'required|string|max:20',
+            // page_photo mandatory sirf tabhi hoga jab request me ho, frontend se handle kiya hai
         ]);
 
         DB::beginTransaction();
@@ -130,13 +131,22 @@ class VisitorController extends Controller
                 if ($mediaRecord) $photoPath = $mediaRecord->file_path;
             }
 
+            // 🔥 NAYA: Full Page Photo Save Logic
+            $pagePhotoPath = null;
+            if ($request->hasFile('page_photo')) {
+                $mediaRecordPage = $this->mediaConverter->uploadAndConvert($request->file('page_photo'));
+                if ($mediaRecordPage) $pagePhotoPath = $mediaRecordPage->file_path;
+            }
+
             $visitingDate = $request->visiting_date ?? now()->toDateString();
             $timeIn = $request->time_in ? ($visitingDate . ' ' . $request->time_in . ':00') : now()->toDateTimeString();
             $timeOut = $request->filled('time_out') ? ($visitingDate . ' ' . $request->time_out . ':00') : null;
 
             $branchId = ($request->branch_id === 'null') ? null : $request->branch_id;
-            $finalCompanyId = (!$context->is_god && !$context->is_developer) ? $context->company_id : $request->company_id;
-            $finalBranchId = (!$context->is_god && !$context->is_developer) ? $context->branch_id : $branchId;
+            // Safe checking property using ?? false
+            $isDev = $context->is_developer ?? false;
+            $finalCompanyId = (!$context->is_god && !$isDev) ? $context->company_id : $request->company_id;
+            $finalBranchId = (!$context->is_god && !$isDev) ? $context->branch_id : $branchId;
 
             Visitor::create([
                 'company_id' => $finalCompanyId,
@@ -149,6 +159,7 @@ class VisitorController extends Controller
                 'person_department' => $request->person_department,
                 'whom_to_meet' => $request->whom_to_meet,
                 'photo' => $photoPath,
+                'page_photo' => $pagePhotoPath, // 🔥 NAYA
                 'visiting_date' => $visitingDate, 
                 'time_in' => $timeIn,             
                 'time_out' => $timeOut,           
@@ -159,7 +170,6 @@ class VisitorController extends Controller
             $leadExists = InterestedCustomer::where('mobile', $request->visitor_mobile)->exists();
             
             if (!$leadExists) {
-                // Generate next Provider ID
                 $latest = InterestedCustomer::where('provider_id', 'like', 'Pro_%')
                     ->pluck('provider_id')
                     ->map(function ($id) { return (int) str_replace('Pro_', '', $id); })->max();
@@ -172,10 +182,9 @@ class VisitorController extends Controller
                     'mobile' => $request->visitor_mobile,
                     'address' => $request->visitor_address,
                     'provider_name' => "Visitor's Entry",
-                    'provider_id' => $nextProviderId,                    
+                    'provider_id' => $nextProviderId,
                     'status' => 'General', 
                     'entry_status' => 'active'
-                    // 'created_by' => auth()->id()
                 ]);
             }
 
@@ -365,7 +374,7 @@ class VisitorController extends Controller
         return response()->json(['status' => 'success', 'data' => $visitor]);
     }
 
-    // 🟢 9. UPDATE VISITOR
+   // 🟢 9. UPDATE VISITOR
     public function update(Request $request, $id)
     {
         $context = $this->getGlobalContext();
@@ -387,7 +396,6 @@ class VisitorController extends Controller
         DB::beginTransaction();
         try {
             $photoPath = $visitor->photo;
-
             if ($request->hasFile('photo')) {
                 $mediaRecord = $this->mediaConverter->uploadAndConvert($request->file('photo'));
                 if ($mediaRecord) $photoPath = $mediaRecord->file_path;
@@ -395,14 +403,24 @@ class VisitorController extends Controller
                 $photoPath = null;
             }
 
+            // 🔥 NAYA: Full Page Photo Edit Logic
+            $pagePhotoPath = $visitor->page_photo;
+            if ($request->hasFile('page_photo')) {
+                $mediaRecordPage = $this->mediaConverter->uploadAndConvert($request->file('page_photo'));
+                if ($mediaRecordPage) $pagePhotoPath = $mediaRecordPage->file_path;
+            } elseif ($request->remove_page_photo == '1') {
+                $pagePhotoPath = null;
+            }
+
             $visitingDate = $request->visiting_date ?? now()->toDateString();
             $timeIn = $request->time_in ? ($visitingDate . ' ' . $request->time_in . ':00') : now()->toDateTimeString();
             $timeOut = $request->filled('time_out') ? ($visitingDate . ' ' . $request->time_out . ':00') : null;
 
             $branchId = ($request->branch_id === 'null') ? null : $request->branch_id;
-            $finalCompanyId = (!$context->is_god && !$context->is_developer) ? $context->company_id : $request->company_id;
-            $finalBranchId = (!$context->is_god && !$context->is_developer) ? $context->branch_id : $branchId;
-
+           // Safe checking property using ?? false
+            $isDev = $context->is_developer ?? false;
+            $finalCompanyId = (!$context->is_god && !$isDev) ? $context->company_id : $request->company_id;
+            $finalBranchId = (!$context->is_god && !$isDev) ? $context->branch_id : $branchId;
             // Update record
             $visitor->update([
                 'company_id' => $finalCompanyId,
@@ -415,6 +433,7 @@ class VisitorController extends Controller
                 'person_department' => $request->person_department,
                 'whom_to_meet' => $request->whom_to_meet,
                 'photo' => $photoPath,
+                'page_photo' => $pagePhotoPath, // 🔥 NAYA
                 'visiting_date' => $visitingDate,
                 'time_in' => $timeIn,
                 'time_out' => $timeOut

@@ -59,29 +59,30 @@
             </div>
         </div>
 
-        <div class="card shadow-sm border-0 mb-3" style="border-radius: 12px; background: #fff;">
-            <div class="card-body p-3 d-flex flex-column flex-md-row gap-2 justify-content-between align-items-md-center">
-                <div class="d-flex flex-column flex-md-row flex-grow-1 gap-2 align-items-md-center">
-                    <div style="min-width: 250px;">
+       <div class="d-flex flex-column flex-md-row flex-grow-1 gap-2 align-items-md-center">
+                    <div style="min-width: 200px;">
                         <select class="form-select form-select-sm" id="filterLocation" style="width: 100%;">
                             <option value="">All Branches / Locations</option>
                         </select>
                     </div>
-                    <div class="input-group input-group-sm flex-grow-1" style="max-width: 400px;">
-                        <span class="input-group-text bg-light border-primary"><i
-                                class="fas fa-search text-primary"></i></span>
-                        <input type="text" id="liveSearch" class="form-control border-primary"
-                            placeholder="Search Company or Branch...">
+                    
+                    <!-- 🔥 NAYA: Month Filter -->
+                    <div style="min-width: 140px;">
+                        <input type="month" class="form-control form-control-sm border-warning fw-bold shadow-sm" id="filterMonth" value="{{ date('Y-m') }}" title="Filter by Month">
+                    </div>
+                    
+                    <!-- 🔥 NAYA: Date Range Filter (From - To) -->
+                    <div class="d-flex align-items-center gap-1 bg-light p-1 rounded border shadow-sm" style="min-width: 270px;">
+                        <input type="date" class="form-control form-control-sm border-info fw-bold" id="filterFromDate" title="From Date">
+                        <span class="text-muted fw-bold small px-1">To</span>
+                        <input type="date" class="form-control form-control-sm border-info fw-bold" id="filterToDate" title="To Date">
+                    </div>
+
+                    <div class="input-group input-group-sm flex-grow-1" style="max-width: 300px;">
+                        <span class="input-group-text bg-light border-primary"><i class="fas fa-search text-primary"></i></span>
+                        <input type="text" id="liveSearch" class="form-control border-primary" placeholder="Search Company or Branch...">
                     </div>
                 </div>
-                <div class="text-end mt-2 mt-md-0">
-                    <button class="btn btn-success btn-sm fw-bold shadow-sm secured-item"
-                        data-permission="atten_wind_export" id="btnExportExcel">
-                        <i class="fas fa-file-excel me-1"></i> <span class="d-none d-sm-inline">Export Excel</span>
-                    </button>
-                </div>
-            </div>
-        </div>
 
         <div id="bulkActionWrapper"
             class="d-none mb-3 bg-danger bg-opacity-10 p-3 rounded d-flex justify-content-between align-items-center border border-danger border-opacity-25 shadow-sm">
@@ -197,14 +198,27 @@
                                                 id="logout_end" required>
                                         </div>
                                         <div class="col-12 mt-3">
-                                            <label class="small fw-bold text-dark">Min Working Hours</label>
-                                            <div class="input-group input-group-sm">
-                                                <input type="number" class="form-control fw-bold border-dark"
-                                                    id="min_working_hours" value="8.25" step="0.25" min="1"
-                                                    required>
-                                                <span class="input-group-text bg-light text-dark fw-bold">Hrs</span>
-                                            </div>
-                                        </div>
+                                    <label class="small fw-bold text-dark">Min Working Hours</label>
+                                    <div class="input-group input-group-sm">
+                                        <input type="number" class="form-control fw-bold border-dark"
+                                            id="min_working_hours" value="8.25" step="0.01" min="1"
+                                            required>
+                                        <span class="input-group-text bg-light text-dark fw-bold">Hrs</span>
+                                    </div>
+                                </div>
+                                <!-- 🔥 NAYA: Add Modal me Start aur End Date -->
+                                <div class="col-6 mt-3">
+                                    <label class="small text-muted fw-bold">Effective Start Date</label>
+                                    <input type="date" class="form-control form-control-sm border-primary fw-bold"
+                                        id="add_start_date" value="{{ date('Y-m-d') }}" required>
+                                </div>
+                                <div class="col-6 mt-3">
+                                    <label class="small text-muted fw-bold">End Date (Optional)</label>
+                                    <input type="date" class="form-control form-control-sm border-secondary fw-bold"
+                                        id="add_end_date">
+                                    <small style="font-size:9px;" class="text-muted">Blank = Lifetime active</small>
+                                </div>
+
                                     </div>
                                 </div>
                             </div>
@@ -262,10 +276,23 @@
                                     id="edit_logout_end" required>
                             </div>
                         </div>
-                        <div>
+                       <div>
                             <label class="small text-muted fw-bold">Min Working Hours</label>
                             <input type="number" class="form-control form-control-sm border-dark fw-bold"
-                                id="edit_min_hrs" step="0.25" required>
+                                id="edit_min_hrs" step="0.01" required>
+                        </div>
+                        <!-- 🔥 NAYA: Edit Modal me Start aur End Date -->
+                        <div class="row g-2 mt-2">
+                            <div class="col-6">
+                                <label class="small text-muted fw-bold">Start Date</label>
+                                <input type="date" class="form-control form-control-sm border-primary fw-bold"
+                                    id="edit_start_date" required>
+                            </div>
+                            <div class="col-6">
+                                <label class="small text-muted fw-bold">End Date</label>
+                                <input type="date" class="form-control form-control-sm border-secondary fw-bold"
+                                    id="edit_end_date">
+                            </div>
                         </div>
                     </div>
                     <div class="modal-footer bg-white border-top-0">
@@ -343,9 +370,12 @@
                         <input type="date" class="form-control border-warning fw-bold" id="early_date" required>
                     </div>
                 </div>
-                <div class="modal-footer bg-white border-top-0">
-                    <button type="submit" class="btn btn-warning text-dark fw-bold w-100 shadow-sm" id="btnSubmitEarlyOff">
-                        <i class="fas fa-bullhorn me-1"></i> Announce & Notify Employees
+                <div class="modal-footer bg-white border-top-0 d-flex justify-content-between">
+                    <button type="button" class="btn btn-outline-danger fw-bold shadow-sm" id="btnCancelEarlyOff">
+                        <i class="fas fa-times-circle me-1"></i> Cancel Active
+                    </button>
+                    <button type="submit" class="btn btn-warning text-dark fw-bold shadow-sm" id="btnSubmitEarlyOff">
+                        <i class="fas fa-bullhorn me-1"></i> Announce & Notify
                     </button>
                 </div>
             </form>
@@ -400,9 +430,25 @@
                 $('#branch_selector').val(null).trigger('change');
             });
 
-            function loadData() {
+          function loadData() {
+                // 🔥 Dono filters ki values le rahe hain
+                let selectedMonth = $('#filterMonth').val();
+                let fromDate = $('#filterFromDate').val();
+                let toDate = $('#filterToDate').val();
+                
+                let url = '/api/v1/attendance-time-windows?';
+                
+                // Agar date range diya hai, toh usko bhejo
+                if (fromDate) url += 'from_date=' + fromDate + '&';
+                if (toDate) url += 'to_date=' + toDate + '&';
+                
+                // Agar date range KHALI hai, tabhi Month ki value bhejo
+                if (!fromDate && !toDate && selectedMonth) {
+                    url += 'month=' + selectedMonth;
+                }
+
                 $.ajax({
-                    url: '/api/v1/attendance-time-windows',
+                    url: url,
                     type: 'GET',
                     headers: {
                         'Authorization': 'Bearer ' + token
@@ -453,7 +499,7 @@
                                 <td><span class="badge ${badgeClass}">${item.status.toUpperCase()}</span></td>
                                 <td class="text-center">
                                     <button class="btn btn-sm btn-light border text-info me-1" onclick="viewRule('${safeLocName}', '${item.login_start}', '${item.login_end}', '${lateTimeStr}', '${item.logout_start}', '${item.logout_end}', '${item.min_working_hours}', '${badgeClass}', '${item.status}')" title="View"><i class="fas fa-eye"></i></button>
-                                    <button class="btn btn-sm btn-light border text-primary me-1" onclick="editRule(${item.id}, '${safeLocName}', '${item.login_start}', '${item.login_end}', '${item.late_time || ''}', '${item.logout_start}', '${item.logout_end}', '${item.min_working_hours}')" title="Edit"><i class="fas fa-edit"></i></button>
+                                    <button class="btn btn-sm btn-light border text-primary me-1" onclick="editRule(${item.id}, '${safeLocName}', '${item.login_start}', '${item.login_end}', '${item.late_time || ''}', '${item.logout_start}', '${item.logout_end}', '${item.min_working_hours}',  '${item.start_date}', '${item.end_date || ''}')" title="Edit"><i class="fas fa-edit"></i></button>
                                     <button class="btn btn-sm btn-light border text-danger" onclick="deleteRule(${item.id})" title="Delete"><i class="fas fa-trash"></i></button>
                                 </td>
                             </tr>`;
@@ -484,7 +530,7 @@
                                         <div class="d-flex justify-content-between align-items-center mt-2 pt-2 border-top">
                                             <span class="badge bg-danger bg-opacity-10 text-danger border border-danger border-opacity-25" style="font-size:9px;">Late Cutoff: ${lateTimeStr}</span>
                                             <div>
-                                                <button class="btn btn-sm btn-outline-primary py-0 px-2 me-1" onclick="editRule(${item.id}, '${safeLocName}', '${item.login_start}', '${item.login_end}', '${item.late_time || ''}', '${item.logout_start}', '${item.logout_end}', '${item.min_working_hours}')"><i class="fas fa-edit" style="font-size:11px;"></i></button>
+                                                <button class="btn btn-sm btn-outline-primary py-0 px-2 me-1" onclick="editRule(${item.id}, '${safeLocName}', '${item.login_start}', '${item.login_end}', '${item.late_time || ''}', '${item.logout_start}', '${item.logout_end}', '${item.min_working_hours}', '${item.start_date}', '${item.end_date || ''}')" title="Edit"><i class="fas fa-edit" style="font-size:11px;"></i></button>
                                                 <button class="btn btn-sm btn-outline-danger py-0 px-2" onclick="deleteRule(${item.id})"><i class="fas fa-trash" style="font-size:11px;"></i></button>
                                             </div>
                                         </div>
@@ -523,6 +569,11 @@
 
             $('#liveSearch').on('keyup', applyFilters);
             $('#filterLocation').on('change', applyFilters);
+
+          // 🔥 NAYA: Jab inme se koi bhi badlega, data live filter ho jayega
+            $('#filterMonth, #filterFromDate, #filterToDate').on('change', function() {
+                loadData();
+            });
 
             $('#btnExportExcel').click(function() {
                 if (window.currentRulesData.length === 0) return Swal.fire('Notice',
@@ -633,15 +684,16 @@
                 let originalText = btn.html();
                 btn.html('<i class="fas fa-spinner fa-spin"></i>').prop('disabled', true);
 
-                // 🔥 NAYA PAYLOAD
-                let payload = {
+               let payload = {
                     selections: selections,
                     login_start: $('#login_start').val(),
                     login_end: $('#login_end').val(),
                     late_time: $('#late_time').val(),
                     logout_start: $('#logout_start').val(),
                     logout_end: $('#logout_end').val(),
-                    min_working_hours: $('#min_working_hours').val()
+                    min_working_hours: $('#min_working_hours').val(),
+                    start_date: $('#add_start_date').val(), // 🔥 NAYA
+                    end_date: $('#add_end_date').val()     // 🔥 NAYA
                 };
 
                 $.ajax({
@@ -680,32 +732,65 @@
                 $('#viewModal').modal('show');
             };
 
-            window.editRule = function(id, locName, lStart, lEnd, lateTime, loStart, loEnd, minHrs) {
+           window.editRule = function(id, locName, lStart, lEnd, lateTime, loStart, loEnd, minHrs, startDate, endDate) {
                 $('#edit_id').val(id);
                 $('#edit_location_name').html(locName);
-                $('#edit_login_start').val(lStart.substring(0, 5));
-                $('#edit_login_end').val(lEnd.substring(0, 5));
+                $('#edit_login_start').val(lStart ? lStart.substring(0, 5) : '');
+                $('#edit_login_end').val(lEnd ? lEnd.substring(0, 5) : '');
                 $('#edit_late_time').val(lateTime ? lateTime.substring(0, 5) : '');
-                $('#edit_logout_start').val(loStart.substring(0, 5));
-                $('#edit_logout_end').val(loEnd.substring(0, 5));
+                $('#edit_logout_start').val(loStart ? loStart.substring(0, 5) : '');
+                $('#edit_logout_end').val(loEnd ? loEnd.substring(0, 5) : '');
                 $('#edit_min_hrs').val(minHrs);
+                // 🔥 Autofill Dates
+                $('#edit_start_date').val(startDate || '');
+                $('#edit_end_date').val(endDate || '');
                 $('#editModal').modal('show');
             };
 
-            $('#editTimeWindowForm').submit(function(e) {
+         $('#editTimeWindowForm').submit(function(e) {
                 e.preventDefault();
+                
+                // 🔥 NAYA: SweetAlert Popup for Version Control
+                Swal.fire({
+                    title: 'Update Time Window',
+                    html: "Aap attendance window update karne ja rahe hain.<br><br><b>Create New Rule:</b> Pichhle mahine ka data safe rahega aur aaj se naya time lagu hoga.<br><b>Update Current:</b> Sirf typo ya galti theek karne ke liye (purana record bhi isse calculate hoga).",
+                    icon: 'question',
+                    showDenyButton: true,
+                    showCancelButton: true,
+                    confirmButtonText: '<i class="fas fa-calendar-plus me-1"></i> Add New Rule',
+                    confirmButtonColor: '#198754', // Success green
+                    denyButtonText: '<i class="fas fa-edit me-1"></i> Update Current',
+                    denyButtonColor: '#ffc107', // Warning yellow
+                    cancelButtonText: 'Cancel',
+                    customClass: { denyButton: 'text-dark fw-bold' }
+                }).then((result) => {
+                    if (result.isConfirmed) {
+                        // Naya version banayenge (create_new_version = 1)
+                        processTimeWindowUpdate(1);
+                    } else if (result.isDenied) {
+                        // Sirf purana wala update karenge (create_new_version = 0)
+                        processTimeWindowUpdate(0);
+                    }
+                });
+            });
+
+            // AJAX submit logic ko ek alag function me daal diya taaki dono button isko use kar sakein
+            function processTimeWindowUpdate(isNewVersion) {
                 let id = $('#edit_id').val();
                 let btn = $('#btnSubmitEdit');
                 let originalText = btn.html();
                 btn.html('<i class="fas fa-spinner fa-spin"></i>').prop('disabled', true);
 
-                let payload = {
+              let payload = {
                     login_start: $('#edit_login_start').val(),
                     login_end: $('#edit_login_end').val(),
-                    late_time: $('#edit_late_time').val(), // 🔥 NAYA
+                    late_time: $('#edit_late_time').val(),
                     logout_start: $('#edit_logout_start').val(),
                     logout_end: $('#edit_logout_end').val(),
-                    min_working_hours: $('#edit_min_hrs').val()
+                    min_working_hours: $('#edit_min_hrs').val(),
+                    start_date: $('#edit_start_date').val(), // 🔥 NAYA
+                    end_date: $('#edit_end_date').val(),     // 🔥 NAYA
+                    create_new_version: isNewVersion
                 };
 
                 $.ajax({
@@ -717,14 +802,18 @@
                     data: payload,
                     success: function(res) {
                         $('#editModal').modal('hide');
-                        Swal.fire('Updated!', res.message, 'success');
+                        Swal.fire('Success!', res.message, 'success');
                         loadData();
+                    },
+                    error: function(xhr) {
+                        let msg = xhr.responseJSON && xhr.responseJSON.message ? xhr.responseJSON.message : "Update Failed";
+                        Swal.fire('Error', msg, 'error');
                     },
                     complete: function() {
                         btn.html(originalText).prop('disabled', false);
                     }
                 });
-            });
+            }
 
             window.deleteRule = function(id) {
                 Swal.fire({
@@ -788,7 +877,46 @@ $('#earlyOffForm').submit(function(e) {
     });
 });
 
+// Cancel Early Off Action
+$('#btnCancelEarlyOff').click(function() {
+    let btn = $(this);
+    let locationId = $('#early_location_id').val();
+    let date = $('#early_date').val();
 
+    if (!locationId || !date) {
+        Swal.fire('Error', 'Please select location and date first.', 'error');
+        return;
+    }
+
+    Swal.fire({
+        title: 'Cancel Early Duty Off?',
+        text: "Employees who haven't punched out yet will have to complete their normal hours.",
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonColor: '#d33',
+        confirmButtonText: 'Yes, Cancel it!'
+    }).then((result) => {
+        if (result.isConfirmed) {
+            btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i>');
+            $.ajax({
+                url: '/api/v1/attendance-time-windows/cancel-early-off',
+                type: 'POST',
+                headers: { 'Authorization': 'Bearer ' + token },
+                data: { date: date, location_id: locationId },
+                success: function(res) {
+                    Swal.fire('Canceled!', res.message, 'success');
+                    $('#earlyOffModal').modal('hide');
+                },
+                error: function(xhr) {
+                    Swal.fire('Error', 'Failed to cancel', 'error');
+                },
+                complete: function() {
+                    btn.prop('disabled', false).html('<i class="fas fa-times-circle me-1"></i> Cancel Active');
+                }
+            });
+        }
+    });
+});
         });
     </script>
 @endpush

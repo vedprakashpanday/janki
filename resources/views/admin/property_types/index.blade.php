@@ -34,15 +34,15 @@
             <div class="card-body">
                 <table class="table table-hover table-bordered w-100" id="propertyTypesTable">
                     <thead class="table-light">
-                        <tr>
-                            <th width="5%"><input type="checkbox" id="selectAll"></th>
-                            <th>Type Name</th>
-                            <th>Project</th>
-                            <th>Phase (Branch)</th>
-                            <th>Status</th>
-                            <th width="15%">Actions</th>
-                        </tr>
-                    </thead>
+    <tr>
+        <th width="5%"><input type="checkbox" id="selectAll"></th>
+        <th>Type Name</th>
+        <th>Company & Project</th> <!-- 👈 Yahan change kiya hai -->
+        <th>Phase (Branch)</th>
+        <th>Status</th>
+        <th width="15%">Actions</th>
+    </tr>
+</thead>
                     <tbody></tbody>
                 </table>
             </div>
@@ -183,10 +183,17 @@
                     render: function(data) { return `<input type="checkbox" class="row-checkbox" value="${data}">`; }
                 },
                 { data: 'type_name' },
-                {
-                    data: 'project',
-                    render: function(data) { return data ? data.project_name : 'N/A'; }
-                },
+               {
+    data: 'project',
+    render: function(data, type, row) { 
+        let projectName = data ? data.project_name : 'N/A';
+        let companyName = row.company ? row.company.company_name : 'N/A';
+        
+        // Project ka naam upar aur Company ka naam neeche chote size me
+        return `<span class="fw-medium">${projectName}</span><br>
+                <small class="text-muted"><i class="fas fa-building me-1"></i> ${companyName}</small>`; 
+    }
+},
                 { 
                     data: 'phase',
                     render: function(data, type, row) {
@@ -487,24 +494,48 @@ if (isGod || perms.includes('p_type_edit')) {
         });
     }
 
-    function loadProjects(branchIdsArray, compIdsArray) {
+  function loadProjects(branchIdsArray, compIdsArray) {
         let options = '';
         
-        // Agar branches selected nahi hain (lekin HO ya khali array hai), to hum sidhe API hit na karke sabhi projects ko fetch karne ki logic bana sakte hain.
-        // Yahan array mapped request bhejenge
         let requests = branchIdsArray.map(id => {
-            let apiParam = id.startsWith('HO_') ? 'null' : id;
+            let apiParam = '';
+            let specificCompanyId = '';
+
+            // Agar option Head Office (HO_...) hai
+            if (id.startsWith('HO_')) {
+                apiParam = 'null';
+                specificCompanyId = id.split('_')[1]; // HO_ ke baad wali Company ID nikal li
+            } else {
+                // Agar normal branch hai
+                apiParam = id;
+                // Normal branch me specifically ID pass ho rahi hai isliye branch_id filter khud kaam karega.
+                // Fir bhi extra safety ke liye hum pehli company ID bhej sakte hain (agar single ho).
+                specificCompanyId = compIdsArray.length === 1 ? compIdsArray[0] : '';
+            }
+
             return new Promise((resolve) => {
-                $.get(`/api/v1/projects/get-by-branch/${apiParam}`, function(res) {
-                    resolve(res.data || []);
-                }).fail(function() { resolve([]); });
+                $.ajax({
+                    url: `/api/v1/projects/get-by-branch/${apiParam}`,
+                    type: 'GET',
+                    // 👇 YAHAN COMPANY ID BHEJ RAHE HAIN 
+                    data: specificCompanyId ? { company_id: specificCompanyId } : {},
+                    success: function(res) {
+                        resolve(res.data || []);
+                    },
+                    error: function() {
+                        resolve([]);
+                    }
+                });
             });
         });
 
         Promise.all(requests).then(function(results) {
             results.forEach(projArray => {
                 projArray.forEach(p => {
-                    options += `<option value="${p.id}">${p.project_name}</option>`;
+                    // Prevent duplicate options using a simple trick if needed
+                    if(options.indexOf(`value="${p.id}"`) === -1) {
+                        options += `<option value="${p.id}">${p.project_name}</option>`;
+                    }
                 });
             });
             $('#project_id').html(options).trigger('change');

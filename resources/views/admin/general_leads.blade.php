@@ -353,6 +353,17 @@
                                 name="branch_id" id="f_branch" class="form-select">
                                 <option value="">-- Head Office --</option>
                             </select></div>
+
+                            <!-- 🔥 NAYA: Project Dropdown -->
+<div class="col-md-3">
+    <label class="form-label">Project *</label>
+    <select name="project_id" id="f_project" class="form-select" required>
+        <option value="">-- Select Project --</option>
+    </select>
+</div>
+
+
+
                         <div class="col-md-3"><label class="form-label">Customer Name *</label><input type="text"
                                 name="cust_name" id="f_name" class="form-control" required></div>
                         <div class="col-md-3"><label class="form-label">Assigned Tele-Caller</label><input type="text"
@@ -398,8 +409,13 @@
                                 <option value="villa&plot">Villa & Plot</option>
                             </select>
                         </div>
-                        <div class="col-md-3"><label class="form-label">Required For (Phase)</label><input type="text"
-                                name="required_for" id="f_req" class="form-control"></div>
+                        <!-- 🔥 UPDATED: Required For (Phase) ab input ki jagah Select ban gaya hai -->
+<div class="col-md-3">
+    <label class="form-label">Required For (Phase) *</label>
+    <select name="required_for" id="f_req" class="form-select" required>
+        <option value="">-- Select Phase --</option>
+    </select>
+</div>
                         <div class="col-md-3"><label class="form-label">Budget</label><input type="text"
                                 name="budget" id="f_budget" class="form-control"></div>
 
@@ -843,30 +859,90 @@
                 loadBranches($(this).val());
             });
 
-            function loadBranches(companyId, autoSelectBranchId = null) {
-                if (!companyId) {
-                    $('#f_branch').html('<option value="">-- Head Office --</option>');
-                    return;
-                }
-                $.ajax({
-                    url: '/api/v1/get-branches-by-companies',
-                    type: 'POST',
-                    data: {
-                        company_ids: [companyId]
-                    },
-                    success: function(res) {
-                        let options = '<option value="">-- Head Office --</option>';
-                        res.data.forEach(b => options +=
-                            `<option value="${b.id}">${b.branch_name}</option>`);
-                        $('#f_branch').html(options);
-                        if (!isAdmin && !isDirector && autoSelectBranchId) $('#f_branch').val(
-                            autoSelectBranchId).attr('style',
-                            'pointer-events: none; background-color: #f1f1f1;');
-                        else $('#f_branch').removeAttr('style');
-                    }
-                });
+           // 🔥 SMART BRANCH LOADER (Project aur Phase ki auto-selection handle karega)
+function loadBranches(companyId, autoSelectBranchId = null, autoSelectProjectId = null, autoSelectPhaseId = null) {
+    if (!companyId) {
+        $('#f_branch').html('<option value="">-- Head Office --</option>');
+        $('#f_project').html('<option value="">-- Select Project --</option>');
+        $('#f_req').html('<option value="">-- Select Phase --</option>');
+        return;
+    }
+    
+    $.ajax({
+        url: '/api/v1/get-branches-by-companies',
+        type: 'POST',
+        data: { company_ids: [companyId] },
+        success: function(res) {
+            let options = '<option value="">-- Head Office --</option>';
+            res.data.forEach(b => options += `<option value="${b.id}">${b.branch_name}</option>`);
+            $('#f_branch').html(options);
+            
+            if (autoSelectBranchId) {
+                $('#f_branch').val(autoSelectBranchId);
             }
+            
+            // Branch load hone ke turant baad uske projects load karo
+            let branchVal = $('#f_branch').val() || 'null';
+            loadProjects(branchVal, companyId, autoSelectProjectId, autoSelectPhaseId);
+        }
+    });
+}
 
+// 🔥 NAYA: Project Loader
+function loadProjects(branchId, companyId = '', autoSelectProjectId = null, autoSelectPhaseId = null) {
+    let urlBranch = branchId || 'null';
+    $.ajax({
+        url: `/api/v1/projects/get-by-branch/${urlBranch}?company_id=${companyId}`,
+        type: 'GET',
+        success: function(res) {
+            let options = '<option value="">-- Select Project --</option>';
+            if(res.data) {
+                res.data.forEach(p => options += `<option value="${p.id}">${p.project_name}</option>`);
+            }
+            $('#f_project').html(options);
+            
+            if (autoSelectProjectId) {
+                $('#f_project').val(autoSelectProjectId);
+                loadPhases(autoSelectProjectId, autoSelectPhaseId);
+            }
+        }
+    });
+}
+
+// 🔥 NAYA: Phase Loader
+function loadPhases(projectId, autoSelectPhaseId = null) {
+    if (!projectId) {
+        $('#f_req').html('<option value="">-- Select Phase --</option>');
+        return;
+    }
+    $.ajax({
+        url: `/api/v1/phases/get-by-project/${projectId}`,
+        type: 'GET',
+        success: function(res) {
+            let options = '<option value="">-- Select Phase --</option>';
+            if(res.data) {
+                res.data.forEach(p => options += `<option value="${p.id}">${p.phase_name}</option>`);
+            }
+            $('#f_req').html(options);
+            
+            if (autoSelectPhaseId) {
+                $('#f_req').val(autoSelectPhaseId);
+            }
+        }
+    });
+}
+
+// 🔥 NAYA: Change Event Listeners 
+$('#f_branch').change(function() {
+    let branchId = $(this).val() || 'null';
+    let companyId = $('#f_company').val();
+    $('#f_req').html('<option value="">-- Select Phase --</option>'); // Phase reset karo
+    loadProjects(branchId, companyId);
+});
+
+$('#f_project').change(function() {
+    loadPhases($(this).val());
+});
             window.openModal = function(type, id = null) {
                 window.formMode = type.includes('add') ? 'add' : 'edit';
                 $('#custForm')[0].reset();
@@ -916,38 +992,29 @@
                         success: function(res) {
                             let d = res.data;
                             $('#edit_id').val(d.id);
-                            $.ajax({
-                                url: '/api/v1/get-branches-by-companies',
-                                type: 'POST',
-                                data: {
-                                    company_ids: [d.company_id]
-                                },
-                                success: function(bRes) {
-                                    let options =
-                                        '<option value="">-- Head Office --</option>';
-                                    bRes.data.forEach(b => options +=
-                                        `<option value="${b.id}">${b.branch_name}</option>`
-                                    );
-                                    $('#f_branch').html(options);
-                                    $('#f_company').val(d.company_id);
-                                    $('#f_branch').val(d.branch_id);
-                                    if (!isAdmin && !isDirector) {
-                                        $('#f_company').attr('style',
-                                            'pointer-events: none; background-color: #f1f1f1;'
-                                        );
-                                        $('#f_branch').attr('style',
-                                            'pointer-events: none; background-color: #f1f1f1;'
-                                        );
-                                    } else if (isDirector) $('#f_company').attr('style',
-                                        'pointer-events: none; background-color: #f1f1f1;'
-                                    );
-                                }
-                            });
+                            
+                            // 🔥 NAYA CODE: Purana nested AJAX hata diya aur naya Smart Loader laga diya
+                            $('#f_company').val(d.company_id);
+                            
+                            // Ye function automatically -> Branch -> Project -> Phase teeno load karke values set kar dega
+                            loadBranches(d.company_id, d.branch_id, d.project_id, d.required_for);
+
+                            // Security Locks (Jo pehle nested ajax ke andar the, wo yahan bahar apply kar diye)
+                            if (!isAdmin && !isDirector) {
+                                $('#f_company').attr('style', 'pointer-events: none; background-color: #f1f1f1;');
+                                $('#f_branch').attr('style', 'pointer-events: none; background-color: #f1f1f1;');
+                            } else if (isDirector) {
+                                $('#f_company').attr('style', 'pointer-events: none; background-color: #f1f1f1;');
+                            }
+
                             $('#f_name').val(d.cust_name);
                             $('#f_tele').val(d.assigned_telecaller);
-                            if (!isAdmin && !isDirector) $('#f_tele').attr('readonly', true).css(
-                                'background-color', '#f1f1f1');
-                            else $('#f_tele').removeAttr('readonly').css('background-color', '');
+                            if (!isAdmin && !isDirector) {
+                                $('#f_tele').attr('readonly', true).css('background-color', '#f1f1f1');
+                            } else {
+                                $('#f_tele').removeAttr('readonly').css('background-color', '');
+                            }
+                            
                             $('#f_mob').val(d.mobile);
                             $('#f_alt').val(d.alternate_no);
                             $('#f_email').val(d.email);
@@ -955,8 +1022,11 @@
                             $('#f_ref').val(d.reference);
                             $('#f_refby').val(d.refer_by);
                             $('#f_addr').val(d.address);
-                            $('#f_int').val(d.interested_for);
-                            $('#f_req').val(d.required_for);
+                            $('#f_int').val(d.interested_for); // (Villa/Plot wahi rahega)
+                            
+                            // 🔥 NOTE: $('#f_req').val(d.required_for); yahan se hata diya gaya hai 
+                            // Kyunki ab Phase ki value 'loadPhases' API ke through apne aap selected ho jayegi.
+                            
                             $('#f_budget').val(d.budget);
                             $('#f_fdate').val(d.followup_date);
                             $('#f_fmonth').val(d.followup_month);

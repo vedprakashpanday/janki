@@ -96,13 +96,24 @@ class SalaryApiController extends Controller
             $leaveType = 'L';
             $isPaidLeave = false;
 
+           // 🔥 FIX: SL aur Custom Dates ka Leave Logic ab perfectly work karega 🔥
             foreach ($empLeaves as $leave) {
-                $lStart = Carbon::parse($leave->approved_start_datetime)->format('Y-m-d');
-                $lEnd = Carbon::parse($leave->approved_end_datetime)->format('Y-m-d');
-                if ($dStr >= $lStart && $dStr <= $lEnd) {
-                    $onLeave = true; $isPaidLeave = $leave->is_paid_leave == 1;
-                    if ($leave->application_type === 'Short Leave') $leaveType = 'SL';
-                    break;
+                if ($leave->is_custom_date) {
+                    $customDates = is_string($leave->approved_custom_dates) ? json_decode($leave->approved_custom_dates, true) : (is_array($leave->approved_custom_dates) ? $leave->approved_custom_dates : []);
+                    if (is_array($customDates) && in_array($dStr, $customDates)) {
+                        $onLeave = true; $isPaidLeave = $leave->is_paid_leave == 1;
+                        if ($leave->application_type === 'Short Leave') $leaveType = 'SL';
+                        break;
+                    }
+                } else {
+                    if (!$leave->approved_start_datetime || !$leave->approved_end_datetime) continue;
+                    $lStart = Carbon::parse($leave->approved_start_datetime)->format('Y-m-d');
+                    $lEnd = Carbon::parse($leave->approved_end_datetime)->format('Y-m-d');
+                    if ($dStr >= $lStart && $dStr <= $lEnd) {
+                        $onLeave = true; $isPaidLeave = $leave->is_paid_leave == 1;
+                        if ($leave->application_type === 'Short Leave') $leaveType = 'SL';
+                        break;
+                    }
                 }
             }
 
@@ -123,8 +134,12 @@ class SalaryApiController extends Controller
                         if ($onLeave && $leaveType === 'SL') $status = 'SL';
                         elseif ($isLateToday) $status = 'LT';
                         else $status = 'P';
-                    } else { $status = 'HD'; }
-                } elseif (empty($att->login_time) && !empty($att->logout_time)) { $status = 'HD';
+                  } else { 
+                        // 🔥 FIX: Agar SL hai, toh Missed Punch par HD penalty nahi lagegi 🔥
+                        $status = ($onLeave && $leaveType === 'SL') ? 'SL' : 'HD'; 
+                    } 
+                } elseif (empty($att->login_time) && !empty($att->logout_time)) { 
+                    $status = ($onLeave && $leaveType === 'SL') ? 'SL' : 'HD';
                 } elseif (empty($att->login_time) && empty($att->logout_time)) { $status = 'A';
                 } else {
                     $isLateToday = false;
@@ -332,8 +347,31 @@ class SalaryApiController extends Controller
             $query->where('id', $request->employee_id);
         }
 
-        // 3. Get Active Employees
-        $employees = $query->whereIn('emp_status', ['active', 'Active'])->get();
+        // Date range pehle nikal lo taaki query me use kar sakein
+        $startDate = Carbon::parse($month . '-01')->startOfMonth()->format('Y-m-d');
+        $endDate = Carbon::parse($month . '-01')->endOfMonth()->format('Y-m-d');
+
+        // 3. Smart Employee Fetch (Active + Inactive but worked this month)
+        $employees = $query->where(function ($q) use ($startDate, $endDate, $month) {
+            // Case 1: Employee abhi current me Active hai
+            $q->whereIn('emp_status', ['active', 'Active', 'ACTIVE'])
+              
+              // Case 2: Employee Inactive hai, par us mahine uski Attendances me entry hai
+              ->orWhereExists(function ($sub) use ($startDate, $endDate) {
+                  $sub->select(DB::raw(1))
+                      ->from('attendances')
+                      ->whereColumn('attendances.user_id', 'adm_regist.member_id')
+                      ->whereBetween('attendances.date', [$startDate, $endDate]);
+              })
+              
+              // Case 3: Employee Inactive hai, par us mahine ki salary pehle se (Draft/Pending) me save hai
+              ->orWhereExists(function ($sub2) use ($month) {
+                  $sub2->select(DB::raw(1))
+                       ->from('salaries')
+                       ->whereColumn('salaries.employee_id', 'adm_regist.id')
+                       ->where('salaries.salary_month', $month);
+              });
+        })->get();
 
         $previewData = [];
         $startDate = Carbon::parse($month . '-01')->startOfMonth()->format('Y-m-d');
@@ -351,35 +389,46 @@ class SalaryApiController extends Controller
                 ->count();
 
             if ($existing) {
-                $previewData[] = [
-                    'is_saved'       => true,
-                    'db_id'          => $existing->id,
-                    'employee_id'    => $emp->id,
-                    'emp_code'       => $emp->member_id,
-                    'name'           => $emp->full_name,
-                    'base_salary'    => $existing->base_salary,
-                    'actual_salary'  => $existing->actual_salary,
-                    'present'        => $existing->present_days,
-                    'payable_days'   => $existing->total_payable_days ?? 0, // 🔥 NAYA ADD KIYA
-                    'absent'         => $existing->absent_days,
+
+            // 🔥 NAYA FIX: Check if Salary already exists in DB for this month 🔥
+            $existingRecord = \App\Models\Salary::where('employee_id',$emp->id)
+                                                ->where('salary_month', $month)
+                                                ->first();
+            
+            $finalStatus = $existingRecord ? $existingRecord->status : 'draft';
+            $isSaved = $existingRecord ? true : false;
+            $dbId = $existingRecord ? $existingRecord->id : null;
+
+
+                // $previewData[] = [
+                //     'is_saved'       => true,
+                //     'db_id'          => $existing->id,
+                //     'employee_id'    => $emp->id,
+                //     'emp_code'       => $emp->member_id,
+                //     'name'           => $emp->full_name,
+                //     'base_salary'    => $existing->base_salary,
+                //     'actual_salary'  => $existing->actual_salary,
+                //     'present'        => $existing->present_days,
+                //     'payable_days'   => $existing->total_payable_days ?? 0, // 🔥 NAYA ADD KIYA
+                //     'absent'         => $existing->absent_days,
                   
-                    'hd'             => $existing->half_days,
-                    'l'              => $existing->paid_leaves,
-                    'cl'             => $existing->cl,
-                    'sl'             => $existing->short_leaves,
-                    'wo'             => $existing->week_offs,
-                    'h'              => $existing->holidays,
-                    'ed'             => $existing->extra_days,
-                    'sv_amount'      => $existing->site_visit_amount ?? 0,
-                    'sv_count'       => $svCount, // 🔥 FIX: Yahan SV Count Bheja
-                    'incentive'      => $existing->incentive_added,
-                    'fine'           => $existing->fine_deduction,
-                    'loan_cut'       => $existing->loan_deduction,
-                    'loan_bal'       => $loanBal, // 🔥 FIX: Yahan add kar diya
-                    'ta'             => $existing->travel_allowance_added,
-                    'payable'        => $existing->net_payable_salary,
-                    'status'         => $existing->status,
-                ];
+                //     'hd'             => $existing->half_days,
+                //     'l'              => $existing->paid_leaves,
+                //     'cl'             => $existing->cl,
+                //     'sl'             => $existing->short_leaves,
+                //     'wo'             => $existing->week_offs,
+                //     'h'              => $existing->holidays,
+                //     'ed'             => $existing->extra_days,
+                //     'sv_amount'      => $existing->site_visit_amount ?? 0,
+                //     'sv_count'       => $svCount, // 🔥 FIX: Yahan SV Count Bheja
+                //     'incentive'      => $existing->incentive_added,
+                //     'fine'           => $existing->fine_deduction,
+                //     'loan_cut'       => $existing->loan_deduction,
+                //     'loan_bal'       => $loanBal, // 🔥 FIX: Yahan add kar diya
+                //     'ta'             => $existing->travel_allowance_added,
+                //     'payable'        => $existing->net_payable_salary,
+                //     'status'         => $existing->status,
+                // ];
             } else {
                 $calc = $this->getSalaryCalculations($emp, $month); 
                 $defaultLoanCut = $calc['active_loan'] ? $calc['active_loan']['default_cut'] : 0;
@@ -771,6 +820,9 @@ class SalaryApiController extends Controller
         $context = $this->getGlobalContext();
         $query = Salary::with(['employee', 'department', 'designation']);
 
+        // 🔥 NAYA FIX: Datatable se 'draft' aur 'checked' hide karne ke liye 🔥
+        $query->whereNotIn('status', ['draft', 'checked']);
+
         // Role based restriction
         if (!$context->is_god) {
             $query->where('company_id', $context->company_id);
@@ -819,6 +871,8 @@ class SalaryApiController extends Controller
 
             return [
                 'id'          => $s->id,
+                'employee_id' => $s->employee_id,               // 🔥 NAYA ADD KIYA
+                'month_raw'   => $s->salary_month,
                 'emp_code'    => $s->employee->member_id ?? '-',
                 'name'        => $s->employee->full_name ?? '-',
                 'month'       => Carbon::parse($s->salary_month)->format('M Y'),
@@ -845,10 +899,10 @@ class SalaryApiController extends Controller
         return response()->json([ "draw" => intval($request->input('draw')), "recordsTotal" => Salary::count(), "recordsFiltered" => $totalFiltered, "data" => $data ]);
     }
 
-    // ==============================================================
+  // ==============================================================
     // 6. PRINT REGISTER / EXPORT LOGIC
     // ==============================================================
- public function printRegister(Request $request)
+    public function printRegister(Request $request)
     {
         if (!auth()->check() && $request->has('token')) {
             $accessToken = \Laravel\Sanctum\PersonalAccessToken::findToken($request->token);
@@ -863,6 +917,9 @@ class SalaryApiController extends Controller
         $isGodMode = ($context && $context->is_god) || in_array(strtolower($user->email ?? ''), ['admin@jankivilla.com', 'superadmin@example.com', 'vedprakash@infoera.in']);
 
         $query = Salary::with(['employee', 'department', 'designation']);
+
+        // 🔥 NAYA FIX: Print aur Excel Export se bhi 'draft' aur 'checked' hide karne ke liye 🔥
+        $query->whereNotIn('status', ['draft', 'checked']);
 
         // 🔥 PRINT QUERY FIX: Priority given to Request Parameters 🔥
         $filterCompany = $request->filled('company_id') ? $request->company_id : ($context->company_id ?? null);
@@ -1130,4 +1187,427 @@ class SalaryApiController extends Controller
         }
     }
 
+   // ==============================================================
+    // NAYA: TOGGLE STATUS (CHECKED <-> PENDING/DRAFT)
+    // ==============================================================
+    public function toggleCheckedStatus(Request $request, $id)
+    {
+        $context = $this->getGlobalContext();
+        if (!$context) { return response()->json(['status' => 'error', 'message' => 'Unauthorized!'], 401); }
+
+        try {
+            $salary = Salary::findOrFail($id);
+            
+            // Allow toggling only if it's not finalized
+            if ($salary->status === 'active') {
+                return response()->json(['status' => 'error', 'message' => 'Finalized salaries cannot be modified.'], 400);
+            }
+
+            // Toggle logic
+            $newStatus = ($salary->status === 'checked') ? 'pending' : 'checked';
+            $salary->update(['status' => $newStatus]);
+            
+            return response()->json([
+                'status' => 'success', 
+                'message' => "Salary marked as " . strtoupper($newStatus) . "!",
+                'new_status' => $newStatus
+            ]);
+        } catch (\Exception $e) {
+            return response()->json(['status' => 'error', 'message' => $e->getMessage()], 500);
+        }
+    }
+   // ==============================================================
+    // STEP 1: FETCH ATTENDANCE DATES DETAIL FOR MODAL (WITH TIME & SL FIX)
+    // ==============================================================
+    public function getAttendanceDatesDetail(Request $request)
+    {
+                $request->validate([
+                    'employee_id' => 'required|exists:adm_regist,id',
+                    'month'       => 'required|date_format:Y-m'
+                ]);
+
+                $employee = Employee::find($request->employee_id);
+                $monthStr = $request->month;
+
+                $startDate = Carbon::parse($monthStr . '-01')->startOfMonth();
+                $endDate = Carbon::parse($monthStr . '-01')->endOfMonth();
+                $todayStr = Carbon::today()->format('Y-m-d');
+
+                // Master Data Fetching
+                $timeWindows = \App\Models\AttendanceTimeWindow::where('status', 'active')->get();
+                $empWindow = $timeWindows->where('company_id', $employee->company_id)->where('branch_id', $employee->branch_id)->first() ?? $timeWindows->where('company_id', $employee->company_id)->whereNull('branch_id')->first();
+
+                $attendances = \App\Models\Attendance::where('user_id', $employee->member_id)->whereBetween('date', [$startDate->format('Y-m-d'), $endDate->format('Y-m-d')])->get()->keyBy('date');
+                $corrections = \App\Models\AttendanceCorrection::where('user_id', $employee->id)->whereBetween('date', [$startDate->format('Y-m-d'), $endDate->format('Y-m-d')])->get()->keyBy('date');
+                
+                $firstService = \App\Models\ServiceRecord::where('user_id', $employee->id)->orderBy('joining_date', 'asc')->first();
+                if ($firstService && $firstService->joining_date) {
+                    $joinDate = Carbon::parse($firstService->joining_date)->startOfDay();
+                } else {
+                    $joinDate = $employee->created_at ? Carbon::parse($employee->created_at)->startOfDay() : Carbon::parse('2000-01-01');
+                }
+
+                $holidaysList = \App\Models\Holiday::where(function ($query) use ($startDate, $endDate) {
+                    $query->whereBetween('start_date', [$startDate->format('Y-m-d'), $endDate->format('Y-m-d')])
+                        ->orWhere(function ($q) use ($startDate, $endDate) {
+                            $q->where('start_date', '<=', $endDate->format('Y-m-d'))->where(function ($subQ) use ($startDate) {
+                                $subQ->whereNull('end_date')->orWhere('end_date', '>=', $startDate->format('Y-m-d'));
+                            });
+                        });
+                })->get();
+
+                $holidays = [];
+                foreach ($holidaysList as $holiday) {
+                    $period = \Carbon\CarbonPeriod::create($holiday->start_date, $holiday->end_date ?? $holiday->start_date);
+                    foreach ($period as $dt) { $holidays[] = $dt->format('Y-m-d'); }
+                }
+
+                // 🔥 LEAVES FETCH (Including Custom Dates) 🔥
+                $empLeaves = \App\Models\LeaveApplication::where('user_id', $employee->id)
+                    ->where('status', 'approved')
+                    ->where(function($q) use ($startDate, $endDate) {
+                        $q->where(function($subQ) use ($startDate, $endDate) {
+                            $subQ->where('is_custom_date', 0)
+                                ->whereNotNull('approved_start_datetime')
+                                ->where('approved_start_datetime', '<=', $endDate->format('Y-m-d 23:59:59'))
+                                ->where('approved_end_datetime', '>=', $startDate->format('Y-m-d 00:00:00'));
+                        })->orWhere(function($subQ) {
+                            $subQ->where('is_custom_date', 1)->whereNotNull('approved_custom_dates');
+                        });
+                    })->get();
+
+                $dates = [];
+                for ($d = $startDate->copy(); $d->lte($endDate); $d->addDay()) { $dates[] = $d->copy(); }
+
+                $rawRecords = [];
+                $lateCount = 0;
+
+                foreach ($dates as $dateObj) {
+                    $dStr = $dateObj->format('Y-m-d');
+                    $isTuesday = $dateObj->isTuesday();
+                    $isHoliday = in_array($dStr, $holidays);
+                    $isFuture = $dStr > $todayStr;
+
+                   $status = 'A';
+            $onLeave = false;
+            $leaveType = 'L';
+            $isPaidLeave = false;
+            $leaveReason = 'No reason provided'; // 🔥 NAYA ADD KIYA
+
+            // 🔥 LEAVE MATCHING LOGIC 🔥
+            foreach ($empLeaves as $leave) {
+                if ($leave->is_custom_date) {
+                    $customDates = is_string($leave->approved_custom_dates) ? json_decode($leave->approved_custom_dates, true) : (is_array($leave->approved_custom_dates) ? $leave->approved_custom_dates : []);
+                    if (is_array($customDates) && in_array($dStr, $customDates)) {
+                        $onLeave = true; $isPaidLeave = $leave->is_paid_leave == 1;
+                        $leaveReason = $leave->reason; // 🔥 REASON FETCH KIYA
+                        if ($leave->application_type === 'Short Leave') $leaveType = 'SL';
+                        break;
+                    }
+                } else {
+                    if (!$leave->approved_start_datetime || !$leave->approved_end_datetime) continue;
+                    $lStart = Carbon::parse($leave->approved_start_datetime)->format('Y-m-d');
+                    $lEnd = Carbon::parse($leave->approved_end_datetime)->format('Y-m-d');
+                    if ($dStr >= $lStart && $dStr <= $lEnd) {
+                        $onLeave = true; $isPaidLeave = $leave->is_paid_leave == 1;
+                        $leaveReason = $leave->reason; // 🔥 REASON FETCH KIYA
+                        if ($leave->application_type === 'Short Leave') $leaveType = 'SL';
+                        break;
+                    }
+                }
+            }
+
+                    // 🔥 TIME FETCHING LOGIC 🔥
+                    $inTime = '--:--';
+                    $outTime = '--:--';
+                    $workedMins = 0;
+
+                    if ($attendances->has($dStr)) {
+                        $att = $attendances->get($dStr);
+                        if (!empty($att->login_time)) $inTime = date('h:i A', strtotime($att->login_time));
+                        if (!empty($att->logout_time)) $outTime = date('h:i A', strtotime($att->logout_time));
+                        
+                        if (!empty($att->login_time) && !empty($att->logout_time)) {
+                            $in = Carbon::parse($dStr . ' ' . $att->login_time);
+                            $out = Carbon::parse($dStr . ' ' . $att->logout_time);
+                            $diffSeconds = $out->timestamp - $in->timestamp;
+                            if ($diffSeconds < 0) { $out->addDay(); $diffSeconds = $out->timestamp - $in->timestamp; }
+                            $workedMins = round($diffSeconds / 60);
+                        }
+                    }
+
+                    // 🔥 STATUS EVALUATION 🔥
+                    if ($dateObj->lt($joinDate)) { $status = 'A';
+                    } elseif ($corrections->has($dStr)) { $status = $corrections->get($dStr)->corrected_status;
+                    } elseif ($attendances->has($dStr)) {
+                        $att = $attendances->get($dStr);
+                        if ($isTuesday || $isHoliday) { $status = 'ED';
+                        } elseif (!empty($att->login_time) && empty($att->logout_time)) {
+                            if ($dStr === $todayStr) {
+                                $isLateToday = false;
+                                if ($empWindow) {
+                                    $lateLimit = !empty($empWindow->late_time) ? Carbon::parse($dStr . ' ' . $empWindow->late_time) : Carbon::parse($dStr . ' ' . $empWindow->login_start)->addMinutes(60);
+                                    if (Carbon::parse($dStr . ' ' . $att->login_time)->gt($lateLimit)) { $isLateToday = true; }
+                                } elseif ($att->is_late_punch) { $isLateToday = true; }
+                                
+                                if ($onLeave && $leaveType === 'SL') $status = 'SL';
+                                elseif ($isLateToday) $status = 'LT';
+                                else $status = 'P';
+                            } else { 
+                                $status = ($onLeave && $leaveType === 'SL') ? 'SL' : 'HD'; 
+                            }
+                        } elseif (empty($att->login_time) && !empty($att->logout_time)) { 
+                            $status = ($onLeave && $leaveType === 'SL') ? 'SL' : 'HD';
+                        } elseif (empty($att->login_time) && empty($att->logout_time)) { $status = 'A';
+                        } else {
+                            $isLateToday = false;
+                            if ($empWindow) {
+                                $lateLimit = !empty($empWindow->late_time) ? Carbon::parse($dStr . ' ' . $empWindow->late_time) : Carbon::parse($dStr . ' ' . $empWindow->login_start)->addMinutes(60);
+                                if (Carbon::parse($dStr . ' ' . $att->login_time)->gt($lateLimit)) { $isLateToday = true; }
+                            } elseif ($att->is_late_punch) { $isLateToday = true; }
+                            
+                            $minHoursRaw = $empWindow ? $empWindow->min_working_hours : 8.25;
+                            $minHours = (strpos((string)$minHoursRaw, ':') !== false) ? (int)explode(':', $minHoursRaw)[0] + ((int)explode(':', $minHoursRaw)[1] / 60) : (float)$minHoursRaw;
+                            
+                            $isShortHours = ($workedMins < ($minHours * 60));
+                            if ($onLeave && $leaveType === 'SL') $isShortHours = false;
+                            
+                            if ($isShortHours) $status = 'HD';
+                            elseif ($onLeave && $leaveType === 'SL') $status = 'SL';
+                            elseif ($isLateToday) $status = 'LT';
+                            else $status = 'P';
+                        }
+                    } elseif ($onLeave) {
+                        if ($leaveType === 'SL' && !$isFuture && $dStr < $todayStr) $status = 'A';
+                        else $status = ($leaveType === 'SL') ? 'SL' : ($isPaidLeave ? 'PL' : 'L');
+                    } elseif ($isFuture) { $status = 'N/A';
+                    } else {
+                        if ($isTuesday) $status = 'WO'; elseif ($isHoliday) $status = 'HO'; else $status = 'A';
+                    }
+
+                    if ($status === 'LT') { $lateCount++; if ($lateCount % 3 == 0) $status = 'A'; }
+                    
+                   // Array me time aur reason dono save kiya
+            $rawRecords[$dStr] = [
+                'status' => $status,
+                'in' => $inTime,
+                'out' => $outTime,
+                'leave_reason' => $leaveReason // 🔥 YAHAN BHI ADD KIYA
+            ];
+                }
+
+                $categorizedDates = [
+                    'A'  => [], 'HD' => [], 'L'  => [], 'SL' => [], 'ED' => [],
+                ];
+
+                $cl_available = 1;
+                for ($i = 0; $i < count($dates); $i++) {
+                    $dStr = $dates[$i]->format('Y-m-d');
+                    $currStatus = $rawRecords[$dStr]['status'];
+
+                    if ($currStatus === 'WO' || $currStatus === 'HO') {
+                        $prevStatus = ($i > 0) ? $rawRecords[$dates[$i - 1]->format('Y-m-d')]['status'] : 'P';
+                        $nextStatus = ($i < count($dates) - 1) ? $rawRecords[$dates[$i + 1]->format('Y-m-d')]['status'] : 'P';
+                        if (in_array($prevStatus, ['A', 'L', 'SL']) && in_array($nextStatus, ['A', 'L', 'SL'])) { $currStatus = 'A'; }
+                    }
+                    if (in_array($currStatus, ['L', 'A']) && $cl_available > 0) { $currStatus = 'CL'; $cl_available--; }
+
+                   if (isset($categorizedDates[$currStatus])) {
+                $timeString = "";
+                // Agar attendance lagi hai tabhi time show karo
+                if ($rawRecords[$dStr]['in'] !== '--:--' || $rawRecords[$dStr]['out'] !== '--:--') {
+                    $timeString = " <br><span class='text-muted' style='font-size:11px;'><i class='fas fa-clock'></i> In: <b>{$rawRecords[$dStr]['in']}</b> | Out: <b>{$rawRecords[$dStr]['out']}</b></span>";
+                }
+                
+                // 🔥 NAYA: Pura Object Return Karenge Frontend ke liye
+                $categorizedDates[$currStatus][] = [
+                    'display' => Carbon::parse($dStr)->format('d-m-Y (l)') . $timeString,
+                    'reason'  => $rawRecords[$dStr]['leave_reason'] ?? 'N/A'
+                ];
+            }
+                }
+
+                return response()->json([
+                    'status' => 'success',
+                    'data' => $categorizedDates
+                ]);
+    }
+    // ==============================================================
+    // STEP 3: FETCH FINANCIAL DETAILS (SV, TA, INC, LOAN)
+    // ==============================================================
+    public function getFinancialDetails(Request $request)
+    {
+        $request->validate([
+            'employee_id' => 'required|exists:adm_regist,id',
+            'month'       => 'required|date_format:Y-m',
+            'type'        => 'required|in:sv,ta,inc,loan'
+        ]);
+
+        $employee = Employee::find($request->employee_id);
+        $startDate = Carbon::parse($request->month . '-01')->startOfMonth()->format('Y-m-d');
+        $endDate = Carbon::parse($request->month . '-01')->endOfMonth()->format('Y-m-d');
+        $type = $request->type;
+
+        // 1. SITE VISIT DATA
+        if ($type === 'sv') {
+            $data = SiteVisit::with(['phase'])
+                ->where('employee_id', $employee->id)
+                ->where('status', 'active')
+                ->whereBetween('visit_date', [$startDate, $endDate])
+                ->orderBy('visit_date', 'asc')
+                ->get()
+                ->map(function($sv) {
+                    return [
+                        'id'       => $sv->id,
+                        'date'     => Carbon::parse($sv->visit_date)->format('d-m-Y'),
+                        'customer' => $sv->customer_name ?? 'N/A',
+                        'phase'    => $sv->phase->phase_name ?? 'N/A',
+                    ];
+                });
+            return response()->json(['status' => 'success', 'data' => $data]);
+        }
+
+        // 2. TA DATA
+        if ($type === 'ta') {
+            $data = TravelAllowance::where('employee_id', $employee->id)
+                ->where('status', 'active')
+                ->whereBetween('ta_date', [$startDate, $endDate])
+                ->orderBy('ta_date', 'asc')
+                ->get()
+                ->map(function($ta) {
+                    return [
+                        'id'          => $ta->id,
+                        'date'        => Carbon::parse($ta->ta_date)->format('d-m-Y'),
+                        'destination' => $ta->destination,
+                        'purpose'     => $ta->purpose,
+                        'amount'      => $ta->approved_amount ?? $ta->amount,
+                    ];
+                });
+            return response()->json(['status' => 'success', 'data' => $data]);
+        }
+
+        // 3. INCENTIVE DATA
+        if ($type === 'inc') {
+            $data = DB::table('incentives')
+                ->where('emp_id', $employee->member_id)
+                ->whereBetween('created_at', [$startDate . ' 00:00:00', $endDate . ' 23:59:59'])
+                ->orderBy('created_at', 'asc')
+                ->get()
+                ->map(function($inc) {
+                    return [
+                        'id'     => $inc->id,
+                        'date'   => Carbon::parse($inc->created_at)->format('d-m-Y'),
+                        'amount' => $inc->calculated_amount,
+                        'status' => $inc->incentive_status,
+                    ];
+                });
+            return response()->json(['status' => 'success', 'data' => $data]);
+        }
+
+        // 4. LOAN & DEDUCTION DATA
+        if ($type === 'loan') {
+            $loan = EmployeeLoan::with(['debitVoucher', 'repayments.salary'])
+                ->where('employee_id', $employee->member_id)
+                ->latest('id')
+                ->first();
+
+            if (!$loan) {
+                return response()->json(['status' => 'success', 'data' => null]);
+            }
+
+            $repayments = $loan->repayments->map(function($rep) {
+                return [
+                    'date'   => Carbon::parse($rep->deduction_date)->format('d-m-Y'),
+                    'amount' => $rep->amount_deducted,
+                    'month'  => Carbon::parse($rep->salary_month)->format('M Y')
+                ];
+            });
+
+            $data = [
+                'loan_id'        => $loan->id,
+                'total_amount'   => $loan->loan_amount,
+                'paid_amount'    => $loan->paid_amount,
+                'remaining'      => $loan->remaining_amount,
+                'dv_no'          => $loan->debitVoucher ? $loan->debitVoucher->voucher_no : 'N/A',
+                'disbursed_date' => Carbon::parse($loan->created_at)->format('d-m-Y'),
+                'repayments'     => $repayments
+            ];
+            return response()->json(['status' => 'success', 'data' => $data]);
+        }
+    }
+
+    // ==============================================================
+    // NAYA: SAVE & TOGGLE STATUS (FOR TEMP TO DB CHECKED/DRAFT)
+    // ==============================================================
+    public function toggleSingleSalaryStatus(Request $request)
+    {
+        $request->validate([
+            'salary_data' => 'required|array',
+            'month'       => 'required|date_format:Y-m',
+            'status'      => 'required|in:draft,checked'
+        ]);
+
+        $sal = $request->salary_data;
+        $month = $request->month;
+        $user = auth()->user();
+        $employee = Employee::find($sal['employee_id']);
+
+        if (!$employee) {
+            return response()->json(['status' => 'error', 'message' => 'Employee not found'], 404);
+        }
+
+        DB::beginTransaction();
+        try {
+            // Total Payable Days calculate karna
+            $dedDays = $sal['absent'] + $sal['l'] + ($sal['hd'] * 0.5) + ($sal['sl'] * 0.5);
+            $regDays = 30 - $dedDays; if ($regDays < 0) $regDays = 0;
+            $payableDays = $regDays + $sal['ed'];
+
+            // DB me Update ya Create karo
+            $salaryRecord = Salary::updateOrCreate(
+                [
+                    'employee_id'  => $employee->id, 
+                    'salary_month' => $month
+                ],
+                [
+                    'company_id'             => $employee->company_id,
+                    'branch_id'              => $employee->branch_id,
+                    'department_id'          => $employee->department_id,
+                    'designation_id'         => $employee->designation_id,
+                    'base_salary'            => $sal['base_salary'],
+                    'per_day_salary'         => round($sal['base_salary'] / 30),
+                    'present_days'           => $sal['present'],
+                    'absent_days'            => $sal['absent'],
+                    'half_days'              => $sal['hd'],
+                    'paid_leaves'            => $sal['l'],
+                    'cl'                     => $sal['cl'],
+                    'short_leaves'           => $sal['sl'],
+                    'week_offs'              => $sal['wo'],
+                    'holidays'               => $sal['h'],
+                    'extra_days'             => $sal['ed'],
+                    'total_payable_days'     => $payableDays,
+                    'actual_salary'          => $sal['actual_salary'],
+                    'travel_allowance_added' => $sal['ta'],
+                    'incentive_added'        => $sal['incentive'], 
+                    'site_visit_amount'      => $sal['sv_amount'], 
+                    'fine_deduction'         => $sal['fine'],
+                    'loan_deduction'         => $sal['loan_cut'],
+                    'net_payable_salary'     => $sal['payable'],
+                    'left_amount'            => $sal['payable'],
+                    'status'                 => $request->status, // 🔥 'checked' ya 'draft' save hoga
+                    'created_by'             => $user ? $user->id : null,
+                ]
+            );
+
+            DB::commit();
+            return response()->json([
+                'status' => 'success', 
+                'message' => 'Status changed to ' . strtoupper($request->status),
+                'db_id' => $salaryRecord->id
+            ]);
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return response()->json(['status' => 'error', 'message' => $e->getMessage()], 500);
+        }
+    }
 }

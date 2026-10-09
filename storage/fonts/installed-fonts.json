@@ -1,0 +1,6 @@
+{
+    "hindifont": {
+        "normal": "\/var\/www\/my-laravel-app\/jv\/storage\/fonts\/hindifont_normal_6a2c4d679a706359c148310044e9da30",
+        "bold": "hindifont_bold_f7710b527740bbc45ad0b9d739828cfb"
+    }
+}
