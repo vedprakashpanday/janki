@@ -122,11 +122,16 @@ class TaskDependencyController extends Controller
         ]);
 }
 
-    public function getDesignations(Request $request)
+   public function getDesignations(Request $request)
     {
         $search = $request->get('search');
-        $deptIds = $request->filled('department_ids') ? explode(',', $request->department_ids) : [];
         
+        // 🔥 BUG FIX: Flat array for grouped IDs
+        $deptIds = [];
+        if ($request->filled('department_ids')) {
+            $deptString = is_array($request->department_ids) ? implode(',', $request->department_ids) : $request->department_ids;
+            $deptIds = array_filter(array_unique(explode(',', str_replace(' ', '', $deptString))));
+        }
         // 🔒 SECURITY: Agar Department select nahi hai, toh Designation kabhi load nahi hoga
         if (empty($deptIds)) {
             return response()->json(['status' => 'success', 'data' => []]);
@@ -141,11 +146,25 @@ class TaskDependencyController extends Controller
     }
 
     
-    public function getEmployees(Request $request)
+   public function getEmployees(Request $request)
     {
         $query = Employee::where('emp_status', 'active');
         $this->applyUserFilters($query, $request);
-        return response()->json(['status' => 'success', 'data' => $query->select('id', 'full_name', 'member_id')->get()]);
+
+        // 🔥 DEBUG LOGIC START 🔥
+        $sql = $query->toSql();
+        $bindings = $query->getBindings();
+        
+        // Laravel ki raw query me '?' ki jagah actual values put karna
+        $fullSql = vsprintf(str_replace('?', "'%s'", $sql), $bindings);
+        // 🔥 DEBUG LOGIC END 🔥
+
+        return response()->json([
+            'status'       => 'success',
+            'debug_inputs' => $request->all(), // Check karne ke liye ki frontend se kya parameters aaye
+            'debug_sql'    => $fullSql,        // Yeh actual MySQL query hai jo fire ho rahi hai
+            'data'         => $query->select('id', 'full_name', 'member_id')->get()
+        ]);
     }
 
     public function getMembers(Request $request)
@@ -180,19 +199,40 @@ class TaskDependencyController extends Controller
             }
             $query->where(function ($sq) use ($normalBIds, $hoCIds) {
                 if (count($normalBIds) > 0) $sq->whereIn('branch_id', $normalBIds);
+                
                 if (count($hoCIds) > 0) {
                     $sq->orWhere(function ($ssq) use ($hoCIds) {
-                        $ssq->whereIn('company_id', $hoCIds)->whereNull('branch_id');
+                        $ssq->whereIn('company_id', $hoCIds)
+                            ->where(function($q) {
+                                // 🔥 BUG FIX: Head Office ke liye NULL, 0, aur blank string teeno check karo
+                                $q->whereNull('branch_id')
+                                  ->orWhere('branch_id', 0)
+                                  ->orWhere('branch_id', '');
+                            });
                     });
                 }
             });
         }
 
+      // 🔥 BUG FIX: Handle GROUP_CONCAT department IDs (e.g. "1,2,3") passed as a string or array 
         if ($request->filled('department_ids')) {
-            $query->whereIn('department_id', explode(',', $request->department_ids));
+            // Strings like "1,2" or arrays like ["1,2", "3"] sabko clean karke ek flat array banayega
+            $deptString = is_array($request->department_ids) ? implode(',', $request->department_ids) : $request->department_ids;
+            $deptIdsArray = array_filter(array_unique(explode(',', str_replace(' ', '', $deptString))));
+            
+            if (count($deptIdsArray) > 0) {
+                $query->whereIn('department_id', $deptIdsArray);
+            }
         }
+        
         if ($request->filled('designation_ids')) {
-            $query->whereIn('designation_id', explode(',', $request->designation_ids));
+            $desigString = is_array($request->designation_ids) ? implode(',', $request->designation_ids) : $request->designation_ids;
+            $desigIdsArray = array_filter(array_unique(explode(',', str_replace(' ', '', $desigString))));
+            
+            if (count($desigIdsArray) > 0) {
+                $query->whereIn('designation_id', $desigIdsArray);
+            }
         }
     }
 }
+  

@@ -23,7 +23,7 @@ class TelecallerAllocationService
         'Site Visit Done Call',
         'Site Visit Done'
     ];
-
+  
     protected $rolloverStatuses = [
         'Busy',
         'Switch Off',
@@ -587,4 +587,294 @@ class TelecallerAllocationService
         }
         return $allocatedCount;
     }
+
+ 
+
+    // =======================================================================
+    // 🔥 REASSIGNMENT LOGIC: PURANE TELECALLER SE DATA CHHEEN KAR NAYE KO DENA
+    // =======================================================================
+    public function allocateReassignedData($task, $reassignData, $targetCount)
+    {
+        if ($targetCount <= 0 || empty($reassignData['telecaller']) || empty($reassignData['status'])) {
+            return 0;
+        }
+
+        $allocatedCount = 0;
+
+        // Purane telecaller ki details parse karna (format: Type_Id)
+        $parts = explode('_', $reassignData['telecaller']);
+        if (count($parts) != 2) return 0;
+        
+        $oldType = $parts[0];
+        $oldId = $parts[1];
+
+        if (!class_exists($oldType)) return 0;
+        
+        $oldTelecaller = $oldType::find($oldId);
+        if (!$oldTelecaller) return 0;
+
+        $oldName = $oldTelecaller->full_name ?? $oldTelecaller->member_name ?? 'Unknown';
+        $oldMemberId = $oldTelecaller->member_id ?? $oldId;
+
+        // Step 1: Purani allocations fetch karna based on filters
+        $query = TelecallerAllocation::where('assignee_id', $oldId)
+            ->where('assignee_type', $oldType)
+            ->where('call_status', $reassignData['status']);
+
+        if (!empty($reassignData['start_date']) && !empty($reassignData['end_date'])) {
+            $query->whereBetween('created_at', [
+                $reassignData['start_date'] . ' 00:00:00',
+                $reassignData['end_date'] . ' 23:59:59'
+            ]);
+        } elseif (!empty($reassignData['month'])) {
+            $monthParts = explode('-', $reassignData['month']);
+            if (count($monthParts) == 2) {
+                $query->whereYear('created_at', $monthParts[0])->whereMonth('created_at', $monthParts[1]);
+            }
+        }
+
+        // Unke unique customer IDs nikalna
+        $customerIds = $query->distinct()->pluck('customer_id')->toArray();
+        if (empty($customerIds)) return 0;
+
+        // Step 2: Sirf wahi customers uthana jo uske paas hain YA reset/unlock ho chuke hain
+        $customersToReassign = InterestedCustomer::whereIn('id', $customerIds)
+            ->where(function($q) use ($oldMemberId) {
+                $q->where('assigned_telecaller', $oldMemberId)
+                  ->orWhere('is_assigned', 0); // 🟢 Reset kiye hue leads bhi yahan mil jayenge
+            })
+            ->limit($targetCount)
+            ->get();
+
+        // Naye telecaller ki ID nikalna
+        $newAssigneeRecord = $task->assignee_type::find($task->assignee_id);
+        $newMemberId = $newAssigneeRecord->member_id ?? $task->assignee_id;
+        
+        $newlyAssignedIds = [];
+
+        foreach ($customersToReassign as $customer) {
+            // Purani history maintain karna
+            $history = $this->getCustomerRemarkHistory($customer->id);
+            
+            TelecallerAllocation::create([
+                'task_id'         => $task->id,
+                'phase_id'        => $task->phase_id,
+                'customer_id'     => $customer->id,
+                'assignee_type'   => $task->assignee_type,
+                'assignee_id'     => $task->assignee_id,
+                'call_status'     => 'Pending',
+                'assigned_status' => $customer->status,
+                'remark'          => "🔄 [Reassigned] Taken from {$oldName} (Prev: {$reassignData['status']})." . $history,
+                'is_rollover'     => 1, // Isey rollover me treat karenge kyunki ye purana data hai
+            ]);
+            
+            $newlyAssignedIds[] = $customer->id;
+            $allocatedCount++;
+        }
+
+        // Step 3: Godown (Master Table) me customer ko Naye Telecaller ke naam pe lock karna
+        if (!empty($newlyAssignedIds)) {
+            InterestedCustomer::whereIn('id', $newlyAssignedIds)->update([
+                'assigned_telecaller' => $newMemberId,
+                'updated_at'          => now()
+            ]);
+        }
+
+        return $allocatedCount;
+    }
+
+    // =======================================================================
+    // 🔥 ADVANCED REASSIGNMENT ENGINE: PROVIDERS FIRST -> STRICT PRIORITY FALLBACK
+    // =======================================================================
+    public function allocateAdvancedReassignedData($task, $advData, $targetCount)
+    {
+        if ($targetCount <= 0 || empty($advData['telecaller'])) {
+            return 0;
+        }
+
+        $parts = explode('_', $advData['telecaller']);
+        if (count($parts) != 2) return 0;
+        
+        $oldType = $parts[0];
+        $oldId = $parts[1];
+
+        if (!class_exists($oldType)) return 0;
+        
+        $oldTelecaller = $oldType::find($oldId);
+        if (!$oldTelecaller) return 0;
+
+        $oldName = $oldTelecaller->full_name ?? $oldTelecaller->member_name ?? 'Unknown';
+        $oldMemberId = $oldTelecaller->member_id ?? $oldId;
+
+        // Step 1: Us date range ke sabhi allocations nikalna
+        $allocQuery = TelecallerAllocation::where('assignee_id', $oldId)
+            ->where('assignee_type', $oldType);
+
+        if (!empty($advData['start_date']) && !empty($advData['end_date'])) {
+            $allocQuery->whereBetween('created_at', [
+                $advData['start_date'] . ' 00:00:00',
+                $advData['end_date'] . ' 23:59:59'
+            ]);
+        } elseif (!empty($advData['month'])) {
+            $monthParts = explode('-', $advData['month']);
+            if (count($monthParts) == 2) {
+                $allocQuery->whereYear('created_at', $monthParts[0])->whereMonth('created_at', $monthParts[1]);
+            }
+        }
+
+        $baseCustomerIds = $allocQuery->distinct()->pluck('customer_id')->toArray();
+        if (empty($baseCustomerIds)) return 0;
+
+        $remainingTarget = $targetCount;
+        $pickedCustomerIds = [];
+        $customersToReassign = collect();
+
+        // 🧠 REUSABLE HELPER: Data nikalne aur array me dalne ka chhota engine
+        $fetchAndAppend = function($statusArray, $isProviderOnly = false) use (&$remainingTarget, &$pickedCustomerIds, &$customersToReassign, $baseCustomerIds, $oldMemberId, $advData) {
+            if ($remainingTarget <= 0) return;
+
+            $query = InterestedCustomer::whereIn('id', $baseCustomerIds)
+                ->whereNotIn('id', $pickedCustomerIds) // Jo uth gaye unhe chhod do
+                ->where(function($q) use ($oldMemberId) {
+                    $q->where('assigned_telecaller', $oldMemberId)
+                      ->orWhere('is_assigned', 0); // Sirf wahi jo available hain ya usi purane bande par lock hain
+                });
+
+            if ($isProviderOnly && !empty($advData['providers'])) {
+                $query->whereIn('provider_name', $advData['providers']);
+            } elseif (!$isProviderOnly && !empty($statusArray)) {
+                $query->whereIn('status', $statusArray);
+            }
+
+            // Target ke hisaab se hi leads bahar aayengi
+            $results = $query->limit($remainingTarget)->get();
+
+            foreach ($results as $cust) {
+                $customersToReassign->push($cust);
+                $pickedCustomerIds[] = $cust->id;
+                $remainingTarget--;
+            }
+        };
+
+        // ==========================================
+        // 🚀 PHASE 1: PREFERRED PROVIDERS FIRST
+        // ==========================================
+        if (!empty($advData['providers'])) {
+            $fetchAndAppend([], true);
+        }
+
+        // ==========================================
+        // 🚀 PHASE 2: STRICT PRIORITY FALLBACK QUEUE
+        // ==========================================
+        // Agar provider ka data Target se kam pad gaya, toh is sequence me list filter hogi
+        if ($remainingTarget > 0) {
+            $priorityQueue = [
+                ['Pending', 'pending', 'Pending status', 'General', 'general', ''], // 1. Pending Leftovers
+                ['Not Answering Call'],                                             // 2. Not Answering
+                ['Busy'],                                                           // 3. Busy
+                ['Switch Off', 'Switched Off'],                                     // 4. Switch Off
+                ['Incoming Call Not Available'],                                    // 5. Incoming Call Not Available
+                ['Not Interested Call', 'Not Interested']                           // 6. Not Interested Call
+            ];
+
+            foreach ($priorityQueue as $statuses) {
+                if ($remainingTarget <= 0) break;
+                $fetchAndAppend($statuses, false);
+            }
+        }
+
+        // ==========================================
+        // 🚀 PHASE 3: EXECUTE ALLOCATION
+        // ==========================================
+        $allocatedCount = 0;
+        $newAssigneeRecord = $task->assignee_type::find($task->assignee_id);
+        $newMemberId = $newAssigneeRecord->member_id ?? $task->assignee_id;
+        $newlyAssignedIds = [];
+
+        foreach ($customersToReassign as $customer) {
+            $history = $this->getCustomerRemarkHistory($customer->id);
+            
+            TelecallerAllocation::create([
+                'task_id'         => $task->id,
+                'phase_id'        => $task->phase_id,
+                'customer_id'     => $customer->id,
+                'assignee_type'   => $task->assignee_type,
+                'assignee_id'     => $task->assignee_id,
+                'call_status'     => 'Pending',
+                'assigned_status' => $customer->status,
+                'remark'          => "🔄 [Adv Reassign] Extracted from {$oldName} (Status: {$customer->status})." . $history,
+                'is_rollover'     => 1, 
+            ]);
+            
+            $newlyAssignedIds[] = $customer->id;
+            $allocatedCount++;
+        }
+
+        // Update Master Table
+        if (!empty($newlyAssignedIds)) {
+            InterestedCustomer::whereIn('id', $newlyAssignedIds)->update([
+                'is_assigned'         => 1,
+                'assigned_telecaller' => $newMemberId,
+                'updated_at'          => now()
+            ]);
+        }
+
+        return $allocatedCount;
+    }
+
+    // =======================================================================
+    // 🔥 ASSIGN SPECIFIC CUSTOMERS (Manual Selection from UI)
+    // =======================================================================
+    public function assignSpecificCustomers($task, $customerIds)
+    {
+        if (empty($customerIds)) return 0;
+        
+        $allocatedCount = 0;
+        $newAssigneeRecord = $task->assignee_type::find($task->assignee_id);
+        $newMemberId = $newAssigneeRecord->member_id ?? $task->assignee_id;
+        $newlyAssignedIds = [];
+
+        $customersToAssign = InterestedCustomer::whereIn('id', $customerIds)->get();
+
+        foreach ($customersToAssign as $customer) {
+            
+            // Duplicate check: Ek hi din me same customer dobara assign na ho
+            $alreadyToday = TelecallerAllocation::where('customer_id', $customer->id)
+                ->whereDate('created_at', now()->toDateString())
+                ->exists();
+
+            if (!$alreadyToday) {
+                // Purani history uthana
+                $history = $this->getCustomerRemarkHistory($customer->id);
+
+                TelecallerAllocation::create([
+                    'task_id'         => $task->id,
+                    'phase_id'        => $task->phase_id,
+                    'customer_id'     => $customer->id,
+                    'assignee_type'   => $task->assignee_type,
+                    'assignee_id'     => $task->assignee_id,
+                    'call_status'     => 'Pending',
+                    'assigned_status' => $customer->status,
+                    'remark'          => "🎯 [Specific Selection] Explicitly assigned by Admin." . $history,
+                    'is_rollover'     => 0, 
+                ]);
+                
+                $newlyAssignedIds[] = $customer->id;
+                $allocatedCount++;
+            }
+        }
+
+        // Master table me data ko naye employee ke naam par lock karna
+        if (!empty($newlyAssignedIds)) {
+            InterestedCustomer::whereIn('id', $newlyAssignedIds)->update([
+                'is_assigned'         => 1,
+                'assigned_telecaller' => $newMemberId,
+                'updated_at'          => now()
+            ]);
+        }
+
+        return $allocatedCount;
+    }
+
+
 }

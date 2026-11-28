@@ -51,4 +51,18 @@ public function offers() {
     return $this->hasMany(BookingOffer::class, 'booking_id'); // Naya model jo banana padega
 }
 
+// ==========================================
+    // 🔥 NAYA RELATION ADD KAREIN 🔥
+    // ==========================================
+    public function bookingEmis() 
+    { 
+        return $this->hasMany(BookingEmi::class, 'booking_id'); 
+    }
+
+// 🟢 NAYA RELATION: Jisne create kiya uska pura Model fetch karne ke liye
+    public function creator()
+    {
+        return $this->morphTo('creator', 'created_by_type', 'created_by');
+    }
+
 }

@@ -1,4 +1,5 @@
 <?php
+
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -8,10 +9,8 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 class ReceiptVoucher extends Model
 {
     use HasFactory, SoftDeletes;
-    // Isse mass assignment error nahi aayega
     protected $guarded = []; 
 
-    // Relationships
     public function company() {
         return $this->belongsTo(Company::class);
     }
@@ -21,4 +20,19 @@ class ReceiptVoucher extends Model
     public function booking() {
         return $this->belongsTo(Booking::class);
     }
+    // 🔥 NAYA: Direct Customer Relation 🔥
+    public function customer() {
+        return $this->belongsTo(Customer::class, 'customer_id');
+    }
+
+    public function project()
+{
+    return $this->belongsTo(\App\Models\Project::class, 'project_id');
+}
+
+public function phase()
+{
+    return $this->belongsTo(\App\Models\Phase::class, 'phase_id');
+}
+
 }

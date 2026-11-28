@@ -313,4 +313,30 @@ class BankDetailController extends Controller
         $branches = $query->limit(10)->get(['id', 'branch_name']);
         return response()->json($branches);
     }
+
+    // CEO-01 ke saare banks suggest karne ke liye naya method
+    public function getCeoBanks(Request $request)
+    {
+        try {
+            $memberId = $request->input('member_id', 'CEO-01'); // Default 'CEO-01', but form se aa sakta hai
+
+            // Agar directly sirf bank_name chahiye list me
+            $banks = BankDetail::where('member_id', $memberId)
+                        ->where('status', 'active') // Agar sirf active chahiye to, warna hata dena
+                        ->select('bank_name', 'account_no', 'account_name', 'ifsc_code') // Saath me IFSC/Account No bhi de raha hu form autofill ke liye
+                        ->distinct('bank_name') 
+                        ->get();
+
+            return response()->json([
+                'status' => 'success',
+                'data' => $banks
+            ]);
+        } catch (\Exception $e) {
+            return response()->json([
+                'status' => 'error',
+                'message' => $e->getMessage()
+            ]);
+        }
+    }
+
 }

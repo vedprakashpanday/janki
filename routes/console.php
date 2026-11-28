@@ -29,3 +29,6 @@ Schedule::command('task:revoke-5pm')->dailyAt('17:00');
 Schedule::command('report:send-ceo-summary')->dailyAt('18:15');
 Schedule::command('attendance:daily-report')->dailyAt('21:00');
 Schedule::command('attendance:monthly-excel')->monthlyOn(1, '08:00');
+Schedule::command('calling:process-queue')->dailyAt('23:55');
+Schedule::command('calling:automation')->dailyAt('00:01');
+// Schedule::command('garbage:clean')->dailyAt('00:01');

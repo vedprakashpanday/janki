@@ -1,6 +1,21 @@
 @extends('layout.app')
 
 @section('content')
+    <!-- Select2 CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
+    <style>
+        .select2-container .select2-selection--single {
+            height: 38px !important;
+            border: 1px solid #ced4da;
+            border-radius: 0.375rem;
+            display: flex;
+            align-items: center;
+        }
+        .select2-container--default .select2-selection--single .select2-selection__arrow {
+            height: 36px;
+        }
+    </style>
+
     <!-- 🛡️ View Permission Check -->
     <div class="secured-item" data-permission="{{ $prefix }}view">
         <div class="container-fluid px-1 px-md-3 py-2">
@@ -102,8 +117,7 @@
                 <div class="modal-content border-0 shadow">
                     <div class="modal-header bg-light border-bottom-0">
                         <h5 class="modal-title fw-bold text-primary" id="modalTitle"><i
-                                class="fas fa-plus-circle me-2"></i>Add
-                            Debit Voucher</h5>
+                                class="fas fa-plus-circle me-2"></i>Add Debit Voucher</h5>
                         <button type="button" class="btn-close shadow-none" data-bs-dismiss="modal"
                             aria-label="Close"></button>
                     </div>
@@ -113,19 +127,21 @@
                             <input type="hidden" id="v_id" name="id">
                             <div class="row g-3">
 
+                                <!-- 🔥 NAYA UPDATE: Select2 for Company -->
                                 <div class="col-md-6">
                                     <label class="small fw-bold">Select Company *</label>
-                                    <input list="companyList" class="form-control" id="m_company_id" name="company_id"
-                                        placeholder="Type 3 letters to search company..." autocomplete="off" required>
-                                    <datalist id="companyList"></datalist>
+                                    <select class="form-select select2-company" id="m_company_id" name="company_id" style="width: 100%;" required>
+                                        <option value="">Select Company...</option>
+                                    </select>
                                     <input type="hidden" id="hidden_company_id">
                                 </div>
 
+                                <!-- 🔥 NAYA UPDATE: Select for Branch -->
                                 <div class="col-md-6">
                                     <label class="small fw-bold">Select Branch *</label>
-                                    <input list="branchList" class="form-control" id="m_branch_id" name="branch_id"
-                                        placeholder="Type to search branch..." autocomplete="off" disabled required>
-                                    <datalist id="branchList"></datalist>
+                                    <select class="form-select" id="m_branch_id" name="branch_id" disabled required>
+                                        <option value="">Select Branch...</option>
+                                    </select>
                                     <input type="hidden" id="hidden_branch_id">
                                 </div>
 
@@ -145,19 +161,24 @@
                                         required disabled>
                                 </div>
 
+                                <!-- 🔥 UPDATED: Parent Head of Account -->
                                 <div class="col-md-4">
-                                    <label class="small fw-bold">Head of Account *</label>
+                                    <label class="small fw-bold text-secondary">Head of Account *</label>
                                     <div class="input-group">
-                                        <input list="ledgerList" class="form-control" id="m_head_of_account"
-                                            name="head_of_account" placeholder="Search Account..." autocomplete="off"
-                                            disabled required>
-                                        <button type="button" class="btn btn-outline-primary shadow-none secured-item"
-                                            data-permission="ledger_add_direct, ledger_add_request" id="btnQuickAddLedger"
-                                            onclick="openQuickLedgerModal()" disabled title="Add New Ledger">
+                                        <input list="ledgerList" class="form-control border-primary" id="m_head_of_account" name="head_of_account" placeholder="Search Parent Account..." autocomplete="off" disabled required>
+                                        <button type="button" class="btn btn-primary shadow-none secured-item" data-permission="ledger_add_direct, ledger_add_request" id="btnQuickAddLedger" onclick="openQuickLedgerModal()" disabled title="Add New Master & Ledgers">
                                             <i class="fas fa-plus"></i>
                                         </button>
                                     </div>
                                     <datalist id="ledgerList"></datalist>
+                                </div>
+
+                                <!-- 🔥 NAYA: Child Ledger Selection (Select2) -->
+                                <div class="col-md-4" id="childLedgerSection" style="display: none;">
+                                    <label class="small fw-bold text-info">Select Specific Ledger *</label>
+                                    <select class="form-select select2-child-ledger" id="m_tbl_ledger_id" name="tbl_ledger_id" style="width: 100%;" required>
+                                        <option value="">Select Ledger...</option>
+                                    </select>
                                 </div>
 
                                 <div class="col-md-6">
@@ -174,11 +195,8 @@
                                     <datalist id="paidToList"></datalist>
                                 </div>
 
-                                <div id="khesraSection"
-                                    class="col-md-12 mb-2 bg-light p-3 rounded border border-secondary"
-                                    style="display: none;">
-                                    <h6 class="fw-bold text-secondary mb-2"><i class="fas fa-map me-1"></i>Land Details
-                                    </h6>
+                                <div id="khesraSection" class="col-md-12 mb-2 bg-light p-3 rounded border border-secondary" style="display: none;">
+                                    <h6 class="fw-bold text-secondary mb-2"><i class="fas fa-map me-1"></i>Land Details</h6>
                                     <div class="row">
                                         <div class="col-md-6">
                                             <label class="small fw-bold">Select Khesra No.</label>
@@ -189,31 +207,83 @@
                                     </div>
                                 </div>
 
-                                <div id="salaryPaymentSection"
-                                    class="col-md-12 mb-3 bg-light p-3 rounded border border-warning"
-                                    style="display: none;">
-                                    <h6 class="fw-bold text-warning mb-2"><i
-                                            class="fas fa-money-check-alt me-1"></i>Salary Payment Details</h6>
-                                    <div class="row">
+                              <!-- 🔥 NAYA: Employee Loan Issuance Section -->
+                                <div id="employeeLoanSection" class="col-md-12 mb-2 bg-info-subtle p-3 rounded border border-info" style="display: none;">
+                                    <div class="d-flex justify-content-between align-items-center mb-2">
+                                        <h6 class="fw-bold text-info mb-0"><i class="fas fa-hand-holding-usd me-1"></i> Employee Loan / Advance</h6>
+                                        <div class="form-check form-switch">
+                                            <input class="form-check-input" type="checkbox" id="toggle_employee_loan" name="is_employee_loan" value="1">
+                                            <label class="form-check-label small fw-bold text-dark" for="toggle_employee_loan">Enable Loan Tracker</label>
+                                        </div>
+                                    </div>
+                                    <div class="row text-center mt-2 bg-white rounded shadow-sm p-2 border mx-0 loanStatsBox">
+                                        <div class="col-4">
+                                            <small class="text-muted fw-bold d-block">Total Loan Taken</small>
+                                            <span class="fs-6 fw-bold text-dark disp_total_loan">₹0.00</span>
+                                        </div>
+                                        <div class="col-4 border-start border-end">
+                                            <small class="text-muted fw-bold d-block">Total Paid</small>
+                                            <span class="fs-6 fw-bold text-success disp_paid_loan">₹0.00</span>
+                                        </div>
+                                        <div class="col-4">
+                                            <small class="text-muted fw-bold d-block">Total Left</small>
+                                            <span class="fs-6 fw-bold text-danger disp_left_loan">₹0.00</span>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- 🔥 NAYA: Salary Payment & Deduction Section -->
+                                <div id="salaryPaymentSection" class="col-md-12 mb-3 bg-warning-subtle p-3 rounded border border-warning" style="display: none;">
+                                    <div class="d-flex justify-content-between align-items-center mb-2">
+                                        <h6 class="fw-bold text-warning mb-0"><i class="fas fa-money-check-alt me-1"></i> Salary Payment Details</h6>
+                                        <div class="form-check form-switch">
+                                            <input class="form-check-input" type="checkbox" id="toggle_old_salary" name="is_old_salary_entry" value="1">
+                                            <label class="form-check-label small fw-bold text-dark" for="toggle_old_salary">Is it Old Entry?</label>
+                                        </div>
+                                    </div>
+
+                                    <!-- 🔥 Loan Summary Box (Always visible in Salary Section) -->
+                                    <div class="row text-center mb-3 bg-white rounded shadow-sm p-2 border mx-0 loanStatsBox">
+                                        <div class="col-4">
+                                            <small class="text-muted fw-bold d-block">Total Loan Taken</small>
+                                            <span class="fs-6 fw-bold text-dark disp_total_loan">₹0.00</span>
+                                        </div>
+                                        <div class="col-4 border-start border-end">
+                                            <small class="text-muted fw-bold d-block">Total Paid</small>
+                                            <span class="fs-6 fw-bold text-success disp_paid_loan">₹0.00</span>
+                                        </div>
+                                        <div class="col-4">
+                                            <small class="text-muted fw-bold d-block">Total Left</small>
+                                            <span class="fs-6 fw-bold text-danger disp_left_loan">₹0.00</span>
+                                        </div>
+                                    </div>
+                                    
+                                    <!-- Manual Old Entry Fields (Toggle ON hone par) -->
+                                    <div class="row g-2" id="oldSalaryFields" style="display: none;">
                                         <div class="col-md-4">
+                                            <label class="small fw-bold text-secondary">Salary Month *</label>
+                                            <input type="month" class="form-control form-control-sm" id="m_salary_month" name="salary_month">
+                                        </div>
+                                        <div class="col-md-4">
+                                            <label class="small fw-bold text-secondary">Payable Salary (₹)</label>
+                                            <input type="number" class="form-control form-control-sm border-success text-success fw-bold" id="m_payable_salary" name="payable_salary" placeholder="0.00">
+                                        </div>
+                                        <div class="col-md-4">
+                                            <label class="small fw-bold text-secondary">Salary Cut / Loan EMI (₹)</label>
+                                            <input type="number" class="form-control form-control-sm border-danger text-danger fw-bold" id="m_salary_cut_amount" name="salary_cut_amount" placeholder="0.00">
+                                        </div>
+                                    </div>
+
+                                    <!-- Default System Fields (Toggle OFF hone par) -->
+                                    <div class="row g-2" id="defaultSalaryFields">
+                                        <div class="col-md-6">
                                             <label class="small fw-bold">Select Month *</label>
-                                            <input type="month" class="form-control" id="m_salary_month"
-                                                name="salary_month">
+                                            <input type="month" class="form-control form-control-sm" id="def_salary_month" name="salary_month_default">
                                         </div>
-                                        <div class="col-md-4">
+                                        <div class="col-md-6">
                                             <label class="small fw-bold">Left Amount (₹)</label>
-                                            <input type="text" class="form-control text-danger fw-bold"
-                                                id="m_salary_left_amount" readonly placeholder="0.00">
+                                            <input type="text" class="form-control form-control-sm text-danger fw-bold" id="def_salary_left_amount" readonly placeholder="0.00">
                                             <input type="hidden" id="hidden_salary_id" name="salary_id">
-                                        </div>
-                                        <div class="col-md-4">
-                                            <label class="small fw-bold">Payment Type *</label>
-                                            <select class="form-select" id="m_salary_payment_type"
-                                                name="salary_payment_type">
-                                                <option value="none">None</option>
-                                                <option value="part">Part Payment</option>
-                                                <option value="full" selected>Full Payment</option>
-                                            </select>
                                         </div>
                                     </div>
                                 </div>
@@ -244,30 +314,27 @@
                                     class="row g-2 mt-2 bg-info-subtle p-3 rounded border border-info">
                                     <h6 class="fw-bold text-primary mb-1"><i class="fas fa-university"></i> Receiver's
                                         Bank Details</h6>
+                                    
+                                    <!-- 🔥 NAYA UPDATE: Readonly removed from all bank fields -->
                                     <div class="col-md-6">
                                         <label class="small fw-bold">Bank Name</label>
-                                        <input type="text" class="form-control bg-white" id="bt_bank_name"
-                                            name="bank_name" readonly>
+                                        <input type="text" class="form-control bg-white" id="bt_bank_name" name="bank_name">
                                     </div>
                                     <div class="col-md-6">
                                         <label class="small fw-bold">Account No.</label>
-                                        <input type="text" class="form-control bg-white" id="bt_account_no"
-                                            name="account_no" readonly>
+                                        <input type="text" class="form-control bg-white" id="bt_account_no" name="account_no">
                                     </div>
                                     <div class="col-md-4">
                                         <label class="small fw-bold">IFSC Code</label>
-                                        <input type="text" class="form-control bg-white" id="bt_ifsc_code"
-                                            name="ifsc_code" readonly>
+                                        <input type="text" class="form-control bg-white" id="bt_ifsc_code" name="ifsc_code">
                                     </div>
                                     <div class="col-md-4">
                                         <label class="small fw-bold">Branch</label>
-                                        <input type="text" class="form-control bg-white" id="bt_branch"
-                                            name="bank_branch" readonly>
+                                        <input type="text" class="form-control bg-white" id="bt_branch" name="bank_branch">
                                     </div>
                                     <div class="col-md-4">
                                         <label class="small fw-bold">A/c Type</label>
-                                        <input type="text" class="form-control bg-white" id="bt_account_type"
-                                            readonly>
+                                        <input type="text" class="form-control bg-white" id="bt_account_type" name="account_type">
                                     </div>
 
                                     <hr class="my-2 border-info">
@@ -373,73 +440,64 @@
                 </div>
             </div>
         </div>
-
+<!-- 📒 NAYA UPDATE: ADVANCED QUICK ADD LEDGER MODAL (Parent + Child Rows) -->
         <div class="modal fade" id="quickLedgerModal" data-bs-backdrop="static" tabindex="-1" style="z-index: 1060;">
-            <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
                 <div class="modal-content border-0 shadow">
-                    <div class="modal-header bg-light border-bottom-0">
-                        <h5 class="modal-title fw-bold text-primary"><i class="fas fa-book me-2"></i>Quick Add Ledger</h5>
+                    <div class="modal-header bg-light border-bottom-0 pb-0">
+                        <h5 class="modal-title fw-bold text-primary"><i class="fas fa-sitemap me-2"></i>Add Head of Account & Ledgers</h5>
                         <button type="button" class="btn-close shadow-none" data-bs-dismiss="modal"></button>
                     </div>
                     <div class="modal-body p-4">
                         <form id="quickLedgerForm" class="row g-3">
                             @csrf
-                            <div class="col-12 mt-2">
-                                <div class="form-check form-switch">
-                                    <input class="form-check-input" type="checkbox" id="addPhaseToggle"
-                                        name="add_phase_toggle" value="1">
-                                    <label class="form-check-label fw-bold text-primary" for="addPhaseToggle">Enable
-                                        Specific Phase/Company</label>
+                            <input type="hidden" name="status" value="Active">
+                            <div class="row g-3 mb-4 border-bottom pb-4">
+                                <div class="col-12 mt-2">
+                                    <div class="form-check form-switch">
+                                        <input class="form-check-input" type="checkbox" id="addPhaseToggle" name="add_phase_toggle" value="1">
+                                        <label class="form-check-label fw-bold text-primary" for="addPhaseToggle">Enable Specific Phase/Company</label>
+                                    </div>
+                                </div>
+
+                                <div class="col-md-6 phase-section" style="display: none; position: relative;">
+                                    <label class="form-label small fw-bold">Search Phase (Min 3 chars)</label>
+                                    <input type="text" id="phase_search_input" class="form-control" placeholder="Type to search phase..." autocomplete="off">
+                                    <ul id="phase_suggestions" class="list-group position-absolute w-100 shadow-sm" style="z-index: 1070; display: none; max-height: 200px; overflow-y: auto;"></ul>
+                                    <input type="hidden" name="phase_id" id="hidden_phase_id">
+                                </div>
+
+                                <div class="col-md-6 phase-section" style="display: none;">
+                                    <label class="form-label small fw-bold">Company Name</label>
+                                    <input type="text" id="company_display_input" class="form-control bg-light" readonly placeholder="Auto-filled">
+                                    <input type="hidden" name="company_id" id="hidden_ledger_company_id">
+                                </div>
+
+                                <div class="col-md-7">
+                                    <label class="form-label small fw-bold text-secondary">Head of Account Name (Master) <span class="text-danger">*</span></label>
+                                    <input type="text" name="ledger_name" id="f_name_input" class="form-control border-primary" placeholder="e.g. Indirect Expenses" required>
+                                </div>
+
+                                <div class="col-md-5">
+                                    <label class="form-label small fw-bold text-secondary">Master Code <span class="text-danger">*</span></label>
+                                    <input type="text" name="ledger_code" id="f_code_input" class="form-control" required readonly>
                                 </div>
                             </div>
 
-                            <div class="col-md-6 phase-section" style="display: none; position: relative;">
-                                <label class="form-label small fw-bold">Search Phase (Min 3 chars)</label>
-                                <input type="text" id="phase_search_input" class="form-control"
-                                    placeholder="Type to search phase..." autocomplete="off">
-                                <ul id="phase_suggestions" class="list-group position-absolute w-100 shadow-sm"
-                                    style="z-index: 1070; display: none; max-height: 200px; overflow-y: auto;"></ul>
-                                <input type="hidden" name="phase_id" id="hidden_phase_id">
+                            <!-- 🔥 DYNAMIC CHILD ROWS SECTION -->
+                            <div class="mb-2 d-flex justify-content-between align-items-center">
+                                <h6 class="fw-bold text-primary mb-0"><i class="fas fa-list me-1"></i> Add Specific Ledgers</h6>
+                                <button type="button" class="btn btn-sm btn-outline-primary fw-bold" onclick="addChildLedgerRow()">
+                                    <i class="fas fa-plus me-1"></i> Add Row
+                                </button>
                             </div>
-
-                            <div class="col-md-6 phase-section" style="display: none;">
-                                <label class="form-label small fw-bold">Company Name</label>
-                                <input type="text" id="company_display_input" class="form-control bg-light" readonly
-                                    placeholder="Auto-filled">
-                                <input type="hidden" name="company_id" id="hidden_ledger_company_id">
+                            <div class="bg-light p-3 rounded border">
+                                <div id="childLedgerRowsContainer"></div>
                             </div>
-
-                            <div class="col-md-6">
-                                <label class="form-label small fw-bold">Ledger Code <span
-                                        class="text-danger">*</span></label>
-                                <input type="text" name="ledger_code" id="f_code_input" class="form-control" required
-                                    readonly>
-                            </div>
-
-                            <div class="col-md-6">
-                                <label class="form-label small fw-bold">Ledger Name <span
-                                        class="text-danger">*</span></label>
-                                <input type="text" name="ledger_name" id="f_name_input" class="form-control"
-                                    placeholder="e.g. Sales Account" required>
-                            </div>
-
-                            <div class="col-md-6">
-                                <label class="form-label small fw-bold">From Date</label>
-                                <input type="date" name="from_date" id="f_from_input" class="form-control">
-                            </div>
-
-                            <div class="col-md-6">
-                                <label class="form-label small fw-bold">To Date</label>
-                                <input type="date" name="to_date" id="f_to_input" class="form-control">
-                            </div>
-
-                            <input type="hidden" name="status" value="Active">
 
                             <div class="col-12 text-end mt-4 pt-3 border-top">
-                                <button type="button" class="btn btn-secondary px-4 me-2"
-                                    data-bs-dismiss="modal">Cancel</button>
-                                <button type="submit" class="btn btn-primary px-4 shadow-sm fw-bold"
-                                    id="quickLedgerSaveBtn">Save / Request Ledger</button>
+                                <button type="button" class="btn btn-secondary px-4 me-2" data-bs-dismiss="modal">Cancel</button>
+                                <button type="submit" class="btn btn-primary px-5 shadow-sm fw-bold" id="quickLedgerSaveBtn">Save Complete Ledger</button>
                             </div>
                         </form>
                     </div>
@@ -447,6 +505,7 @@
             </div>
         </div>
 
+        <!-- 💰 Advance History Modal -->
         <div class="modal fade" id="advanceHistoryModal" tabindex="-1" aria-hidden="true" style="z-index: 1060;">
             <div class="modal-dialog">
                 <div class="modal-content border-0 shadow-lg">
@@ -507,6 +566,7 @@
         </div>
     @endsection
     @push('scripts')
+        <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
         <link rel="stylesheet" href="https://cdn.datatables.net/1.13.4/css/dataTables.bootstrap5.min.css">
         <link rel="stylesheet" href="https://cdn.datatables.net/buttons/2.3.6/css/buttons.bootstrap5.min.css">
 
@@ -519,6 +579,7 @@
         <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 
         <script>
+            // Blade Variables for Context & Scoping
             const prefix = "{{ $prefix ?? 'dv_' }}";
             const pageSource = "{{ $source ?? 'index' }}";
             let currentPortal = window.location.pathname.split('/')[1] || 'admin';
@@ -560,6 +621,31 @@
                 let token = localStorage.getItem('token') || sessionStorage.getItem('token');
                 let u_member_id = "";
 
+               // 🔥 Select2 Init & Load Companies
+                $('.select2-company').select2({
+                    dropdownParent: $('#voucherModal'),
+                    placeholder: "Select Company...",
+                    allowClear: true
+                });
+
+                // Init Select2 for Child Ledgers
+                $('.select2-child-ledger').select2({
+                    dropdownParent: $('#voucherModal'),
+                    placeholder: "Select Ledger...",
+                    allowClear: true
+                });
+
+                $.get('/api/v1/get-active-companies', function(res) {
+                    let opts = '<option value="">Select Company...</option>';
+                    if(res.data) {
+                        res.data.forEach(c => {
+                            opts += `<option value="${c.id}">${c.company_name}</option>`;
+                        });
+                    }
+                    $('#m_company_id').html(opts);
+                });
+
+                // 🔥 Fetch User Info
                 $.ajax({
                     url: `/api/v1/${currentPortal}/auth/me`,
                     type: 'GET',
@@ -591,9 +677,8 @@
                 // 🔥 Dynamic Signatory Fetcher Function
                 window.fetchSignatories = function(compId, branchId, selectedAppr = '', selectedAuth = '') {
                     let token = localStorage.getItem('token') || sessionStorage.getItem('token');
-                    let url =
-                        `/api/v1/signatory-master/hierarchies?module=debit_voucher&company_id=${compId}&branch_id=${branchId || 'HO'}`;
-
+                    let url = `/api/v1/signatory-master/hierarchies?module=debit_voucher&company_id=${compId}&branch_id=${branchId || 'HO'}`;
+                    
                     if (!u_is_executive) {
                         url += `&base_person_id=${u_member_id}`;
                     }
@@ -601,27 +686,23 @@
                     $.ajax({
                         url: url,
                         type: 'GET',
-                        headers: token ? {
-                            'Authorization': 'Bearer ' + token
-                        } : {},
+                        headers: token ? { 'Authorization': 'Bearer ' + token } : {},
                         success: function(hierarchyRes) {
                             let apprOptions = '<option value="">Select Approver...</option>';
                             let authOptions = '<option value="">Select Signatory...</option>';
-
+                            
                             let addedAppr = new Set();
                             let addedAuth = new Set();
-
+                            
                             hierarchyRes.data.forEach(m => {
-                                if (m.target_role === 'approved_by' && !addedAppr.has(m
-                                        .target_person_id)) {
-                                    apprOptions +=
-                                        `<option value="${m.target_person_id}">${m.target_person_name} (${m.target_person_id})</option>`;
-                                    addedAppr.add(m.target_person_id);
-                                } else if (m.target_role === 'authorized_signatory' && !
-                                    addedAuth.has(m.target_person_id)) {
-                                    authOptions +=
-                                        `<option value="${m.target_person_id}">${m.target_person_name} (${m.target_person_id})</option>`;
-                                    addedAuth.add(m.target_person_id);
+                                if (u_is_executive || m.base_person_id === u_member_id) {
+                                    if (m.target_role === 'approved_by' && !addedAppr.has(m.target_person_id)) {
+                                        apprOptions += `<option value="${m.target_person_id}">${m.target_person_name} (${m.target_person_id})</option>`;
+                                        addedAppr.add(m.target_person_id);
+                                    } else if (m.target_role === 'authorized_signatory' && !addedAuth.has(m.target_person_id)) {
+                                        authOptions += `<option value="${m.target_person_id}">${m.target_person_name} (${m.target_person_id})</option>`;
+                                        addedAuth.add(m.target_person_id);
+                                    }
                                 }
                             });
 
@@ -630,16 +711,13 @@
 
                             if (selectedAppr) {
                                 if ($(`#m_approved_by option[value='${selectedAppr}']`).length === 0) {
-                                    $('#m_approved_by').append(
-                                        `<option value="${selectedAppr}">${selectedAppr}</option>`);
+                                    $('#m_approved_by').append(`<option value="${selectedAppr}">${selectedAppr}</option>`);
                                 }
                                 $('#m_approved_by').val(selectedAppr);
                             }
                             if (selectedAuth) {
-                                if ($(`#m_authorized_signatory option[value='${selectedAuth}']`)
-                                    .length === 0) {
-                                    $('#m_authorized_signatory').append(
-                                        `<option value="${selectedAuth}">${selectedAuth}</option>`);
+                                if ($(`#m_authorized_signatory option[value='${selectedAuth}']`).length === 0) {
+                                    $('#m_authorized_signatory').append(`<option value="${selectedAuth}">${selectedAuth}</option>`);
                                 }
                                 $('#m_authorized_signatory').val(selectedAuth);
                             }
@@ -685,11 +763,11 @@
                                 if (!d) return '';
                                 let statusStr = d.toLowerCase();
                                 if (statusStr === 'approved')
-                                    return `<span class="badge bg-success-subtle text-success border border-success"><i class="fas fa-check-circle"></i> Approved</span>`;
+                                return `<span class="badge bg-success-subtle text-success border border-success"><i class="fas fa-check-circle"></i> Approved</span>`;
                                 if (statusStr === 'rejected')
-                                    return `<span class="badge bg-danger-subtle text-danger border border-danger"><i class="fas fa-times-circle"></i> Rejected</span>`;
+                                return `<span class="badge bg-danger-subtle text-danger border border-danger"><i class="fas fa-times-circle"></i> Rejected</span>`;
                                 if (statusStr === 'cancelled')
-                                    return `<span class="badge bg-secondary-subtle text-secondary border border-secondary"><i class="fas fa-ban"></i> Cancelled</span>`;
+                                return `<span class="badge bg-secondary-subtle text-secondary border border-secondary"><i class="fas fa-ban"></i> Cancelled</span>`;
                                 return `<span class="badge bg-warning-subtle text-warning border border-warning"><i class="fas fa-clock"></i> Pending</span>`;
                             }
                         },
@@ -738,64 +816,49 @@
                     }
                 });
 
-                $('#m_company_id').on('keyup', debounce(function() {
-                    let q = $(this).val();
-                    if (q.length >= 3) {
-                        $.get(`/api/v1/debit_vouchers/search-companies?q=${q}`, function(res) {
-                            let options = '';
-                            res.data.forEach(c => {
-                                options +=
-                                    `<option value="${c.company_name}" data-id="${c.id}">`;
-                            });
-                            $('#companyList').html(options);
-                        });
-                    }
-                }));
-
+                // 🔥 NAYA UPDATE 2: Company Select2 Change Event
                 $('#m_company_id').on('change', function() {
                     let val = $(this).val();
-                    let selected = $(`#companyList option[value="${val}"]`);
-                    if (selected.length > 0) {
-                        $('#hidden_company_id').val(selected.data('id'));
-                        $('#m_branch_id').prop('disabled', false).val('');
+                    let compName = $(this).find("option:selected").text();
+                    
+                    if (val) {
+                        $('#hidden_company_id').val(val);
+                        
+                        $.get(`/api/v1/debit_vouchers/search-branches?q=&company_id=${val}`, function(res) {
+                            let options = `<option value="HO" data-id="HO">Head Office (${compName})</option>`;
+                            if(res.data) {
+                                res.data.forEach(b => {
+                                    options += `<option value="${b.id}" data-id="${b.id}">${b.branch_name}</option>`;
+                                });
+                            }
+                            $('#m_branch_id').html(options).prop('disabled', false);
+                            
+                            // 🚀 HO ko automatically trigger karega aur signatories load karega
+                            $('#m_branch_id').trigger('change');
+                        });
                     } else {
-                        $('#m_branch_id, #m_dv_no, #m_voucher_date, #m_head_of_account, #m_paid_to, #btnQuickAddLedger')
-                            .prop(
-                                'disabled', true);
+                        $('#hidden_company_id').val('');
+                        $('#m_branch_id').html('<option value="">Select Branch...</option>').prop('disabled', true);
+                        $('#m_dv_no, #m_voucher_date, #m_head_of_account, #m_paid_to, #btnQuickAddLedger').prop('disabled', true);
                     }
                 });
 
-                $('#m_branch_id').on('keyup', debounce(function() {
-                    let q = $(this).val();
-                    let compId = $('#hidden_company_id').val();
-                    if (q.length >= 3 && compId) {
-                        $.get(`/api/v1/debit_vouchers/search-branches?q=${q}&company_id=${compId}`,
-                            function(res) {
-                                let options = '<option value="Head Office" data-id="HO">';
-                                res.data.forEach(b => {
-                                    options +=
-                                        `<option value="${b.branch_name}" data-id="${b.id}">`;
-                                });
-                                $('#branchList').html(options);
-                            });
-                    }
-                }));
-
+                // 🔥 NAYA UPDATE: Branch Select Change Event
                 $('#m_branch_id').on('change', function() {
                     let val = $(this).val();
-                    let selected = $(`#branchList option[value="${val}"]`);
-                    if (selected.length > 0) {
-                        $('#hidden_branch_id').val(selected.data('id'));
-                        $('#m_dv_no, #m_voucher_date, #m_head_of_account, #m_paid_to, #btnQuickAddLedger').prop(
-                            'disabled', false);
+                    if (val) {
+                        let actualId = (val === 'HO') ? 'HO' : val;
+                        $('#hidden_branch_id').val(actualId);
+                        
+                        $('#m_dv_no, #m_voucher_date, #m_head_of_account, #m_paid_to, #btnQuickAddLedger').prop('disabled', false);
                         fetchNextDvNo();
-
+                        
                         let compId = $('#hidden_company_id').val();
-                        let branchId = selected.data('id') || 'HO';
-                        fetchSignatories(compId, branchId);
+                        fetchSignatories(compId, actualId);
                     }
                 });
 
+                // 3. Ledger Search
                 $('#m_head_of_account').on('keyup', debounce(function() {
                     let q = $(this).val();
                     let branchId = $('#hidden_branch_id').val();
@@ -811,25 +874,14 @@
                                 $('#ledgerList').html(options);
                             });
                     }
-                }));
+                })); 
 
-                $('#m_paid_to').on('keyup', debounce(function() {
-                    let q = $(this).val();
-                    if (q.length >= 3) {
-                        $.get(`/api/v1/debit_vouchers/search-paid-to?q=${q}`, function(res) {
-                            let options = '';
-                            res.data.forEach(p => {
-                                options +=
-                                    `<option value="${p.name} - ${p.id} [${p.type}]">`;
-                            });
-                            $('#paidToList').html(options);
-                        });
-                    }
-                }));
+                
 
+                // 5. Sender Bank Search 
                 $('#bt_drawn_on').on('keyup', debounce(function() {
                     let q = $(this).val();
-                    if (q.length >= 1) {
+                    if (q.length >= 1) { 
                         $.ajax({
                             url: `/api/v1/get-sender-bank?q=${q}`,
                             type: 'GET',
@@ -859,86 +911,279 @@
                     }
                 });
 
-                $('#m_head_of_account, #m_paid_to').on('input change', function() {
-                    let ledger = $('#m_head_of_account').val() || '';
+           // ==========================================
+                // 🔥 1. FETCH LOAN STATS HELPER
+                // ==========================================
+                window.fetchLoanStatsForUI = function(force = false) {
                     let paidTo = $('#m_paid_to').val() || '';
+                    if (!paidTo.toLowerCase().includes('[employee]')) return;
 
-                    if (ledger.includes('ABDPL-LED/063') && paidTo.includes('[employee]')) {
-                        $('#salaryPaymentSection').fadeIn();
-                    } else {
-                        $('#salaryPaymentSection').fadeOut();
-                        $('#m_salary_month, #m_salary_left_amount, #hidden_salary_id').val('');
-                        $('#m_salary_payment_type').val('full');
+                    let lastEmp = $('#voucherModal').data('last-loan-emp');
+                    if (!force && lastEmp === paidTo) return; // Same employee ke liye bar-bar API call roko
+
+                    $('#voucherModal').data('last-loan-emp', paidTo);
+
+                    $.get('/api/v1/debit_vouchers/get-loan-stats?q=' + encodeURIComponent(paidTo), function(res) {
+                        if (res.status === 'success' && res.data) {
+                            let tl = parseFloat(res.data.total_amount) || 0;
+                            let pl = parseFloat(res.data.paid_amount) || 0;
+                            let ll = parseFloat(res.data.remaining_amount) || 0;
+
+                            $('.loanStatsBox').data('base-total', tl);
+                            $('.loanStatsBox').data('base-paid', pl);
+                            $('.loanStatsBox').data('base-left', ll);
+
+                            $('.disp_total_loan').text('₹' + tl.toFixed(2)).removeClass('text-danger').addClass('text-dark');
+                            $('.disp_paid_loan').text('₹' + pl.toFixed(2));
+                            $('.disp_left_loan').text('₹' + ll.toFixed(2));
+
+                            // Agar user ne pehle hi amount ya cut daal rakha hai toh live math update karo
+                            updateLiveLoanMath();
+                        }
+                    });
+                };
+
+                // ==========================================
+                // 🔥 2. LIVE MATH HELPER (Loan + Salary Cut)
+                // ==========================================
+                function updateLiveLoanMath() {
+                    let baseTotal = parseFloat($('.loanStatsBox').first().data('base-total')) || 0;
+                    let basePaid  = parseFloat($('.loanStatsBox').first().data('base-paid')) || 0;
+                    let baseLeft  = parseFloat($('.loanStatsBox').first().data('base-left')) || 0;
+
+                    // Case A: Loan Issuance Live Preview
+                    if ($('#employeeLoanSection').is(':visible') && $('#toggle_employee_loan').is(':checked')) {
+                        let amount = parseFloat($('#m_amount').val()) || 0;
+                        $('#employeeLoanSection .disp_total_loan').text('₹' + (baseTotal + amount).toFixed(2)).addClass('text-danger');
+                        $('#employeeLoanSection .disp_paid_loan').text('₹' + basePaid.toFixed(2));
+                        $('#employeeLoanSection .disp_left_loan').text('₹' + (baseLeft + amount).toFixed(2));
                     }
 
-                    if (ledger.toLowerCase().includes('land owner') || ledger.toLowerCase().includes(
-                            'land_owner') || ledger.toLowerCase().includes('land purchase')) {
+                    // Case B: Old Salary Cut Live Preview
+                    if ($('#salaryPaymentSection').is(':visible') && $('#toggle_old_salary').is(':checked')) {
+                        let cut = parseFloat($('#m_salary_cut_amount').val()) || 0;
+                        let newPaid = basePaid + cut;
+                        let newLeft = Math.max(0, baseLeft - cut);
+
+                        $('#salaryPaymentSection .disp_total_loan').text('₹' + baseTotal.toFixed(2));
+                        $('#salaryPaymentSection .disp_paid_loan').text('₹' + newPaid.toFixed(2));
+                        $('#salaryPaymentSection .disp_left_loan').text('₹' + newLeft.toFixed(2));
+                    }
+                }
+
+                // ==========================================
+                // 🔥 3. MAIN UI TRIGGER FUNCTION
+                // ==========================================
+                window.checkSalaryAndKhesra = function() {
+                    let parentLedger = $('#m_head_of_account').val() || '';
+                    let childLedger  = $('#m_tbl_ledger_id option:selected').text() || '';
+                    if (childLedger === 'Select Ledger...') childLedger = '';
+                    let paidTo       = $('#m_paid_to').val() || '';
+
+                    let combinedLedger = (parentLedger + ' ' + childLedger).toLowerCase();
+                    let isEmployee     = paidTo.toLowerCase().includes('[employee]');
+
+                    // 1. LOAN LOGIC
+                    if (combinedLedger.includes('loan') && isEmployee) {
+                        if (!$('#employeeLoanSection').is(':visible')) {
+                            $('#employeeLoanSection').fadeIn();
+                            $('#toggle_employee_loan').prop('checked', true);
+                            $('#employeeLoanSection .loanStatsBox').show();
+                        }
+                        window.fetchLoanStatsForUI();
+                    } else {
+                        $('#employeeLoanSection').hide();
+                        $('#toggle_employee_loan').prop('checked', false);
+                    }
+
+                    // 2. SALARY LOGIC
+                    if ((combinedLedger.includes('salary') || combinedLedger.includes('063')) && isEmployee) {
+                        if (!$('#salaryPaymentSection').is(':visible')) {
+                            $('#salaryPaymentSection').fadeIn();
+                            $('#salaryPaymentSection .loanStatsBox').show();
+                        }
+                        window.fetchLoanStatsForUI();
+                    } else {
+                        $('#salaryPaymentSection').hide();
+                        $('#toggle_old_salary').prop('checked', false);
+                        $('#oldSalaryFields').hide();
+                        $('#defaultSalaryFields').show();
+                        $('#m_payable_salary, #m_salary_cut_amount, #m_salary_month, #def_salary_month').val('');
+                    }
+
+                    // 3. KHESRA LOGIC
+                    if (combinedLedger.includes('land') || combinedLedger.includes('purchase')) {
                         $('#khesraSection').fadeIn();
-                        if (paidTo.includes('[landowner]')) {
-                            $.ajax({
-                                url: '/api/v1/debit_vouchers/get-khesra?paid_to=' + encodeURIComponent(
-                                    paidTo),
-                                type: 'GET',
-                                success: function(res) {
-                                    let kOpts =
-                                        '<option value="">Select Khesra (Optional)...</option>';
-                                    if (res.status === 'success' && res.data) {
-                                        res.data.forEach(k => {
-                                            kOpts += `<option value="${k}">${k}</option>`;
-                                        });
-                                    }
-                                    $('#m_khesra_no').html(kOpts);
+                        if (paidTo.toLowerCase().includes('[landowner]')) {
+                            $.get('/api/v1/debit_vouchers/get-khesra?paid_to=' + encodeURIComponent(paidTo), function(res) {
+                                let kOpts = '<option value="">Select Khesra (Optional)...</option>';
+                                if (res.status === 'success' && res.data) {
+                                    res.data.forEach(k => { kOpts += `<option value="${k}">${k}</option>`; });
                                 }
+                                $('#m_khesra_no').html(kOpts);
                             });
                         }
                     } else {
-                        $('#khesraSection').fadeOut();
+                        $('#khesraSection').hide();
                         $('#m_khesra_no').html('<option value="">Select Khesra (Optional)...</option>').val('');
+                    }
+                };
+
+                // ==========================================
+                // 🔥 4. SEPARATED EVENT LISTENERS (NO CONFLICTS)
+                // ==========================================
+
+                // A. Head of Account (Parent) Change
+                $('#m_head_of_account').on('input change', function() {
+                    let ledger = $(this).val() || '';
+
+                    if (ledger) {
+                        let match = ledger.match(/\((.*?)\)$/);
+                        let parentCode = match ? match[1].trim() : ledger;
+
+                        if (parentCode) {
+                            let currentFetchedCode = $('#childLedgerSection').data('fetched-code');
+                            if (currentFetchedCode !== parentCode) {
+                                $.ajax({
+                                    url: '/api/v1/debit_vouchers/get-child-ledgers',
+                                    type: 'GET',
+                                    data: { parent_code: parentCode },
+                                    success: function(res) {
+                                        let opts = '<option value="">Select Ledger...</option>';
+                                        if (res.status === 'success' && res.data.length > 0) {
+                                            res.data.forEach(c => {
+                                                opts += `<option value="${c.id}">${c.ledger_name} (${c.ledger_code})</option>`;
+                                            });
+                                            $('#childLedgerSection').fadeIn().data('fetched-code', parentCode);
+                                            $('#m_tbl_ledger_id').html(opts).val('').trigger('change.select2').prop('required', true);
+                                        } else {
+                                            $('#childLedgerSection').fadeOut().data('fetched-code', '');
+                                            $('#m_tbl_ledger_id').html(opts).val('').trigger('change.select2').prop('required', false);
+                                        }
+                                        window.checkSalaryAndKhesra();
+                                    }
+                                });
+                            } else {
+                                window.checkSalaryAndKhesra();
+                            }
+                        }
+                    } else {
+                        $('#childLedgerSection').fadeOut().data('fetched-code', '');
+                        $('#m_tbl_ledger_id').html('<option value="">Select Ledger...</option>').val('').trigger('change.select2').prop('required', false);
+                        window.checkSalaryAndKhesra();
                     }
                 });
 
-                $('#m_salary_month').on('change', function() {
+                // B. Specific Ledger (Child Select2) Change
+                $('#m_tbl_ledger_id').on('change select2:select', function() {
+                    window.checkSalaryAndKhesra();
+                });
+
+                // C. Paid To Search (Debounced - sirf API search ke liye)
+                $('#m_paid_to').on('keyup', debounce(function() {
+                    let q = $(this).val();
+                    if (q.length >= 3) {
+                        $.get(`/api/v1/debit_vouchers/search-paid-to?q=${q}`, function(res) {
+                            let options = '';
+                            res.data.forEach(p => {
+                                options += `<option value="${p.name} - ${p.id} [${p.type}]">`;
+                            });
+                            $('#paidToList').html(options);
+                        });
+                    }
+                }, 300));
+
+                // D. Paid To Selection (Instant - bina debounce ke)
+                $('#m_paid_to').on('input change', function() {
+                    let q = $(this).val() || '';
+                    let idMatch = q.match(/-\s*(.*?)\s*\[/);
+                    if (idMatch && idMatch[1]) {
+                        fetchReceiverBankDetails(idMatch[1].trim());
+                    } else {
+                        clearBankDetails();
+                    }
+                    window.checkSalaryAndKhesra();
+                });
+
+                // E. TOGGLE: Employee Loan Tracker
+                $('#toggle_employee_loan').on('change', function() {
+                    if ($(this).is(':checked')) {
+                        $('#employeeLoanSection .loanStatsBox').slideDown();
+                        window.fetchLoanStatsForUI(true);
+                    } else {
+                        $('#employeeLoanSection .loanStatsBox').slideUp();
+                    }
+                });
+
+                // F. TOGGLE: Is it Old Entry? (Salary)
+                $('#toggle_old_salary').on('change', function() {
+                    if ($(this).is(':checked')) {
+                        $('#oldSalaryFields').slideDown();
+                        $('#defaultSalaryFields').slideUp();
+                        updateLiveLoanMath();
+                    } else {
+                        $('#oldSalaryFields').slideUp();
+                        $('#defaultSalaryFields').slideDown();
+                        $('#m_payable_salary, #m_salary_cut_amount').val('');
+                        // Reset displayed stats to base values
+                        window.fetchLoanStatsForUI(true);
+                    }
+                });
+
+                // G. Default Salary Month (New System - Toggle OFF)
+                $('#def_salary_month').on('change', function() {
                     let month = $(this).val();
                     let paidTo = $('#m_paid_to').val() || '';
                     let token = localStorage.getItem('token') || sessionStorage.getItem('token');
 
                     if (month && paidTo.includes('[employee]')) {
-                        $('#m_salary_left_amount').val('Loading...');
-
+                        $('#def_salary_left_amount').val('Loading...');
                         $.ajax({
                             url: '/api/v1/debit_vouchers/get-salary-details',
                             type: 'GET',
-                            data: {
-                                month: month,
-                                employee: paidTo
-                            },
-                            headers: token ? {
-                                'Authorization': 'Bearer ' + token
-                            } : {},
+                            data: { month: month, employee: paidTo },
+                            headers: token ? { 'Authorization': 'Bearer ' + token } : {},
                             success: function(res) {
                                 if (res.status === 'success') {
-                                    $('#m_salary_left_amount').val(res.data.left_amount);
+                                    $('#def_salary_left_amount').val(res.data.left_amount);
                                     $('#hidden_salary_id').val(res.data.salary_id);
                                 } else {
-                                    $('#m_salary_left_amount').val('0.00');
+                                    $('#def_salary_left_amount').val('0.00');
                                     $('#hidden_salary_id').val('');
                                     alert(res.message);
                                 }
                             },
                             error: function() {
-                                $('#m_salary_left_amount').val('0.00');
-                                alert('Error fetching salary details.');
+                                $('#def_salary_left_amount').val('0.00');
                             }
                         });
                     }
                 });
 
+                // H. LIVE MATH: Payable - Cut = Amount Auto-fill + Loan Preview
+                $('#m_payable_salary, #m_salary_cut_amount').on('input', function() {
+                    if ($('#toggle_old_salary').is(':checked')) {
+                        let payable = parseFloat($('#m_payable_salary').val()) || 0;
+                        let cut = parseFloat($('#m_salary_cut_amount').val()) || 0;
+                        let finalAmount = Math.max(0, payable - cut);
+
+                        $('#m_amount').val(finalAmount);
+                        convertToWords(finalAmount);
+                        updateLiveLoanMath();
+                    }
+                });
+
+                // I. LIVE MATH: Main Amount Input
                 $('#m_amount').on('input', function() {
                     let amount = parseFloat($(this).val()) || 0;
+                    
+                    // Advance Modal Preview
                     let remaining = parseFloat($('#advRemaining').attr('data-val')) || 0;
-
                     $('#advToday').text('₹' + amount.toFixed(2));
                     $('#advProjected').text('₹' + (remaining + amount).toFixed(2));
+
+                    // Loan Issuance Live Preview
+                    updateLiveLoanMath();
                 });
 
                 $('#voucherForm').off('submit').on('submit', function(e) {
@@ -995,24 +1240,62 @@
                 }, 300));
             });
 
+           let childLedgerCounter = 1; // Counter for numbering child ledgers
+
             window.openQuickLedgerModal = function() {
                 $('#quickLedgerForm')[0].reset();
                 $('#addPhaseToggle').prop('checked', false).trigger('change');
+                
+                // Reset Child Rows
+                $('#childLedgerRowsContainer').empty();
+                childLedgerCounter = 1;
 
                 let token = localStorage.getItem('token') || sessionStorage.getItem('token');
                 $.ajax({
                     url: '/api/v1/ledgers/generate-code',
                     type: 'GET',
-                    headers: token ? {
-                        'Authorization': 'Bearer ' + token
-                    } : {},
+                    headers: token ? { 'Authorization': 'Bearer ' + token } : {},
                     success: function(res) {
                         $('#f_code_input').val(res.code);
+                        addChildLedgerRow(); // Generate pehli blank row
                     }
                 });
 
-                $('#quickLedgerSaveBtn').text('Save / Request Ledger');
+                $('#quickLedgerSaveBtn').text('Save Complete Ledger');
                 $('#quickLedgerModal').modal('show');
+            };
+
+            // 🔥 NAYA: Dynamic Child Row Generator
+            window.addChildLedgerRow = function(id = '', name = '', code = '', status = 'active') {
+                let parentCode = $('#f_code_input').val();
+                let displayCode = code ? code : `${parentCode}-${childLedgerCounter}`;
+                childLedgerCounter++;
+
+                let statusSelect = ` 
+                    <select class="form-select form-select-sm cl-status">
+                        <option value="active" ${status.toLowerCase() === 'active' ? 'selected' : ''}>Active</option>
+                        <option value="inactive" ${status.toLowerCase() === 'inactive' ? 'selected' : ''}>Inactive</option>
+                        <option value="pending" ${status.toLowerCase() === 'pending' ? 'selected' : ''}>Pending</option>
+                    </select>`;
+
+                let rowHtml = `
+                    <div class="p-2 border rounded mb-2 child-ledger-row bg-white shadow-sm">
+                        <div class="row g-2 align-items-center">
+                            <input type="hidden" class="cl-id" value="${id}">
+                            <div class="col-12 col-md-5 mb-2 mb-md-0">
+                                <input type="text" class="form-control form-control-sm cl-name" placeholder="Specific Ledger Name" value="${name}" required>
+                            </div>
+                            <div class="col-7 col-md-3">
+                                <input type="text" class="form-control form-control-sm text-uppercase cl-code bg-light" placeholder="CODE" value="${displayCode}" required readonly>
+                            </div>
+                            <div class="col-3 col-md-3">${statusSelect}</div>
+                            <div class="col-2 col-md-1 text-end">
+                                <button type="button" class="btn btn-danger btn-sm w-100" onclick="$(this).closest('.child-ledger-row').remove()"><i class="fas fa-trash"></i></button>
+                            </div>
+                        </div>
+                    </div>`;
+                
+                $('#childLedgerRowsContainer').append(rowHtml);
             };
 
             $('#addPhaseToggle').on('change', function() {
@@ -1073,8 +1356,33 @@
                 }
             });
 
-            $('#quickLedgerForm').on('submit', function(e) {
+          $('#quickLedgerForm').off('submit').on('submit', function(e) {
                 e.preventDefault();
+                
+                // Child ledgers ka array banayein
+                let childLedgersList = [];
+                $('.child-ledger-row').each(function() {
+                    let cName = $(this).find('.cl-name').val().trim(),
+                        cCode = $(this).find('.cl-code').val().trim(),
+                        cStatus = $(this).find('.cl-status').val(),
+                        cId = $(this).find('.cl-id').val();
+
+                    if (cName && cCode) {
+                        childLedgersList.push({ id: cId, name: cName, code: cCode, status: cStatus });
+                    }
+                });
+
+                if (childLedgersList.length === 0) {
+                    Swal.fire('Warning', 'Please add at least one specific child ledger!', 'warning');
+                    return;
+                }
+
+                let formData = $(this).serializeArray();
+                formData.push({
+                    name: 'child_ledgers',
+                    value: JSON.stringify(childLedgersList)
+                });
+
                 let btn = $('#quickLedgerSaveBtn');
                 let originalText = btn.text();
                 btn.prop('disabled', true).html('<span class="spinner-border spinner-border-sm"></span> Processing...');
@@ -1084,10 +1392,8 @@
                 $.ajax({
                     url: '/api/v1/ledgers',
                     type: 'POST',
-                    data: $(this).serialize(),
-                    headers: token ? {
-                        'Authorization': 'Bearer ' + token
-                    } : {},
+                    data: formData,
+                    headers: token ? { 'Authorization': 'Bearer ' + token } : {},
                     success: function(res) {
                         Swal.fire('Success', res.message, 'success');
                         $('#quickLedgerModal').modal('hide');
@@ -1151,6 +1457,7 @@
                 });
             }
 
+            // 🔥 FIX: Modal opening logic handles Select2 directly without conflicts
             window.openAddModal = function() {
                 $('#voucherForm')[0].reset();
                 $('#v_id').val('');
@@ -1159,38 +1466,49 @@
                 $('#modalTitle').html('<i class="fas fa-plus-circle me-2"></i>Add Debit Voucher');
                 $('#m_voucher_date').val(new Date().toISOString().split('T')[0]);
                 $('#char_count').text('0').removeClass('text-success').addClass('text-danger');
-                $('#bankTransferSection, #chequeSection, #upiSection, #khesraSection').hide();
+               $('#bankTransferSection, #chequeSection, #upiSection, #khesraSection').hide();
                 $('#dv_no_error, #dv_no_success').hide();
+                // Reset New Loan & Salary Toggles/Fields
+                $('#employeeLoanSection, #salaryPaymentSection').hide();
+                $('#m_payable_salary, #m_salary_cut_amount, #m_salary_month, #def_salary_month').val('');
+                $('#toggle_employee_loan, #toggle_old_salary').prop('checked', false);
+                $('#voucherModal').data('last-loan-emp', '');
+                
+                // Naya Child Ledger field hide aur reset karein
+                $('#childLedgerSection').hide().data('fetched-code', '');
+                $('#m_tbl_ledger_id').html('<option value="">Select Ledger...</option>').val('').trigger('change.select2').prop('required', false);
 
-                $('#m_branch_id, #m_dv_no, #m_voucher_date, #m_head_of_account, #m_paid_to, #btnQuickAddLedger').prop(
-                    'disabled', true);
-                $('#m_company_id').prop('disabled', false).val('');
+                $('#m_branch_id, #m_dv_no, #m_voucher_date, #m_head_of_account, #m_paid_to, #btnQuickAddLedger').prop('disabled', true);
 
-                let hasBranch = (u_branch_id !== '' && u_branch_id !== 'null' && u_branch_id !== null && u_branch_id !==
-                    '0');
+                let hasBranch = (u_branch_id !== '' && u_branch_id !== 'null' && u_branch_id !== null && u_branch_id !== '0');
                 let isMasterCompany = (u_company_id === '1');
 
                 if (hasBranch) {
-                    $('#m_company_id').val(u_company_name).prop('disabled', true);
+                    $('#m_company_id').val(u_company_id).trigger('change.select2').prop('disabled', true);
                     $('#hidden_company_id').val(u_company_id);
 
-                    $('#m_branch_id').val(u_branch_name).prop('disabled', true);
+                    $('#m_branch_id').html(`<option value="${u_branch_id}">${u_branch_name}</option>`).val(u_branch_id).prop('disabled', true);
                     $('#hidden_branch_id').val(u_branch_id);
 
-                    $('#m_dv_no, #m_voucher_date, #m_head_of_account, #m_paid_to, #btnQuickAddLedger').prop('disabled',
-                        false);
+                    $('#m_dv_no, #m_voucher_date, #m_head_of_account, #m_paid_to, #btnQuickAddLedger').prop('disabled', false);
                     fetchNextDvNo();
-
-                    let compId = $('#hidden_company_id').val();
-                    let branchId = $('#hidden_branch_id').val() || 'HO';
-                    fetchSignatories(compId, branchId);
+                    fetchSignatories(u_company_id, u_branch_id);
                 } else if (isMasterCompany || u_is_executive) {
-
+                    $('#m_company_id').val('').trigger('change.select2').prop('disabled', false);
+                    $('#m_branch_id').html('<option value="">Select Branch...</option>').prop('disabled', true);
                 } else {
-                    $('#m_company_id').val(u_company_name).prop('disabled', true);
+                    $('#m_company_id').val(u_company_id).trigger('change.select2').prop('disabled', true);
                     $('#hidden_company_id').val(u_company_id);
 
-                    $('#m_branch_id').prop('disabled', false).val('');
+                    $.get(`/api/v1/debit_vouchers/search-branches?q=&company_id=${u_company_id}`, function(res) {
+                        let options = `<option value="HO" data-id="HO">Head Office (${u_company_name})</option>`;
+                        if (res.data) {
+                            res.data.forEach(b => {
+                                options += `<option value="${b.id}" data-id="${b.id}">${b.branch_name}</option>`;
+                            });
+                        }
+                        $('#m_branch_id').html(options).prop('disabled', false);
+                    });
                 }
 
                 $('#voucherModal').modal('show');
@@ -1248,26 +1566,43 @@
                         $('#m_voucher_date').val(data.voucher_date);
 
                         $('#hidden_company_id').val(data.company_id);
-                        $('#hidden_branch_id').val(data.branch_id || 'HO');
+                        
+                        // 🔥 FIX: Company set ki aur branch manual load kar li bina loop fasaye
+                        if ($(`#m_company_id option[value='${data.company_id}']`).length === 0) {
+                            $('#m_company_id').append(`<option value="${data.company_id}">${data.company ? data.company.company_name : ''}</option>`);
+                        }
+                        $('#m_company_id').val(data.company_id).trigger('change.select2');
 
-                        $('#m_company_id').val(data.company ? data.company.company_name : '');
-                        $('#m_branch_id').prop('disabled', false).val(data.branch ? data.branch.branch_name :
-                            'Head Office');
-                        $('#m_dv_no, #m_voucher_date, #m_head_of_account, #m_paid_to, #btnQuickAddLedger').prop(
-                            'disabled', false);
+                        $.get(`/api/v1/debit_vouchers/search-branches?q=&company_id=${data.company_id}`, function(branchRes) {
+                            let compName = data.company ? data.company.company_name : 'Head Office';
+                            let options = `<option value="HO" data-id="HO">Head Office (${compName})</option>`;
+                            if (branchRes.data) {
+                                branchRes.data.forEach(b => {
+                                    options += `<option value="${b.id}" data-id="${b.id}">${b.branch_name}</option>`;
+                                });
+                            }
+                            $('#m_branch_id').html(options).prop('disabled', false);
+                            
+                            let branchVal = data.branch_id || 'HO';
+                            $('#hidden_branch_id').val(branchVal);
+                            $('#m_branch_id').val(branchVal);
+                            
+                            $('#m_dv_no, #m_voucher_date, #m_head_of_account, #m_paid_to, #btnQuickAddLedger').prop('disabled', false);
+                        });
 
                         $('#m_head_of_account').val(data.head_of_account);
                         $('#m_paid_to').val(data.paid_to);
                         $('#m_amount').val(data.amount);
                         $('#m_payment_mode').val(data.payment_mode);
+                        
+                        fetchSignatories(data.company_id, data.branch_id || 'HO', data.approved_by, data.authorized_signatory);
 
-                        fetchSignatories(data.company_id, data.branch_id, data.approved_by, data
-                            .authorized_signatory);
-
+                        // Banks Fields
                         $('#bt_bank_name').val(data.bank_name);
                         $('#bt_account_no').val(data.account_no);
                         $('#bt_ifsc_code').val(data.ifsc_code);
                         $('#bt_branch').val(data.bank_branch);
+                        $('#bt_account_type').val(data.account_type);
 
                         if (data.payment_mode === 'Bank Transfer') {
                             $('#bt_sender_bank').val(data.sender_bank);
@@ -1285,9 +1620,7 @@
 
                         if (data.khesra_no) {
                             $('#khesraSection').show();
-                            $('#m_khesra_no').html(
-                                `<option value="${data.khesra_no}">${data.khesra_no}</option>`).val(data
-                                .khesra_no);
+                            $('#m_khesra_no').html(`<option value="${data.khesra_no}">${data.khesra_no}</option>`).val(data.khesra_no);
                         } else {
                             $('#khesraSection').hide();
                         }

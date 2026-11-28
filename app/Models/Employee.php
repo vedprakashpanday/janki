@@ -104,4 +104,19 @@ public function siteDailyEntries()
     // Daily reports submitted by this employee
     return $this->hasMany(SiteDailyEntry::class, 'employee_id');
 }
+
+
+// ==========================================
+    // 🔥 NAYE RELATIONS FOR CALLING PORTAL 🔥
+    // ==========================================
+    
+    // Telecaller ne jitni bhi calls ki hain
+    public function customerCalls()
+    {
+        return $this->hasMany(CustomerCalling::class, 'employee_id');
+    }
+
+
+
+
 }

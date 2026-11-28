@@ -95,10 +95,9 @@
                 <p class="text-muted small mb-0">Call customers, update feedback, and track goals.</p>
             </div>
             <div class="d-flex gap-2">
-                <button class="btn btn-sm btn-info shadow-sm text-white secured-item" data-permission="tele_export"
-                    id="printReportBtn">
-                    <i class="fas fa-print"></i> <span class="d-none d-md-inline ms-1">Print Report</span>
-                </button>
+                <button class="btn btn-sm btn-info shadow-sm text-white secured-item" data-permission="tele_print" id="printReportBtn">
+    <i class="fas fa-print"></i> <span class="d-none d-md-inline ms-1">Print Report</span>
+</button>
                 <button class="btn btn-sm btn-success shadow-sm secured-item" data-permission="tele_export"
                     id="exportExcelBtn">
                     <i class="fas fa-file-excel"></i> <span id="exportBtnText">Export Advanced Excel</span>
@@ -207,7 +206,11 @@
                         <option value="Incoming Call Not Available">23. Incoming Call Not Available</option>
                     </select>
                 </div>
-                <div class="col-md-2 text-end d-flex justify-content-end gap-2">
+                <div class="col-md-3 text-end d-flex justify-content-end gap-2">
+                    <!-- 🔥 NAYA: View Report Button (Sirf Approvers ke liye) 🔥 -->
+                    <button class="btn btn-sm btn-info shadow-sm fw-bold text-white d-none" id="secureViewReportBtn">
+                        <i class="fas fa-eye"></i> View Report
+                    </button>
                     <button class="btn btn-sm btn-warning shadow-sm fw-bold text-dark" id="todayScheduledBtn">
                         <i class="fas fa-calendar-day"></i> Today's Scheduled
                     </button>
@@ -318,7 +321,7 @@
 
     <!-- 🔥 MODAL: View Phase Details (With Multi-Image Carousel) 🔥 -->
     <div class="modal fade" id="phaseInfoModal" tabindex="-1">
-        <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-dialog modal-xl modal-dialog-centered">
             <div class="modal-content border-0 shadow-lg">
                 <div class="modal-header bg-info text-white border-0">
                     <h5 class="modal-title fw-bold" id="phaseModalTitle"><i class="fas fa-building me-2"></i> Phase
@@ -374,7 +377,7 @@
 
     <!-- 🔥 Feedback Modal (Native Time Picker) 🔥 -->
     <div class="modal fade" id="feedbackModal" tabindex="-1">
-        <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-dialog modal-xl modal-dialog-centered">
             <div class="modal-content border-0 shadow-lg">
                 <div class="modal-header bg-primary text-white border-0">
                     <h5 class="modal-title fw-bold"><i class="fas fa-phone-volume me-2"></i> Update Feedback</h5>
@@ -398,7 +401,7 @@
                                 <select name="call_status" id="callStatus" class="form-select shadow-none border-primary"
                                     required>
                                     <option value="Pending">22. Pending status</option>
-                                    <option value="Connected ">1. Connected Call</option>
+                                    <option value="Connected">1. Connected Call</option>
                                     <option value="Interested">2. Interested Call</option>
                                     <option value="Not Interested">3. Not Interested Call</option>
                                     <option value="Not Answering Call">4. Not Answering Call</option>
@@ -534,9 +537,10 @@
                 <div class="modal-header bg-dark text-white border-0">
                     <h5 class="modal-title fw-bold"><i class="fas fa-chart-pie me-2"></i> Performance & Hot Leads: <span
                             id="summaryEmpName" class="text-warning"></span></h5>
-                    <button class="btn btn-sm btn-light ms-auto me-3 fw-bold no-print" id="printSummaryBtn">
-                        <i class="fas fa-print"></i> Print
-                    </button>
+                   <!-- 🔥 Sirf Admin/Export Permission walo ko dikhega 🔥 -->
+<button class="btn btn-sm btn-light ms-auto me-3 fw-bold no-print secured-item" data-permission="tele_print" id="printSummaryBtn">
+    <i class="fas fa-print"></i> Print
+</button>
                     <button type="button" class="btn-close btn-close-white shadow-none"
                         data-bs-dismiss="modal"></button>
                 </div>
@@ -686,27 +690,90 @@
                 return (v && v.length) ? v.join(',') : '';
             }
 
-            $.get(apiPrefix + '/context', function(res) {
+      $.get(apiPrefix + '/context', function(res) {
                 userContext = res;
-                if (userContext.is_god || userContext.is_director) {
+                let hasAppr = userContext.permissions && userContext.permissions.includes('tele_appr');
+                let isAdmin = userContext.is_god || userContext.is_director;
+
+                // 🔥 1. Sabse pehle turant 3 records + phase image/text load karo (Admin ho ya Telecaller)
+                loadAllocations(0, false, false);
+
+                if (isAdmin || hasAppr) {
                     $('#adminFiltersRow').removeClass('d-none');
-                    loadCompanies();
-                    fetchAssigneeInitial();
-                } else {
-                    loadAllocations(0, false, false);
+                    $('#secureViewReportBtn').removeClass('d-none');
+
+                    // 🔥 2. Filter dropdowns background mein load karo taaki screen turant dikhe
+                    setTimeout(function() {
+                        loadCompanies();
+                        fetchAssigneeInitial();
+                    }, 100);
                 }
             });
 
+            // Is code block ko JS ke ekdum end mein (ya Print Report Btn function ke theek neeche) daalein:
+            // SECURE VIEW REPORT BUTTON (Anti-Photography)
+            $(document).on('click', '#secureViewReportBtn', function() {
+                let btn = $(this);
+                let originalHtml = btn.html();
+                btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i> Loading...');
+
+                let payload = {
+                    is_filter: ($('#dateFilter').val() || $('#monthFilter').val() || $('#statusFilter').val() !== 'pending') ? 1 : 0,
+                    company_ids: getSelected('companySelect'),
+                    branch_ids: getSelected('branchSelect'),
+                    department_ids: getSelected('deptSelect'),
+                    designation_ids: getSelected('desigSelect'),
+                    assignee_ids: $('#assigneeSelect').val() ? $('#assigneeSelect').val().join(',') : ($('#assigneeFilter').val() || ''),
+                    call_status: $('#statusFilter').val(),
+                    month: $('#monthFilter').val() || '',
+                    date: $('#dateFilter').val() || '',
+                    preferred_location: $('#locationFilter').val() || '',
+                    followup_date_filter: $('#followUpDateFilter').val() || '',
+                    called_at_filter: $('#calledAtFilter').val() || '',
+                    search: $('#liveSearch').val() || '',
+                    scheduled_today: $('#todayScheduledBtn').hasClass('active-scheduled') ? 1 : 0,
+                    is_secure_view: 1 // 🔥 YEH FLAG BACKEND KO BATAEGA KI SECURE MODE CHALU KARNA HAI
+                };
+
+                $.ajax({
+                    url: apiPrefix + '/telecalling/allocations/print',
+                    type: 'GET',
+                    data: payload,
+                    success: function(htmlResponse) {
+                        let printWindow = window.open('', '_blank');
+                        printWindow.document.write(htmlResponse);
+                        printWindow.document.close();
+                    },
+                    complete: function() {
+                        btn.prop('disabled', false).html(originalHtml);
+                    }
+                });
+            });
+
             function fetchAssigneeInitial() {
-                $.get(apiPrefix + '/task-dependencies/employees?length=-1', function(res) {
+                // 🔥 BUG FIX: Fetch both Employees and Members initially
+                let p1 = $.get(apiPrefix + '/task-dependencies/employees?length=-1');
+                let p2 = $.get(apiPrefix + '/task-dependencies/members?length=-1');
+
+                $.when(p1, p2).done(function(empRes, memRes) {
                     let select = $('#assigneeSelect');
-                    if (res.data && res.data.length > 0) {
+                    
+                    let emps = (empRes && empRes[0] && empRes[0].data) ? empRes[0].data : [];
+                    let mems = (memRes && memRes[0] && memRes[0].data) ? memRes[0].data : [];
+                    
+                    let combined = [...emps, ...mems];
+
+                    if (combined.length > 0) {
                         let html = '';
-                        res.data.forEach(emp => {
-                            let empId = emp.id;
-                            let empName = emp.full_name || emp.name;
-                            html +=
-                                `<option value="${empId}">${empName} (${emp.member_id || 'N/A'})</option>`;
+                        let seen = new Set(); // Duplicate IDs rokne ke liye
+                        
+                        combined.forEach(emp => {
+                            if (!seen.has(emp.id)) {
+                                seen.add(emp.id);
+                                let empName = emp.full_name || emp.name || emp.member_name || 'Unknown';
+                                let empCode = emp.member_id || 'N/A';
+                                html += `<option value="${emp.id}">${empName} (${empCode})</option>`;
+                            }
                         });
                         select.html(html).trigger('change');
                     }
@@ -802,15 +869,15 @@
                 loadAssignees();
             });
 
-            function loadAssignees() {
+          function loadAssignees() {
                 let rawBranch = getSelected('branchSelect');
                 let validBranchIds = [];
 
                 if (rawBranch) {
                     rawBranch.split(',').forEach(b => {
-                        if (!b.startsWith('HO_')) {
-                            validBranchIds.push(b);
-                        }
+                        // 🔥 BUG FIX: Yahan se 'HO_' hatane wala logic hata diya gaya hai,
+                        // taaki Head Office ki request theek se backend tak pahuche.
+                        validBranchIds.push(b);
                     });
                 }
 
@@ -823,14 +890,28 @@
                     status: 'active'
                 };
 
-                $.get(apiPrefix + '/task-dependencies/employees', params, function(res) {
+                // 🔥 BUG FIX: Designation/Department select hone par dono APIs ko ek sath hit karo
+                let p1 = $.get(apiPrefix + '/task-dependencies/employees', params);
+                let p2 = $.get(apiPrefix + '/task-dependencies/members', params);
+
+                $.when(p1, p2).done(function(empRes, memRes) {
                     let select = $('#assigneeSelect');
+                    
+                    let emps = (empRes && empRes[0] && empRes[0].data) ? empRes[0].data : [];
+                    let mems = (memRes && memRes[0] && memRes[0].data) ? memRes[0].data : [];
+                    
+                    let combined = [...emps, ...mems];
                     let html = '';
 
-                    if (res.data && res.data.length > 0) {
-                        res.data.forEach(emp => {
-                            html +=
-                                `<option value="${emp.id}">${emp.full_name} (${emp.member_id})</option>`;
+                    if (combined.length > 0) {
+                        let seen = new Set();
+                        combined.forEach(emp => {
+                            if (!seen.has(emp.id)) {
+                                seen.add(emp.id);
+                                let empName = emp.full_name || emp.name || emp.member_name || 'Unknown';
+                                let empCode = emp.member_id || 'N/A';
+                                html += `<option value="${emp.id}">${empName} (${empCode})</option>`;
+                            }
                         });
                     }
 
@@ -838,23 +919,24 @@
                 });
             }
 
-            function loadAllocations(offset = 0, isFilterApplied = false, isPagination = false) {
-                currentOffset = offset;
-                
-                $('#callTableBody, #mobileCardsContainer').addClass('loading-opacity');
-                $('#sliderControlsContainer').addClass('d-none').removeClass('d-flex');
-                $('#mainPhaseDetailsContainer').addClass('d-none');
+        // ✅ YE NAYA CODE LAGAYEIN
+            let cachedAllocations = [];
+            let fetchedServerOffset = 0;
+            let serverHasMore = false;
+            let isPrefetching = false;
+            const PAGE_SIZE = 3;
+            const PREFETCH_BATCH = 30; // Ek baar me 30 records (10 pages) cache honge
 
-                let payload = {
-                    offset: currentOffset,
-                    length: 3, // Still requesting 3 just in case backend gets fixed later
+            function buildFilterPayload(offset, length, isFilterApplied) {
+                return {
+                    offset: offset,
+                    length: length,
                     is_filter: isFilterApplied ? 1 : 0,
                     company_ids: getSelected('companySelect'),
                     branch_ids: getSelected('branchSelect'),
                     department_ids: getSelected('deptSelect'),
                     designation_ids: getSelected('desigSelect'),
-                    assignee_ids: $('#assigneeSelect').val() ? $('#assigneeSelect').val().join(',') : $(
-                        '#assigneeFilter').val(),
+                    assignee_ids: $('#assigneeSelect').val() ? $('#assigneeSelect').val().join(',') : $('#assigneeFilter').val(),
                     call_status: $('#statusFilter').val(),
                     month: $('#monthFilter').val(),
                     date: $('#dateFilter').val(),
@@ -864,23 +946,88 @@
                     search: $('#liveSearch').val(),
                     scheduled_today: $('#todayScheduledBtn').hasClass('active-scheduled') ? 1 : 0
                 };
+            }
+
+            function renderPageFromCache(offset) {
+                currentOffset = offset;
+                let displayData = cachedAllocations.slice(currentOffset, currentOffset + PAGE_SIZE);
+
+                $('#callTableBody, #mobileCardsContainer').empty().removeClass('loading-opacity');
+
+                displayData.forEach((item, index) => {
+                    renderSingleRecord(item, index);
+                });
+
+                $('#sliderControlsContainer').removeClass('d-none').addClass('d-flex');
+                let startRecord = currentOffset + 1;
+                let endRecord = currentOffset + displayData.length;
+                $('#leadCounter').text(startRecord + " - " + endRecord + " / " + totalRecordsCount);
+
+                let isLastRecord = (currentOffset + displayData.length) >= totalRecordsCount;
+                $('#prevLeadBtn').toggle(currentOffset > 0);
+                $('#nextLeadBtn').toggle(!isLastRecord);
+
+                // Cache khatam hone se pehle background me chupchap agla batch le aao
+                if (serverHasMore && !isPrefetching && (cachedAllocations.length - (currentOffset + PAGE_SIZE)) <= 6) {
+                    prefetchNextBatch();
+                }
+            }
+
+            function prefetchNextBatch() {
+                if (isPrefetching || !serverHasMore) return;
+                isPrefetching = true;
 
                 $.ajax({
                     url: apiPrefix + '/telecalling/allocations',
                     type: 'GET',
-                    data: payload,
+                    data: buildFilterPayload(fetchedServerOffset, PREFETCH_BATCH, true),
+                    success: function(res) {
+                        if (res.success && res.data.length > 0) {
+                            cachedAllocations = cachedAllocations.concat(res.data);
+                            fetchedServerOffset += res.data.length;
+                            serverHasMore = !!res.has_more;
+                        } else {
+                            serverHasMore = false;
+                        }
+                    },
+                    complete: function() {
+                        isPrefetching = false;
+                    }
+                });
+            }
+
+            function loadAllocations(offset = 0, isFilterApplied = false, isPagination = false) {
+                // Agar Next/Prev dabaya aur data cache me hai -> 0ms instant switch!
+                if (isPagination && cachedAllocations.length > offset) {
+                    renderPageFromCache(offset);
+                    return;
+                }
+
+                currentOffset = offset;
+                if (!isPagination) {
+                    cachedAllocations = [];
+                    fetchedServerOffset = 0;
+                    serverHasMore = false;
+                }
+
+                $('#callTableBody, #mobileCardsContainer').addClass('loading-opacity');
+
+                $.ajax({
+                    url: apiPrefix + '/telecalling/allocations',
+                    type: 'GET',
+                    data: buildFilterPayload(offset, PREFETCH_BATCH, isFilterApplied),
                     success: function(res) {
                         $('#callTableBody, #mobileCardsContainer').empty().removeClass('loading-opacity');
-                        
-                        if (userContext.is_god || userContext.is_director) {
+
+                        let hasAppr = userContext.permissions && userContext.permissions.includes('tele_appr');
+                        if (userContext.is_god || userContext.is_director || hasAppr) {
                             if ($('#telecallerTh').length === 0) {
-                                $('#callTable thead tr').find('th:eq(1)').after(
-                                    '<th id="telecallerTh">Telecaller Name</th>');
+                                $('#callTable thead tr').find('th:eq(1)').after('<th id="telecallerTh">Telecaller Name</th>');
                             }
                         }
 
                         if (res.success && res.data.length > 0) {
-                            if (!isPagination) {
+                            if (!isPagination && res.total_count !== null) {
                                 totalRecordsCount = res.total_count || 0;
                                 $('#totalLeadsCount').text(totalRecordsCount);
                                 $('#totalLeadsCount').parent().removeClass('d-none');
@@ -906,33 +1053,17 @@
                                 $('#summaryCard').removeClass('d-none');
                             }
 
-                            // 🔥 MAGIC FIX: Backend 20 bheje ya 50, hum frontend par STRICTLY 3 limit kar rahe hain 🔥
-                            let displayData = res.data.slice(0, 3);
+                            cachedAllocations = cachedAllocations.concat(res.data);
+                            fetchedServerOffset = cachedAllocations.length;
+                            serverHasMore = !!res.has_more;
 
-                            // Sirf 3 records hi render honge
-                            displayData.forEach((item, index) => {
-                                renderSingleRecord(item, index);
-                            });
-
-                            $('#sliderControlsContainer').removeClass('d-none').addClass('d-flex');
-                            
-                            // Adjusting count display to match exactly our sliced 3 records
-                            let startRecord = currentOffset + 1;
-                            let endRecord = currentOffset + displayData.length;
-                            $('#leadCounter').text(startRecord + " - " + endRecord + " / " + totalRecordsCount);
-
-                            let isLastRecord = (currentOffset + displayData.length) >= totalRecordsCount;
-                            $('#prevLeadBtn').toggle(currentOffset > 0);
-                            
-                            $('#nextLeadBtn').toggle(!isLastRecord);
-
+                            renderPageFromCache(offset);
                         } else {
                             $('#callTableBody').html('<tr><td colspan="7" class="text-center py-4 text-muted">No calls found in this filter.</td></tr>');
                             $('#mobileCardsContainer').html('<div class="text-center py-4 text-muted bg-white rounded shadow-sm">No calls found.</div>');
-                            if (!isPagination) {
-                                $('#summaryCard').addClass('d-none');
-                            }
+                            if (!isPagination) $('#summaryCard').addClass('d-none');
                             $('#sliderControlsContainer').removeClass('d-flex').addClass('d-none');
+                            $('#mainPhaseDetailsContainer').addClass('d-none');
                         }
                     },
                     error: function() {
@@ -940,6 +1071,18 @@
                     }
                 });
             }
+
+            $(document).off('click', '#prevLeadBtn').on('click', '#prevLeadBtn', function() {
+                if (currentOffset > 0) {
+                    renderPageFromCache(Math.max(0, currentOffset - PAGE_SIZE));
+                }
+            });
+
+            $(document).off('click', '#nextLeadBtn').on('click', '#nextLeadBtn', function() {
+                if ((currentOffset + PAGE_SIZE) < totalRecordsCount) {
+                    loadAllocations(currentOffset + PAGE_SIZE, true, true);
+                }
+            });
 
             function checkMandatoryStatus() {
                 let optionText = $('#callStatus option:selected').text().trim();
@@ -958,18 +1101,35 @@
 
             $('#callStatus').on('change', checkMandatoryStatus);
 
-            function renderSingleRecord(item, index) {
-                let securityClass = (userContext.is_god || userContext.is_director) ? '' : 'secured-item';
+           function renderSingleRecord(item, index) {
+                let isAdmin = userContext.is_god || userContext.is_director;
+                let hasAppr = userContext.permissions && userContext.permissions.includes('tele_appr');
+                let hasEdit = userContext.permissions && userContext.permissions.includes('tele_edit');
+
+                // 🟢 NAYA FIX: Normal telecaller ko button dikhega. Approver ko tabhi dikhega jab uske paas tele_edit ho.
+                let canEdit = true;
+                if (hasAppr && !isAdmin && !hasEdit) {
+                    canEdit = false; // Approver bina edit permission ke update nahi kar sakta
+                }
 
                 let cust = item.customer || {};
                 let cName = cust.cust_name || 'Unknown';
                 let emp = item.assignee || {};
                 let cPhone = cust.mobile || 'N/A';
 
+                let displayPhone = isAdmin ? cPhone : (cPhone.length >= 10 ? cPhone.substring(0, 6) + 'XXXX' : 'XXXXXXX');
+                
+                let phoneHtml = isAdmin 
+                    ? `<a href="tel:${cPhone}" class="text-decoration-none fw-bold text-primary"><i class="fas fa-phone-square-alt me-1"></i>${cPhone}</a>`
+                    : `<span class="fw-bold text-primary"><i class="fas fa-phone-square-alt me-1"></i>${displayPhone}</span>`;
+
+                let cAltPhone = cust.alternate_no ?
+                    `<br><small class="text-muted"><i class="fas fa-phone-alt" style="font-size:10px;"></i> ${isAdmin ? cust.alternate_no : 'XXXXXXX'}</small>` : '';
+
                 let telecallerTd = '';
                 let telecallerMobileInfo = '';
 
-                if (userContext.is_god || userContext.is_director) {
+                if (isAdmin || hasAppr) {
                     let tName = emp.full_name || emp.member_name || 'Unknown';
                     let tId = emp.member_id || '';
 
@@ -981,10 +1141,6 @@
                     telecallerMobileInfo =
                         `<div class="mb-2"><span class="badge bg-secondary shadow-sm" style="font-size: 10px;"><i class="fas fa-headset me-1"></i>${tName} (${tId})</span></div>`;
                 }
-
-                let cAltPhone = cust.alternate_no ?
-                    `<br><small class="text-muted"><i class="fas fa-phone-alt" style="font-size:10px;"></i> ${cust.alternate_no}</small>` :
-                    '';
 
                 let phaseName = item.phase ? item.phase.phase_name : 'General Task';
                 let phaseDesc = item.phase ? (item.phase.phase_details || 'No description available') : 'N/A';
@@ -1007,7 +1163,6 @@
                 
                 phaseImagesArray = phaseImagesArray.map(img => img.trim().replace(/^[\/]+/, '')).filter(img => img !== '');
 
-                // 🔥 Setup Main Phase Details Container ONLY for the first record in the chunk 🔥
                 if (index === 0) {
                     if (item.phase) {
                         $('#mainPhaseTitle').text(phaseName);
@@ -1044,27 +1199,22 @@
                 let safePhaseImages = encodeURIComponent(JSON.stringify(phaseImagesArray));
 
                 let phaseBtn = item.phase ?
-                    `<br><button class="btn btn-sm btn-outline-info mt-1 py-0 px-2 fw-bold show-phase-btn" data-name="${phaseName}" data-desc="${phaseDesc}" data-imgs="${safePhaseImages}"><i class="fas fa-info-circle"></i> View Details</button>` :
-                    '';
+                    `<br><button class="btn btn-sm btn-outline-info mt-1 py-0 px-2 fw-bold show-phase-btn" data-name="${phaseName}" data-desc="${phaseDesc}" data-imgs="${safePhaseImages}"><i class="fas fa-info-circle"></i> View Details</button>` : '';
 
                 let systemRemark = item.remark ?
-                    `<br><small class="text-danger fw-bold" style="font-size: 11px; background: #fff5f5; padding: 2px 4px; border-radius: 4px; border: 1px solid #ffcccc;"><i class="fas fa-info-circle"></i> ${item.remark}</small>` :
-                    '';
+                    `<br><small class="text-danger fw-bold" style="font-size: 11px; background: #fff5f5; padding: 2px 4px; border-radius: 4px; border: 1px solid #ffcccc;"><i class="fas fa-info-circle"></i> ${item.remark}</small>` : '';
 
-                let bgClass = item.call_status === 'Pending' ? 'warning' : (item.call_status === 'Connected' ?
-                    'success' : (item.call_status === 'Lost' ? 'danger' : 'info'));
-                let statusBadge =
-                    `<span class="badge bg-${bgClass} status-badge shadow-sm" id="liveStatusBadge_${item.id}">${item.call_status}</span>`;
-                // 1. Color Logic (0 = Red, 5 = Yellow, 10 = Green)
-    let prob = parseInt(item.probability) || 0;
-    if(prob > 10) prob = 10;
-    let hue = (prob / 10) * 120; // HSL color wheel
-    let probColor = `hsl(${hue}, 90%, 40%)`;
-    let probBadge = `<br><span class="badge shadow-sm mt-1 border border-white" style="background-color: ${probColor}; color: white; font-size: 10px;"><i class="fas fa-fire me-1"></i> Prob: ${prob}/10</span>`;
+                let bgClass = item.call_status === 'Pending' ? 'warning' : (item.call_status === 'Connected' ? 'success' : (item.call_status === 'Lost' ? 'danger' : 'info'));
+                let statusBadge = `<span class="badge bg-${bgClass} status-badge shadow-sm" id="liveStatusBadge_${item.id}">${item.call_status}</span>`;
+                
+                let prob = parseInt(item.probability) || 0;
+                if(prob > 10) prob = 10;
+                let hue = (prob / 10) * 120;
+                let probColor = `hsl(${hue}, 90%, 40%)`;
+                let probBadge = `<br><span class="badge shadow-sm mt-1 border border-white" style="background-color: ${probColor}; color: white; font-size: 10px;"><i class="fas fa-fire me-1"></i> Prob: ${prob}/10</span>`;
 
-    // 2. Ise FollowUp ke theek niche jodd dein:
-    let followUp = item.followup_date ? `<br><small class="text-danger fw-bold"><i class="far fa-clock"></i> Follow: ${item.followup_date}</small>` : '';
-    followUp += probBadge; // 🔥 Yahan attach kiya
+                let followUp = item.followup_date ? `<br><small class="text-danger fw-bold"><i class="far fa-clock"></i> Follow: ${item.followup_date}</small>` : '';
+                followUp += probBadge; 
 
                 let safeName = cName.replace(/"/g, '&quot;');
                 let safeAlt = cust.alternate_no || '';
@@ -1075,8 +1225,7 @@
                 let safeAnniv = cust.anniversary_date || item.anniversary_date || '';
 
                 let svButton = '';
-                if (item.call_status === 'Site visit Scheduled' || item.call_status ===
-                    'Site visit Scheduled Call') {
+                if (canEdit && (item.call_status === 'Site visit Scheduled' || item.call_status === 'Site visit Scheduled Call')) {
                     let safeEmpData = encodeURIComponent(JSON.stringify(emp));
                     let safePhaseData = encodeURIComponent(JSON.stringify(item.phase || {}));
 
@@ -1087,25 +1236,42 @@
                                 </button>`;
                 }
 
+              let updateBtnHtml = '';
+                let mobileUpdateBtnHtml = '';
+
+                // 🟢 FIX: data-phone mein real number (cPhone) pass kiya hai taaki modal me poora number dikhe
+                if (canEdit) {
+                    updateBtnHtml = `<button class="btn btn-outline-primary btn-sm shadow-sm update-btn" 
+                                    data-id="${item.id}" data-name="${safeName}" data-phone="${cPhone}"
+                                    data-status="${item.call_status}" data-prob="${prob}" data-int="${item.interested_for || ''}" 
+                                    data-bud="${item.budget || ''}" data-fdate="${item.followup_date || ''}" data-rem="${item.remark || ''}"
+                                    data-alt="${safeAlt}" data-email="${safeEmail}" data-addr="${safeAddress}" data-dob="${safeDob}" data-anniv="${safeAnniv}" data-prefloc="${cust.preferred_location || item.preferred_location || ''}" data-state="${safeState}">
+                                    <i class="fas fa-pencil-alt"></i> Update
+                                </button>`;
+                                
+                    mobileUpdateBtnHtml = `<button class="btn btn-outline-primary shadow-sm update-btn w-100 mb-1" 
+                                        data-id="${item.id}" data-name="${safeName}" data-phone="${cPhone}" 
+                                        data-status="${item.call_status}" data-prob="${prob}" data-int="${item.interested_for || ''}" 
+                                        data-bud="${item.budget || ''}" data-fdate="${item.followup_date || ''}" data-rem="${item.remark || ''}"
+                                        data-alt="${safeAlt}" data-email="${safeEmail}" data-addr="${safeAddress}" data-dob="${safeDob}" data-prefloc="${cust.preferred_location || item.preferred_location || ''}" data-anniv="${safeAnniv}" data-state="${safeState}"> 
+                                        <i class="fas fa-pencil-alt"></i> Feedback
+                                    </button>`;
+                
+                }
+
                 $('#callTableBody').append(`
                 <tr class="data-row">
                     <td class="ps-4"><input type="checkbox" class="form-check-input row-checkbox shadow-none" value="${item.id}"></td>
                     <td class="fw-bold text-dark">${cName} ${systemRemark}</td>
                     ${telecallerTd}
-                    <td>
-                        <a href="tel:${cPhone}" class="text-decoration-none fw-bold text-primary"><i class="fas fa-phone-square-alt me-1"></i>${cPhone}</a>
+                   <td>
+                        ${phoneHtml} 
                         ${cAltPhone}
                     </td>
                     <td class="small text-muted"><strong>${phaseName}</strong> ${phaseBtn}<br>${item.task ? item.task.title : ''}</td>
                     <td>${statusBadge} ${followUp}</td>
                     <td class="text-end pe-4">
-                        <button class="btn btn-outline-primary btn-sm shadow-sm update-btn" 
-                            data-id="${item.id}" data-name="${safeName}" data-phone="${cPhone}" 
-                            data-status="${item.call_status}" data-prob="${prob}" data-int="${item.interested_for || ''}" 
-                            data-bud="${item.budget || ''}" data-fdate="${item.followup_date || ''}" data-rem="${item.remark || ''}"
-                            data-alt="${safeAlt}" data-email="${safeEmail}" data-addr="${safeAddress}" data-dob="${safeDob}" data-anniv="${safeAnniv}" data-prefloc="${cust.preferred_location || item.preferred_location || ''}" data-state="${safeState}">
-                            <i class="fas fa-pencil-alt"></i> Update
-                        </button>
+                        ${updateBtnHtml}
                         ${svButton}
                     </td>
                 </tr>
@@ -1120,39 +1286,21 @@
                         </div>
                         ${telecallerMobileInfo}
                         ${item.remark ? `<div class="mb-2">${systemRemark}</div>` : ''}
-                        <div class="mb-2">
-                            <a href="tel:${cPhone}" class="text-decoration-none fw-bold text-primary"><i class="fas fa-phone-alt me-1"></i>${cPhone}</a>
+                       <div class="mb-2">
+                            ${phoneHtml} 
                             ${cAltPhone}
                         </div>
                         <div class="small text-muted mb-2"><i class="fas fa-building me-1"></i> ${phaseName} ${phaseBtn}</div>
                         ${followUp ? `<div class="small mb-2">${followUp}</div>` : ''}
                         <div class="text-end border-top pt-2">
-                            <button class="btn btn-outline-primary shadow-sm update-btn ${securityClass} w-100 mb-1" data-permission="tele_edit" 
-                                data-id="${item.id}" data-name="${safeName}" data-phone="${cPhone}" 
-                                data-status="${item.call_status}" data-prob="${prob}" data-int="${item.interested_for || ''}" 
-                                data-bud="${item.budget || ''}" data-fdate="${item.followup_date || ''}" data-rem="${item.remark || ''}"
-                                data-alt="${safeAlt}" data-email="${safeEmail}" data-addr="${safeAddress}" data-dob="${safeDob}" data-prefloc="${cust.preferred_location || item.preferred_location || ''}" data-anniv="${safeAnniv}" data-state="${safeState}"> 
-                                <i class="fas fa-pencil-alt"></i> Feedback
-                            </button>
+                            ${mobileUpdateBtnHtml}
                             ${svButton}
                         </div>
                     </div>
                 </div>
                 `);
             }
-
-            $(document).on('click', '#prevLeadBtn', function() {
-                if (currentOffset > 0) {
-                    let newOffset = Math.max(0, currentOffset - 3);
-                    loadAllocations(newOffset, true, true);
-                }
-            });
-
-            $(document).on('click', '#nextLeadBtn', function() {
-                if ((currentOffset + 3) < totalRecordsCount) {
-                    loadAllocations(currentOffset + 3, true, true);
-                }
-            });
+          
 
             $('#todayScheduledBtn').off('click').on('click', function() {
                 $(this).toggleClass('active-scheduled');
@@ -1317,6 +1465,9 @@
                         let bgClass = newStatus === 'Pending' ? 'warning' : (newStatus === 'Connected' ? 'success' : (newStatus === 'Lost Lead' ? 'danger' : 'info'));
                         let badgeId = '#liveStatusBadge_' + $('#allocationId').val();
                         $(badgeId).text(newStatus).removeClass('bg-warning bg-success bg-danger bg-info').addClass('bg-' + bgClass);
+                        // ✅ Cache me bhi status update karo
+                        let cachedItem = cachedAllocations.find(x => x.id == $('#allocationId').val());
+                        if (cachedItem) { cachedItem.call_status = newStatus; }
                     },
                     complete: function() {
                         btn.prop('disabled', false).html('<i class="fas fa-save me-1"></i> Save');
@@ -1477,7 +1628,8 @@ $(document).on('click', '#printReportBtn', function() {
     });
 });
 
-            $(document).on('click', '.emp-summary-badge', function() {
+          // ✅ YE NAYA CODE LAGAYEIN
+            $(document).off('click', '.emp-summary-badge').on('click', '.emp-summary-badge', function() {
                 let btn = $(this);
                 let empId = btn.data('empid');
                 let empType = btn.data('emptype');
@@ -1485,9 +1637,11 @@ $(document).on('click', '#printReportBtn', function() {
 
                 $('#printSummaryBtn').data('empid', empId).data('emptype', empType);
                 $('#summaryEmpName').text(empName);
-                btn.css('pointer-events', 'none').animate({
-                    opacity: 0.5
-                }, 200);
+
+                // Modal click karte hi turant khol do
+                $('#modalSummaryTable tbody').html('<tr><td colspan="5" class="py-3 text-muted"><i class="fas fa-spinner fa-spin me-2"></i>Loading summary...</td></tr>');
+                $('#modalInterestedTable tbody').html('<tr><td colspan="4" class="py-3 text-muted text-center">Loading hot leads...</td></tr>');
+                $('#summaryDetailsModal').modal('show');
 
                 $.ajax({
                     url: apiPrefix + '/telecalling/allocations/detailed-summary',
@@ -1497,7 +1651,6 @@ $(document).on('click', '#printReportBtn', function() {
                         emp_type: empType,
                         date: $('#dateFilter').val(),
                         month: $('#monthFilter').val(),
-                        call_status: $('#statusFilter').val(),
                         followup_date_filter: $('#followUpDateFilter').val(),
                         called_at_filter: $('#calledAtFilter').val(),
                         is_filter: 1
@@ -1505,25 +1658,9 @@ $(document).on('click', '#printReportBtn', function() {
                     success: function(res) {
                         if (res.status === 'success') {
                             let summaryHtml = '';
-                            let tAssigned = 0,
-                                tCalled = 0,
-                                tBackdate = 0,
-                                tLeft = 0;
+                            let tAssigned = 0, tCalled = 0, tBackdate = 0, tLeft = 0;
 
-                            let returnedStatuses = Object.keys(res.summary);
-                            let selectedCallStatus = $('#statusFilter').val().trim()
-                                .toLowerCase();
-
-                            returnedStatuses.forEach(function(status) {
-                                let currentStatus = status.trim().toLowerCase();
-                                if (selectedCallStatus === 'pending status')
-                                    selectedCallStatus = 'pending';
-                                if (currentStatus === 'pending status') currentStatus =
-                                    'pending';
-
-                                if (selectedCallStatus !== '' && selectedCallStatus !==
-                                    currentStatus) return;
-
+                            Object.keys(res.summary).forEach(function(status) {
                                 let counts = res.summary[status];
                                 if (counts) {
                                     summaryHtml += `<tr>
@@ -1551,8 +1688,7 @@ $(document).on('click', '#printReportBtn', function() {
                             $('#modalSummaryTable tbody').html(summaryHtml);
 
                             let intHtml = '';
-                            if (res.fresh_interested_customers && res.fresh_interested_customers
-                                .length > 0) {
+                            if (res.fresh_interested_customers && res.fresh_interested_customers.length > 0) {
                                 $.each(res.fresh_interested_customers, function(i, cust) {
                                     intHtml += `<tr>
                                         <td class="fw-bold text-dark">${cust.name} <span class="badge bg-danger shadow-sm ms-2" style="font-size: 10px; border-radius: 4px;">New Hot Lead 🔥</span></td>
@@ -1563,8 +1699,7 @@ $(document).on('click', '#printReportBtn', function() {
                                 });
                             }
 
-                            if (res.old_interested_customers && res.old_interested_customers
-                                .length > 0) {
+                            if (res.old_interested_customers && res.old_interested_customers.length > 0) {
                                 $.each(res.old_interested_customers, function(i, cust) {
                                     intHtml += `<tr>
                                         <td class="fw-bold text-dark">${cust.name} <span class="badge bg-secondary shadow-sm ms-2" style="font-size: 10px; border-radius: 4px;">Follow-up / Old 🗓️</span></td>
@@ -1575,8 +1710,7 @@ $(document).on('click', '#printReportBtn', function() {
                                 });
                             }
 
-                            if (res.others_interested_customers && res
-                                .others_interested_customers.length > 0) {
+                            if (res.others_interested_customers && res.others_interested_customers.length > 0) {
                                 $.each(res.others_interested_customers, function(i, cust) {
                                     intHtml += `<tr>
                                         <td class="fw-bold text-dark">${cust.name} <span class="badge bg-info text-dark shadow-sm ms-2" style="font-size: 10px; border-radius: 4px;">Transferred / Other's 🔄</span></td>
@@ -1588,17 +1722,10 @@ $(document).on('click', '#printReportBtn', function() {
                             }
 
                             if (intHtml === '') {
-                                intHtml =
-                                    `<tr><td colspan="4" class="text-center text-muted py-3">No hot leads found in this filter.</td></tr>`;
+                                intHtml = `<tr><td colspan="4" class="text-center text-muted py-3">No hot leads found in this filter.</td></tr>`;
                             }
                             $('#modalInterestedTable tbody').html(intHtml);
-                            $('#summaryDetailsModal').modal('show');
                         }
-                    },
-                    complete: function() {
-                        btn.css('pointer-events', 'auto').animate({
-                            opacity: 1
-                        }, 200);
                     }
                 });
             });

@@ -126,7 +126,7 @@ class TaskController extends Controller
     }
 
    public function store(Request $request, \App\Services\TelecallerAllocationService $allocationService)
-    {
+    { 
         $request->validate([
             'assignee_type' => 'required|string',
             'assignee_ids' => 'required|array|min:1',
@@ -226,26 +226,58 @@ class TaskController extends Controller
                     ]);
 
                     $lastTask = $task;
-
+                   // ==========================================
+                    // 🔥 ADVANCED MASTER ALLOCATION LOGIC 🔥
                     // ==========================================
-                    // 🔥 FIX 2: Phase_id ki condition hata di taaki Manual Task me bhi data assign ho sake
-                    // ==========================================
-                    if ($task->target_count > 0) {
-                        $remainingTarget = $task->target_count;
-                        
-                        if (isset($taskItem['is_member_override']) && $taskItem['is_member_override'] == '1') {
-                            $overrideCount = $allocationService->allocateOverrideMemberLeads(
-                                $task, 
-                                $taskItem['override_member_id'], 
-                                $taskItem['override_status'], 
-                                $remainingTarget
-                            );
-                            $remainingTarget -= $overrideCount; 
-                        }
+                    if (isset($taskItem['specific_customer_ids']) && is_array($taskItem['specific_customer_ids']) && count($taskItem['specific_customer_ids']) > 0) {
+                        $task->update(['target_count' => count($taskItem['specific_customer_ids'])]);
+                       $allocationService->assignSpecificCustomers($task, $taskItem['specific_customer_ids']);
+                    } else {
+                        if ($task->target_count > 0) {
+                            $remainingTarget = $task->target_count;
+                            
+                            // 1.5 ADVANCED REASSIGN LOGIC (Date & Provider Based)
+                            if (isset($taskItem['is_adv_reassign']) && $taskItem['is_adv_reassign'] == '1') {
+                                $advReassignData = [
+                                    'telecaller' => $taskItem['adv_reassign_telecaller'],
+                                    'start_date' => $taskItem['adv_reassign_start_date'] ?? null,
+                                    'end_date' => $taskItem['adv_reassign_end_date'] ?? null,
+                                    'month' => $taskItem['adv_reassign_month'] ?? null,
+                                    'providers' => $taskItem['adv_reassign_providers'] ?? []
+                                ];
+                                $advReassignCount = $allocationService->allocateAdvancedReassignedData($task, $advReassignData, $remainingTarget);
+                                $remainingTarget -= $advReassignCount; 
+                            }
 
-                        if ($remainingTarget > 0) {
-                            $allocationResult = $allocationService->allocateMasterData($task, $remainingTarget);
-                            $lastTaskBreakdown = $allocationResult['breakdown'] ?? [];
+                            // 1. REASSIGN TELECALLER LOGIC (Status Based)
+                            if (isset($taskItem['is_reassign']) && $taskItem['is_reassign'] == '1' && $remainingTarget > 0) {
+                                $reassignData = [
+                                    'telecaller' => $taskItem['reassign_telecaller'],
+                                    'status' => $taskItem['reassign_status'],
+                                    'start_date' => $taskItem['reassign_start_date'] ?? null,
+                                    'end_date' => $taskItem['reassign_end_date'] ?? null,
+                                    'month' => $taskItem['reassign_month'] ?? null,
+                                ];
+                                $reassignCount = $allocationService->allocateReassignedData($task, $reassignData, $remainingTarget);
+                                $remainingTarget -= $reassignCount; 
+                            }
+
+                            // 2. MEMBER OVERRIDE LOGIC
+                            if (isset($taskItem['is_member_override']) && $taskItem['is_member_override'] == '1' && $remainingTarget > 0) {
+                                $overrideCount = $allocationService->allocateOverrideMemberLeads(
+                                    $task, 
+                                    $taskItem['override_member_id'], 
+                                    $taskItem['override_status'], 
+                                    $remainingTarget
+                                );
+                                $remainingTarget -= $overrideCount; 
+                            }
+
+                            // 3. MASTER DATA ALLOCATION LOGIC (Fresh, Roll-over, etc.)
+                            if ($remainingTarget > 0) {
+                                $allocationResult = $allocationService->allocateMasterData($task, $remainingTarget);
+                                $lastTaskBreakdown = $allocationResult['breakdown'] ?? [];
+                            }
                         }
                     }
                     // ==========================================

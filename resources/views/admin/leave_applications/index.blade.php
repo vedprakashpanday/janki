@@ -44,6 +44,15 @@
         <div class="d-flex justify-content-between align-items-center mb-4">
             <h4 class="mb-0 text-dark fw-bold"><i class="fas fa-calendar-alt text-primary me-2"></i>Leave & Applications</h4>
 
+            <!-- 🔥 Short Leave Off Toggle (Admin / Approver Only) -->
+    <div class="col-md-3 admin-only-toggle" style="display: none;">
+        <div class="border rounded px-3 py-2 bg-white d-flex align-items-center justify-content-between shadow-sm">
+            <span class="fw-bold text-danger" style="font-size: 13px;">Short Leave Off (Temp)</span>
+            <div class="form-check form-switch mb-0 fs-5">
+                <input class="form-check-input" type="checkbox" id="shortLeaveOffToggle" style="cursor: pointer;">
+            </div>
+        </div>
+    </div>
             <button class="btn btn-primary secured-item" data-permission="public" onclick="openLeaveModal()">
                 <i class="fas fa-plus me-1"></i> New Request
             </button>
@@ -575,6 +584,60 @@
                 }
             }
         }
+
+    //   // Admin / Approver Toggle Handler
+    //     let uPerms = window.userPerms || [];
+    //     let isGod = globalProfile ? globalProfile.is_god : (window.userGodMode || false);
+    //     if (isGod || uPerms.includes('leave_appr') || uPerms.includes('leave_rej')) {
+    //         $('.admin-only-toggle').show();
+            
+    //         // Get initial state
+    //         $.get('/api/v1/short-leave-status', function(res) {
+    //             if(res.success) {
+    //                 $('#shortLeaveOffToggle').prop('checked', res.short_leave_off);
+    //             }
+    //         });
+
+    //         // Toggle change event
+    //         $('#shortLeaveOffToggle').change(function() {
+    //             let isChecked = $(this).is(':checked');
+    //             $.post('/api/v1/toggle-short-leave', { short_leave_off: isChecked }, function(res) {
+    //                 if(res.success) {
+    //                     toastr.success(res.message);
+    //                 }
+    //             });
+    //         });
+    //     }
+
+    // // Form submit error handler me:
+    // if(!res.success) {
+    //     Swal.fire({
+    //         icon: 'warning',
+    //         title: 'Short Leave Unavailable',
+    //         text: res.message, // Yeh wahi message dikhayega jo backend se aaya hai
+    //         confirmButtonColor: '#3085d6'
+    //     });
+    // }
+
+  $('#application_type').on('change', function() {
+    let selectedType = $(this).val();
+    let compId = $('#company_id').val() || '';
+    
+    if (selectedType === 'Short Leave') {
+        $.get(`/api/v1/short-leave-status?company_id=${compId}`, function(res) {
+            if (res.success && res.short_leave_off) {
+                $('#application_type').val('');
+                Swal.fire({
+                    icon: 'warning',
+                    title: 'Short Leave Unavailable',
+                    text: 'Admin has temporarily disabled short leave applications for a few days. Please apply for a full-day leave instead.',
+                    confirmButtonColor: '#3085d6',
+                    confirmButtonText: 'OK'
+                });
+            }
+        });
+    }
+});
 
         function getLocalInputFormat(dateStr, isDateTime = false) {
             if (!dateStr) return '';
@@ -2044,11 +2107,37 @@
         }
 
 
-        // Call init in document.ready
+      // Call init in document.ready
         $(document).ready(async function() {
-            await fetchProfile();
-            initAdvancedFilters(); // 🔥 NAYA ADD KIYA
+            let profile = await fetchProfile();
+            initAdvancedFilters(); 
             loadLeaveData(1);
+
+            // 🔥 Profile load hone ke baad permissions check
+            let uPerms = window.userPerms || [];
+            let isGod = profile ? profile.is_god : false;
+            
+            // Agar Admin, CEO, Director ya Approver hai toh toggle dikhega
+            if (isGod || (profile && profile.is_director) || uPerms.includes('leave_appr') || uPerms.includes('leave_rej')) {
+                $('.admin-only-toggle').show();
+                
+                // Get initial state
+                $.get('/api/v1/short-leave-status', function(res) {
+                    if(res.success) {
+                        $('#shortLeaveOffToggle').prop('checked', res.short_leave_off);
+                    }
+                });
+
+                // Toggle change event
+                $('#shortLeaveOffToggle').off('change').on('change', function() {
+                    let isChecked = $(this).is(':checked');
+                    $.post('/api/v1/toggle-short-leave', { short_leave_off: isChecked }, function(res) {
+                        if(res.success) {
+                            toastr.success(res.message);
+                        }
+                    });
+                });
+            }
         });
 
 

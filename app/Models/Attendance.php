@@ -13,9 +13,10 @@ class Attendance extends Model
     protected $guarded = [];
 
     // Automatically cast JSON data back to Array
-    protected $casts = [
+   protected $casts = [
         'punch_proof_images' => 'array',
-        'is_late_punch' => 'boolean',
+        'is_late_punch'      => 'boolean',
+        'is_on_duty'         => 'boolean',
     ];
 
     // Relation with Employee (already assumed based on logic, but good to ensure)

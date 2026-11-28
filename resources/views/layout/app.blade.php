@@ -973,7 +973,7 @@
                 tokenKey = 'emp_token';
                 loginUrl = '/employee/login';
                 authApiUrl = '/api/v1/employee/auth/me';
-                logoutApiUrl = '/api/v1/employee/auth/logout-current';
+                logoutApiUrl = '/api/v1/employee/logout'; // 🔥 FIX: Pehle /auth/logout-current tha jo 404 de raha tha
             } else if (currentPath.startsWith('/customer')) {
                 currentPortal = 'customer';
                 tokenKey = 'customer_token';
@@ -1024,34 +1024,11 @@
                 if (currentPortal === 'employee') {
                     payload = {
                         panel_id: localStorage.getItem('emp_panel_id'),
+                        device_token: localStorage.getItem('emp_device_token') || '',
                         is_auto: isAuto ? 1 : 0
                     };
                 }
 
-               function executeLogout() {
-                    Swal.fire({
-                        title: 'Recording Logout Location...',
-                        text: 'Please wait...',
-                        allowOutsideClick: false,
-                        didOpen: () => { Swal.showLoading(); }
-                    });
-
-                    // Pehle location nikalenge, fir logout hit karenge
-                    if (navigator.geolocation) {
-                        navigator.geolocation.getCurrentPosition(function(position) {
-                            payload.logout_lat = position.coords.latitude;
-                            payload.logout_lng = position.coords.longitude;
-                            sendLogoutRequest(payload);
-                        }, function(error) {
-                            console.warn("Location off hai, direct logout kar rahe hain.");
-                            sendLogoutRequest(payload); // Agar GPS off ho toh bina location logout ho jaye
-                        }, { enableHighAccuracy: true });
-                    } else {
-                        sendLogoutRequest(payload);
-                    }
-                }
-
-                // Naya Helper Function
                 function sendLogoutRequest(finalPayload) {
                     $.ajax({
                         url: logoutApiUrl,
@@ -1060,6 +1037,36 @@
                         success: function() { clearLocalDataAndRedirect(); },
                         error: function() { clearLocalDataAndRedirect(); }
                     });
+                }
+
+                function executeLogout() {
+                    // Auto-logout par bina GPS delay ke turant log record karo
+                    if (isAuto) {
+                        sendLogoutRequest(payload);
+                        return;
+                    }
+
+                    Swal.fire({
+                        title: 'Recording Logout Location...',
+                        text: 'Please wait...',
+                        allowOutsideClick: false,
+                        didOpen: () => { Swal.showLoading(); }
+                    });
+
+                    if (navigator.geolocation) {
+                        navigator.geolocation.getCurrentPosition(function(position) {
+                            payload.latitude = position.coords.latitude;
+                            payload.longitude = position.coords.longitude;
+                            payload.logout_lat = position.coords.latitude;
+                            payload.logout_lng = position.coords.longitude;
+                            sendLogoutRequest(payload);
+                        }, function(error) {
+                            console.warn("Location off hai, direct logout kar rahe hain.");
+                            sendLogoutRequest(payload);
+                        }, { enableHighAccuracy: true, timeout: 8000 });
+                    } else {
+                        sendLogoutRequest(payload);
+                    }
                 }
 
                 if (isAuto) {

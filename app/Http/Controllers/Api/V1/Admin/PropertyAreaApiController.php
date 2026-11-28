@@ -39,50 +39,38 @@ class PropertyAreaApiController extends Controller
         ]);
     }
 
-    public function store(Request $request)
+ public function store(Request $request)
     {
         $context = $this->getGlobalContext();
         
         $request->validate([
-            'property_category_id' => 'required|array',
-            'property_category_id.*' => 'integer',
             'area_name' => 'required|string|max:255',
-            'measurement_unit' => 'nullable|string|max:50',
-    'front' => 'required|numeric',
-    'length' => 'required|numeric'
-]);
-        
+            'front' => 'required|numeric',
+            'length' => 'required|numeric'
+        ]);
 
         $hasDirect = $context->is_god || in_array('p_area_add_direct', $context->permissions);
         $status = $hasDirect ? 'active' : 'pending';
 
-        $categories = \App\Models\PropertyCategory::whereIn('id', $request->property_category_id)->get();
-        $insertedCount = 0;
+        // 🔥 FIX: 'HO_1' type values ko database ke liye NULL (Head Office) me convert karna 🔥
+        $rawBranchId = $request->branch_id ? $request->branch_id[0] : ($context->branch_id ?? null);
+        $finalBranchId = (is_string($rawBranchId) && str_starts_with($rawBranchId, 'HO_')) ? null : $rawBranchId;
 
-        foreach ($categories as $cat) {
-            if (!$context->is_god) {
-                if ($cat->company_id != $context->company_id) continue;
-                if (!$context->is_director && $context->branch_id && $cat->branch_id != $context->branch_id) continue;
-            }
+        // Direct single insert as Master Template
+        PropertyArea::create([
+            'company_id' => $request->company_id ? $request->company_id[0] : ($context->company_id ?? 1),
+            'branch_id' => $finalBranchId, // Yahan fixed variable pass kiya hai
+            'project_id' => $request->project_id ? $request->project_id[0] : null,
+            'property_category_id' => null, // Hamesha ke liye Decoupled
+            'front' => $request->front,
+            'length' => $request->length,
+            'area_name' => $request->area_name,
+            'measurement_unit' => $request->measurement_unit ?? 'Sq Ft',
+            'status' => $status,
+            'created_by' => $context->profile_id
+        ]);
 
-            PropertyArea::create([
-                'company_id' => $cat->company_id,
-                'branch_id' => $cat->branch_id,
-                'project_id' => $cat->project_id, // 👈 Project ID added
-                'property_category_id' => $cat->id,
-                'front' => $request->front,
-                'length' => $request->length,
-                'area_name' => $request->area_name,
-                'measurement_unit' => $request->measurement_unit ?? 'Sq Ft',
-                'status' => $status,
-                'created_by' => $context->profile_id
-            ]);
-            $insertedCount++;
-        }
-
-        if ($insertedCount === 0) return response()->json(['success' => false, 'message' => 'Unauthorized Scope or Invalid Categories!'], 403);
-
-        return response()->json(['success' => true, 'message' => $hasDirect ? "Property Area saved for {$insertedCount} category(s)!" : 'Request submitted.']);
+        return response()->json(['success' => true, 'message' => 'Master Area Template saved successfully!']);
     }
 
     public function update(Request $request, $id)
@@ -95,31 +83,23 @@ class PropertyAreaApiController extends Controller
         }
 
         $request->validate([
-            'property_category_id' => 'required|array',
             'front'=>'required|numeric', 
             'length'=>'required|numeric', 
-            'area_name' => 'required|string|max:255', 
-            'measurement_unit' => 'nullable|string|max:50',
-            'status' => 'sometimes|in:active,inactive,pending' // 👈 Status
+            'area_name' => 'required|string|max:255'
         ]);
 
-        $catId = $request->property_category_id[0] ?? null;
-        $category = \App\Models\PropertyCategory::find($catId);
-
         $area->update([
-            'company_id' => $category ? $category->company_id : $area->company_id,
-            'branch_id' => $category ? $category->branch_id : $area->branch_id,
-            'project_id' => $category ? $category->project_id : $area->project_id, // 👈 Project ID updated
-            'property_category_id' => $category ? $category->id : $area->property_category_id,
             'front' => $request->front, 
             'length' => $request->length, 
             'area_name' => $request->area_name, 
             'measurement_unit' => $request->measurement_unit ?? 'Sq Ft',
-            'status' => $request->has('status') ? $request->status : $area->status // 👈 Status updated
+            'status' => $request->has('status') ? $request->status : $area->status
         ]);
 
-        return response()->json(['success' => true, 'message' => 'Updated successfully.']);
+        return response()->json(['success' => true, 'message' => 'Master Area Template updated successfully.']);
     }
+
+
     public function destroy($id) { PropertyArea::findOrFail($id)->delete(); return response()->json(['success' => true, 'message' => 'Deleted successfully.']); }
     public function bulkDelete(Request $request) { PropertyArea::whereIn('id', $request->ids)->delete(); return response()->json(['success' => true, 'message' => 'Deleted successfully!']); }
     public function approve($id) { PropertyArea::findOrFail($id)->update(['status' => 'active']); return response()->json(['success' => true, 'message' => 'Approved!']); }

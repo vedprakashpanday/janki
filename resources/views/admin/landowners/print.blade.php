@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+  <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
@@ -12,13 +12,30 @@
             font-size: 13px;
             color: #000;
             background-color: #fff;
+            position: relative;
         }
         .print-container {
             width: 100%;
             max-width: 800px;
             margin: 0 auto;
             padding: 20px;
+            position: relative;
+            z-index: 2; /* Content upar rahega */
         }
+
+        /* 🔥 WATERMARK FIX 🔥 */
+        .watermark {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            opacity: 0.08; /* Bahut halka dikhega */
+            z-index: 1; /* Content ke piche */
+            pointer-events: none; /* Select ya click na ho */
+            width: 60%; /* Page ke center me fit */
+            max-width: 500px;
+        }
+
         .section-title {
             background-color: #f0f0f0 !important;
             font-weight: bold;
@@ -32,15 +49,17 @@
             width: 100%;
             border-collapse: collapse;
             margin-bottom: 10px;
+            background-color: transparent; /* Taki watermark peeche se dikhe */
         }
         .info-table th, .info-table td {
             border: 1px solid #000;
             padding: 6px 10px;
             vertical-align: top;
+            background-color: transparent; /* Taki watermark peeche se dikhe */
         }
         .info-table th {
             width: 25%;
-            background-color: #f9f9f9 !important;
+            background-color: rgba(249, 249, 249, 0.7) !important; /* Halka transparent gray */
             font-weight: bold;
         }
         .info-table td {
@@ -53,6 +72,11 @@
             .print-container { width: 100%; padding: 0; border: none; }
             * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
             .no-print { display: none !important; }
+            
+            /* Print me bhi watermark zaroor dikhe */
+            .watermark {
+                display: block !important;
+            }
         }
     </style>
 </head>
@@ -64,10 +88,16 @@
         <button onclick="window.close()" class="btn btn-secondary px-4 fw-bold ms-2">Close</button>
     </div>
 
+    <!-- 🔥 DYNAMIC WATERMARK 🔥 -->
+    @if(isset($landowner->company) && $landowner->company->company_logo)
+        <img src="{{ asset($landowner->company->company_logo) }}" class="watermark" alt="Watermark">
+    @endif
+
     <div class="print-container">
         
-        <!-- 🔥 COMPONENT CALL 🔥 -->
-        <x-print-header :company="$landowner->branch->company ?? null" :branch="$landowner->branch ?? null" />
+        <!-- 🔥 COMPONENT CALL FIX 🔥 -->
+        <!-- Ab direct $landowner->company bhej rahe hain -->
+        <x-print-header :company="$landowner->company ?? null" :branch="$landowner->branch ?? null" />
 
         <h4 class="text-center fw-bold text-decoration-underline my-3" style="text-transform: uppercase;">Landowner Registration Form</h4>
 
@@ -114,7 +144,7 @@
             </tr>
             <tr>
                 <th>Full Address</th>
-                <td colspan="3">{{ $landowner->address ?? 'N/A' }}, {{ $landowner->lo_village ?? '' }}, {{ $landowner->lo_block ?? '' }}, {{ $landowner->lo_district ?? '' }}, {{ $landowner->lo_state ?? '' }}</td>
+                <td colspan="3">{{ $landowner->communication_address ?? 'N/A' }}</td>
             </tr>
         </table>
 
@@ -160,15 +190,15 @@
         <table class="info-table">
             <tr>
                 <th>Total Land Value</th>
-                <td class="fw-bold">₹ {{ number_format($landowner->total_land_value, 2) }}</td>
+                <td class="fw-bold">₹ {{ number_format((float)$landowner->total_land_value, 2) }}</td>
                 <th>Rate Per Katha</th>
-                <td>₹ {{ number_format($landowner->rate_per_katha, 2) }}</td>
+                <td>₹ {{ number_format((float)$landowner->rate_per_katha, 2) }}</td>
             </tr>
             <tr>
                 <th>Agent Total Comm.</th>
-                <td>₹ {{ number_format($landowner->agent_total_land_value, 2) }}</td>
+                <td>₹ {{ number_format((float)$landowner->agent_total_land_value, 2) }}</td>
                 <th>Agent Rate/Katha</th>
-                <td>₹ {{ number_format($landowner->agent_rate_per_katha, 2) }}</td>
+                <td>₹ {{ number_format((float)$landowner->agent_rate_per_katha, 2) }}</td>
             </tr>
             <tr>
                 <th>Bank / Branch</th>
@@ -210,7 +240,9 @@
     <script>
         // Page load hone par automatically print dialog khol dega
         window.onload = function() {
-            window.print();
+            setTimeout(() => {
+                window.print();
+            }, 500); // 500ms delay diya hai taki watermark pehle proper render ho jaye
         };
     </script>
 </body>

@@ -120,7 +120,9 @@
             $isGod = $globalContext->is_god ?? false;
         }
 
-        $canExport = $isGod || in_array('customer_print', $perms) || in_array('customer_export', $perms);
+       // 🔥 UPDATE: Naya RBAC print aur export slug bypass ke sath
+        $canExport = $isGod || in_array('customer_export', $perms) || in_array('export', $perms);
+        $canPrint  = $isGod || in_array('customer_print', $perms) || in_array('print', $perms);
     @endphp
 
     <div class="container-fluid p-0">
@@ -128,20 +130,30 @@
             <div>
                 <h4 class="fw-bold mb-0" style="color: var(--sidebar-bg);">Customer Directory (All Data)</h4>
             </div>
-            <div class="d-flex align-items-center gap-2">
+           <!-- 🔥 UPDATE: Added flex-wrap for mobile screens -->
+            <div class="d-flex align-items-center gap-2 flex-wrap">
                <span id="bulkActions" style="display: none;">
                     <button class="btn btn-dark px-3 py-2 shadow-sm" id="btnSelectAll">Select All</button>
-                    <button class="btn btn-danger px-3 py-2 shadow-sm secured-item" data-permission="customer_delete"
+                    <button class="btn btn-danger px-3 py-2 shadow-sm secured-item" data-permission="cust_dir_delete"
                         onclick="bulkDelete()">Delete Selected</button>
                 </span>
 
+               <!-- 🔥 NAYA: Print aur Excel Buttons (Hidden by default, JS show karega) 🔥 -->
+                <button type="button" class="btn btn-info px-3 py-2 shadow-sm text-white" id="customPrintBtn" style="display: none;">
+                    <i class="fas fa-print me-1"></i> Print
+                </button>
+                
+                <button type="button" class="btn btn-success px-3 py-2 shadow-sm" id="customExcelBtn" style="display: none;">
+                    <i class="fas fa-file-excel me-1"></i> Excel
+                </button>
+
                 <!-- 🔥 NAYA: New Booking Button (Hidden by default, JS se show hoga) 🔥 -->
-                <a href="/admin/bookings/create" class="btn btn-success px-3 py-2 shadow-sm" id="newBookingBtn" style="display: none;">
+                <a href="/{{ request()->segment(1) }}/bookings/create" class="btn btn-success px-3 py-2 shadow-sm" id="newBookingBtn" style="display: none;">
                     <i class="fas fa-file-signature me-1"></i> New Booking
                 </a>
 
                 <button type="button" class="btn text-white px-3 py-2 shadow-sm secured-item" id="addCustomerBtn"
-                    data-permission="customer_add" style="background-color: var(--brand-primary);"
+                    data-permission="cust_dir_add" style="background-color: var(--brand-primary);"
                     onclick="openModal('add')">
                     <i class="fas fa-plus me-1"></i> Register Customer
                 </button>
@@ -156,7 +168,7 @@
             <div class="card-body p-4">
                 <div class="table-responsive">
                     <table id="customerTable" class="table table-hover table-custom w-100">
-                        <thead>
+                       <thead>
                             <tr>
                                 <th style="width: 40px;">#</th>
                                 <th>CUST ID</th>
@@ -165,6 +177,10 @@
                                 <th>Mobile</th>
                                 <th>Status</th>
                                 <th>Created By</th>
+                                <!-- 🔥 NAYA: Hidden columns for Export/Print -->
+                                <th style="display:none;">Cust Code</th>
+                                <th style="display:none;">Team Head</th>
+                                <th style="display:none;">Associate Member</th>
                                 <th class="text-end">Actions</th>
                             </tr>
                         </thead>
@@ -247,30 +263,39 @@
                                     </div>
 <!-- STANDARD FORM FIELDS -->
                                 <div class="row g-3 mb-4 pb-3 border-bottom" id="standardFormFields">
-                                    
-                                    <div class="col-md-4" id="wrap_company">
+
+                                    <!-- TAB-PERSONAL KE ANDAR SABSE UPAR YE DAALO -->
+                                    <div class="row g-3 mb-3 pb-3 border-bottom bg-white shadow-sm rounded p-2">
+                                        <div class="col-md-6">
+                                            <label class="form-label text-primary small fw-bold"><i class="fas fa-id-card"></i> Aadhar Number (Enter First for Auto-Fill) <span class="text-danger">*</span></label>
+                                            <input type="text" name="aadhar_number" class="form-control border-primary fw-bold" id="f_aadhar" maxlength="12" placeholder="Enter 12 Digit Aadhar Number" required>
+                                        </div>
+                                    </div>
+                                                                        
+                                                                        <!-- 1. Company Field -->
+                                    <div class="col-md-3" id="wrap_company">
                                         <label class="form-label text-secondary small">Select Company <span class="text-danger">*</span></label>
-                                        <input type="text" class="form-control" id="f_company" list="companyList" placeholder="Search Company..." autocomplete="nope" required>
-                                        <input type="hidden" name="company_id" id="hidden_company_id">
-                                        <datalist id="companyList"></datalist>
+                                        <select name="company_id" id="f_company" class="form-select select2-ajax" style="width: 100%;" required>
+                                            <option value="">Search Company...</option>
+                                        </select>
                                     </div>
 
-                                    <div class="col-md-4" id="wrap_branch">
+                                    <!-- 2. Branch Field -->
+                                    <div class="col-md-3" id="wrap_branch">
                                         <label class="form-label text-secondary small">Select Branch <span class="text-info">(Leave blank for HO)</span></label>
-                                        <input type="text" class="form-control" id="f_branch" list="branchList" placeholder="Search Branch..." autocomplete="nope">
-                                        <input type="hidden" name="branch_id" id="branch_id_hidden">
-                                        <datalist id="branchList"></datalist>
-                                        <small id="branch_error" class="text-danger fw-bold mt-1" style="display: none;"></small>
+                                        <select name="branch_id" id="f_branch" class="form-select select2-ajax" style="width: 100%;">
+                                            <option value="">Search Branch...</option>
+                                        </select>
                                     </div>
 
                                      <!-- NAYA CUSTOMER CODE AUR ID -->
                                     <div class="col-md-3">
                                         <label class="form-label text-secondary small">Customer ID <span class="text-danger">*</span></label>
-                                        <input type="text" name="customer_id" class="form-control fw-bold text-primary bg-light" id="f_cust_id" readonly>
+                                        <input type="text" name="customer_id" class="form-control fw-bold text-primary bg-light" id="f_cust_id" >
                                     </div>
                                     <div class="col-md-3">
                                         <label class="form-label text-secondary small">Customer Code <span class="text-danger">*</span></label>
-                                        <input type="text" name="customer_code" class="form-control fw-bold text-success bg-light" id="f_cust_code" readonly>
+                                        <input type="text" name="customer_code" class="form-control fw-bold text-success bg-light" id="f_cust_code">
                                     </div>
                                     
 
@@ -284,28 +309,27 @@
                                         </select>
                                     </div>
 
-                                    <!-- 🔥 Team Head & Declaration Form Button ek line me 🔥 -->
+                                    <!-- 3. Team Head & Declaration Form -->
                                     <div class="col-md-6 position-relative">
                                         <label class="form-label text-secondary small">Team Head <span class="text-danger">*</span></label>
                                         <div class="input-group shadow-sm">
-                                            <input type="text" id="team_head_search_input" class="form-control fw-bold border-warning" list="teamHeadListOptions" placeholder="Search Team Head..." required autocomplete="nope">
-                                            <button type="button" class="btn btn-warning fw-bold px-3 text-dark" id="btnOpenDeclaration" disabled>
-                                                <i class="fas fa-sitemap me-1"></i> Declaration Form
+                                            <select name="team_head" id="f_team_head" class="form-select select2-ajax fw-bold border-warning" style="width: 70%;" required>
+                                                <option value="">Search Team Head...</option>
+                                            </select>
+                                            <button type="button" class="btn btn-warning fw-bold px-3 text-dark" id="btnOpenDeclaration" disabled style="width: 30%;">
+                                                <i class="fas fa-sitemap me-1"></i> Form
                                             </button>
                                         </div>
-                                        <input type="hidden" name="team_head" id="f_team_head" required>
-                                        <datalist id="teamHeadListOptions"></datalist>
-                                        <!-- Token saved here -->
                                         <input type="hidden" name="declaration_token" id="f_declaration_token">
                                     </div>
-                                    <!-- 🔥 WAPAS LAYA GAYA: Associate Member 🔥 -->
+
+                                    <!-- 4. Associate Member -->
                                     <div class="col-md-4">
                                         <label class="form-label text-secondary small">Associate Member (Optional)</label>
-                                        <input type="text" id="member_search_input" class="form-control" list="memberListOptions" placeholder="Search Member..." autocomplete="nope">
-                                        <input type="hidden" name="member_id" id="f_member_id">
-                                        <datalist id="memberListOptions"></datalist>
+                                        <select name="member_id" id="f_member_id" class="form-select select2-ajax" style="width: 100%;">
+                                            <option value="">Search Member...</option>
+                                        </select>
                                     </div>
-
                                    
 
                                     <!-- PASSWORD & DATE -->
@@ -404,43 +428,50 @@
                                         <label class="form-label text-secondary small">Email ID</label>
                                         <input type="email" name="customer_email" class="form-control" id="f_email">
                                     </div>
-                                    <div class="col-md-4">
+                                    {{-- <div class="col-md-4">
                                         <label class="form-label text-secondary small">Aadhar Card No.<span
                                                 class="text-danger">*</span></label>
                                         <input type="text" name="aadhar_number" class="form-control" id="f_aadhar"
                                             maxlength="12" placeholder="XXXX XXXX XXXX" required>
-                                    </div>
+                                    </div> --}}
                                     <div class="col-md-4">
                                         <label class="form-label text-secondary small">PAN NO.</label>
                                         <input type="text" name="pan_number" class="form-control text-uppercase"
                                             id="f_pan" maxlength="10">
                                     </div>
-                                    <div class="col-md-4">
-                                        <label class="form-label text-secondary small">Native Place</label>
-                                        <input type="text" name="native_place" class="form-control" id="f_native">
-                                    </div>
-                                    <div class="col-md-8">
-                                        <label class="form-label text-secondary small">Communication Address</label>
-                                        <input type="text" name="address" class="form-control" id="f_address">
-                                    </div>
-                                    <div class="col-md-3">
-                                        <label class="form-label text-secondary small">City/Town/Village</label>
-                                        <input type="text" name="city_town_village" class="form-control"
-                                            id="f_city">
-                                    </div>
-                                    <div class="col-md-3">
-                                        <label class="form-label text-secondary small">Pin Code</label>
-                                        <input type="text" name="pincode" class="form-control" id="f_pincode"
-                                            maxlength="6">
-                                    </div>
-                                    <div class="col-md-3">
-                                        <label class="form-label text-secondary small">State</label>
-                                        <input type="text" name="state" class="form-control" id="f_state">
-                                    </div>
-                                    <div class="col-md-3">
-                                        <label class="form-label text-secondary small">District</label>
-                                        <input type="text" name="district" class="form-control" id="f_district">
-                                    </div>
+                                                                        <!-- ================= COMMUNICATION ADDRESS ================= -->
+                                        <div class="col-12 mt-4">
+                                            <h6 class="text-primary fw-bold border-bottom pb-2 mb-3"><i class="fas fa-map-marker-alt me-1"></i> Communication Address</h6>
+                                        </div>
+                                        <div class="col-md-3"><label class="form-label text-secondary small">Ward No</label><input type="text" name="comm_ward_no" id="comm_ward_no" class="form-control"></div>
+                                        <div class="col-md-3"><label class="form-label text-secondary small">Mohalla/Village</label><input type="text" name="comm_mohalla" id="comm_mohalla" class="form-control"></div>
+                                        <div class="col-md-3"><label class="form-label text-secondary small">Panchayat/Circle</label><input type="text" name="comm_panchayat" id="comm_panchayat" class="form-control"></div>
+                                        <div class="col-md-3"><label class="form-label text-secondary small">P.O</label><input type="text" name="comm_po" id="comm_po" class="form-control"></div>
+                                        <div class="col-md-3"><label class="form-label text-secondary small">P.S.</label><input type="text" name="comm_ps" id="comm_ps" class="form-control"></div>
+                                        <div class="col-md-3"><label class="form-label text-secondary small">Block</label><input type="text" name="comm_block" id="comm_block" class="form-control"></div>
+                                        <div class="col-md-3"><label class="form-label text-secondary small">District</label><input type="text" name="comm_district" id="comm_district" class="form-control"></div>
+                                        <div class="col-md-3"><label class="form-label text-secondary small">State</label><input type="text" name="comm_state" id="comm_state" class="form-control"></div>
+                                        <div class="col-md-6"><label class="form-label text-secondary small">Pincode</label><input type="text" name="comm_pincode" id="comm_pincode" class="form-control" maxlength="6"></div>
+                                        <div class="col-md-6"><label class="form-label text-secondary small">Landmark</label><input type="text" name="comm_landmark" id="comm_landmark" class="form-control"></div>
+
+                                        <!-- ================= CORRESPONDENCE ADDRESS ================= -->
+                                        <div class="col-12 mt-3 mb-2 border-top pt-3">
+                                            <div class="form-check">
+                                                <input class="form-check-input border-primary shadow-sm" type="checkbox" id="same_as_comm">
+                                                <label class="form-check-label fw-bold text-primary" for="same_as_comm">Same as Communication Address</label>
+                                            </div>
+                                        </div>
+
+                                        <div class="col-md-3"><label class="form-label text-secondary small">Ward No</label><input type="text" name="corr_ward_no" id="corr_ward_no" class="form-control"></div>
+                                        <div class="col-md-3"><label class="form-label text-secondary small">Mohalla/Village</label><input type="text" name="corr_mohalla" id="corr_mohalla" class="form-control"></div>
+                                        <div class="col-md-3"><label class="form-label text-secondary small">Panchayat/Circle</label><input type="text" name="corr_panchayat" id="corr_panchayat" class="form-control"></div>
+                                        <div class="col-md-3"><label class="form-label text-secondary small">P.O</label><input type="text" name="corr_po" id="corr_po" class="form-control"></div>
+                                        <div class="col-md-3"><label class="form-label text-secondary small">P.S.</label><input type="text" name="corr_ps" id="corr_ps" class="form-control"></div>
+                                        <div class="col-md-3"><label class="form-label text-secondary small">Block</label><input type="text" name="corr_block" id="corr_block" class="form-control"></div>
+                                        <div class="col-md-3"><label class="form-label text-secondary small">District</label><input type="text" name="corr_district" id="corr_district" class="form-control"></div>
+                                        <div class="col-md-3"><label class="form-label text-secondary small">State</label><input type="text" name="corr_state" id="corr_state" class="form-control"></div>
+                                        <div class="col-md-6"><label class="form-label text-secondary small">Pincode</label><input type="text" name="corr_pincode" id="corr_pincode" class="form-control" maxlength="6"></div>
+                                        <div class="col-md-6"><label class="form-label text-secondary small">Landmark</label><input type="text" name="corr_landmark" id="corr_landmark" class="form-control"></div>
                                 </div>
                             </div>
 
@@ -652,101 +683,128 @@
         </div>
     </div>
 
-    <!-- VIEW MODAL -->
-    <div class="modal fade" id="viewModal" tabindex="-1">
-        <div class="modal-dialog modal-lg modal-dialog-centered">
-            <div class="modal-content border-0 shadow">
-                <div class="modal-header bg-light">
-                    <h5 class="modal-title fw-bold" style="color: var(--sidebar-bg);"><i
-                            class="fas fa-eye me-2 text-info"></i> Customer Details</h5>
-                    <button type="button" class="btn-close shadow-none" data-bs-dismiss="modal"></button>
-                </div>
-                <div class="modal-body">
-                    <div class="row g-3">
-                        <div class="col-md-6 secure-view-element">
-                            <div class="p-3 border rounded bg-light">
-                                <h6 class="fw-bold text-primary mb-3">Login Credentials</h6>
-                                <p class="mb-1"><strong>Customer ID:</strong> <span id="v_cust_id"
-                                        class="text-dark"></span></p>
-                                <p class="mb-0"><strong>Password:</strong> <span id="v_password"
-                                        class="text-danger fw-bold"></span></p>
+   <!-- MODERN VIEW MODAL -->
+<div class="modal fade" id="viewModal" tabindex="-1">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content border-0 shadow-lg rounded-4">
+            <div class="modal-header text-white border-bottom-0 rounded-top-4" style="background: linear-gradient(135deg, #1e3a8a, #3b82f6);">
+                <h5 class="modal-title fw-bold"><i class="fas fa-id-card-alt me-2"></i> Customer Profile Overview</h5>
+                <button type="button" class="btn-close btn-close-white shadow-none" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-4" style="background-color: #f8fafc;">
+
+                <!-- Top Cards: Credentials & Branch -->
+                <div class="row g-3 mb-4">
+                    <div class="col-md-6 secure-view-element">
+                        <div class="card h-100 border-0 shadow-sm rounded-3 border-start border-4 border-primary">
+                            <div class="card-body p-3">
+                                <h6 class="fw-bold text-primary mb-3"><i class="fas fa-key me-1"></i> Login Credentials</h6>
+                                <div class="d-flex justify-content-between mb-2">
+                                    <span class="text-muted small fw-semibold">Customer ID</span>
+                                    <span id="v_cust_id" class="fw-bold text-dark"></span>
+                                </div>
+                                <div class="d-flex justify-content-between">
+                                    <span class="text-muted small fw-semibold">Password</span>
+                                    <span id="v_password" class="fw-bold text-danger"></span>
+                                </div>
                             </div>
                         </div>
-                        <div class="col-md-6 secure-view-element">
-                            <div class="p-3 border rounded bg-light h-100">
-                                <h6 class="fw-bold text-primary mb-3">Branch Info</h6>
-                                <p class="mb-0"><strong>Branch:</strong> <span id="v_branch" class="text-dark"></span>
-                                </p>
+                    </div>
+                    <div class="col-md-6 secure-view-element">
+                        <div class="card h-100 border-0 shadow-sm rounded-3 border-start border-4 border-info">
+                            <div class="card-body p-3">
+                                <h6 class="fw-bold text-info mb-3"><i class="fas fa-building me-1"></i> Branch Details</h6>
+                                <div class="d-flex flex-column">
+                                    <span class="text-muted small fw-semibold mb-1">Assigned Branch & Company</span>
+                                    <span id="v_branch" class="fw-bold text-dark" style="font-size:14px;"></span>
+                                </div>
                             </div>
-                        </div>
-
-                        <div class="col-12 mt-4">
-                            <h6 class="fw-bold text-secondary border-bottom pb-2">Personal Information</h6>
-                        </div>
-                        <div class="col-md-4">
-                            <p class="small text-muted mb-0">Full Name</p>
-                            <h6 class="fw-bold" id="v_name"></h6>
-                        </div>
-                        <div class="col-md-4 secure-view-element">
-                            <p class="small text-muted mb-0">Mobile Number</p>
-                            <h6 class="fw-bold" id="v_mobile"></h6>
-                        </div>
-                        <div class="col-md-4 secure-view-element">
-                            <p class="small text-muted mb-0">Email ID</p>
-                            <h6 class="fw-bold" id="v_email"></h6>
-                        </div>
-                        <div class="col-md-4">
-                            <p class="small text-muted mb-0">Aadhar No.</p>
-                            <h6 class="fw-bold" id="v_aadhar"></h6>
-                        </div>
-                        <div class="col-md-4">
-                            <p class="small text-muted mb-0">PAN No.</p>
-                            <h6 class="fw-bold text-uppercase" id="v_pan"></h6>
-                        </div>
-                        <div class="col-md-4">
-                            <p class="small text-muted mb-0">Registration Date</p>
-                            <h6 class="fw-bold" id="v_joining"></h6>
-                        </div>
-                        <div class="col-md-4">
-                            <p class="small text-muted mb-0">Father's Name</p>
-                            <h6 class="fw-bold" id="v_father"></h6>
-                        </div>
-                        <div class="col-md-4">
-                            <p class="small text-muted mb-0">Spouse's Name</p>
-                            <h6 class="fw-bold" id="v_spouse"></h6>
-                        </div>
-                        <div class="col-md-4">
-                            <p class="small text-muted mb-0">Marital Status</p>
-                            <h6 class="fw-bold" id="v_marital"></h6>
-                        </div>
-                        <div class="col-md-4" id="view_anniversary_wrap" style="display:none;">
-                            <p class="small text-muted mb-0">Date of Anniversary</p>
-                            <h6 class="fw-bold" id="v_anniversary"></h6>
-                        </div>
-
-                        <div class="col-12 mt-3 secure-view-element">
-                            <h6 class="fw-bold text-secondary border-bottom pb-2">Nominee Basic Info</h6>
-                        </div>
-                        <div class="col-md-4 secure-view-element">
-                            <p class="small text-muted mb-0">Nominee Name</p>
-                            <h6 class="fw-bold" id="v_nom_name"></h6>
-                        </div>
-                        <div class="col-md-4 secure-view-element">
-                            <p class="small text-muted mb-0">Relation</p>
-                            <h6 class="fw-bold" id="v_nom_relation"></h6>
-                        </div>
-                        <div class="col-md-4 secure-view-element">
-                            <p class="small text-muted mb-0">Nominee Mobile</p>
-                            <h6 class="fw-bold" id="v_nom_mobile"></h6>
                         </div>
                     </div>
                 </div>
-                <div class="modal-footer border-top-0">
-                    <button type="button" class="btn btn-secondary px-4" data-bs-dismiss="modal">Close</button>
+
+                <!-- Personal Information -->
+                <div class="card border-0 shadow-sm rounded-3 mb-4">
+                    <div class="card-header bg-white border-bottom py-3">
+                        <h6 class="fw-bold text-secondary mb-0"><i class="fas fa-user-circle me-2"></i>Personal Information</h6>
+                    </div>
+                    <div class="card-body p-3">
+                        <div class="row">
+                            <div class="col-sm-6 col-md-4 mb-3">
+                                <label class="text-muted small fw-semibold mb-1">Full Name</label>
+                                <h6 class="fw-bold text-dark mb-0" id="v_name"></h6>
+                            </div>
+                            <div class="col-sm-6 col-md-4 mb-3 secure-view-element">
+                                <label class="text-muted small fw-semibold mb-1">Mobile Number</label>
+                                <h6 class="fw-bold text-dark mb-0" id="v_mobile"></h6>
+                            </div>
+                            <div class="col-sm-6 col-md-4 mb-3 secure-view-element">
+                                <label class="text-muted small fw-semibold mb-1">Email ID</label>
+                                <h6 class="fw-bold text-dark mb-0" id="v_email"></h6>
+                            </div>
+                            <div class="col-sm-6 col-md-4 mb-3">
+                                <label class="text-muted small fw-semibold mb-1">Aadhar No.</label>
+                                <h6 class="fw-bold text-dark mb-0" id="v_aadhar"></h6>
+                            </div>
+                            <div class="col-sm-6 col-md-4 mb-3">
+                                <label class="text-muted small fw-semibold mb-1">PAN No.</label>
+                                <h6 class="fw-bold text-dark mb-0 text-uppercase" id="v_pan"></h6>
+                            </div>
+                            <div class="col-sm-6 col-md-4 mb-3">
+                                <label class="text-muted small fw-semibold mb-1">Registration Date</label>
+                                <h6 class="fw-bold text-dark mb-0" id="v_joining"></h6>
+                            </div>
+                            <div class="col-sm-6 col-md-4 mb-3">
+                                <label class="text-muted small fw-semibold mb-1">Father's Name</label>
+                                <h6 class="fw-bold text-dark mb-0" id="v_father"></h6>
+                            </div>
+                            <div class="col-sm-6 col-md-4 mb-3">
+                                <label class="text-muted small fw-semibold mb-1">Marital Status</label>
+                                <h6 class="fw-bold text-dark mb-0" id="v_marital"></h6>
+                            </div>
+                            <!-- SPOUSE WALA SECTION (Isko JS se handle karenge) -->
+                            <div class="col-sm-6 col-md-4 mb-3" id="view_spouse_wrap">
+                                <label class="text-muted small fw-semibold mb-1">Spouse's Name</label>
+                                <h6 class="fw-bold text-dark mb-0" id="v_spouse"></h6>
+                            </div>
+                            <div class="col-sm-6 col-md-4 mb-3" id="view_anniversary_wrap" style="display:none;">
+                                <label class="text-muted small fw-semibold mb-1">Date of Anniversary</label>
+                                <h6 class="fw-bold text-dark mb-0" id="v_anniversary"></h6>
+                            </div>
+                        </div>
+                    </div>
                 </div>
+
+                <!-- Nominee Information -->
+                <div class="card border-0 shadow-sm rounded-3 secure-view-element">
+                    <div class="card-header bg-white border-bottom py-3">
+                        <h6 class="fw-bold text-secondary mb-0"><i class="fas fa-user-shield me-2"></i>Nominee Basic Info</h6>
+                    </div>
+                    <div class="card-body p-3">
+                        <div class="row">
+                            <div class="col-sm-12 col-md-4 mb-3 mb-md-0">
+                                <label class="text-muted small fw-semibold mb-1">Nominee Name</label>
+                                <h6 class="fw-bold text-dark mb-0" id="v_nom_name"></h6>
+                            </div>
+                            <div class="col-sm-6 col-md-4 mb-3 mb-md-0">
+                                <label class="text-muted small fw-semibold mb-1">Relation</label>
+                                <h6 class="fw-bold text-dark mb-0" id="v_nom_relation"></h6>
+                            </div>
+                            <div class="col-sm-6 col-md-4">
+                                <label class="text-muted small fw-semibold mb-1">Nominee Mobile</label>
+                                <h6 class="fw-bold text-dark mb-0" id="v_nom_mobile"></h6>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+            <div class="modal-footer border-top-0 bg-white rounded-bottom-4">
+                <button type="button" class="btn btn-secondary px-4 fw-bold rounded-pill shadow-sm" data-bs-dismiss="modal">Close</button>
             </div>
         </div>
     </div>
+</div>
 
     <!-- RESPONSE MODAL -->
     <div class="modal fade" id="responseModal" tabindex="-1" style="z-index: 1060;">
@@ -782,9 +840,10 @@
                         <table class="table table-bordered bg-white shadow-sm" id="declarationTable">
                             <thead class="bg-dark text-white">
                                 <tr>
-                                    <th style="width: 35%;">Select Downline Member</th>
-                                    <th style="width: 25%;">Designation From</th>
-                                    <th style="width: 25%;">Designation To</th>
+                                    <th style="width: 25%;">Select Downline Member</th>
+                                    <th style="width: 20%;">Designation From</th>
+                                    <th style="width: 20%;">Designation To</th>
+                                    <th style="width: 20%;">Commission Type</th>
                                     <th style="width: 15%; text-align: center;">Action</th>
                                 </tr>
                             </thead>
@@ -812,9 +871,9 @@
         window.userGodMode = {{ $isGod ? 'true' : 'false' }};
         window.userContext = {!! json_encode($globalContext) !!};
 
-        // 🔥 CRITICAL: SLUG FOR DIRECTORY PAGE 🔥
-        window.moduleBase = 'cust_dir';
+      window.moduleBase = 'cust_dir'; // daily wale me 'customer' rahega
         window.canExport = {{ $canExport ? 'true' : 'false' }};
+        window.canPrint = {{ $canPrint ? 'true' : 'false' }}; // 🔥 NAYA
     </script>
 
     <script src="https://cdn.datatables.net/1.13.6/js/jquery.dataTables.min.js"></script>
@@ -824,7 +883,8 @@
     <script src="https://cdn.datatables.net/buttons/2.4.1/js/buttons.html5.min.js"></script>
 
     <script>
-        $(document).ready(function() {
+        $(document).ready(function() 
+        {
             const apiToken = localStorage.getItem('admin_token') || localStorage.getItem('emp_token') ||
                 localStorage.getItem('member_token');
             let mode = 'add';
@@ -838,9 +898,9 @@
             let isGod = window.userGodMode === true || window.userGodMode === 'true' || (window.userContext &&
                 window.userContext.is_god);
 
-            let hasDirectAdd = isGod || permsArray.includes('customer_add_direct') || permsArray.includes(
-                'customer_add');
-            let hasRequestAdd = permsArray.includes('customer_add_request');
+            let hasDirectAdd = isGod || permsArray.includes('cust_dir_add_direct') || permsArray.includes(
+                'cust_dir_add');
+            let hasRequestAdd = permsArray.includes('cust_dir_add_request');
 
             if (!hasDirectAdd && hasRequestAdd) {
                 $('#addCustomerBtn').html('<i class="fas fa-paper-plane me-1"></i> Request Customer Register');
@@ -875,6 +935,9 @@
                     }
 
                     applyAutoLockUI();
+                    
+                    // 🔥 YAHAN CALL KAREIN 🔥
+                    window.applyPrintExportPermissions();
 
                     let p = window.userPerms || [];
                     let isG = window.userGodMode === true || window.userGodMode === 'true' || (window
@@ -886,7 +949,7 @@
 
                         // 🔥 NAYA: New Booking Button Permission Check 🔥
                     // Jiske paas direct customer add karne ka permission ho ya booking add karne ka permission ho, use button dikhao
-                    let hasBookingPerm = isG || p.includes('customer_add_direct') || p.includes('booking_add');
+                    let hasBookingPerm = isG || p.includes('bookings_add_direct') || p.includes('bookings_add_request');
                     if (hasBookingPerm) {
                         $('#newBookingBtn').show();
                     } else {
@@ -964,7 +1027,7 @@
                         }
                     }
                 }
-if (isMember) {
+            if (isMember) {
                     // 1. Sabse pehle dono fields (Team Head aur Associate) ko completely lock kar do
                     $('#f_company, #f_branch, #member_search_input, #team_head_search_input').css('pointer-events', 'none').addClass('bg-light').prop('readonly', true);
 
@@ -1175,183 +1238,274 @@ if (isMember) {
             // });
 
 
-            // ==========================================
-            // 🔥 COMPANY & BRANCH DYNAMIC SEARCH LOGIC 🔥
-            // ==========================================
-            $('#f_company').on('input', function() {
-                let val = $(this).val();
-                if (val.length >= 3) {
-                    $.ajax({
-                        url: '/api/v1/companies/search-dynamic?q=' + val,
-                        type: 'GET',
-                        headers: { 'Authorization': 'Bearer ' + apiToken },
-                        success: function(res) {
-                            let options = '';
-                            companyMap = {};
-                            res.data.forEach(c => {
-                                options += `<option value="${c.company_name}">`;
-                                companyMap[c.company_name] = c.id;
-                            });
-                            $('#companyList').html(options);
-                        }
-                    });
-                }
-            });
-
-            $('#f_company').on('change', function() {
-                let val = $(this).val();
-                if (companyMap[val]) {
-                    let cId = companyMap[val];
-                    $('#hidden_company_id').val(cId);
-                    $('#branchList').html(`<option value="Head Office (${val})">`);
-                    branchMap[`Head Office (${val})`] = '';
-
-                    // Naya Customer ID generate karein jab company select ho
-                    if (mode === 'add') {
-                        fetchNewID();
-                    }
-                } else {
-                    $('#hidden_company_id').val('');
-                }
-            });
-
-            $('#f_branch').on('input', function() {
-                let val = $(this).val();
-                let compId = $('#hidden_company_id').val();
-                if (val.length >= 3 && compId) {
-                    $.ajax({
-                        url: `/api/v1/branches/search-dynamic?q=${val}&company_id=${compId}`,
-                        type: 'GET',
-                        headers: { 'Authorization': 'Bearer ' + apiToken },
-                        success: function(res) {
-                            let compName = $('#f_company').val();
-                            let options = `<option value="Head Office (${compName})">`;
-                            branchMap = {};
-                            branchMap[`Head Office (${compName})`] = '';
-
-                            res.data.forEach(b => {
-                                options += `<option value="${b.branch_name}">`;
-                                branchMap[b.branch_name] = b.id;
-                            });
-                            $('#branchList').html(options);
-                        }
-                    });
-                }
-            });
-
-            $('#f_branch').on('change', function() {
-                let val = $(this).val();
-                if (branchMap[val] !== undefined) {
-                    $('#branch_id_hidden').val(branchMap[val]);
-                } else {
-                    $('#branch_id_hidden').val('');
-                }
-            });
-
-
-
-
-            let dtButtons = [];
-
-            if (window.canExport) {
-                dtButtons.push({
-                    extend: 'excelHtml5',
-                    className: 'btn btn-success btn-sm shadow-sm rounded-3 mt-1 secured-item',
-                    attr: {
-                        'data-permission': 'customer_export'
-                    },
-                    text: '<i class="fas fa-file-excel me-1"></i> Export Excel',
-                    action: function(e, dt, button, config) {
-                        let oldLength = dt.page.len();
-                        dt.page.len(-1).draw();
-                        dt.one('draw', function() {
-                            $.fn.dataTable.ext.buttons.excelHtml5.action.call(this, e, dt,
-                                button, config);
-                            dt.page.len(oldLength).draw();
-                        });
-                    }
-                });
-            }
-
-            // 🔥 DATATABLES INITIALIZATION 🔥
-            let table = $('#customerTable').DataTable({
-                 language: {
-        infoFiltered: ""
+       // 🔥 1. COMPANY SELECT2
+$('#f_company').select2({
+    ajax: {
+        url: '/api/v1/members/search-companies', dataType: 'json', delay: 250,
+        data: function(params) { return { q: params.term || '' }; },
+        processResults: function(data) {
+            return { results: $.map(data.data, function(item) { return { text: item.company_name, id: item.id }; }) };
+        }
     },
-                processing: true,
-                serverSide: true,
-                pageLength: currentMobileLimit,
-                lengthMenu: [
-                    [10, 20, 50, 100],
-                    [10, 20, 50, 100]
-                ],
-                ajax: {
-                    url: '/api/v1/customers/directory',
-                    headers: {
-                        'Authorization': 'Bearer ' + apiToken
+    minimumInputLength: 0, dropdownParent: $('#customerModal')
+}).on('select2:select', function(e) {
+    let selectedCompId = e.params.data.id;
+    $('#hidden_company_id').val(selectedCompId);
+    
+    $('#f_branch').empty().trigger('change');
+    $('#f_team_head').empty().trigger('change');
+    $('#f_member_id').empty().trigger('change');
+    $('#team_head_search_input').val('');
+    
+    // 🔥 FIX: 'true' pass kiya taaki edit mode me bhi ID properly badal jaye
+    fetchNewID(selectedCompId);
+});
+                        // 🔥 2. BRANCH SELECT2 (Company ke based par)
+                        $('#f_branch').select2({
+                            ajax: {
+                                url: '/api/v1/members/search-branches', dataType: 'json', delay: 250,
+                                data: function(params) { return { q: params.term || '', company_id: $('#f_company').val() }; },
+                                processResults: function(data) {
+                                    let results = $.map(data.data, function(item) { return { text: item.branch_name, id: item.id }; });
+                                    let compId = $('#f_company').val();
+                                  // 'HO_' + compId ki jagah sirf blank string '' bhejenge
+if(compId) results.unshift({ id: '', text: 'Head Office' });
+                                    return { results: results };
+                                }
+                            },
+                            minimumInputLength: 0, dropdownParent: $('#customerModal')
+                        });
+
+                        // 🔥 3. TEAM HEAD SELECT2 (Company aur Branch ke based par)
+                        $('#f_team_head').select2({
+                            ajax: {
+                                url: '/api/v1/declarations/search-team-heads', dataType: 'json', delay: 250,
+                                data: function(params) { 
+                                    let ctx = window.userContext || {};
+                                    return { 
+                                        q: params.term || '', 
+                                        company_id: $('#f_company').val(),
+                                        branch_id: $('#f_branch').val(), 
+                                        role_level: ctx.role_level || (ctx.is_member ? 'member' : 'employee'),
+                                        profile_id: ctx.profile_id || ''
+                                    }; 
+                                },
+                                processResults: function(data) {
+                                    return { results: $.map(data.data, function(item) { 
+                                        return { text: item.member_name + ' (' + item.member_id + ')', id: item.member_id }; 
+                                    }) };
+                                }
+                            },
+                            minimumInputLength: 0, dropdownParent: $('#customerModal')
+                        }).on('change', function() {
+                            if ($(this).val()) {
+                                $('#btnOpenDeclaration').prop('disabled', false).removeClass('btn-secondary').addClass('btn-warning');
+                                $('#team_head_search_input').val($(this).find('option:selected').text());
+                            } else {
+                                $('#btnOpenDeclaration').prop('disabled', true).removeClass('btn-warning').addClass('btn-secondary');
+                                $('#team_head_search_input').val('');
+                            }
+                        });
+
+                        // 🔥 4. ASSOCIATE MEMBER SELECT2 (Team Head ke downline me)
+                        $('#f_member_id').select2({
+                            ajax: {
+                                url: '/api/v1/declarations/search-associate', dataType: 'json', delay: 250,
+                                data: function(params) { 
+                                    return { 
+                                        q: params.term || '', 
+                                        company_id: $('#f_company').val(),
+                                        team_head_id: $('#f_team_head').val()
+                                    }; 
+                                },
+                                processResults: function(data) {
+                                    return { results: $.map(data.data, function(item) { 
+                                        let compName = item.company ? item.company.company_name : 'N/A';
+                                        return { text: item.member_name + ' (' + item.member_id + ') - ' + compName, id: item.member_id }; 
+                                    }) };
+                                }
+                            },
+                            minimumInputLength: 0, dropdownParent: $('#customerModal')
+                        }).on('change', function() {
+                            $('#member_search_input').val($(this).find('option:selected').text());
+                        });
+
+                                  let dtButtons = [];
+
+          // 🔥 UPDATE: Excel Config Fix (Merge Text & Sorting Issue)
+            dtButtons.push({
+                extend: 'excelHtml5',
+                className: 'd-none my-custom-excel-btn', 
+                title: 'Customer Data',
+                exportOptions: {
+                    // Export Indices: 0(SL No), 3(Name), 1(Cust ID), 7(Code), 8(Team Head), 9(Associate), 5(Status)
+                    columns: [0, 3, 1, 7, 8, 9, 5], 
+                    format: {
+                        body: function(data, row, column, node) {
+                            let temp = document.createElement('div');
+                            temp.innerHTML = data;
+                            
+                            // 🔥 FIX 1: Cust ID column se sirf original ID extract karna (Code drop kar dena)
+                            // Humare HTML me Cust ID 'span.text-primary' ke andar hai
+                            let primarySpan = temp.querySelector('span.text-primary');
+                            if (primarySpan) {
+                                return primarySpan.innerText || primarySpan.textContent;
+                            }
+                            
+                            return temp.textContent || temp.innerText || '';
+                        }
                     }
                 },
-                dom: '<"row mb-3 align-items-center"<"col-sm-6"B><"col-sm-6 text-md-end"f>>rt<"row mt-3"<"col-md-6"i><"col-md-6"p>>',
-                buttons: dtButtons,
-                columns: [{
-                        data: 'id',
-                        orderable: false,
-                        render: d =>
-                            `<input type="checkbox" class="form-check-input row-checkbox" value="${d}">`
-                    },
-                    {
-                        data: 'customer_id',
-                        render: (d, t, r) =>
-                            `<span class="fw-bold text-primary">${d}</span><br><small class="text-muted">Code: ${r.customer_code||''}</small>`
-                    },
-                    {
-                        data: 'branch_id',
-                        visible: showSecureData,
-                        render: function(d, t, r) {
-                            let branchName = r.branch ? r.branch.branch_name : 'Head Office';
-                            let compName = (r.branch && r.branch.company) ? r.branch.company
-                                .company_name : 'Master Company';
-                            return `<span class="fw-bold text-dark">${branchName}</span><br><small class="text-muted">${compName}</small>`;
-                        }
-                    },
-                    {
-                        data: 'customer_name'
-                    },
-                    {
-                        data: 'customer_mobile',
-                        visible: showSecureData
-                    },
-                    {
-                        data: 'status',
-                        render: function(d, t, r) {
-                            if (r.deleted_at)
-                                return `<span class="badge bg-danger"><i class="fas fa-trash"></i> Deleted</span>`;
-                            let badgeClass = d === 'active' ? 'bg-success' : (d === 'pending' ?
-                                'bg-warning text-dark' : 'bg-danger');
-                            return `<span class="badge ${badgeClass}">${d.toUpperCase()}</span>`;
-                        }
-                    },
-                    {
-                        data: 'created_by',
-                        visible: showSecureData,
-                        render: d => d || '-'
-                    },
-                    {
-                        data: 'id',
-                        orderable: false,
-                        className: 'text-end text-nowrap',
-                        render: function(d, t, r) {
-                            let btns = '';
-                            let p = window.userPerms || [];
-                            let godMode = window.userGodMode === true || window.userGodMode ===
-                                'true' || (window.userContext && window.userContext.is_god);
+                customizeData: function(data) {
+                    // 🔥 FIX 2: Excel generate hone se theek pehle Customer Code ke hisaab se ASCENDING sort karna
+                    // 'data.body' me export hone wale rows hain. Index 3 par 'Cust Code' hai.
+                    data.body.sort((a, b) => {
+                        let codeA = a[3] || ''; 
+                        let codeB = b[3] || '';
+                        // numeric: true ensures natural sorting like 1, 2, 3.. 10 (instead of 1, 10, 2)
+                        return codeA.localeCompare(codeB, undefined, { numeric: true, sensitivity: 'base' });
+                    });
+                    
+                    // 🔥 FIX 3: Sort hone ke baad Sl No. (Index 0) ko theek se 1, 2, 3.. re-assign karna
+                    data.body.forEach((row, index) => {
+                        row[0] = index + 1;
+                    });
+                },
+                action: function(e, dt, button, config) {
+                    let self = this; 
+                    let oldLength = dt.page.len();
+                    
+                    // Server se saara data laane ke liye pagination off
+                    dt.page.len(-1).draw();
+                    
+                    dt.one('draw', function() {
+                        $.fn.dataTable.ext.buttons.excelHtml5.action.call(self, e, dt, button, config);
+                        
+                        // Download ke baad wapas normal pagination set karein
+                        dt.page.len(oldLength).draw();
+                    });
+                }
+            });
 
-                            let hasView = godMode || p.includes(window.moduleBase + '_view');
-                            let hasEdit = godMode || p.includes(window.moduleBase + '_edit');
-                            let hasDelete = godMode || p.includes(window.moduleBase + '_delete');
-                            let hasRestore = godMode || p.includes(window.moduleBase + '_restore');
-                            let hasAppr = godMode || p.includes(window.moduleBase + '_appr');
-                            let hasRej = godMode || p.includes(window.moduleBase + '_rej');
+            // 🔥 NAYA: JS function jo LocalStorage se aane wale auth ko check karega
+            window.applyPrintExportPermissions = function() {
+                let p = window.userPerms || [];
+                let isG = window.userGodMode === true || window.userGodMode === 'true' || (window.userContext && window.userContext.is_god);
+                
+                let hasExport = isG || p.includes(window.moduleBase + '_export') || p.includes('export');
+                let hasPrint = isG || p.includes(window.moduleBase + '_print') || p.includes('print');
+                
+                if(hasExport) $('#customExcelBtn').show();
+                if(hasPrint) $('#customPrintBtn').show();
+            };
+
+                                    // 🔥 DATATABLES INITIALIZATION 🔥
+                                    let table = $('#customerTable').DataTable({
+                                        language: {
+                                infoFiltered: ""
+                            },
+                                        processing: true,
+                                        serverSide: true,
+                                        pageLength: currentMobileLimit,
+                                        lengthMenu: [
+                                            [10, 20, 50, 100],
+                                            [10, 20, 50, 100]
+                                        ],
+                                        ajax: {
+                                            url: '/api/v1/customers/directory',
+                                            headers: {
+                                                'Authorization': 'Bearer ' + apiToken
+                                            }
+                                        },
+                                        dom: '<"row mb-3 align-items-center"<"col-sm-6"B><"col-sm-6 text-md-end"f>>rt<"row mt-3"<"col-md-6"i><"col-md-6"p>>',
+                                        buttons: dtButtons,
+                                        columns: [{
+                                                data: 'id',
+                                                orderable: false,
+                                                render: d =>
+                                                    `<input type="checkbox" class="form-check-input row-checkbox" value="${d}">`
+                                            },
+                                            {
+                                                data: 'customer_id',
+                                                render: (d, t, r) =>
+                                                    `<span class="fw-bold text-primary">${d}</span><br><small class="text-muted">Code: ${r.customer_code||''}</small>`
+                                            },
+                                            {
+                                                data: 'branch_id',
+                                                visible: showSecureData,
+                                                render: function(d, t, r) {
+                                                    let branchName = r.branch ? r.branch.branch_name : 'Head Office';
+                                                   // Ab sidha actual company ka naam aayega
+let compName = (r.branch && r.branch.company) ? r.branch.company.company_name : (r.company ? r.company.company_name : 'N/A');
+                                                    return `<span class="fw-bold text-dark">${branchName}</span><br><small class="text-muted">${compName}</small>`;
+                                                }
+                                            },
+                                            {
+                                                data: 'customer_name'
+                                            },
+                                            {
+                                                data: 'customer_mobile',
+                                                visible: showSecureData
+                                            },
+                                            {
+                                                data: 'status',
+                                                render: function(d, t, r) {
+                                                    if (r.deleted_at)
+                                                        return `<span class="badge bg-danger"><i class="fas fa-trash"></i> Deleted</span>`;
+                                                    let badgeClass = d === 'active' ? 'bg-success' : (d === 'pending' ?
+                                                        'bg-warning text-dark' : 'bg-danger');
+                                                    return `<span class="badge ${badgeClass}">${d.toUpperCase()}</span>`;
+                                                }
+                                            },
+                                            {
+                                                data: 'created_by',
+                                                visible: showSecureData,
+                                                render: d => d || '-'
+                                            },
+                                           // 🔥 NAYA: Hidden Columns Data For Excel & Print
+                                            {
+                                                data: 'customer_code',
+                                                visible: false,
+                                                render: d => d || '-'
+                                            },
+                                            {
+                                                data: 'team_head',
+                                                visible: false,
+                                                render: function(d, t, r) {
+                                                    let name = r.team_head_member ? r.team_head_member.member_name : '';
+                                                    let id = d || '';
+                                                    if (name && id) return `${name} (${id})`;
+                                                    return name || id || '-';
+                                                }
+                                            },
+                                            {
+                                                data: 'member_id',
+                                                visible: false,
+                                                render: function(d, t, r) {
+                                                    // 🔥 NAYA: associate_member relation se naam nikalega
+                                                    let name = r.associate_member ? r.associate_member.member_name : '';
+                                                    let id = d || '';
+                                                    if (name && id) return `${name} (${id})`;
+                                                    return name || id || '-';
+                                                }
+                                            },
+                                            // 🔥 END NAYA
+                                            {
+                                                data: 'id',
+                                                orderable: false,
+                                                className: 'text-end text-nowrap',
+                                                render: function(d, t, r) {
+                                                    let btns = '';
+                                                    let p = window.userPerms || [];
+                                                    let godMode = window.userGodMode === true || window.userGodMode ===
+                                                        'true' || (window.userContext && window.userContext.is_god);
+
+                                                    let hasView = godMode || p.includes(window.moduleBase + '_view');
+                                                    let hasEdit = godMode || p.includes(window.moduleBase + '_edit');
+                                                    let hasDelete = godMode || p.includes(window.moduleBase + '_delete');
+                                                    let hasRestore = godMode || p.includes(window.moduleBase + '_restore');
+                                                    let hasAppr = godMode || p.includes(window.moduleBase + '_appr');
+                                                    let hasRej = godMode || p.includes(window.moduleBase + '_rej');
 
                             if (r.deleted_at) {
                                 if (hasRestore) {
@@ -1393,8 +1547,7 @@ if (isMember) {
                     let hasRestore = godMode || p.includes(window.moduleBase + '_restore');
 
                     data.forEach(d => {
-                        let compName = d.branch && d.branch.company ? d.branch.company.company_name :
-                            'HQ - Primary Company';
+                       let compName = (d.branch && d.branch.company) ? d.branch.company.company_name : (d.company ? d.company.company_name : 'N/A');
                         let branchName = d.branch ? d.branch.branch_name : 'Head Office';
                         let creator = d.created_by && showSecureData ?
                             `<span class="created-badge float-end"><i class="fas fa-user-edit me-1"></i>${d.created_by}</span>` :
@@ -1493,6 +1646,26 @@ if (isMember) {
                 toggleBulkActions();
             });
 
+            // 🔥 NAYA: Custom Print & Excel Button Click Handlers
+            $('#customExcelBtn').click(function() {
+                // Table ka chhupa hua excel button chalayega
+                table.button('.buttons-excel').trigger();
+            });
+
+           $('#customPrintBtn').click(function() {
+                // Determine the correct API based on the current page
+                let apiUrlForPrint = window.moduleBase === 'cust_dir' ? '/api/v1/customers/directory' : '/api/v1/customers';
+                
+                let printUrl = '/admin/customers/print?token=' + encodeURIComponent(apiToken) + '&api=' + encodeURIComponent(apiUrlForPrint);
+                
+                let searchValue = table.search();
+                if (searchValue) {
+                    printUrl += '&search=' + encodeURIComponent(searchValue);
+                }
+                
+                window.open(printUrl, '_blank');
+            });
+
             function toggleBulkActions() {
                 $('#bulkActions').toggle($('.row-checkbox:checked').length > 0);
             }
@@ -1559,260 +1732,336 @@ if (isMember) {
 
             let memberDataMap = {};
 
-// 🔥 FIX: Associate Member Downline Search Logic
-            $('#member_search_input').on('input change', function() {
-                let val = $(this).val();
-                let compId = $('#hidden_company_id').val();
-                let teamHeadId = $('#f_team_head').val(); // Team head ki ID
 
-                let ctx = window.userContext || {};
-                let isMember = ctx.is_member === true || ctx.role_level === 'member';
 
-                // 🔥 Employee validation: Team Head pehle select karna zaruri hai
-                if (!isMember && !teamHeadId && val.length > 0) {
-                    alert('Please select a Team Head first to search Associate Members in their downline.');
-                    $(this).val('');
-                    return;
-                }
+          window.openModal = function(type, id = null) {
+    mode = type;
+    $('#customerForm')[0].reset();
+    
+    // 🔥 FIX: Select2 elements ko manually completely clear karein
+    $('#f_company, #f_branch, #f_team_head, #f_member_id').empty().trigger('change');
+    $('#f_cust_id, #f_cust_code').val('');
+    
+    $('#branch_id_hidden, #hidden_company_id').val('');
+    $('#team_head_search_input').val('');
+    $('#wrap_anniversary').hide();
+    $('#branch_error').hide();
+    document.getElementById('f_branch').setCustomValidity('');
 
-                if (memberDataMap[val]) {
-                    $('#f_member_id').val(memberDataMap[val]);
-                    return;
-                }
+    let isReq = $('#addCustomerBtn').text().toLowerCase().includes('request');
 
-                $('#f_member_id').val('');
+    if (type === 'add') {
+        if (isReq) {
+            $('#modalTitle').html('<i class="fas fa-paper-plane me-2 text-warning"></i> Request Customer Registration');
+            $('#saveBtn').text('Submit Customer Request');
+        } else {
+            $('#modalTitle').html('<i class="fas fa-user-plus me-2 text-primary"></i> Register Customer');
+            $('#saveBtn').text('Save Customer Details');
+        }
+        $('#old_customer_block').show();
+        $('.password-div').hide();
+        $('.status-div').hide();$('#btnOpenDeclaration').prop('disabled', true).removeClass('btn-warning').addClass('btn-secondary');
+    } else {
+        $('#modalTitle').html('<i class="fas fa-edit me-2 text-primary"></i> Edit Customer Details');
+        $('#saveBtn').text('Update Customer Details');
+        $('#old_customer_block').hide();
+        $('.password-div').show();$('.status-div').show();
+    }
 
-                if (val.length >= 3) {
-                    // Nayi API jo sirf downline me search karegi
-                    let url = `/api/v1/declarations/search-associate?q=${val}&team_head_id=${teamHeadId}`;
-                    if (compId) url += `&company_id=${compId}`;
+    $('.nav-tabs button:first').tab('show');$('.file-preview-wrapper').hide().find('.preview-content').empty();
 
-                    $.ajax({
-                        url: url,
-                        type: 'GET',
-                        headers: { 'Authorization': 'Bearer ' + apiToken },
-                        success: function(res) {
-                            let options = '';
-                            memberDataMap = {}; // Reset
+    let isGodMode = window.userGodMode === true || window.userGodMode === 'true' || (window.userContext && window.userContext.is_god);
+    let ctx = window.userContext || {};
 
-                            res.data.forEach(m => {
-                                let compName = m.company ? m.company.company_name : 'N/A';
-                                let disp = `${m.member_name} (${m.member_id}) - ${compName}`;
-                                options += `<option value="${disp}">`;
-                                memberDataMap[disp] = m.member_id;
-                            });
+    applyScopeUI();
+    applyAutoLockUI();
 
-                            $('#memberListOptions').html(options);
-                        }
+    if (type === 'add') {
+        if (!isGodMode && ctx.company_id) {
+            let compName = ctx.company ? ctx.company.company_name : 'Master Company';
+            $('#f_company').val(compName).css('pointer-events', 'none').addClass('bg-light');
+            $('#hidden_company_id').val(ctx.company_id);
+            
+            if (ctx.branch_id) {
+                let brName = ctx.branch_name || 'Allocated Branch';
+                $('#f_branch').val(brName).css('pointer-events', 'none').addClass('bg-light');
+                $('#branch_id_hidden').val(ctx.branch_id);
+            } else {
+                $('#f_branch').val('Head Office').css('pointer-events', 'none').addClass('bg-light');
+                $('#branch_id_hidden').val('');
+            }
+            
+            // Form load hote hi auto-generate id API hit hogi
+            fetchNewID();
+        } else {
+            fetchNewID();
+        }
+    }
+
+    if (type === 'edit') {
+        $('#f_company, #f_branch, #member_search_input').css('pointer-events', 'auto').removeClass('bg-light').prop('readonly', false);
+    }
+
+    if (window.userGodMode) {
+        $('#branchList').empty();
+        $('#f_branch').val('');
+    } else if (window.userContext && window.userContext.company_id) {
+        $.ajax({
+            url: '/api/v1/branches?company_id=' + window.userContext.company_id,
+            type: 'GET',
+            headers: {
+                'Authorization': 'Bearer ' + apiToken
+            },
+            success: function(res) {
+                let options = '';
+                branchMap = {};
+                res.data.forEach(b => {
+                    let compName = b.company ? b.company.company_name : 'Master Company';
+                    let disp = `${compName} - ${b.branch_name} (${b.branch_id})`;
+                    options += `<option value="${disp}">`;
+                    branchMap[disp] = b.id;
+                });
+                $('#branchList').html(options);
+            }
+        });
+    }
+
+    if (type === 'edit') {
+        $.ajax({
+            url: `/api/v1/customers/${id}`,
+            type: 'GET',
+            headers: {
+                'Authorization': 'Bearer ' + apiToken
+            },
+            success: function(res) {
+                let cust = res.data;
+                $('#edit_id').val(cust.id);
+                if (cust.status) $('#f_status').val(cust.status);
+
+                // 🔥 MAIN FIX: Sabse pehle input box mein original ids daal dein
+                if(cust.customer_id) $('#f_cust_id').val(cust.customer_id);
+                if(cust.customer_code) $('#f_cust_code').val(cust.customer_code);
+
+                // ====== SELECT2 FIXES FOR EDIT ======
+                // 1. Company Autofill
+                if (cust.company_id && cust.company) {
+                    let companyOption = new Option(cust.company.company_name, cust.company_id, true, true);
+                    // 🔥 SILENT TRIGGER: hum event pass kar rahe hain jisko trigger capture na kare (ya fetchNewID ko roke)
+                    $('#f_company').empty().append(companyOption).trigger({
+                        type: 'select2:select',
+                        params: { data: { id: cust.company_id } }
                     });
                 } else {
-                    $('#memberListOptions').empty();
+                    $('#f_company').empty().trigger('change');
                 }
-            });
-            window.openModal = function(type, id = null) {
-                mode = type;
-                $('#customerForm')[0].reset();
-                $('#branch_id_hidden, #hidden_company_id, #f_member_id').val('');
-                $('#wrap_anniversary').hide();
-                $('#branch_error').hide();
-                document.getElementById('f_branch').setCustomValidity('');
 
-                let isReq = $('#addCustomerBtn').text().toLowerCase().includes('request');
-
-                if (type === 'add') {
-                    if (isReq) {
-                        $('#modalTitle').html(
-                            '<i class="fas fa-paper-plane me-2 text-warning"></i> Request Customer Registration'
-                        );
-                        $('#saveBtn').text('Submit Customer Request');
-                    } else {
-                        $('#modalTitle').html(
-                            '<i class="fas fa-user-plus me-2 text-primary"></i> Register Customer');
-                        $('#saveBtn').text('Save Customer Details');
-                    }
-                    $('#old_customer_block').show();
-                    $('.password-div').hide();
-                    $('.status-div').hide();
+                // 2. Branch Autofill
+                if (cust.branch_id && cust.branch) {
+                    let branchOption = new Option(cust.branch.branch_name, cust.branch_id, true, true);
+                    $('#f_branch').empty().append(branchOption).trigger('change');
+                    $('#f_branch').prop('disabled', false); 
                 } else {
-                    $('#modalTitle').html(
-                        '<i class="fas fa-edit me-2 text-primary"></i> Edit Customer Details');
-                    $('#saveBtn').text('Update Customer Details');
-                    $('#old_customer_block').hide();
-                    $('.password-div').show();
-                    $('.status-div').show();
+                    let hoOption = new Option('Head Office', '', true, true);
+                    $('#f_branch').empty().append(hoOption).trigger('change');
                 }
 
-                $('.nav-tabs button:first').tab('show');
-                $('.file-preview-wrapper').hide().find('.preview-content').empty();
+                // 3. Team Head Autofill
+                if (cust.team_head && cust.team_head_member) {
+                    let thText = cust.team_head_member.member_name + " (" + cust.team_head + ")";
+                    let thOption = new Option(thText, cust.team_head, true, true);
+                    $('#f_team_head').empty().append(thOption).trigger('change');
+                } else {
+                    $('#f_team_head').empty().trigger('change');
+                }
 
-                let isGodMode = window.userGodMode === true || window.userGodMode === 'true' || (window
-                    .userContext && window.userContext.is_god);
-                let ctx = window.userContext || {};
+                if (cust.member_id) {
+                    let memText = cust.member_name ? `${cust.member_name} (${cust.member_id})` : cust.member_id;
+                    $('#f_member_id').empty().append(new Option(memText, cust.member_id, true, true)).trigger('change');
+                }
 
-                applyScopeUI();
-                applyAutoLockUI();
+                
+// ====== ROBUST ADDRESS BINDING LOGIC ======
+$('#comm_ward_no, #comm_mohalla, #comm_panchayat, #comm_po, #comm_ps, #comm_block, #comm_district, #comm_state, #comm_pincode, #comm_landmark').val('');
+$('#corr_ward_no, #corr_mohalla, #corr_panchayat, #corr_po, #corr_ps, #corr_block, #corr_district, #corr_state, #corr_pincode, #corr_landmark').val('');
+$('#same_as_comm').prop('checked', false);
 
-               if (type === 'add') {
-                    if (!isGodMode && ctx.company_id) {
-                        let compName = ctx.company ? ctx.company.company_name : 'Master Company';
-                        $('#f_company').val(compName).css('pointer-events', 'none').addClass('bg-light');
-                        $('#hidden_company_id').val(ctx.company_id);
-                        
-                        if (ctx.branch_id) {
-                            let brName = ctx.branch_name || 'Allocated Branch';
-                            $('#f_branch').val(brName).css('pointer-events', 'none').addClass('bg-light');
-                            $('#branch_id_hidden').val(ctx.branch_id);
+// 1. Pehle direct columns check karke bharo (Agar API direct columns bhej rahi hai)
+if (cust.comm_ward_no !== undefined) {
+    $('#comm_ward_no').val(cust.comm_ward_no || '');
+    $('#comm_mohalla').val(cust.comm_mohalla || cust.comm_mohalla_village || '');
+    $('#comm_panchayat').val(cust.comm_panchayat || '');
+    $('#comm_po').val(cust.comm_po || '');
+    $('#comm_ps').val(cust.comm_ps || '');
+    $('#comm_block').val(cust.comm_block || '');
+    $('#comm_district').val(cust.comm_district || '');
+    $('#comm_state').val(cust.comm_state || '');
+    $('#comm_pincode').val(cust.comm_pincode || '');
+    $('#comm_landmark').val(cust.comm_landmark || '');
+}
+
+if (cust.corr_ward_no !== undefined) {
+    $('#corr_ward_no').val(cust.corr_ward_no || '');
+    $('#corr_mohalla').val(cust.corr_mohalla || '');
+    $('#corr_panchayat').val(cust.corr_panchayat || '');
+    $('#corr_po').val(cust.corr_po || '');
+    $('#corr_ps').val(cust.corr_ps || '');
+    $('#corr_block').val(cust.corr_block || '');
+    $('#corr_district').val(cust.corr_district || '');
+    $('#corr_state').val(cust.corr_state || '');
+    $('#corr_pincode').val(cust.corr_pincode || '');
+    $('#corr_landmark').val(cust.corr_landmark || '');
+}
+
+// 2. Fallback: Agar API string format (`communication_address`) bhej rahi hai toh usko parse karo
+let commStr = cust.communication_address || '';
+let corrStr = cust.correspondence_address || '';
+
+if (commStr && !$('#comm_ward_no').val()) {
+    let parts = commStr.split(',');
+    parts.forEach(part => {
+        let splitData = part.split(':-');
+        if(splitData.length >= 2) {
+            let label = splitData[0].trim();
+            let val = splitData.slice(1).join(':-').trim();
+            if(label === 'Ward No') $('#comm_ward_no').val(val);
+            else if(label === 'Mohalla/Village') $('#comm_mohalla').val(val);
+            else if(label === 'Panchayat/Circle') $('#comm_panchayat').val(val);
+            else if(label === 'P.O') $('#comm_po').val(val);
+            else if(label === 'P.S.') $('#comm_ps').val(val);
+            else if(label === 'Block') $('#comm_block').val(val);
+            else if(label === 'District') $('#comm_district').val(val);
+            else if(label === 'State') $('#comm_state').val(val);
+            else if(label === 'Pincode') $('#comm_pincode').val(val);
+            else if(label === 'Landmark') $('#comm_landmark').val(val);
+        }
+    });
+}
+
+if (corrStr && !$('#corr_ward_no').val()) {
+    let parts = corrStr.split(',');
+    parts.forEach(part => {
+        let splitData = part.split(':-');
+        if(splitData.length >= 2) {
+            let label = splitData[0].trim();
+            let val = splitData.slice(1).join(':-').trim();
+            if(label === 'Ward No') $('#corr_ward_no').val(val);
+            else if(label === 'Mohalla/Village') $('#corr_mohalla').val(val);
+            else if(label === 'Panchayat/Circle') $('#corr_panchayat').val(val);
+            else if(label === 'P.O') $('#corr_po').val(val);
+            else if(label === 'P.S.') $('#corr_ps').val(val);
+            else if(label === 'Block') $('#corr_block').val(val);
+            else if(label === 'District') $('#corr_district').val(val);
+            else if(label === 'State') $('#corr_state').val(val);
+            else if(label === 'Pincode') $('#corr_pincode').val(val);
+            else if(label === 'Landmark') $('#corr_landmark').val(val);
+        }
+    });
+}
+
+if ((commStr !== '' && commStr === corrStr) || ($('#comm_pincode').val() && $('#comm_pincode').val() === $('#corr_pincode').val() && $('#comm_district').val() === $('#corr_district').val())) {
+    $('#same_as_comm').prop('checked', true);
+}
+                
+                // Address aur baaki normal text fields bind karna (Jo pehle se sahi hai usko rehne dein)
+                Object.keys(cust).forEach(key => {
+                    let input = $(`#customerForm [name="${key}"]`);
+                    if (input.length && input.attr('type') !== 'file' && input.attr('type') !== 'radio') {
+                        if (typeof cust[key] === 'object' && cust[key] !== null) return;
+                        // 🔥 FIX: id aur code yaha override nahi hona chahiye isliye unhe ignore list me daal dein
+                        if (!['branch_id', 'member_id', 'status', 'company_id', 'customer_id', 'customer_code'].includes(key)) {
+                            input.val(cust[key]);
+                        }
+                    }
+                });
+                
+                // 🔥 FINAL ENFORCEMENT: Kisi bhi callback ke baad ID wapas same set karein taaki override na ho!
+                setTimeout(() => {
+                    $('#f_cust_id').val(cust.customer_id);
+                    $('#f_cust_code').val(cust.customer_code);
+                }, 500);
+
+                // 🔥 BANK DETAILS BINDING FROM RELATION (NEW) 🔥
+                let bankData = cust.bank_details ? cust.bank_details : cust; // Agar relation hai to wo use karo, nahi to main object
+                $('#f_bank_branch').val(bankData.bank_branch_text || bankData.branch_name || (typeof cust.branch === 'string' ? cust.branch : ''));
+                $('#f_acc_name').val(bankData.account_name || '');
+                $('#f_acc_no').val(bankData.account_no || '');
+                $('#f_acc_type').val(bankData.account_type || '');
+                $('#f_bank_name').val(bankData.bank_name || '');
+                $('#f_ifsc').val(bankData.ifsc_code || '');
+
+               // ====== GENDER RADIO FIX ======
+if (cust.gender) {
+    let genderVal = cust.gender.trim();
+    $(`input[name="gender"]`).prop('checked', false); // Pehle sab uncheck karo
+    $(`input[name="gender"][value="${genderVal}"]`).prop('checked', true);
+}
+
+// ====== MARITAL STATUS RADIO FIX ======
+if (cust.marital_status) {
+    let maritalVal = cust.marital_status.trim();
+    $(`input[name="marital_status"]`).prop('checked', false); // Pehle sab uncheck karo
+    $(`input[name="marital_status"][value="${maritalVal}"]`).prop('checked', true);
+
+    if (maritalVal === 'Married' || maritalVal === 'married') {
+        $('#wrap_anniversary').show();
+        $('#f_anniversary').val(cust.date_of_anniversary || '');
+    } else {
+        $('#wrap_anniversary').hide();
+        $('#f_anniversary').val('');
+    }
+}
+
+                // 🔥 FILE PREVIEWS 🔥
+                let fileFields = [
+                    'aadharcard', 'pancard', 'bank_passbook_pdf', 'drivinglicense',
+                    'passport', 'passport_photo',
+                    'tenthmarksheet', 'twelvethmarksheet', 'graduationcertificate',
+                    'pgcertificate', 'otherdoc',
+                    'nom_aadharcard', 'nom_pancard', 'nom_bankpassbook',
+                    'nom_drivinglicense', 'nom_passport',
+                    'nom_passport_photo', 'nom_tenthmarksheet',
+                    'nom_twelvethmarksheet', 'nom_graduationcertificate',
+                    'nom_pgcertificate', 'nom_otherdoc'
+                ];
+
+                fileFields.forEach(function(field) {
+                    let filePath = cust[field];
+                    let input = $(`#customerForm input[name="${field}"]`);
+                    if (input.length > 0 && filePath) {
+                        let wrapper = input.next('.file-preview-wrapper');
+                        let content = wrapper.find('.preview-content');
+                        let fullUrl = filePath.startsWith('/') ? filePath : '/' + filePath;
+                        let ext = filePath.split('.').pop().toLowerCase();
+                        let imageExts = ['jpg', 'jpeg', 'png', 'webp', 'bmp'];
+
+                        if (imageExts.includes(ext)) {
+                            content.html(`<img src="${fullUrl}" style="max-height:90px; border-radius:6px; object-fit:contain;">`);
                         } else {
-                            $('#f_branch').val('Head Office').css('pointer-events', 'none').addClass('bg-light');
-                            $('#branch_id_hidden').val('');
+                            let icon = ext === 'pdf' ? 'fa-file-pdf text-danger' : 'fa-file-alt text-primary';
+                            content.html(`<div class="d-flex align-items-center gap-2 fw-bold text-dark px-2"><i class="fas ${icon} fs-3"></i><a href="${fullUrl}" target="_blank" class="text-decoration-none" style="font-size:12px;">View Document</a></div>`);
                         }
-                        
-                        // Form load hote hi auto-generate id API hit hogi
-                        fetchNewID();
-                    } else {
-                        fetchNewID();
+                        wrapper.show();
                     }
-                }
+                });
+            }
+        });
+    }
+    $('#customerModal').modal('show');
+};
+          $('#customerForm').submit(function(e) {
+    e.preventDefault();
+    if (!this.checkValidity()) return;
+    let formData = new FormData(this);
+    
+    // 🔥 NAYA FIX YAHAN DAALEIN 🔥
+    // Agar branch_id galti se HO_ se start ho rahi hai, toh usko null/empty kar do
+    let branchVal = formData.get('branch_id');
+    if (branchVal && branchVal.startsWith('HO_')) {
+        formData.set('branch_id', '');
+    }
 
-                if (type === 'edit') {
-                    $('#f_company, #f_branch, #member_search_input').css('pointer-events', 'auto').removeClass(
-                        'bg-light').prop('readonly', false);
-                }
-
-                if (window.userGodMode) {
-                    $('#branchList').empty();
-                    $('#f_branch').val('');
-                } else if (window.userContext && window.userContext.company_id) {
-                    $.ajax({
-                        url: '/api/v1/branches?company_id=' + window.userContext.company_id,
-                        type: 'GET',
-                        headers: {
-                            'Authorization': 'Bearer ' + apiToken
-                        },
-                        success: function(res) {
-                            let options = '';
-                            branchMap = {};
-                            res.data.forEach(b => {
-                                let compName = b.company ? b.company.company_name :
-                                    'Master Company';
-                                let disp =
-                                    `${compName} - ${b.branch_name} (${b.branch_id})`;
-                                options += `<option value="${disp}">`;
-                                branchMap[disp] = b.id;
-                            });
-                            $('#branchList').html(options);
-                        }
-                    });
-                }
-
-                if (type === 'edit') {
-                    $.ajax({
-                        url: `/api/v1/customers/${id}`,
-                        type: 'GET',
-                        headers: {
-                            'Authorization': 'Bearer ' + apiToken
-                        },
-                        success: function(res) {
-                            let cust = res.data;
-                            $('#edit_id').val(cust.id);
-
-                            if (cust.status) $('#f_status').val(cust.status);
-
-                            if (cust.company_id) {
-                                let cName = Object.keys(companyMap).find(key => companyMap[key] ==
-                                    cust.company_id);
-                                if (!cName && cust.company) cName = cust.company.company_name;
-                                $('#f_company').val(cName || 'Master Company');
-                                $('#hidden_company_id').val(cust.company_id);
-                            }
-
-                            if (cust.branch_id && cust.branch) {
-                                $('#f_branch').val(cust.branch.branch_name);
-                                $('#branch_id_hidden').val(cust.branch_id);
-                            } else {
-                                $('#f_branch').val('Head Office');
-                                $('#branch_id_hidden').val('');
-                            }
-
-                            if (cust.member_id) {
-                                $('#member_search_input').val(cust.member_id);
-                                $('#f_member_id').val(cust.member_id);
-                            }
-
-                            Object.keys(cust).forEach(key => {
-                                let input = $(`#customerForm [name="${key}"]`);
-                                if (input.length && input.attr('type') !== 'file' && input
-                                    .attr('type') !== 'radio') {
-                                    if (typeof cust[key] === 'object' && cust[key] !== null)
-                                        return;
-                                    if (key !== 'branch_id' && key !== 'member_id' &&
-                                        key !== 'status') input.val(cust[key]);
-                                }
-                            });
-
-                            $('#f_bank_branch').val(cust.bank_branch_text);
-
-                            if (cust.gender) $(`input[name="gender"][value="${cust.gender}"]`).prop(
-                                'checked', true);
-                            if (cust.marital_status) {
-                                $(`input[name="marital_status"][value="${cust.marital_status}"]`)
-                                    .prop('checked', true);
-                                if (cust.marital_status === 'Married') {
-                                    $('#wrap_anniversary').show();
-                                    $('#f_anniversary').val(cust.date_of_anniversary);
-                                }
-                            }
-
-                            let fileFields = [
-                                'aadharcard', 'pancard', 'bank_passbook_pdf', 'drivinglicense',
-                                'passport', 'passport_photo',
-                                'tenthmarksheet', 'twelvethmarksheet', 'graduationcertificate',
-                                'pgcertificate', 'otherdoc',
-                                'nom_aadharcard', 'nom_pancard', 'nom_bankpassbook',
-                                'nom_drivinglicense', 'nom_passport',
-                                'nom_passport_photo', 'nom_tenthmarksheet',
-                                'nom_twelvethmarksheet', 'nom_graduationcertificate',
-                                'nom_pgcertificate', 'nom_otherdoc'
-                            ];
-
-                            fileFields.forEach(function(field) {
-                                let filePath = cust[field];
-                                let input = $(`#customerForm input[name="${field}"]`);
-                                if (input.length > 0 && filePath) {
-                                    let wrapper = input.next('.file-preview-wrapper');
-                                    let content = wrapper.find('.preview-content');
-                                    let fullUrl = filePath.startsWith('/') ? filePath :
-                                        '/' + filePath;
-                                    let ext = filePath.split('.').pop().toLowerCase();
-                                    let imageExts = ['jpg', 'jpeg', 'png', 'webp', 'bmp'];
-
-                                    if (imageExts.includes(ext)) {
-                                        content.html(
-                                            `<img src="${fullUrl}" style="max-height:90px; border-radius:6px; object-fit:contain;">`
-                                        );
-                                    } else {
-                                        let icon = ext === 'pdf' ?
-                                            'fa-file-pdf text-danger' :
-                                            'fa-file-alt text-primary';
-                                        content.html(
-                                            `<div class="d-flex align-items-center gap-2 fw-bold text-dark px-2"><i class="fas ${icon} fs-3"></i><a href="${fullUrl}" target="_blank" class="text-decoration-none" style="font-size:12px;">View Document</a></div>`
-                                        );
-                                    }
-                                    wrapper.show();
-                                }
-                            });
-                        }
-                    });
-                }
-                $('#customerModal').modal('show');
-            };
-
-            $('#customerForm').submit(function(e) {
-                e.preventDefault();
-                if (!this.checkValidity()) return;
-                let formData = new FormData(this);
-                let id = $('#edit_id').val();
-                let url = mode === 'add' ? '/api/v1/customers' : `/api/v1/customers/${id}`;
+    let id = $('#edit_id').val();
+    let url = mode === 'add' ? '/api/v1/customers' : `/api/v1/customers/${id}`;
                 if (mode === 'edit') formData.append('_method', 'PUT');
 
                 let btn = $('#saveBtn');
@@ -1853,6 +2102,16 @@ if (isMember) {
                     },
                     success: function(res) {
                         let d = res.data;
+                        // 🔥 NAYA: Date ko YYYY-MM-DD se DD/MM/YYYY banane ka function
+    function formatToIndianDate(dateStr) {
+        if (!dateStr) return 'N/A';
+        let parts = dateStr.split('-'); 
+        // Agar date 2025-03-24 format me hai, toh tukde karke reverse kar dega
+        if (parts.length === 3) {
+            return `${parts[2]}/${parts[1]}/${parts[0]}`;
+        }
+        return dateStr;
+    }
                         $('#v_cust_id').text(d.customer_id || 'N/A');
                         $('#v_password').text(d.password || 'N/A');
 
@@ -1861,9 +2120,9 @@ if (isMember) {
                             let compName = d.branch.company ? d.branch.company.company_name :
                                 'Master Company';
                             branchText = compName + ' - ' + d.branch.branch_name;
-                        } else if (d.company_id) {
-                            branchText = 'HQ - Primary Company (Head Office)';
-                        }
+                       } else if (d.company_id && d.company) {
+    branchText = d.company.company_name + ' (Head Office)';
+}
                         $('#v_branch').text(branchText);
 
                         $('#v_name').text(d.customer_name || 'N/A');
@@ -1872,16 +2131,28 @@ if (isMember) {
                         $('#v_aadhar').text(d.aadhar_number || 'N/A');
                         $('#v_pan').text(d.pan_number || 'N/A');
 
-                        $('#v_joining').text(d.registration_date || 'N/A');
+                       // 🔥 FIX: Registration Date ko format karke show karein
+    $('#v_joining').text(formatToIndianDate(d.registration_date));
 
                         $('#v_father').text(d.father_name || 'N/A');
                         $('#v_spouse').text(d.spouse_name || 'N/A');
                         $('#v_marital').text(d.marital_status || 'N/A');
 
-                        if (d.marital_status === 'Married' && d.date_of_anniversary) {
-                            $('#view_anniversary_wrap').show();
-                            $('#v_anniversary').text(d.date_of_anniversary);
-                        } else $('#view_anniversary_wrap').hide();
+                      // 🔥 NAYA SMART LOGIC: Spouse aur Anniversary ko hide/show karne ke liye
+if (d.marital_status === 'Married' || d.marital_status === 'married') {
+    $('#view_spouse_wrap').show();
+    
+    if (d.date_of_anniversary) {
+        $('#view_anniversary_wrap').show();
+        $('#v_anniversary').text(d.date_of_anniversary);
+    } else {
+        $('#view_anniversary_wrap').hide();
+    }
+} else {
+    // Agar unmarried hai, toh Dono (Spouse + Anniversary) ko hide kar do
+    $('#view_spouse_wrap').hide();
+    $('#view_anniversary_wrap').hide();
+}
 
                         $('#v_nom_name').text(d.nominee_name || 'N/A');
                         $('#v_nom_relation').text(d.nominee_relation || 'N/A');
@@ -2044,73 +2315,106 @@ if (isMember) {
                 }
             };
 
-            function autofillOldCustomer(data) {
-                $('#old_customer_code').val(data.customer_code);
-                Object.keys(data).forEach(key => {
-                    let input = $(`#customerForm [name="${key}"]`);
-                    if (input.length && input.attr('type') !== 'file' && !['branch_id', 'company_id',
-                            'member_id', 'customer_id', 'password', 'registration_date'
-                        ].includes(key)) {
-                        input.val(data[key]);
-                    }
-                });
-                if (data.gender) $(`input[name="gender"][value="${data.gender}"]`).prop('checked', true);
-                if (data.marital_status) $(`input[name="marital_status"][value="${data.marital_status}"]`).prop(
-                    'checked', true);
-                showMessage("Old customer details auto-filled successfully!", "success");
-                fetchNewID();
+         function autofillOldCustomer(data) {
+    $('#old_customer_code').val(data.customer_code);
+    
+    Object.keys(data).forEach(key => {
+        let input = $(`#customerForm [name="${key}"]`);
+        if (input.length && input.attr('type') !== 'file' && !['branch_id', 'company_id', 'member_id', 'customer_id', 'password', 'registration_date'].includes(key)) {
+            if(typeof data[key] !== 'object') {
+                input.val(data[key]);
             }
+        }
+    });
 
-            function fetchNewID() {
-                let ctx = window.userContext || {};
-                let cId = $('#hidden_company_id').val() || ctx.company_id || 1;
+    // 🔥 FIX: Company, Branch aur Member Select2 proper binding 🔥
+    if (data.company) {
+        let compOption = new Option(data.company.company_name, data.company_id, true, true);
+        $('#f_company').empty().append(compOption).trigger('change');
+    }
+    if (data.branch) {
+        let branchOption = new Option(data.branch.branch_name, data.branch_id, true, true);
+        $('#f_branch').empty().append(branchOption).trigger('change');
+    } else {
+        $('#f_branch').empty().append(new Option('Head Office', '', true, true)).trigger('change');
+    }
+    if (data.member_id) {
+        let memOption = new Option(data.member_id, data.member_id, true, true);
+        $('#f_member_id').empty().append(memOption).trigger('change');
+    }
 
-                $.ajax({
-                    url: `/api/v1/customers/generate-id?company_id=${cId}`,
-                    type: 'GET',
-                    headers: {
-                        'Authorization': 'Bearer ' + apiToken
-                    },
-                    success: function(res) {
-                        if (res && res.customer_id) {
-                            $('#f_cust_id').val(res.customer_id);
-                        }
-                    },
-                    error: function(err) {
-                        console.error('Failed to generate new ID:', err);
-                    }
-                });
-            }
+    // Explicit bank binding...
+    $('#f_bank_branch').val(data.bank_branch_text || (typeof data.branch === 'string' ? data.branch : ''));
+    $('#f_acc_name').val(data.account_name || '');
+    $('#f_acc_no').val(data.account_no || '');
+    $('#f_acc_type').val(data.account_type || '');
+    $('#f_bank_name').val(data.bank_name || '');
+    $('#f_ifsc').val(data.ifsc_code || '');
 
-            function generatePassword() {
+  // ====== GENDER RADIO FIX (Case-Insensitive) ======
+if (data.gender) {
+    let gVal = data.gender.toString().trim().toLowerCase();
+    $('input[name="gender"]').prop('checked', false);
+    $('input[name="gender"]').each(function() {
+        if ($(this).val().toLowerCase() === gVal) {
+            $(this).prop('checked', true);
+        }
+    });
+}
+
+// ====== MARITAL STATUS RADIO FIX (Case-Insensitive) ======
+if (data.marital_status) {
+    let mVal = data.marital_status.toString().trim().toLowerCase();
+    $('input[name="marital_status"]').prop('checked', false);
+    $('input[name="marital_status"]').each(function() {
+        if ($(this).val().toLowerCase() === mVal) {
+            $(this).prop('checked', true);
+        }
+    });
+
+    if (mVal === 'married') {
+        $('#wrap_anniversary').show();
+        $('#f_anniversary').val(data.date_of_anniversary || '');
+    } else {
+        $('#wrap_anniversary').hide();
+        $('#f_anniversary').val('');
+    }
+}
+    if (data.team_head) {
+        let thName = data.team_head_member ? data.team_head_member.member_name : '';
+        let thText = thName ? `${thName} (${data.team_head})` : data.team_head;
+        let thOption = new Option(thText, data.team_head, true, true);
+        $('#f_team_head').empty().append(thOption).trigger('change');
+        $('#team_head_search_input').val(thText);
+        $('#btnOpenDeclaration').prop('disabled', false).removeClass('btn-secondary').addClass('btn-warning');
+    } else {
+        $('#team_head_search_input').val('');
+        $('#f_team_head').empty().trigger('change');
+        $('#btnOpenDeclaration').prop('disabled', true).removeClass('btn-warning').addClass('btn-secondary');
+    }
+
+    renderFilePreviews(data);
+    showMessage("Old customer details auto-filled successfully!", "success");
+    fetchNewID();
+}
+
+           
+           function generatePassword() {
                 let name = $('#f_name').val() || '';
                 let aadhar = $('#f_aadhar').val() || '';
                 if (name.length >= 3 && aadhar.length >= 4) {
-                    let pass = name.substring(0, 3).toLowerCase() + '@' + aadhar.substring(aadhar.length - 4);
-                    $('#f_password').val(pass.charAt(0).toUpperCase() + pass.slice(1));
+                    let cleanName = name.trim();
+                    // First letter capital, baaki 2 letters lowercase (e.g., Ved)
+                    let namePart = cleanName.charAt(0).toUpperCase() + cleanName.substring(1, 3).toLowerCase();
+                    let aadharPart = aadhar.substring(aadhar.length - 4);
+                    let pass = namePart + '@' + aadharPart;
+                    $('#f_password').val(pass);
                 }
             }
             $('#f_name, #f_aadhar').on('input', generatePassword);
 
 
-            // ==========================================
-            // 🔥 ID FETCH UPDATE LOGIC (-REG AND -CUST)
-            // ==========================================
-            function fetchNewID() {
-                let ctx = window.userContext || {};
-                let cId = $('#hidden_company_id').val() || ctx.company_id || 1;
-
-                $.get({
-                    url: `/api/v1/customers/generate-id?company_id=${cId}`,
-                    headers: { 'Authorization': 'Bearer ' + apiToken },
-                    success: function(res) {
-                        if (res && res.status === 'success') {
-                            $('#f_cust_id').val(res.customer_id);
-                            $('#f_cust_code').val(res.customer_code); // Naya field populate hoga
-                        }
-                    }
-                });
-            }
+           
 
             // ==========================================
             // 🔥 TEAM HEAD & DECLARATION FORM LOGIC 🔥
@@ -2131,267 +2435,541 @@ if (isMember) {
                 }
             });
 
-         $('#team_head_search_input').on('input change', function() {
-            let val = $(this).val();
-            let compId = $('#hidden_company_id').val();
 
-            // Agar dropdown list me se sahi naam select ho gaya hai
-            if (teamHeadDataMap[val]) {
-                $('#f_team_head').val(teamHeadDataMap[val]);
-                // 🔥 THE FIX: Button Turant ON hoga 🔥
-                $('#btnOpenDeclaration').prop('disabled', false).removeClass('btn-secondary').addClass('btn-warning');
-                return;
-            }
+           
 
-            // Agar galat naam hai ya khali hai toh button wapas band
-            $('#f_team_head').val('');
-            $('#btnOpenDeclaration').prop('disabled', true).removeClass('btn-warning').addClass('btn-secondary');
+         // 1. AADHAR AUTO-FILL TRIGGER
+$('#f_aadhar').on('input blur', function() {
+    let aadhar = $(this).val();
+    if (aadhar.length === 12) {
+        $.ajax({
+            url: '/api/v1/customers/check-aadhar',
+            type: 'POST',
+            headers: { 'Authorization': 'Bearer ' + apiToken },
+            data: { aadhar_number: aadhar },
+            success: function(res) {
+               // Aadhar check ajax ke success me is part ko replace karein:
+if (res.exists) {
+    let data = res.data;
+    
+    $('#is_old_customer').prop('checked', true);
+    $('#old_customer_code').val(data.customer_code);
 
-            if (val.length >= 3) {
-                let ctx = window.userContext || {};
-                let roleLevel = ctx.role_level || (ctx.is_member ? 'member' : 'employee');
-                let profileId = ctx.profile_id || '';
+    // 🔥 FIX: Select2 ke liye naya Option banake append karna padta hai
+    if (data.company) {
+        let compOption = new Option(data.company.company_name, data.company_id, true, true);
+        $('#f_company').empty().append(compOption).trigger('change');
+    }
+    
+    if (data.branch) {
+        let branchOption = new Option(data.branch.branch_name, data.branch_id, true, true);
+        $('#f_branch').empty().append(branchOption).trigger('change');
+    } else {
+        $('#f_branch').empty().append(new Option('Head Office', '', true, true)).trigger('change');
+    }
+    
+    if (data.team_head) {
+        let thName = data.team_head_member ? data.team_head_member.member_name : '';
+        let thText = thName ? `${thName} (${data.team_head})` : data.team_head;
+        let thOption = new Option(thText, data.team_head, true, true);
+        $('#f_team_head').empty().append(thOption).trigger('change');
+        $('#team_head_search_input').val(thText);
+        $('#btnOpenDeclaration').prop('disabled', false).removeClass('btn-secondary').addClass('btn-warning');
+    }
+    
+    if (data.member_id) {
+        let memOption = new Option(data.member_id, data.member_id, true, true);
+        $('#f_member_id').empty().append(memOption).trigger('change');
+        $('#member_search_input').val(data.member_id); 
+    }
 
-                $.get(`/api/v1/declarations/search-team-heads?q=${val}&company_id=${compId||''}&role_level=${roleLevel}&profile_id=${profileId}`, function(res) {
-                    let options = '';
-                    teamHeadDataMap = {}; // 🔥 THE FIX: Sahi variable use kiya
-                    res.data.forEach(m => {
-                        let disp = `${m.member_name} (${m.member_id})`;
-                        options += `<option value="${disp}">`;
-                        teamHeadDataMap[disp] = m.member_id; // 🔥 THE FIX
-                    });
-                    $('#teamHeadListOptions').html(options);
-                });
-            } else {
-                $('#teamHeadListOptions').empty();
+    // Aadhar autofill ke baad password aur latest ID series generate karne ke liye
+    generatePassword();
+    if (data.company_id) {
+        fetchNewID(data.company_id);
+    }
+
+   // ====== GENDER RADIO SELECTOR ======
+if (data.gender) {
+    $('input[name="gender"]').prop('checked', false);
+    $(`input[name="gender"][value="${data.gender}"]`).prop('checked', true);
+}
+
+// ====== MARITAL STATUS RADIO SELECTOR ======
+if (data.marital_status) {
+    $('input[name="marital_status"]').prop('checked', false);
+    $(`input[name="marital_status"][value="${data.marital_status}"]`).prop('checked', true);
+
+    // Anniversary wrapper toggle check
+    if (data.marital_status === 'Married') {
+        $('#wrap_anniversary').show();
+        $('#f_anniversary').val(data.date_of_anniversary || '');
+    } else {
+        $('#wrap_anniversary').hide();
+        $('#f_anniversary').val('');
+    }
+}
+
+   Object.keys(data).forEach(key => {
+    let input = $(`#customerForm [name="${key}"]`);
+    // ✅ ADDED: && input.attr('type') !== 'radio'
+    if (input.length && input.attr('type') !== 'file' && input.attr('type') !== 'radio' && !['branch_id', 'company_id', 'member_id', 'customer_id', 'password', 'registration_date'].includes(key)) {
+        if(typeof data[key] !== 'object') {
+            input.val(data[key]);
+        }
+    }
+});
+                    
+                    // 🔥 EXPLICIT BANK DETAILS BINDING 🔥
+                    $('#f_bank_branch').val(data.bank_branch_text || (typeof data.branch === 'string' ? data.branch : ''));
+                    $('#f_acc_name').val(data.account_name || '');
+                    $('#f_acc_no').val(data.account_no || '');
+                    $('#f_acc_type').val(data.account_type || '');
+                    $('#f_bank_name').val(data.bank_name || '');
+                    $('#f_ifsc').val(data.ifsc_code || '');
+                    
+                    if (data.gender) $(`input[name="gender"][value="${data.gender}"]`).prop('checked', true);
+                    if (data.marital_status) $(`input[name="marital_status"][value="${data.marital_status}"]`).prop('checked', true);
+                    
+                    // 🔥 SHOW DOCUMENTS PREVIEW 🔥
+                    renderFilePreviews(data);
+
+                  showMessage("Old customer details auto-filled successfully!", "success");
+    fetchNewID(); 
+}
             }
         });
+    }
+});
 
-            // Declaration Logic Variables
-            let rowCounter = 0;
+function fetchNewID(cId) {
+    if(cId) {
+        console.log("1. Selected Company ID:", cId);
+        
+        // URL wahi rakha hai jo aapne Tarika 2 me change kiya tha
+        let apiUrl = `/api/v1/customers/generate-credentials?company_id=${cId}`;
+        console.log("2. AJAX Request URL:", apiUrl);
 
-          // 🔥 NAYA: Smart Old Customer Declaration Check 🔥
-      $('#btnOpenDeclaration').click(function() {
+        $.ajax({
+            url: apiUrl,
+            type: 'GET',
+            success: function(response) {
+                console.log("3. API Success! Raw Response received:", response);
+                console.log("4. Extracted Customer ID:", response.customer_id);
+                console.log("5. Extracted Customer Code:", response.customer_code);
+
+                // Values ko input fields me dalna
+               $('input[name="customer_id"]').val(response.customer_id);
+$('input[name="customer_code"]').val(response.customer_code);
+                
+                console.log("6. Input fields updated successfully.");
+            },
+            error: function(xhr, status, error) {
+                console.error("🚨 API Error Status:", status);
+                console.error("🚨 Error Details:", error);
+                console.error("🚨 Full Error Response:", xhr.responseText);
+            }
+        });
+    } else {
+        console.log("0. No company selected, clearing fields.");
+        $('#customer_id').val('');
+        $('#customer_code').val('');
+    }
+}
+
+// Company dropdown change hone par function call
+$('#company_id').on('change', function() {
+    fetchNewID($(this).val());
+});
+
+
+window.declarationMaxPos = 12;
+        window.currentBookingIsPlot = false;
+
+        $('#btnOpenDeclaration').off('click').on('click', function() {
             let thId = $('#f_team_head').val();
-            // 🔥 NAYA: Team head ka pura naam yahan se nikalenge
-            let thNameFull = $('#team_head_search_input').val(); 
+            let thNameFull = $('#f_team_head option:selected').text();
             let isOldCustomer = $('#is_old_customer').is(':checked');
             let oldCustomerCode = $('#old_customer_code').val();
 
+            window.currentBookingIsPlot = false;
             if (!thId) return Swal.fire('Error', 'Select a Team Head first!', 'error');
-
             if ($('#f_declaration_token').val() !== '') {
                 $('#declarationModal').modal('show');
                 return;
             }
 
-            if (isOldCustomer && oldCustomerCode) {
-                let custId = $('#edit_id').val() || $('#f_cust_id').val();
-                Swal.fire({ title: 'Checking History...', allowOutsideClick: false, didOpen: () => { Swal.showLoading(); }});
-                
-                $.get(`/api/v1/bookings/check-declaration/${custId}`, function(res) {
-                    Swal.close();
-                    if (res.success && res.has_declaration && res.forms && res.forms.length > 0) {
-                        Swal.fire({
-                            title: 'Existing Declaration Found!',
-                            text: 'Is customer ka pehle se Declaration Form majood hai.',
-                            icon: 'info',
-                            showCancelButton: true,
-                            confirmButtonText: '<i class="fas fa-check"></i> Use Existing',
-                            cancelButtonText: '<i class="fas fa-plus"></i> Make New Form',
-                            confirmButtonColor: '#28a745',
-                            cancelButtonColor: '#007bff'
-                        }).then((result) => {
-                            if (result.isConfirmed) {
-                                $('#f_declaration_token').val(res.latest_token);
-                                $('#btnOpenDeclaration').removeClass('btn-warning').addClass('btn-success text-white').html('<i class="fas fa-check-circle me-1"></i> Existing Attached');
-                                Swal.fire('Linked!', 'Purana form link kar diya gaya hai.', 'success');
-                            } else if (result.dismiss === Swal.DismissReason.cancel) {
-                                $('#f_declaration_token').val(''); 
-                                $('#declarationBody').empty(); window.rowCounter = 0; 
-                                // 🔥 YAHAN UPDATE KAREIN (True = isFirstRow, thNameFull bheja) 🔥
-                                window.addDeclarationRow(thId, 12, true, thNameFull); 
-                                $('#declarationModal').modal('show');
-                            }
-                        });
-                    } else {
-                        $('#declarationBody').empty(); window.rowCounter = 0; 
-                        // 🔥 YAHAN UPDATE KAREIN 🔥
-                        window.addDeclarationRow(thId, 12, true, thNameFull); 
-                        $('#declarationModal').modal('show');
-                    }
-                }).fail(function() {
-                    Swal.close();
-                    $('#declarationBody').empty(); window.rowCounter = 0; 
-                    // 🔥 YAHAN UPDATE KAREIN 🔥
-                    window.addDeclarationRow(thId, 12, true, thNameFull); 
-                    $('#declarationModal').modal('show');
-                });
-            } else {
-                $('#declarationBody').empty(); window.rowCounter = 0; 
-                // 🔥 YAHAN UPDATE KAREIN 🔥
-                window.addDeclarationRow(thId, 12, true, thNameFull); 
-                $('#declarationModal').modal('show');
-            }
+            let custId = $('#edit_id').val() || '0';
+            let profileId = (window.userContext && window.userContext.profile_id) ? window.userContext.profile_id : '';
+            Swal.fire({ title: 'Checking Hierarchy...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+
+            $.get(`/api/v1/bookings/check-declaration/${custId}?profile_id=${profileId}`, function(res) {
+                Swal.close();
+                let loggedInPos = res.logged_in_position || 12;
+
+                if (isOldCustomer && oldCustomerCode && res.success && res.has_declaration && res.forms && res.forms.length > 0) {
+                    Swal.fire({
+                        title: 'Existing Declaration Found!',
+                        text: 'Is customer ka pehle se Declaration Form majood hai.',
+                        icon: 'info',
+                        showCancelButton: true,
+                        showDenyButton: true,
+                        confirmButtonText: '<i class="fas fa-check"></i> Use Existing',
+                        denyButtonText: '<i class="fas fa-edit"></i> Top-Up / Edit Form',
+                        cancelButtonText: '<i class="fas fa-plus"></i> Make New Form',
+                        confirmButtonColor: '#28a745',
+                        denyButtonColor: '#17a2b8'
+                    }).then((result) => {
+                        if (result.isConfirmed) {
+                            $('#f_declaration_token').val(res.latest_token);
+                            $('#btnOpenDeclaration').removeClass('btn-warning').addClass('btn-success text-white').html('<i class="fas fa-check-circle me-1"></i> Attached');
+                            Swal.fire('Linked!', 'Purana form link kar diya gaya hai.', 'success');
+                        } else if (result.isDenied) {
+                            window.openUnifiedDeclarationModal(thId, thNameFull, res.forms[0].rows, loggedInPos);
+                        } else if (result.dismiss === Swal.DismissReason.cancel) {
+                            window.openUnifiedDeclarationModal(thId, thNameFull, [], 12);
+                        }
+                    });
+                } else {
+                    window.openUnifiedDeclarationModal(thId, thNameFull, [], 12);
+                }
+            }).fail(function() {
+                Swal.close();
+                window.openUnifiedDeclarationModal(thId, thNameFull, [], 12);
+            });
         });
-        window.addDeclarationRow = function(parentSponsorId, maxDesigFromPosition, isFirstRow = false, firstRowName = '') {
-            window.rowCounter++;
-            let rowId = `dec_row_${window.rowCounter}`;
-            let desigFromOptions = '<option value="">-- Select Designation From --</option>';
 
-            // 🔥 THE FIX: First Row hamesha Max 12 (Marketing Director) se aayegi 🔥
-            let effectiveMaxPos = maxDesigFromPosition > 12 ? 12 : maxDesigFromPosition;
+        window.getMaxPosForCommissionType = function(currentRow, commType, isFirstHeadRow = false) {
+            let ceiling = window.declarationMaxPos || 12;
+            if (isFirstHeadRow) return ceiling;
 
-            allDesignations.forEach(d => {
-                if (d.position <= effectiveMaxPos) {
-                    desigFromOptions += `<option value="${d.id}" data-pos="${d.position}">${d.designation_name} (Pos: ${d.position})</option>`;
+            let minPlotToPos = null, minConstToPos = null;
+            let currentMemId = currentRow.find('.dec-member-select').val();
+
+            currentRow.prevAll('tr').not('#topup_btn_row').each(function() {
+                let r = $(this);
+                let rMemId = r.hasClass('locked-row') ? r.data('member') : r.find('.dec-member-select').val();
+                if (currentMemId && rMemId && currentMemId.toString() === rMemId.toString()) return true;
+
+                let rType = r.hasClass('locked-row') ? (r.data('type') || 'plot') : (r.find('.dec-com-type').val() || 'plot');
+                let rToPos = null;
+                if (r.hasClass('locked-row')) {
+                    let dObj = allDesignations.find(d => d.id == r.data('to'));
+                    if (dObj) rToPos = parseInt(dObj.position);
+                } else {
+                    let posAttr = r.find('.dec-desig-to option:selected').data('pos');
+                    if (posAttr !== undefined && posAttr !== '') rToPos = parseInt(posAttr);
+                }
+
+                if (rToPos !== null && !isNaN(rToPos)) {
+                    if (rType === 'plot' || rType === 'both') {
+                        if (minPlotToPos === null || rToPos < minPlotToPos) minPlotToPos = rToPos;
+                    }
+                    if (rType === 'construction' || rType === 'both') {
+                        if (minConstToPos === null || rToPos < minConstToPos) minConstToPos = rToPos;
+                    }
                 }
             });
 
+            let allowedMax = ceiling;
+            if (commType === 'plot') allowedMax = minPlotToPos !== null ? (minPlotToPos - 1) : ceiling;
+            else if (commType === 'construction') allowedMax = minConstToPos !== null ? (minConstToPos - 1) : ceiling;
+            else if (commType === 'both') {
+                let pLimit = minPlotToPos !== null ? (minPlotToPos - 1) : ceiling;
+                let cLimit = minConstToPos !== null ? (minConstToPos - 1) : ceiling;
+                allowedMax = Math.min(pLimit, cLimit);
+            }
+            return Math.min(allowedMax, ceiling);
+        };
+
+        window.refreshRowDesigFrom = function(row) {
+            let isFirstHeadRow = (row.attr('data-is-root') === 'true');
+            let cType = row.find('.dec-com-type').val() || 'both';
+            let allowedMaxPos = window.getMaxPosForCommissionType(row, cType, isFirstHeadRow);
+
+            let desigFromSelect = row.find('.dec-desig-from');
+            let prevVal = desigFromSelect.val();
+            let desigFromOptions = '<option value="">-- Select Designation From --</option>';
+
+            allDesignations.forEach(d => {
+                if (parseInt(d.position) <= allowedMaxPos) {
+                    let sel = (d.id == prevVal) ? 'selected' : '';
+                    desigFromOptions += `<option value="${d.id}" data-pos="${d.position}" ${sel}>${d.designation_name} (Pos: ${d.position})</option>`;
+                }
+            });
+
+            desigFromSelect.html(desigFromOptions);
+            if (!desigFromSelect.val()) {
+                row.find('.dec-desig-to').empty().append('<option value="">-- Select Designation To --</option>').prop('disabled', true);
+                row.find('.add-dec-row-btn').prop('disabled', true);
+            } else {
+                desigFromSelect.trigger('change');
+            }
+        };
+
+        window.openUnifiedDeclarationModal = function(prefillThId = null, prefillThName = null, existingRows = [], loggedInPos = 12) {
+            $('#f_declaration_token').val('');
+            let ctx = window.userContext || {};
+            let isMember = (ctx.is_member === true || ctx.role_level === 'member' || (typeof ctx.profile_id === 'string' && ctx.profile_id.includes('-M/')));
+            let myProfileId = ctx.profile_id;
+
+            window.declarationMaxPos = parseInt(loggedInPos) || 12;
+            $('#declarationBody').empty();
+            window.rowCounter = 0;
+
+            if (existingRows && existingRows.length > 0) {
+                let highestExistingPos = 0;
+                existingRows.forEach(r => {
+                    window.rowCounter++;
+                    let dFromObj = allDesignations.find(d => d.id == r.designation_from);
+                    let pFrom = dFromObj ? parseInt(dFromObj.position) : 0;
+                    if (pFrom > highestExistingPos) highestExistingPos = pFrom;
+
+                    let fromDesigName = dFromObj?.designation_name || `ID: ${r.designation_from}`;
+                    let toDesigName = allDesignations.find(d => d.id == r.designation_to)?.designation_name || `ID: ${r.designation_to}`;
+                    let cType = r.discount_type || 'both';
+                    let cTypeText = cType === 'both' ? 'Both (Plot+Const)' : (cType === 'construction' ? 'Const. Only' : 'Plot Only');
+                    let isHidden = (isMember && pFrom > window.declarationMaxPos) ? 'd-none' : '';
+
+                    $('#declarationBody').append(`
+                    <tr class="bg-light locked-row ${isHidden}" data-member="${r.member_id}" data-from="${r.designation_from}" data-to="${r.designation_to}" data-type="${cType}">
+                        <td><input type="text" class="form-control bg-light text-secondary fw-bold border-0" value="${r.member_id}" readonly></td>
+                        <td><input type="text" class="form-control bg-light text-secondary border-0" value="${fromDesigName}" readonly></td>
+                        <td><input type="text" class="form-control bg-light text-secondary border-0" value="${toDesigName}" readonly></td>
+                        <td><input type="text" class="form-control bg-light text-secondary border-0 text-center fw-bold" value="${cTypeText}" readonly></td>
+                        <td class="text-center align-middle"><span class="badge bg-secondary"><i class="fas fa-lock"></i> Locked</span></td>
+                    </tr>`);
+                });
+
+                let canTopUp = (!isMember) ? (highestExistingPos < 12) : (window.declarationMaxPos > highestExistingPos);
+                if (canTopUp) {
+                    $('#declarationBody').prepend(`
+                    <tr id="topup_btn_row">
+                        <td colspan="5" class="text-center bg-white py-3 border-bottom-0">
+                            <button type="button" class="btn btn-outline-success fw-bold px-4 shadow-sm" onclick="window.addDeclarationRow('${prefillThId || ''}', ${window.declarationMaxPos}, true, '${prefillThName || ''}'); $('#topup_btn_row').remove();">
+                                <i class="fas fa-arrow-up me-2"></i> Add Senior Hierarchy (Top-Up)
+                            </button>
+                        </td>
+                    </tr>`);
+                }
+            } else {
+                let startId = prefillThId || '';
+                let startName = prefillThName || '';
+                if (isMember && !startId) { startId = myProfileId; startName = `My Self (${myProfileId})`; }
+                if (startId) window.addDeclarationRow(startId, window.declarationMaxPos, true, startName);
+            }
+            $('#declarationModal').modal('show');
+        };
+
+        window.addDeclarationRow = function(parentSponsorId, maxDesigFromPosition, isFirstRow = false, firstRowName = '', forceType = '', isSplitRow = false) {
+            window.rowCounter++;
+            let rowId = `dec_row_${window.rowCounter}`;
+            let defaultType = forceType ? forceType : 'both';
+            let typeOptions = `
+                <option value="plot" ${defaultType === 'plot' ? 'selected' : ''}>Plot Only</option>
+                <option value="construction" ${defaultType === 'construction' ? 'selected' : ''}>Const. Only</option>
+                <option value="both" ${defaultType === 'both' ? 'selected' : ''}>Both (Plot+Const)</option>
+            `;
+            let typeDropdown = `<select class="form-select border-info fw-bold dec-com-type" required>${typeOptions}</select>`;
+            let showSplitBtn = defaultType !== 'both' && !isSplitRow;
+            let isRootMember = (isFirstRow && !isSplitRow && $('#declarationBody tr').not('#topup_btn_row').length === 0);
+
             let html = `
-                <tr id="${rowId}" data-row="${window.rowCounter}">
+                <tr id="${rowId}" data-row="${window.rowCounter}" data-is-root="${isRootMember ? 'true' : 'false'}" data-is-split="${isSplitRow ? 'true' : 'false'}">
                     <td><select class="form-select border-primary fw-bold dec-member-select" required><option value="">Loading...</option></select></td>
-                    <td><select class="form-select dec-desig-from" required>${desigFromOptions}</select></td>
+                    <td><select class="form-select dec-desig-from" required><option value="">-- Select Designation From --</option></select></td>
                     <td><select class="form-select dec-desig-to" required disabled><option value="">-- Select Designation To --</option></select></td>
-                    <td class="text-center align-middle">
-                        <button type="button" class="btn btn-sm btn-primary add-dec-row-btn shadow-sm" disabled><i class="fas fa-plus"></i></button>
+                    <td>${typeDropdown}</td>
+                    <td class="text-center align-middle text-nowrap">
+                        <button type="button" class="btn btn-sm btn-info split-dec-row-btn shadow-sm" style="${showSplitBtn ? '' : 'display:none;'}" title="Split for Const/Plot"><i class="fas fa-code-branch"></i></button>
+                        <button type="button" class="btn btn-sm btn-primary add-dec-row-btn shadow-sm" disabled title="Add Downline"><i class="fas fa-plus"></i></button>
                         ${window.rowCounter > 1 ? `<button type="button" class="btn btn-sm btn-danger ms-1 remove-dec-row-btn shadow-sm"><i class="fas fa-trash"></i></button>` : ''}
                     </td>
-                </tr>
-            `;
+                </tr>`;
 
             $('#declarationBody').append(html);
+            let newRowObj = $(`#${rowId}`);
 
             if (isFirstRow) {
-                // 🔥 THE FIX: Agar pehli row hai, toh Member Dropdown me Wahi Team Head aayega aur Lock rahega 🔥
-                $(`#${rowId} .dec-member-select`)
-                    .html(`<option value="${parentSponsorId}" selected>${firstRowName}</option>`)
-                    .css('pointer-events', 'none').addClass('bg-light');
+                newRowObj.find('.dec-member-select').html(`<option value="${parentSponsorId}" selected>${firstRowName}</option>`).css('pointer-events', 'none').addClass('bg-light');
+                window.refreshRowDesigFrom(newRowObj);
             } else {
-                // Agar dusri ya aage ki row hai, tab uske downlines API se mangwao
                 $.get({
                     url: `/api/v1/declarations/get-downline?sponsor_id=${parentSponsorId}`,
                     headers: { 'Authorization': 'Bearer ' + apiToken },
                     success: function(res) {
                         let memOpts = `<option value="">-- Select Downline Member --</option>`;
-                        if (res.data.length === 0) {
-                            memOpts = `<option value="">No downline found!</option>`;
-                        } else {
-                            res.data.forEach(m => {
-                                memOpts += `<option value="${m.member_id}">${m.member_name} (${m.member_id})</option>`;
-                            });
-                        }
-                        $(`#${rowId} .dec-member-select`).html(memOpts);
+                        if (res.data.length === 0) memOpts = `<option value="">No downline found!</option>`;
+                        else res.data.forEach(m => { memOpts += `<option value="${m.member_id}">${m.member_name} (${m.member_id})</option>`; });
+                        newRowObj.find('.dec-member-select').html(memOpts);
+                        window.refreshRowDesigFrom(newRowObj);
                     }
                 });
             }
         };
 
-            // When Designation From changes, load Designation To (Must be less than Designation From position)
-            $(document).on('change', '.dec-desig-from', function() {
-                let row = $(this).closest('tr');
-                let selectedPos = $(this).find('option:selected').data('pos');
-                let desigToSelect = row.find('.dec-desig-to');
+        $(document).off('click', '.split-dec-row-btn').on('click', '.split-dec-row-btn', function() {
+            let currentRow = $(this).closest('tr');
+            let sponsorId = currentRow.find('.dec-member-select').val();
+            let sponsorName = currentRow.find('.dec-member-select option:selected').text();
+            let currentType = currentRow.find('.dec-com-type').val();
+            if (!sponsorId) return Swal.fire('Error', 'Please select a member first.', 'warning');
+            if (currentType === 'both') return Swal.fire('Info', 'Commission is already set to Both.', 'info');
+            let newType = (currentType === 'plot') ? 'construction' : 'plot';
+            $(this).hide(); currentRow.find('.add-dec-row-btn').hide();
+            window.addDeclarationRow(sponsorId, window.declarationMaxPos, true, sponsorName, newType, true);
+        });
 
-                desigToSelect.empty().append('<option value="">-- Select Designation To --</option>').prop('disabled', true);
-                row.find('.add-dec-row-btn').prop('disabled', true);
+        $(document).off('change', '.dec-member-select').on('change', '.dec-member-select', function() { window.refreshRowDesigFrom($(this).closest('tr')); });
 
-                if (selectedPos) {
-                    allDesignations.forEach(d => {
-                        if (d.position < selectedPos) {
-                            desigToSelect.append(`<option value="${d.id}" data-pos="${d.position}">${d.designation_name} (Pos: ${d.position})</option>`);
-                        }
-                    });
-                    desigToSelect.prop('disabled', false);
-                }
+        $(document).off('change', '.dec-com-type').on('change', '.dec-com-type', function() {
+            let row = $(this).closest('tr');
+            let isSplitRow = (row.attr('data-is-split') === 'true');
+            if ($(this).val() === 'both' || isSplitRow) row.find('.split-dec-row-btn').hide();
+            else row.find('.split-dec-row-btn').show();
+            window.refreshRowDesigFrom(row);
+        });
+
+        $(document).off('change', '.dec-desig-from').on('change', '.dec-desig-from', function() {
+            let row = $(this).closest('tr');
+            let selectedPos = $(this).find('option:selected').data('pos');
+            let desigToSelect = row.find('.dec-desig-to');
+            let prevToVal = desigToSelect.val();
+
+            desigToSelect.empty().append('<option value="">-- Select Designation To --</option>').prop('disabled', true);
+            row.find('.add-dec-row-btn').prop('disabled', true);
+
+            if (selectedPos !== undefined && selectedPos !== '') {
+                allDesignations.forEach(d => {
+                    if (parseInt(d.position) <= parseInt(selectedPos)) {
+                        let sel = (d.id == prevToVal) ? 'selected' : '';
+                        desigToSelect.append(`<option value="${d.id}" data-pos="${d.position}" ${sel}>${d.designation_name} (Pos: ${d.position})</option>`);
+                    }
+                });
+                desigToSelect.prop('disabled', false);
+                if (desigToSelect.val()) desigToSelect.trigger('change');
+            }
+        });
+
+        $(document).off('change', '.dec-desig-to').on('change', '.dec-desig-to', function() {
+            let row = $(this).closest('tr');
+            if ($(this).val() !== '') row.find('.add-dec-row-btn').prop('disabled', false);
+            else row.find('.add-dec-row-btn').prop('disabled', true);
+        });
+
+        $(document).off('click', '.add-dec-row-btn').on('click', '.add-dec-row-btn', function() {
+            let currentRow = $(this).closest('tr');
+            let sponsorId = currentRow.find('.dec-member-select').val();
+            if (!sponsorId) return alert('Select downline first!');
+            $(this).hide(); currentRow.find('.split-dec-row-btn').hide();
+            window.addDeclarationRow(sponsorId, window.declarationMaxPos, false);
+        });
+
+        $(document).off('click', '.remove-dec-row-btn').on('click', '.remove-dec-row-btn', function() {
+            let row = $(this).closest('tr');
+            let prevRow = row.prev('tr');
+            prevRow.find('.add-dec-row-btn').show();
+            if (prevRow.find('.dec-com-type').val() !== 'both' && prevRow.attr('data-is-split') !== 'true') {
+                prevRow.find('.split-dec-row-btn').show();
+            }
+            row.remove();
+        });
+
+        $('#saveDeclarationBtn').off('click').on('click', function() {
+            let isValid = true; let declarationData = [];
+            $('#declarationBody tr').not('.locked-row').not('#topup_btn_row').each(function() {
+                let memId = $(this).find('.dec-member-select').val();
+                let dFrom = $(this).find('.dec-desig-from').val();
+                let dTo = $(this).find('.dec-desig-to').val();
+                let cType = $(this).find('.dec-com-type').val() || 'both';
+                if (!memId || !dFrom || !dTo || !cType) isValid = false;
+                else declarationData.push({ member_id: memId, designation_from: dFrom, designation_to: dTo, discount_type: cType });
+            });
+            $('#declarationBody tr.locked-row').each(function() {
+                declarationData.push({ member_id: $(this).data('member'), designation_from: $(this).data('from'), designation_to: $(this).data('to'), discount_type: $(this).data('type') || 'both' });
             });
 
-            // Enable (+) Button only when 'Designation To' is selected
-            $(document).on('change', '.dec-desig-to', function() {
-                let row = $(this).closest('tr');
-                if ($(this).val() !== '') {
-                    row.find('.add-dec-row-btn').prop('disabled', false);
+            if (!isValid) return Swal.fire('Error', 'Please fill all required fields.', 'error');
+            if (declarationData.length === 0) return Swal.fire('Error', 'No data to save.', 'error');
+
+            let custIdString = $('#edit_id').val() || '0';
+            let thId = $('#f_team_head').val();
+
+            let btn = $(this); btn.text('Saving...').prop('disabled', true);
+            $.post('/api/v1/declarations/save-declaration', {
+                rows: declarationData, customer_ids: custIdString, team_head_id: thId, _token: $('meta[name="csrf-token"]').attr('content')
+            }, function(res) {
+                if (res.status === 'success') {
+                    $('#f_declaration_token').val(res.token_no);
+                    $('#declarationModal').modal('hide');
+                    $('#btnOpenDeclaration').removeClass('btn-warning').addClass('btn-success text-white').html('<i class="fas fa-check-circle me-1"></i> Attached');
+                    Swal.fire('Success', 'Declaration attached to customer form!', 'success');
                 } else {
-                    row.find('.add-dec-row-btn').prop('disabled', true);
+                    Swal.fire('Error', res.message || 'Saving failed', 'error');
+                }
+            }).always(function() { btn.text('Save Declaration Form').prop('disabled', false); });
+        });
+
+           
+
+// 🔥 NAYA: Unified File Preview Function 🔥
+function renderFilePreviews(data) {
+    $('.file-preview-wrapper').hide().find('.preview-content').empty();
+    
+    let fileFields = [
+        'aadharcard', 'pancard', 'bank_passbook_pdf', 'drivinglicense', 'passport', 'passport_photo',
+        'tenthmarksheet', 'twelvethmarksheet', 'graduationcertificate', 'pgcertificate', 'otherdoc',
+        'nom_aadharcard', 'nom_pancard', 'nom_bankpassbook', 'nom_drivinglicense', 'nom_passport',
+        'nom_passport_photo', 'nom_tenthmarksheet', 'nom_twelvethmarksheet', 'nom_graduationcertificate',
+        'nom_pgcertificate', 'nom_otherdoc'
+    ];
+
+    fileFields.forEach(function(field) {
+        let filePath = data[field];
+        let input = $(`#customerForm input[name="${field}"]`);
+        
+        if (input.length > 0 && filePath) {
+            let wrapper = input.next('.file-preview-wrapper');
+            let content = wrapper.find('.preview-content');
+            let fullUrl = filePath.startsWith('/') ? filePath : '/' + filePath;
+            let ext = filePath.split('.').pop().toLowerCase();
+            let imageExts = ['jpg', 'jpeg', 'png', 'webp', 'bmp'];
+            
+            if (imageExts.includes(ext)) {
+                content.html(`<img src="${fullUrl}" style="max-height:90px; border-radius:6px; object-fit:contain;">`);
+            } else {
+                let icon = ext === 'pdf' ? 'fa-file-pdf text-danger' : 'fa-file-alt text-primary';
+                content.html(`<div class="d-flex align-items-center gap-2 fw-bold text-dark px-2"><i class="fas ${icon} fs-3"></i><a href="${fullUrl}" target="_blank" class="text-decoration-none" style="font-size:12px;">View Document</a></div>`);
+            }
+            wrapper.show();
+        }
+    });
+}
+
+
+            $(document).off('change', '#same_as_comm').on('change', '#same_as_comm', function() {
+                if($(this).is(':checked')) {
+                    $('#corr_ward_no').val($('#comm_ward_no').val());
+                    $('#corr_mohalla').val($('#comm_mohalla').val());
+                    $('#corr_panchayat').val($('#comm_panchayat').val());
+                    $('#corr_po').val($('#comm_po').val());
+                    $('#corr_ps').val($('#comm_ps').val());
+                    $('#corr_block').val($('#comm_block').val());
+                    $('#corr_district').val($('#comm_district').val());
+                    $('#corr_state').val($('#comm_state').val());
+                    $('#corr_pincode').val($('#comm_pincode').val());
+                    $('#corr_landmark').val($('#comm_landmark').val());
+                } else {
+                    $('#corr_ward_no, #corr_mohalla, #corr_panchayat, #corr_po, #corr_ps, #corr_block, #corr_district, #corr_state, #corr_pincode, #corr_landmark').val('');
                 }
             });
 
-           // Add (+) Next Row Action
-            $(document).on('click', '.add-dec-row-btn', function() {
-                let currentRow = $(this).closest('tr');
-                $(this).hide(); 
-
-                let sponsorId = currentRow.find('.dec-member-select').val();
-                let nextDesigFromPos = currentRow.find('.dec-desig-to option:selected').data('pos');
-
-                if(!sponsorId) {
-                    alert('Please select a downline member first before adding next hierarchy!');
-                    $(this).show();
-                    return;
+            $(document).on('keyup change', '#comm_ward_no, #comm_mohalla, #comm_panchayat, #comm_po, #comm_ps, #comm_block, #comm_district, #comm_state, #comm_pincode, #comm_landmark', function() {
+                if($('#same_as_comm').is(':checked')) {
+                    let fieldName = $(this).attr('id').replace('comm_', 'corr_');
+                    $('#' + fieldName).val($(this).val());
                 }
-                
-                // 🔥 THE FIX: Agli row pichli row ke 'To' rank se strict ek position niche se shuru hogi 🔥
-                let strictNextPos = parseInt(nextDesigFromPos) - 1;
-
-                // Function me strictNextPos pass kiya gaya hai
-                window.addDeclarationRow(sponsorId, strictNextPos, false);
             });
-            // Remove Row
-            $(document).on('click', '.remove-dec-row-btn', function() {
-                let row = $(this).closest('tr');
-                row.prev('tr').find('.add-dec-row-btn').show(); 
-                row.remove();
-            });
-
-            // Final Save Button
-            $('#saveDeclarationBtn').click(function() {
-                let isValid = true;
-                let declarationData = [];
-
-                $('#declarationBody tr').each(function() {
-                    let memId = $(this).find('.dec-member-select').val();
-                    let dFrom = $(this).find('.dec-desig-from').val();
-                    let dTo = $(this).find('.dec-desig-to').val();
-
-                    if (!memId || !dFrom || !dTo) {
-                        isValid = false;
-                    } else {
-                        declarationData.push({
-                            member_id: memId,
-                            designation_from: dFrom,
-                            designation_to: dTo
-                        });
-                    }
-                });
-
-                if (!isValid) {
-                    alert("Please fill all required fields before saving.");
-                    return;
-                }
-
-                let btn = $(this);
-                btn.text('Saving...').prop('disabled', true);
-
-                $.post({
-                   url: '/api/v1/declarations/save-declaration',
-                    headers: { 'Authorization': 'Bearer ' + apiToken },
-                    data: { rows: declarationData },
-                    success: function(res) {
-                        if(res.status === 'success') {
-                            $('#f_declaration_token').val(res.token_no);
-                            $('#btnOpenDeclaration')
-                                .removeClass('btn-warning').addClass('btn-success text-white')
-                                .html('<i class="fas fa-check-circle me-1"></i> Declaration Attached!');
-                            $('#declarationModal').modal('hide');
-                        }
-                    },
-                    complete: function() {
-                        btn.text('Save Declaration Form').prop('disabled', false);
-                    }
-                });
-            });
-
-
 
 
         });

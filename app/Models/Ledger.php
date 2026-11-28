@@ -30,6 +30,10 @@ class Ledger extends Model
         return $this->belongsTo(Company::class, 'company_id');
     }
 
-
+// In Ledger.php (Parent Model)
+    public function childLedgers()
+    {
+        return $this->hasMany(TblLedger::class, 'head_of_account_id');
+    }
 
 }

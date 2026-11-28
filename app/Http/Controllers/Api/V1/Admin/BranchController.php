@@ -311,12 +311,18 @@ class BranchController extends Controller
     {
         $q = $request->q;
         $companyId = $request->company_id;
-        if (strlen($q) < 3 || empty($companyId)) return response()->json(['status' => 'success', 'data' => []]);
+        
+        // 3 letter check hata diya, sirf company_id zaruri hai
+        if (empty($companyId)) return response()->json(['status' => 'success', 'data' => []]);
 
         $context = $this->getGlobalContext();
         $query = \App\Models\Branch::where('branch_status', 'active')
-            ->where('company_id', $companyId)
-            ->where('branch_name', 'LIKE', "%{$q}%");
+            ->where('company_id', $companyId);
+
+        // Agar search query hai tabhi LIKE lagayein
+        if (!empty($q)) {
+            $query->where('branch_name', 'LIKE', "%{$q}%");
+        }
 
         // 🔥 Master HO Bypass Logic
         $isMasterHO = false;

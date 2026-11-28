@@ -40,13 +40,9 @@ class Task extends Model
     public function attachments()
     {
         return $this->hasMany(TaskAttachment::class)->latest();
-    
-        }
-/**
-     * 🔥 AUTO-SYNC LIVE PROGRESS 🔥
-     * Ye function live database check karega aur count update karega
-     */
- /**
+    }
+
+    /**
      * 🔥 AUTO-SYNC LIVE PROGRESS 🔥
      * Ye function live database check karega aur count update karega
      */
@@ -81,7 +77,7 @@ class Task extends Model
                 }
             } 
             // ==========================================
-            // 2. NEW DYNAMIC LOGIC (Visitors, etc. ke liye)
+            // 2. NEW DYNAMIC LOGIC (Visitors, Callings, etc. ke liye)
             // ==========================================
             else {
                 $matchValue = null;
@@ -92,13 +88,23 @@ class Task extends Model
                 }
 
                 if ($matchValue) {
-                    $newCount = \Illuminate\Support\Facades\DB::table($module->target_table)
+                    $query = \Illuminate\Support\Facades\DB::table($module->target_table)
                         ->where($module->user_id_column, $matchValue)
                         ->where($module->date_column, '>=', $this->created_at)
-                        ->when($this->due_datetime, function($query) use ($module) {
-                            return $query->where($module->date_column, '<=', $this->due_datetime);
-                        })
-                        ->count();
+                        ->when($this->due_datetime, function($q) use ($module) {
+                            return $q->where($module->date_column, '<=', $this->due_datetime);
+                        });
+
+                    // 🔥 NAYA LOGIC YAHAN LAGAYA GAYA HAI 🔥
+                    if ($module->target_table === 'customer_callings') {
+                        // Pending calls ko ignore karke sirf distinct customer ginega
+                        $newCount = $query->where('call_status', '!=', 'Pending')
+                                          ->distinct()
+                                          ->count('customer_id');
+                    } else {
+                        // Baki sab (Visitors wagarah) ke liye purana normal count chalega
+                        $newCount = $query->count();
+                    }
                 }
             }
         }
@@ -132,7 +138,4 @@ class Task extends Model
     {
         return $this->belongsTo(Phase::class, 'phase_id');
     }
-
-
-
 }

@@ -22,23 +22,30 @@ class EmployeeController extends Controller
         $this->mediaConverter = $mediaConverter;
     }
 
-    private function generateSmartEmployeeId($companyId)
-    {
-        $companyCode = 'MST';
-        if ($companyId) {
-            $company = Company::find($companyId);
-            if ($company) $companyCode = $company->company_code;
+  private function generateSmartEmployeeId($companyId)
+{
+    $companyCode = 'ABDPL';
+    if ($companyId) {
+        $company = Company::find($companyId);
+        if ($company && !empty($company->company_code)) {
+            $companyCode = $company->company_code;
         }
-        $prefix = $companyCode . '-A/';
-        $lastEmp = Employee::where('member_id', 'LIKE', $prefix . '%')->orderByRaw('LENGTH(member_id) DESC')->orderBy('member_id', 'desc')->first();
-        $nextSeq = 7;
-        if ($lastEmp) {
-            $lastSeq = (int) str_replace($prefix, '', $lastEmp->member_id);
-            if ($lastSeq >= 7) $nextSeq = $lastSeq + 1;
-        }
-        return $prefix . str_pad($nextSeq, 4, '0', STR_PAD_LEFT);
     }
+    $prefix = $companyCode . '-A/';
+    $lastEmp = Employee::where('member_id', 'LIKE', $prefix . '%')
+        ->orderByRaw('CAST(SUBSTRING_INDEX(member_id, "/", -1) AS UNSIGNED) DESC')
+        ->first();
 
+    $nextSeq = 7;
+    if ($lastEmp) {
+        $parts = explode('/', $lastEmp->member_id);
+        $lastSeq = (int) end($parts);
+        if ($lastSeq >= 7) {
+            $nextSeq = $lastSeq + 1;
+        }
+    }
+    return $prefix . str_pad($nextSeq, 4, '0', STR_PAD_LEFT);
+}
     private function resequenceCompanyEmployees($companyId)
 {
         if (!$companyId) return;
@@ -281,6 +288,13 @@ class EmployeeController extends Controller
 
     public function store(Request $request)
     {
+        $request->validate([
+                    'nom_signature_photo' => 'nullable|image|mimes:jpg,jpeg,png,webp|min:5|max:20',
+                                ], [
+                                    'nom_signature_photo.image' => 'Nominee signature sirf image format me hona chahiye.',
+                                    'nom_signature_photo.min'   => 'Nominee signature kam se kam 5 KB ka hona chahiye.',
+                                    'nom_signature_photo.max'   => 'Nominee signature maximum 20 KB tak hi allow hai.',
+                                ]);
         DB::beginTransaction();
         try {
             $context = $this->getGlobalContext();
@@ -325,28 +339,52 @@ class EmployeeController extends Controller
                 if ($lastSeq >= 7) $nextSeq = $lastSeq + 1;
             }
             
-            $memberId = $prefix . str_pad($nextSeq, 4, '0', STR_PAD_LEFT);
+           $memberId = $prefix . str_pad($nextSeq, 4, '0', STR_PAD_LEFT);
             $serviceId = str_replace('-A/', '-A/SVC/', $memberId); // Default fresh ID
             
             // ==========================================
-            // 🔥 NAYA: TRANSFER ME PURANI SERVICE ID CARRY FORWARD KARNA
+            // 🔥 TRANSFER / RE-JOIN: PURANI SERVICE ID CARRY FORWARD
             // ==========================================
+            $oldEmp = null;
             if ($request->is_transfer == '1' && $request->transfer_old_id) {
                 $oldEmp = Employee::find($request->transfer_old_id);
                 if ($oldEmp) {
-                    // Agar purane employee ke paas service_id hai, to usko use karo
-                    if (!empty($oldEmp->service_id)) {
-                        $serviceId = $oldEmp->service_id;
-                    }
+                    // Agar purane employee ke paas service_id hai, toh wahi carry forward hogi
+                    // Agar kisi purane data mein service_id null thi, toh uski member_id se banakar carry forward karenge
+                    $serviceId = !empty($oldEmp->service_id) 
+                        ? $oldEmp->service_id 
+                        : str_replace('-A/', '-A/SVC/', $oldEmp->member_id);
 
+                    $transferDate = (!empty($request->doj) && $request->doj !== $oldEmp->doj)
+                        ? $request->doj
+                        : now('Asia/Kolkata')->format('Y-m-d');
+
+                    // 1. Purane Employee record (adm_regist) ko update karein
+                   $transferDate = (!empty($request->doj) && $request->doj !== $oldEmp->doj)
+                        ? $request->doj
+                        : now('Asia/Kolkata')->format('Y-m-d');
+
+                    // 1. Purane Employee record (adm_regist) ko update karein
                     $oldEmp->emp_status = 'transferred';
-                    $oldEmp->d_o_l = $request->doj;
-                    $oldEmp->transferred_to_company = $companyId;
+                    $oldEmp->employment_stage = 'Transferred';
+                    $oldEmp->d_o_l = $transferDate;
+                    $oldEmp->transferred_to_company = $companyId ?: null;
                     $oldEmp->save();
+
+                    // Naye record ki DOJ bhi transfer date set karein
+                    $request->merge(['doj' => $transferDate]);
+
+                    // Naye record ki DOJ bhi transfer date set karein
+                    $request->merge(['doj' => $transferDate]);
                     
-                    $lastSvc = ServiceRecord::where('user_id', $oldEmp->id)->orderBy('id', 'desc')->first();
+                    // 2. Purane ServiceRecord ko close karein (taaki timeline mein TO date set ho jaye)
+                    $lastSvc = ServiceRecord::where('user_id', $oldEmp->id)
+                        ->whereNull('date_of_leaving')
+                        ->orderBy('id', 'desc')
+                        ->first();
+                        
                     if ($lastSvc) {
-                        $lastSvc->update(['status' => 'transferred', 'date_of_leaving' => $request->doj]);
+                       $lastSvc->update(['status' => 'transferred', 'date_of_leaving' => $transferDate]);
                     }
                 }
             }
@@ -361,10 +399,13 @@ class EmployeeController extends Controller
             unset($employeeData['bank_branch']);
             unset($employeeData['branch']);
             
-            if ($request->marital_status !== 'Married') {
-                $employeeData['anniversary_date'] = null;
-                $employeeData['spouse_name'] = null;
-            }
+            if ($request->marital_status === 'Unmarried') {
+                    $employeeData['anniversary_date'] = null;
+                    $employeeData['spouse_name'] = null;
+                } elseif ($request->marital_status === 'Other') {
+                    $employeeData['anniversary_date'] = null;
+                    // Yahan spouse_name ko null NAHI kar rahe, wo database me save ho jayega
+                }
 
             $employeeData['member_id'] = $memberId;
             $employeeData['service_id'] = $serviceId;
@@ -383,7 +424,14 @@ class EmployeeController extends Controller
                 $oldEmpForFiles = Employee::find($request->transfer_old_id);
             }
 
-            $fileFields = ['passport_photo', 'signature_photo', 'aadhar_pdf', 'pan_pdf', 'bank_passbook_pdf', 'driving_license_pdf', 'passport_pdf', 'tenth_pdf', 'twelfth_pdf', 'graduation_pdf', 'pg_pdf', 'other_pdf', 'nom_passport_photo', 'nom_aadhar_pdf', 'nom_pan_pdf', 'nom_bank_passbook_pdf', 'nom_driving_license_pdf', 'nom_passport_pdf', 'nom_tenth_pdf', 'nom_twelfth_pdf', 'nom_graduation_pdf', 'nom_pg_pdf', 'nom_other_pdf'];
+          $fileFields = [
+                            'passport_photo', 'signature_photo', 'aadhar_pdf', 'pan_pdf', 'bank_passbook_pdf',
+                            'driving_license_pdf', 'passport_pdf', 'tenth_pdf', 'twelfth_pdf', 'graduation_pdf',
+                            'pg_pdf', 'other_pdf', 'nom_passport_photo', 'nom_signature_photo', 'nom_aadhar_pdf', 'nom_pan_pdf',
+                            'nom_bank_passbook_pdf', 'nom_driving_license_pdf', 'nom_passport_pdf', 'nom_tenth_pdf',
+                            'nom_twelfth_pdf', 'nom_graduation_pdf', 'nom_pg_pdf', 'nom_other_pdf',
+                            'appointment_letter', 'invitation_letter', 'kyc_pdf'
+                        ];
             
             foreach ($fileFields as $field) {
                 if ($request->hasFile($field)) {
@@ -394,7 +442,67 @@ class EmployeeController extends Controller
                     $employeeData[$field] = $oldEmpForFiles->$field;
                 }
             }
+
+           // Communication Address formatting logic
+                    $commFields = [
+                        'Ward No' => $request->comm_ward_no, 'Mohalla/Village' => $request->comm_mohalla,
+                        'Panchayat/Circle' => $request->comm_panchayat, 'P.O' => $request->comm_po,
+                        'P.S.' => $request->comm_ps, 'Block' => $request->comm_block,
+                        'District' => $request->comm_district, 'State' => $request->comm_state,
+                        'Pincode' => $request->comm_pincode, 'Landmark' => $request->comm_landmark,
+                    ];
+                    $commAddressArray = [];
+                    foreach ($commFields as $label => $val) {
+                        $cleanVal = trim((string) $val);
+                        $commAddressArray[] = $label . ' :- ' . ($cleanVal !== '' ? $cleanVal : 'N/A');
+                    }
+
+                    // Correspondence Address formatting logic
+                    $corrFields = [
+                        'Ward No' => $request->corr_ward_no, 'Mohalla/Village' => $request->corr_mohalla,
+                        'Panchayat/Circle' => $request->corr_panchayat, 'P.O' => $request->corr_po,
+                        'P.S.' => $request->corr_ps, 'Block' => $request->corr_block,
+                        'District' => $request->corr_district, 'State' => $request->corr_state,
+                        'Pincode' => $request->corr_pincode, 'Landmark' => $request->corr_landmark,
+                    ];
+                    $corrAddressArray = [];
+                    foreach ($corrFields as $label => $val) {
+                        $cleanVal = trim((string) $val);
+                        $corrAddressArray[] = $label . ' :- ' . ($cleanVal !== '' ? $cleanVal : 'N/A');
+                    }
+
+                    // Dono ko ek single string me main array me set kar diya
+                    // Note: store() method me $employeeData rakhein, aur update() method me $updateData
+                    $employeeData['communication_address'] = implode(', ', $commAddressArray); 
+                    $employeeData['correspondence_address'] = implode(', ', $corrAddressArray); 
+
+                    // Ab saare temp fields ko hata dein taaki SQL unhe DB table columns samajh ke error na de
+                    $tempFields = [
+                        'comm_ward_no', 'comm_mohalla', 'comm_panchayat', 'comm_po', 'comm_ps', 'comm_block', 'comm_district', 'comm_state', 'comm_pincode', 'comm_landmark',
+                        'corr_ward_no', 'corr_mohalla', 'corr_panchayat', 'corr_po', 'corr_ps', 'corr_block', 'corr_district', 'corr_state', 'corr_pincode', 'corr_landmark',
+                        'native_place', 'city', 'pin_code'
+                    ];
+                    foreach ($tempFields as $f) {
+                        unset($employeeData[$f]); // update() me unset($updateData[$f]); karein
+                    }
+
+
+
             $employee = Employee::create($employeeData);
+
+            // 🔥 TRANSFER AUTO-SYNC: Same Device Continuity (No Re-Registration Needed)
+            if ($oldEmp) {
+                $existingLogin = \App\Models\EmployeeLogin::where('user_id', $oldEmp->member_id)->first();
+                if ($existingLogin) {
+                    $existingLogin->user_id = $employee->member_id;
+                    $existingLogin->save();
+                }
+
+                // Purane record ke active Sanctum tokens delete karein taaki naye company/branch me fresh login ho
+                if (method_exists($oldEmp, 'tokens')) {
+                    $oldEmp->tokens()->delete();
+                }
+            }
 
             // 🔥 NAYA: Assign Grade as Role automatically
             if ($request->filled('grade')) {
@@ -433,16 +541,7 @@ class EmployeeController extends Controller
                 'current_salary' => $request->current_salary
             ]);
 
-            if ($request->is_transfer == '1' && $request->transfer_old_id) {
-                $oldEmp = Employee::find($request->transfer_old_id);
-                if ($oldEmp) {
-                    $oldEmp->emp_status = 'transferred';
-                    $oldEmp->d_o_l = $request->doj;
-                    $oldEmp->transferred_to_company = $companyId;
-                    $oldEmp->save();
-                    ServiceRecord::where('user_id', $oldEmp->id)->orderBy('id', 'desc')->update(['status' => 'transferred', 'date_of_leaving' => $request->doj]);
-                }
-            }
+           
 
           
             DB::commit();
@@ -496,6 +595,13 @@ class EmployeeController extends Controller
 
     public function update(Request $request, $id)
     {
+        $request->validate([
+                    'nom_signature_photo' => 'nullable|image|mimes:jpg,jpeg,png,webp|min:5|max:20',
+                ], [
+                    'nom_signature_photo.image' => 'Nominee signature sirf image format me hona chahiye.',
+                    'nom_signature_photo.min'   => 'Nominee signature kam se kam 5 KB ka hona chahiye.',
+                    'nom_signature_photo.max'   => 'Nominee signature maximum 20 KB tak hi allow hai.',
+                ]);
         DB::beginTransaction();
         try {
             $context = $this->getGlobalContext();
@@ -566,31 +672,83 @@ class EmployeeController extends Controller
             }
 
             if (!$hasDirect) $updateData['emp_status'] = 'pending';
-           if ($request->marital_status !== 'Married') {
-    $employeeData['anniversary_date'] = null;
-    $employeeData['spouse_name'] = null; // YEH NAYI LINE ADD KAREIN
-}
+           if ($request->marital_status === 'Unmarried') {
+                $updateData['anniversary_date'] = null;
+                $updateData['spouse_name'] = null;
+            } elseif ($request->marital_status === 'Other') {
+                $updateData['anniversary_date'] = null;
+            }
 
-           $fileFields = ['passport_photo', 'signature_photo', 'aadhar_pdf', 'pan_pdf', 'bank_passbook_pdf', 'driving_license_pdf', 'passport_pdf', 'tenth_pdf', 'twelfth_pdf', 'graduation_pdf', 'pg_pdf', 'other_pdf', 'nom_passport_photo', 'nom_aadhar_pdf', 'nom_pan_pdf', 'nom_bank_passbook_pdf', 'nom_driving_license_pdf', 'nom_passport_pdf', 'nom_tenth_pdf', 'nom_twelfth_pdf', 'nom_graduation_pdf', 'nom_pg_pdf', 'nom_other_pdf'];
+        $fileFields = [
+                    'passport_photo', 'signature_photo', 'aadhar_pdf', 'pan_pdf', 'bank_passbook_pdf',
+                    'driving_license_pdf', 'passport_pdf', 'tenth_pdf', 'twelfth_pdf', 'graduation_pdf',
+                    'pg_pdf', 'other_pdf', 'nom_passport_photo', 'nom_signature_photo', 'nom_aadhar_pdf', 'nom_pan_pdf',
+                    'nom_bank_passbook_pdf', 'nom_driving_license_pdf', 'nom_passport_pdf', 'nom_tenth_pdf',
+                    'nom_twelfth_pdf', 'nom_graduation_pdf', 'nom_pg_pdf', 'nom_other_pdf',
+                    'appointment_letter', 'invitation_letter', 'kyc_pdf'
+                ];
 
-// 🔥 BUG FIX: Pehle file fields ko array se hata dein taaki purani file null se overwrite na ho
-foreach ($fileFields as $field) {
-    unset($updateData[$field]); 
-    
-    if ($request->hasFile($field)) {
-        // 🔥 NAYA FIX: Nayi file upload karne se pehle purani file ko server se permanently delete karein
-        if (!empty($employee->$field) && \Illuminate\Support\Facades\File::exists(public_path($employee->$field))) {
-            \Illuminate\Support\Facades\File::delete(public_path($employee->$field));
+        // 🔥 BUG FIX: Pehle file fields ko array se hata dein taaki purani file null se overwrite na ho
+        foreach ($fileFields as $field) {
+            unset($updateData[$field]); 
+            
+            if ($request->hasFile($field)) {
+                // 🔥 NAYA FIX: Nayi file upload karne se pehle purani file ko server se permanently delete karein
+                if (!empty($employee->$field) && \Illuminate\Support\Facades\File::exists(public_path($employee->$field))) {
+                    \Illuminate\Support\Facades\File::delete(public_path($employee->$field));
+                }
+
+                // Nayi file upload karke path set karein
+                $updateData[$field] = $this->uploadFile($request->file($field), $field);
+            }
         }
 
-        // Nayi file upload karke path set karein
-        $updateData[$field] = $this->uploadFile($request->file($field), $field);
-    }
-}
+       // Communication Address formatting logic
+                            $commFields = [
+                                'Ward No' => $request->comm_ward_no, 'Mohalla/Village' => $request->comm_mohalla,
+                                'Panchayat/Circle' => $request->comm_panchayat, 'P.O' => $request->comm_po,
+                                'P.S.' => $request->comm_ps, 'Block' => $request->comm_block,
+                                'District' => $request->comm_district, 'State' => $request->comm_state,
+                                'Pincode' => $request->comm_pincode, 'Landmark' => $request->comm_landmark,
+                            ];
+                            $commAddressArray = [];
+                            foreach ($commFields as $label => $val) {
+                                $cleanVal = trim((string) $val);
+                                $commAddressArray[] = $label . ' :- ' . ($cleanVal !== '' ? $cleanVal : 'N/A');
+                            }
 
-$employee->update($updateData);
-            // 🔥 NAYA: Update Grade Role automatically
-                        if ($request->filled('grade')) {
+                            // Correspondence Address formatting logic
+                            $corrFields = [
+                                'Ward No' => $request->corr_ward_no, 'Mohalla/Village' => $request->corr_mohalla,
+                                'Panchayat/Circle' => $request->corr_panchayat, 'P.O' => $request->corr_po,
+                                'P.S.' => $request->corr_ps, 'Block' => $request->corr_block,
+                                'District' => $request->corr_district, 'State' => $request->corr_state,
+                                'Pincode' => $request->corr_pincode, 'Landmark' => $request->corr_landmark,
+                            ];
+                            $corrAddressArray = [];
+                            foreach ($corrFields as $label => $val) {
+                                $cleanVal = trim((string) $val);
+                                $corrAddressArray[] = $label . ' :- ' . ($cleanVal !== '' ? $cleanVal : 'N/A');
+                            }
+
+                    // Dono ko ek single string me main array me set kar diya
+                    // Note: store() method me $employeeData rakhein, aur update() method me 
+                    $updateData['communication_address'] = implode(', ', $commAddressArray); 
+                    $updateData['correspondence_address'] = implode(', ', $corrAddressArray); 
+
+                    // Ab saare temp fields ko hata dein taaki SQL unhe DB table columns samajh ke error na de
+                    $tempFields = [
+                        'comm_ward_no', 'comm_mohalla', 'comm_panchayat', 'comm_po', 'comm_ps', 'comm_block', 'comm_district', 'comm_state', 'comm_pincode', 'comm_landmark',
+                        'corr_ward_no', 'corr_mohalla', 'corr_panchayat', 'corr_po', 'corr_ps', 'corr_block', 'corr_district', 'corr_state', 'corr_pincode', 'corr_landmark',
+                        'native_place', 'city', 'pin_code'
+                    ];
+                    foreach ($tempFields as $f) {
+                        unset($updateData[$f]); // update() me  karein
+                    }
+
+            $employee->update($updateData);
+                        // 🔥 NAYA: Update Grade Role automatically
+                                    if ($request->filled('grade')) {
                             // syncRoles purane grade ko hata kar naya set kar dega
                             $employee->syncRoles([$request->grade]);
                         }
@@ -664,10 +822,15 @@ $employee->update($updateData);
             $memberId = $employee->member_id;
             $companyId = $employee->company_id;
 
+    
             EmployeeBankDetail::where('member_id', $memberId)->delete();
             ServiceRecord::where('member_id', $memberId)->delete();
             \App\Models\EmployeeLogin::where('user_id', $memberId)->delete();
-            $employee->delete();
+                    // In destroy() method
+                if (!empty($employee->kyc_pdf) && \Illuminate\Support\Facades\File::exists(public_path($employee->kyc_pdf))) {
+                    \Illuminate\Support\Facades\File::delete(public_path($employee->kyc_pdf));
+                }
+                $employee->delete();
 
             $this->resequenceCompanyEmployees($companyId);
 
@@ -937,5 +1100,129 @@ $employee->update($updateData);
         $branch = $branchId ? \App\Models\Branch::find($branchId) : null;
 
         return view('employees.print', compact('employees', 'company', 'branch'));
+    }
+
+    // Aadhar check karne ke liye API
+      /**
+     * Check if employee exists by Aadhar Number and return data for auto-fill
+     */
+
+
+    public function checkAadhar(Request $request)
+    {
+        $request->validate([
+            'aadhar_no' => 'required|digits:12'
+        ]);
+
+        // Sabse latest record uthayein taaki latest address, bank details aur service_id mile
+        $employee = \App\Models\Employee::with(['company', 'branch', 'department', 'designation', 'bankDetails'])
+            ->where('aadhar_no', $request->aadhar_no)
+            ->orderBy('id', 'desc')
+            ->first();
+
+        if ($employee) {
+            return response()->json([
+                'success' => true,
+                'exists'  => true,
+                'data'    => $employee,
+                'message' => 'Employee details found.'
+            ], 200);
+        }
+
+        return response()->json([
+            'success' => true,
+            'exists'  => false,
+            'data'    => null,
+            'message' => 'No previous record found.'
+        ], 200);
+    }
+
+    public function getReportData(Request $request)
+    {
+        $context = $this->getGlobalContext();
+        
+        // Designation relation ke sath query start karein
+        $query = Employee::with(['designation']);
+
+        // 1. Role & Scope Check (Security)
+        if (!$context->is_god) { 
+            if ($context->is_director) {
+                // Director apni puri company dekh sakta hai
+                $query->where('company_id', $context->company_id);
+            } else {
+                // Employee ko wahi dikhega jo usne create kiya hai aur apni location ka
+                $userId = auth()->id(); 
+                $query->where('created_by', $userId);
+                
+                if ($context->is_employee) {
+                    $query->where('company_id', $context->company_id)
+                          ->where('branch_id', $context->branch_id);
+                }
+            }
+        }
+
+        // 2. Filters from UI Modal
+        if ($request->filled('company_id')) {
+            $query->where('company_id', $request->company_id);
+        }
+        
+        if ($request->filled('branch_id')) {
+            if ($request->branch_id === 'HO' || str_starts_with($request->branch_id, 'HO_')) {
+                $query->where(function ($q) {
+                    $q->whereNull('branch_id')->orWhere('branch_id', '');
+                });
+            } else {
+                $query->where('branch_id', $request->branch_id);
+            }
+        }
+
+        if ($request->filled('emp_status')) {
+            $query->where('emp_status', $request->emp_status);
+        }
+
+        // 3. Data Fetch
+        $data = $query->orderBy('full_name', 'asc')->get();
+
+        return response()->json([
+            'status' => 'success',
+            'data' => $data,
+            'total_count' => $data->count()
+        ]);
+    }
+
+    // ==========================================
+    // KYC FORM VIEW METHOD
+    // ==========================================
+    public function kycView(Request $request, $id)
+    {
+        // Token se auth login (Jaisa printPage me kiya tha)
+        if (!auth()->check() && $request->has('token')) {
+            $accessToken = \Laravel\Sanctum\PersonalAccessToken::findToken($request->token);
+            if ($accessToken) {
+                auth()->login($accessToken->tokenable);
+            }
+        }
+
+        $context = $this->getGlobalContext();
+        
+        // Sirf Admin (God Mode) ko allow karna hai
+        if (!$context || !$context->is_god) {
+            return response("Unauthorized Access! Only Admins can view/download KYC.", 401);
+        }
+
+        // Employee ka poora data fetch karein
+        $employee = Employee::with([
+            'company', 'branch', 'department', 'designation', 'bankDetails'
+        ])->findOrFail($id);
+
+        // Service History Fetch
+        $serviceHistory = \App\Models\ServiceRecord::with('designation')
+            ->where('user_id', $employee->id)
+            ->orderBy('id', 'desc')
+            ->get();
+            
+        $employee->service_history_data = $serviceHistory;
+
+        return view('employees.kyc', compact('employee'));
     }
 }

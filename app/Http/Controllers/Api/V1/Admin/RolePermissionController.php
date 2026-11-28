@@ -434,83 +434,159 @@ class RolePermissionController extends Controller
     }
 
 
+   // =======================================================
+    // HELPER: BUILD STRUCTURED MATRIX DATA (FOR MODERN UI)
     // =======================================================
-    // 🔥 EXCEPTION MATRIX LOGIC (STEP 6) 🔥
+    private function buildStructuredMatrixData(): array
+    {
+        $actions = DB::table('system_actions')
+            ->where('status', 'active')
+            ->orderBy('id', 'asc')
+            ->get(['id', 'action_name', 'action_slug']);
+
+        $allPermissions = Permission::all(['id', 'name']);
+        $modulesMap = [];
+
+        foreach ($allPermissions as $perm) {
+            $parts = explode('_', $perm->name);
+            $actionSlug = array_pop($parts);
+
+            $matchedAction = $actions->firstWhere('action_slug', $actionSlug);
+            if (!$matchedAction) {
+                foreach ($actions as $act) {
+                    if (str_ends_with($perm->name, '_' . $act->action_slug)) {
+                        $matchedAction = $act;
+                        break;
+                    }
+                }
+            }
+
+            if ($matchedAction) {
+                $moduleSlug = substr($perm->name, 0, -strlen('_' . $matchedAction->action_slug));
+                if (!isset($modulesMap[$moduleSlug])) {
+                    $modulesMap[$moduleSlug] = [
+                        'slug'        => $moduleSlug,
+                        'name'        => strtoupper(str_replace('_', ' ', $moduleSlug)),
+                        'permissions' => []
+                    ];
+                }
+                $modulesMap[$moduleSlug]['permissions'][$matchedAction->action_slug] = $perm->name;
+            }
+        }
+
+        ksort($modulesMap);
+
+        return [
+            'actions' => $actions->values()->toArray(),
+            'modules' => array_values($modulesMap),
+        ];
+    }
+
     // =======================================================
-public function loadExceptionMatrix(Request $request)
+    // HELPER: GET INHERITED PERMISSIONS (GRADE + DESIGNATION)
+    // =======================================================
+    private function getUserPermissionBreakdown($user, string $modelClass): array
+    {
+        // 1. Direct Individual Permissions
+        $direct = DB::table('model_has_permissions')
+            ->join('permissions', 'model_has_permissions.permission_id', '=', 'permissions.id')
+            ->where('model_id', $user->id)
+            ->where('model_type', $modelClass)
+            ->pluck('permissions.name')->toArray();
+
+        // 2. Grade (Role) Permissions
+        $roleIds = DB::table('model_has_roles')
+            ->where('model_id', $user->id)
+            ->where('model_type', $modelClass)
+            ->pluck('role_id')->toArray();
+
+        $grade = [];
+        if (!empty($roleIds)) {
+            $grade = DB::table('role_has_permissions')
+                ->join('permissions', 'role_has_permissions.permission_id', '=', 'permissions.id')
+                ->whereIn('role_has_permissions.role_id', $roleIds)
+                ->pluck('permissions.name')->toArray();
+        }
+
+        // 3. Designation Permissions (DBAC)
+        $designation = [];
+        if (!empty($user->designation_id)) {
+            $designation = DB::table('designation_permissions')
+                ->where('designation_id', $user->designation_id)
+                ->pluck('permission_name')->toArray();
+        }
+
+        // 4. Individual Revoked Overrides (Deny List)
+        $revoked = DB::table('model_revoked_permissions')
+            ->where('model_id', $user->id)
+            ->where('model_type', $modelClass)
+            ->pluck('permission_name')->toArray();
+
+        // Effective = (Direct + Grade + Designation) - Revoked
+        $allGranted = array_unique(array_merge($direct, $grade, $designation));
+        $effective = array_values(array_diff($allGranted, $revoked));
+
+        // Source Badges Map: G = Grade, D = Designation, I = Individual
+        $sources = [];
+        foreach ($effective as $permName) {
+            $tags = [];
+            if (in_array($permName, $grade)) $tags[] = 'G';
+            if (in_array($permName, $designation)) $tags[] = 'D';
+            if (in_array($permName, $direct)) $tags[] = 'I';
+            $sources[$permName] = $tags;
+        }
+
+        return [
+            'direct'      => $direct,
+            'grade'       => $grade,
+            'designation' => $designation,
+            'revoked'     => $revoked,
+            'effective'   => $effective,
+            'sources'     => $sources,
+        ];
+    }
+
+    // =======================================================
+    // 1. INDIVIDUAL / BULK EXCEPTION MATRIX (LOAD & SAVE)
+    // =======================================================
+    public function loadExceptionMatrix(Request $request)
     {
         try {
-            // Frontend se employee_ids ya target_ids aayega
             $targetIds = $request->target_ids ?? $request->employee_ids;
-            $type = $request->type ?? 'employee'; // 'employee' ya 'member'
-            
+            $type = $request->type ?? 'employee';
+
             if (empty($targetIds)) {
-                return response()->json(['status' => 'error', 'message' => 'No target selected']);
+                return response()->json(['status' => 'error', 'message' => 'No target selected'], 422);
             }
-            if (!is_array($targetIds)) {
-                $targetIds = [$targetIds];
-            }
+            if (!is_array($targetIds)) $targetIds = [$targetIds];
 
-            // ... Module aur Actions fetch karne wala purana logic as it is rahega ...
-            $actions = \Illuminate\Support\Facades\DB::table('system_actions')->where('status', 'active')->orderBy('id', 'asc')->get();
-            $allPermissions = \Spatie\Permission\Models\Permission::all();
-            $modules = [];
-            
-            foreach ($allPermissions as $perm) {
-                $parts = explode('_', $perm->name);
-                $actionSlug = array_pop($parts);
-                $matchedAction = $actions->firstWhere('action_slug', $actionSlug);
-                if (!$matchedAction) {
-                    foreach($actions as $act) {
-                        if (str_ends_with($perm->name, '_' . $act->action_slug)) { $matchedAction = $act; break; }
-                    }
-                }
-                if ($matchedAction) {
-                    $moduleSlug = str_replace('_' . $matchedAction->action_slug, '', $perm->name);
-                    $modules[$moduleSlug][] = ['id' => $perm->id, 'name' => $perm->name, 'action_slug' => $matchedAction->action_slug, 'action_name' => $matchedAction->action_name];
-                }
-            }
+            $matrix = $this->buildStructuredMatrixData();
+            $modelClass = $type === 'member' ? \App\Models\Member::class : \App\Models\Employee::class;
 
-            $existingPerms = [];
-            if (count($targetIds) == 1) {
-                // 🔥 DYNAMIC MODEL SELECTION (Employee ya Member)
-                $modelClass = $type === 'member' ? \App\Models\Member::class : \App\Models\Employee::class;
+            $selectedPerms = [];
+            $sources = [];
+            $isBulk = count($targetIds) > 1;
+
+            if (!$isBulk) {
                 $user = $modelClass::find($targetIds[0]);
-                
                 if ($user) {
-                    $existingPerms = $user->permissions()->pluck('name')->toArray();
+                    $breakdown = $this->getUserPermissionBreakdown($user, $modelClass);
+                    $selectedPerms = $breakdown['effective'];
+                    $sources = $breakdown['sources'];
                 }
             }
 
-            // HTML Generate
-            $html = '<div class="table-responsive"><table class="table table-bordered table-custom table-hover">';
-            $html .= '<thead class="bg-primary text-white"><tr><th>Module Name</th>';
-            foreach ($actions as $action) { $html .= '<th class="text-center">' . $action->action_name . '</th>'; }
-            $html .= '</tr></thead><tbody>';
-
-            foreach ($modules as $moduleSlug => $perms) {
-                $moduleDisplayName = strtoupper(str_replace('_', ' ', $moduleSlug));
-                $html .= '<tr><td class="fw-bold text-secondary">' . $moduleDisplayName . '</td>';
-                foreach ($actions as $action) {
-                    $html .= '<td class="text-center">';
-                    $permDetail = collect($perms)->firstWhere('action_slug', $action->action_slug);
-                    if ($permDetail) {
-                        $isChecked = in_array($permDetail['name'], $existingPerms) ? 'checked' : '';
-                        $html .= '<input type="checkbox" name="permissions[]" value="'.$permDetail['name'].'" class="form-check-input perm-cb" style="transform: scale(1.3);" '.$isChecked.'>';
-                    } else {
-                        $html .= '<span class="text-muted">-</span>';
-                    }
-                    $html .= '</td>';
-                }
-                $html .= '</tr>';
-            }
-            $html .= '</tbody></table></div>';
-            $html .= '<div class="mt-3 text-end"><button type="button" class="btn btn-success" id="save_exceptions_btn"><i class="fas fa-save"></i> Save Exceptions</button></div>';
-
-            return response()->json(['status' => 'success', 'html' => $html]);
-
+            return response()->json([
+                'status'         => 'success',
+                'is_bulk'        => $isBulk,
+                'target_count'   => count($targetIds),
+                'actions'        => $matrix['actions'],
+                'modules'        => $matrix['modules'],
+                'selected_perms' => $selectedPerms,
+                'sources'        => $sources,
+            ]);
         } catch (\Exception $e) {
-            return response()->json(['status' => 'error', 'message' => 'Backend Error: ' . $e->getMessage()]);
+            return response()->json(['status' => 'error', 'message' => 'Backend Error: ' . $e->getMessage()], 500);
         }
     }
 
@@ -520,88 +596,105 @@ public function loadExceptionMatrix(Request $request)
             $targetIds = $request->target_ids ?? $request->employee_ids;
             $permissions = $request->permissions ?? [];
             $type = $request->type ?? 'employee';
+            $saveMode = $request->save_mode; // 'append' ya 'replace'
 
-            if (empty($targetIds)) return response()->json(['status' => 'error', 'message' => 'No target selected']);
+            if (empty($targetIds)) {
+                return response()->json(['status' => 'error', 'message' => 'No target selected'], 422);
+            }
             if (!is_array($targetIds)) $targetIds = [$targetIds];
 
-            // 🔥 DYNAMIC MODEL SELECTION (Employee ya Member)
+            // Default: Single user = replace (exact state sync), Multi-user = append (purani permissions safe rahengi)
+            if (empty($saveMode)) {
+                $saveMode = count($targetIds) > 1 ? 'append' : 'replace';
+            }
+
             $modelClass = $type === 'member' ? \App\Models\Member::class : \App\Models\Employee::class;
 
+            DB::beginTransaction();
             foreach ($targetIds as $id) {
                 $user = $modelClass::find($id);
-                if ($user) {
-                    $user->syncPermissions($permissions);
+                if (!$user) continue;
+
+                $breakdown = $this->getUserPermissionBreakdown($user, $modelClass);
+                $inherited = array_unique(array_merge($breakdown['grade'], $breakdown['designation']));
+
+                if ($saveMode === 'append') {
+                    // BULK APPEND: Nayi checked permissions add karo & agar pehle revoked thin toh un-revoke karo
+                    if (!empty($permissions)) {
+                        $validPerms = Permission::whereIn('name', $permissions)->pluck('name')->toArray();
+                        $user->givePermissionTo($validPerms);
+
+                        DB::table('model_revoked_permissions')
+                            ->where('model_id', $user->id)
+                            ->where('model_type', $modelClass)
+                            ->whereIn('permission_name', $validPerms)
+                            ->delete();
+                    }
+                } else {
+                    // EXACT SYNC / REPLACE (With Deny Override Support)
+                    // 1. Jo permissions inherited (Grade/Designation) me hain par user ne UNCHECK kar di -> Revoked table me daalo
+                    $toRevoke = array_values(array_diff($inherited, $permissions));
+
+                    // Purane revoked clear karke naye revoked save karo
+                    DB::table('model_revoked_permissions')
+                        ->where('model_id', $user->id)
+                        ->where('model_type', $modelClass)
+                        ->delete();
+
+                    if (!empty($toRevoke)) {
+                        $now = now();
+                        $revokeRows = array_map(fn($p) => [
+                            'model_type'      => $modelClass,
+                            'model_id'        => $user->id,
+                            'permission_name' => $p,
+                            'created_at'      => $now,
+                            'updated_at'      => $now,
+                        ], $toRevoke);
+                        DB::table('model_revoked_permissions')->insert($revokeRows);
+                    }
+
+                    // 2. Jo permissions checked hain par inherited NAHI hain -> Direct permissions me sync karo
+                    $directToKeep = array_values(array_diff($permissions, $inherited));
+                    $user->syncPermissions($directToKeep);
                 }
             }
 
-            return response()->json(['status' => 'success', 'message' => ucfirst($type) . ' exceptions applied successfully!']);
+            app()[\Spatie\Permission\PermissionRegistrar::class]->forgetCachedPermissions();
+            DB::commit();
+
+            $modeLabel = $saveMode === 'append' ? 'appended (existing preserved)' : 'synced';
+            return response()->json([
+                'status'  => 'success',
+                'message' => ucfirst($type) . " permissions successfully {$modeLabel} for " . count($targetIds) . " user(s)!"
+            ]);
         } catch (\Exception $e) {
-            return response()->json(['status' => 'error', 'message' => 'Backend Error: ' . $e->getMessage()]);
+            DB::rollBack();
+            return response()->json(['status' => 'error', 'message' => 'Backend Error: ' . $e->getMessage()], 500);
         }
     }
-    // =======================================================
-    // 🔥 MASTER GRADE SETUP APIS (For index.blade.php) 🔥
-    // =======================================================
 
+    // =======================================================
+    // 2. MASTER GRADE SETUP APIS (GBAC)
+    // =======================================================
     public function loadGradeMatrix(Request $request)
     {
-        $roleName = $request->role_name; // e.g., 'Grade A'
+        $roleName = $request->role_name;
         if (empty($roleName)) {
-            return response()->json(['status' => 'error', 'message' => 'No Grade selected']);
+            return response()->json(['status' => 'error', 'message' => 'No Grade selected'], 422);
         }
 
-        $actions = \Illuminate\Support\Facades\DB::table('system_actions')->where('status', 'active')->orderBy('id', 'asc')->get();
-        $allPermissions = \Spatie\Permission\Models\Permission::all();
-        $modules = [];
-        
-        foreach ($allPermissions as $perm) {
-            $parts = explode('_', $perm->name);
-            $actionSlug = array_pop($parts);
-            
-            $matchedAction = $actions->firstWhere('action_slug', $actionSlug);
-            if (!$matchedAction) {
-                foreach($actions as $act) {
-                    if (str_ends_with($perm->name, '_' . $act->action_slug)) { $matchedAction = $act; break; }
-                }
-            }
-            if ($matchedAction) {
-                $moduleSlug = str_replace('_' . $matchedAction->action_slug, '', $perm->name);
-                $modules[$moduleSlug][] = ['id' => $perm->id, 'name' => $perm->name, 'action_slug' => $matchedAction->action_slug, 'action_name' => $matchedAction->action_name];
-            }
-        }
+        $matrix = $this->buildStructuredMatrixData();
+        $role = Role::where('name', $roleName)->first();
+        $existingPerms = $role ? $role->permissions->pluck('name')->toArray() : [];
 
-        // 🔥 NAYA: Get permissions assigned directly to the ROLE (Grade)
-        $existingPerms = [];
-        $role = \Spatie\Permission\Models\Role::where('name', $roleName)->first();
-        if ($role) {
-            $existingPerms = $role->permissions->pluck('name')->toArray();
-        }
-
-        $html = '<div class="table-responsive"><table class="table table-bordered table-custom table-hover">';
-        $html .= '<thead class="bg-primary text-white"><tr><th>Module Name</th>';
-        foreach ($actions as $action) { $html .= '<th class="text-center">' . $action->action_name . '</th>'; }
-        $html .= '</tr></thead><tbody>';
-
-        foreach ($modules as $moduleSlug => $perms) {
-            $moduleDisplayName = strtoupper(str_replace('_', ' ', $moduleSlug));
-            $html .= '<tr><td class="fw-bold text-secondary">' . $moduleDisplayName . '</td>';
-            foreach ($actions as $action) {
-                $html .= '<td class="text-center">';
-                $permDetail = collect($perms)->firstWhere('action_slug', $action->action_slug);
-                if ($permDetail) {
-                    $isChecked = in_array($permDetail['name'], $existingPerms) ? 'checked' : '';
-                    $html .= '<input type="checkbox" name="permissions[]" value="'.$permDetail['name'].'" class="form-check-input perm-cb" style="transform: scale(1.3);" '.$isChecked.'>';
-                } else {
-                    $html .= '<span class="text-muted">-</span>';
-                }
-                $html .= '</td>';
-            }
-            $html .= '</tr>';
-        }
-        $html .= '</tbody></table></div>';
-        $html .= '<div class="mt-3 text-end"><button type="button" class="btn btn-success" id="save_grade_btn"><i class="fas fa-save"></i> Save Grade Defaults</button></div>';
-
-        return response()->json(['status' => 'success', 'html' => $html]);
+        return response()->json([
+            'status'         => 'success',
+            'is_bulk'        => false,
+            'actions'        => $matrix['actions'],
+            'modules'        => $matrix['modules'],
+            'selected_perms' => $existingPerms,
+            'sources'        => [],
+        ]);
     }
 
     public function saveGradeMatrix(Request $request)
@@ -610,14 +703,84 @@ public function loadExceptionMatrix(Request $request)
         $permissions = $request->permissions ?? [];
 
         if (empty($roleName)) {
-            return response()->json(['status' => 'error', 'message' => 'Grade name is required']);
+            return response()->json(['status' => 'error', 'message' => 'Grade name is required'], 422);
         }
 
-        // 🔥 NAYA: Save strictly to the Role, NOT the user.
-        $role = \Spatie\Permission\Models\Role::firstOrCreate(['name' => $roleName, 'guard_name' => 'web']);
-        $role->syncPermissions($permissions); // Ye bas us role (Grade) ki nayi permissions set karega
+        $role = Role::firstOrCreate(['name' => $roleName, 'guard_name' => 'web']);
+        $role->syncPermissions($permissions);
+        app()[\Spatie\Permission\PermissionRegistrar::class]->forgetCachedPermissions();
 
-        return response()->json(['status' => 'success', 'message' => $roleName . ' default permissions updated successfully!']);
+        return response()->json([
+            'status'  => 'success',
+            'message' => $roleName . ' default permissions updated! Automatically synced to all users in this grade.'
+        ]);
+    }
+
+    // =======================================================
+    // 3. DESIGNATION-BASED ACCESS CONTROL APIS (DBAC)
+    // =======================================================
+    public function loadDesignationMatrix(Request $request)
+    {
+        $designationId = $request->designation_id;
+        if (empty($designationId)) {
+            return response()->json(['status' => 'error', 'message' => 'No Designation selected'], 422);
+        }
+
+        $matrix = $this->buildStructuredMatrixData();
+        $existingPerms = DB::table('designation_permissions')
+            ->where('designation_id', $designationId)
+            ->pluck('permission_name')
+            ->toArray();
+
+        return response()->json([
+            'status'         => 'success',
+            'is_bulk'        => false,
+            'actions'        => $matrix['actions'],
+            'modules'        => $matrix['modules'],
+            'selected_perms' => $existingPerms,
+            'sources'        => [],
+        ]);
+    }
+
+    public function saveDesignationMatrix(Request $request)
+    {
+        $request->validate([
+            'designation_id' => 'required|integer',
+            'permissions'    => 'nullable|array',
+        ]);
+
+        $designationId = $request->designation_id;
+        $permissions = $request->permissions ?? [];
+
+        DB::beginTransaction();
+        try {
+            DB::table('designation_permissions')
+                ->where('designation_id', $designationId)
+                ->delete();
+
+            if (!empty($permissions)) {
+                $now = now();
+                $rows = array_map(fn($p) => [
+                    'designation_id'  => $designationId,
+                    'permission_name' => $p,
+                    'created_at'      => $now,
+                    'updated_at'      => $now,
+                ], array_unique($permissions));
+
+                DB::table('designation_permissions')->insert($rows);
+            }
+
+            app()[\Spatie\Permission\PermissionRegistrar::class]->forgetCachedPermissions();
+            DB::commit();
+
+            return response()->json([
+                'status'  => 'success',
+                'message' => 'Designation permissions updated! Automatically synced to all employees with this designation.'
+            ]);
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return response()->json(['status' => 'error', 'message' => $e->getMessage()], 500);
+        }
     }
 
 

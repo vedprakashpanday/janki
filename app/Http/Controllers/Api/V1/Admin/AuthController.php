@@ -35,7 +35,7 @@ class AuthController extends Controller
         return "$os - $browser";
     }
 
-  // 1. requestLogin function ko update karein
+ // 1. requestLogin function ko update karein
 public function requestLogin(Request $request)
 {
     $request->validate([
@@ -54,12 +54,22 @@ public function requestLogin(Request $request)
         return response()->json(['status' => 'error', 'message' => 'Only admins can access this panel'], 403);
     }
 
-    // 🔥 NAYA LOGIC: Har din ka ek hi OTP (Passkey) rahega
     $today = now()->toDateString();
-    if ($user->passkey_date === $today && $user->passkey) {
-        $otp = $user->passkey; // Aaj ka purana OTP hi use karein
+
+    // 🔥 CHECK: Kya aaj ke liye passkey pehle hi generate ho chuki hai?
+    // (Agar Resend button dabaya gaya hai to force_resend = true aayega aur email jayega)
+    if ($user->passkey_date === $today && !empty($user->passkey) && !$request->boolean('force_resend')) {
+        return response()->json([
+            'status' => 'passkey_required',
+            'message' => 'Today\'s passkey is already active. Please enter your 6-digit passkey to login.'
+        ]);
+    }
+
+    // Agar aaj ka pehla login hai (ya Resend dabaya gaya hai)
+    if ($user->passkey_date === $today && !empty($user->passkey)) {
+        $otp = $user->passkey; // Resend ke case me purana OTP hi use karein
     } else {
-        $otp = mt_rand(100000, 999999); // Naya 6-digit OTP banayein
+        $otp = mt_rand(100000, 999999); // Din ke pehle login par naya OTP banayein
         $user->passkey = $otp;
         $user->passkey_date = $today;
         $user->save();
@@ -82,29 +92,31 @@ public function requestLogin(Request $request)
     $approveUrl = URL::signedRoute('admin.action.approve', ['id' => $actionId]);
     $rejectUrl = URL::signedRoute('admin.action.reject', ['id' => $actionId]);
 
-    // ⚠️ NOTE: Aapko apni AdminActionMail class mein $otp variable bhi bhejna hoga taaki email me OTP dikhe
     Mail::to('ved526pandit@gmail.com')
-    ->bcc('abdeveloperspl@gmail.com')
+        ->bcc('abdeveloperspl@gmail.com')
         ->send(new AdminActionMail('Admin Login Request', $user->email, $approveUrl, $rejectUrl, $otp));
 
-    return response()->json(['status' => 'success', 'message' => 'Approval email sent. Please wait.']);
+    return response()->json([
+        'status' => 'email_sent',
+        'message' => 'Approval email sent. Please wait for approval or use Today\'s Passkey.'
+    ]);
 }
 
-// 2. NAYA FUNCTION ADD KAREIN (Direct Passkey Login ke liye)
+// 2. verifyPasskey mein password check bhi rakhein taaki bina password ke koi passkey guess na kar sake
 public function verifyPasskey(Request $request)
 {
     $request->validate([
         'email' => 'required|email',
+        'password' => 'required',
         'passkey' => 'required'
     ]);
 
     $user = User::where('email', $request->email)->first();
 
-    if (!$user) {
-        return response()->json(['status' => 'error', 'message' => 'User not found'], 404);
+    if (!$user || !Hash::check($request->password, $user->password)) {
+        return response()->json(['status' => 'error', 'message' => 'Invalid credentials'], 401);
     }
 
-    // Check karein ki passkey sahi hai aur aaj ki hi date ka hai
     if ($user->passkey == $request->passkey && $user->passkey_date === now()->toDateString()) {
         $token = $user->createToken('admin_token')->plainTextToken;
 
@@ -122,8 +134,7 @@ public function verifyPasskey(Request $request)
     }
 
     return response()->json(['status' => 'error', 'message' => 'Invalid or Expired Passkey!'], 400);
-}
-    // ================== NAYE SESSION MANAGEMENT APIs ==================
+} // ================== NAYE SESSION MANAGEMENT APIs ==================
 
     // 1. Saare active devices ki list bheje
     public function getActiveSessions(Request $request)

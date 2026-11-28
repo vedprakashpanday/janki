@@ -75,6 +75,11 @@ $sharedWebRoutes = function () {
         return view('admin.role_manager.employee_roles');
     })->name('roles.employee');
 
+    // Designation-Based Access Control (DBAC) Setup
+Route::get('/role-manager/designation', function () {
+    return view('admin.role_manager.designation_roles');
+})->name('roles.designation');
+
     // 3. 🔥 NAYA: Member Master Grade Setup
     Route::get('/role-manager/member-grades', function () {
         return view('admin.role_manager.member_index');
@@ -193,6 +198,9 @@ Route::get('/agents', function () {
 Route::get('/agents-directory', function () {
     return view('admin.agent_directory', ['view_type' => 'directory']);
 })->name('agents.directory');
+
+Route::get('/agents/export-excel', [\App\Http\Controllers\Api\V1\Admin\AgentController::class, 'exportExcel'])->name('agents.export');
+Route::get('/agents/print', [\App\Http\Controllers\Api\V1\Admin\AgentController::class, 'printAgents'])->name('agents.print');
 
     // Daily View (Current Date)
 Route::get('/landowners', function () {
@@ -633,6 +641,8 @@ Route::get('/bookings', function () {
 
 // 3. 🔥 THE MISSING PRINT ROUTE 🔥
     Route::get('/payments/print/{id}', [\App\Http\Controllers\Api\V1\Admin\PaymentApiController::class, 'printPreview'])->name('payments.print');
+    Route::get('/payments/export-excel', [\App\Http\Controllers\Api\V1\Admin\PaymentApiController::class, 'exportExcel']);
+    Route::get('/payments/print-list', [\App\Http\Controllers\Api\V1\Admin\PaymentApiController::class, 'printList']);
 
 Route::get('/customer-passbook', function () {
     return view('admin.payments.passbook'); 
@@ -666,6 +676,69 @@ Route::get('/my-alerts', function () {
 // Travel Allowance Export & Print Routes
 Route::get('travel-allowances/export-excel', [\App\Http\Controllers\Api\V1\Admin\TravelAllowanceApiController::class, 'exportExcel']);
 Route::get('travel-allowances/print-report', [\App\Http\Controllers\Api\V1\Admin\TravelAllowanceApiController::class, 'printReport']);
+
+// Telecaller Calling Portal UI (Shared)
+    Route::get('/cust-calling-portal', function () {
+        return view('employee.cust_calling_portal'); 
+    })->name('cust_calling_portal');
+
+Route::get('/print-customer-calling-report', [\App\Http\Controllers\Api\V1\Employee\CustomerCallingController::class, 'printReport']);
+// Admin / Supervisor Dashboard Route
+Route::get('/supervisor-escalations', function () {
+    return view('admin.telecalling.calling_supervisor_dashboard'); 
+})->name('admin.supervisor.dashboard');
+    
+
+
+// Security Breach Route (Web.php me daalein taaki auth()->user() kaam kare)
+Route::post('/telecalling/report-breach', [TelecallingController::class, 'reportSecurityBreach']);
+
+Route::get('/garbage-settings', function () {
+        return view('admin.settings.garbage_collection'); 
+    })->name('garbage_settings');
+
+Route::get('/master-map-viewer', [\App\Http\Controllers\Api\V1\Admin\PropertyUnitApiController::class, 'masterMapViewer'])->name('master.map.viewer');
+
+Route::get('/master-map-print', [\App\Http\Controllers\Api\V1\Admin\PropertyUnitApiController::class, 'masterMapPrint'])->name('master.map.print');
+
+Route::get('/customers/print', function () {
+    return view('admin.customers.print'); 
+    // Dhyan rahe folder path wahi ho jahan aap blade banayenge
+});
+
+
+Route::get('/kyc/{id}', [App\Http\Controllers\Api\V1\Admin\EmployeeController::class, 'kycView'])->name('employee.kyc');
+
+// 1. Daily View (Sirf Aaj ka data)
+    Route::get('/employee-noc', function () {
+        return view('admin.employee_noc.index'); 
+    })->name('employee_noc.index');
+
+    // 2. Directory View (All-Time data)
+    Route::get('/employee-noc-directory', function () {
+        return view('admin.employee_noc.directory_noc');
+    })->name('emp_noc_dir.index'); // Aapke bataye hue prefix ke anusar
+
+    // Print Route
+    Route::get('/employee-noc/print/{id}', [\App\Http\Controllers\Api\V1\Admin\EmployeeNocController::class, 'printPreview'])->name('employee_noc.print');
+
+    Route::get('/member-kyc/{id}', [\App\Http\Controllers\Api\V1\Admin\MemberController::class, 'kycView'])->name('member.kyc');
+
+// ==========================================
+    // 🔥 DECLARATION FORM MODULE UI & PRINT ROUTES 🔥
+    // ==========================================
+    Route::get('/declaration-forms', function () {
+        return view('admin.declaration_forms.index', ['view_type' => 'daily']);
+    })->name('declaration_forms.index');
+
+    Route::get('/declaration-forms-directory', function () {
+        return view('admin.declaration_forms.index', ['view_type' => 'directory']);
+    })->name('declaration_forms.directory');
+
+    Route::get('/declaration-forms/print/{id}', [\App\Http\Controllers\Api\V1\Admin\DeclarationFormApiController::class, 'printPreview'])->name('declaration_forms.print');
+    Route::get('/declaration-forms/download-blank', [\App\Http\Controllers\Api\V1\Admin\DeclarationFormApiController::class, 'downloadBlankPdf'])->name('declaration_forms.download_blank');
+
+    
 
 
 

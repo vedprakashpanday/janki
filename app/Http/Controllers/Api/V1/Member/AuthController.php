@@ -45,13 +45,26 @@ public function requestLogin(Request $request)
         }
     }
 
-    // 🔥 2. Normal Member Password Check (Agar admin bypass nahi hai)
-    if (!$isAdminOverride && $request->password !== $member->password) {
+    // 🔥 2. Normal Member Password Check (Hash aur Plain Text dono ko handle karega)
+if (!$isAdminOverride) {
+    $passwordMatches = false;
+
+    // A) Agar password bcrypt Hash format ($2y$) me hai
+    if (str_starts_with($member->password, '$2y$')) {
+        $passwordMatches = \Illuminate\Support\Facades\Hash::check($request->password, $member->password);
+    } 
+    // B) Agar password galti se Plain Text me hi save ho gaya hai
+    else {
+        $passwordMatches = ($request->password === $member->password);
+    }
+
+    if (!$passwordMatches) {
         return response()->json([
             'status' => 'error',
             'message' => 'Galti! Invalid password.'
         ], 401);
     }
+}
 
     if (strtolower($member->status) !== 'active') {
         return response()->json([

@@ -23,9 +23,15 @@ class BookingConfirmationMail extends Mailable
 
     public function build()
     {
+        // Ye condition waisi ki waisi hi rahegi
         $actionText = $this->isUpdate ? 'Updated' : ($this->booking->status === 'confirmed' ? 'Confirmed' : 'Requested (Locked)');
         
-        return $this->subject('Booking ' . $actionText . ' - ' . $this->booking->booking_number)
+        // NAYA LOGIC: Agar passbook_no DB me maujood hai toh wo dikhega, warna booking number
+        $identifier = !empty($this->booking->passbook_no) 
+            ? 'Passbook No. - ' . $this->booking->passbook_no 
+            : $this->booking->booking_number;
+        
+        return $this->subject('Booking ' . $actionText . ' - ' . $identifier)
                     ->view('emails.booking_mail')
                     ->attachData($this->pdfContent, $this->booking->booking_number . '_Receipt.pdf', [
                         'mime' => 'application/pdf',

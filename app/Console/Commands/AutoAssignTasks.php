@@ -101,9 +101,9 @@ class AutoAssignTasks extends Command
                     'due_datetime'       => now()->endOfDay(),
                     'status'             => 'Pending',
                     'provider_id'        => $setting->provider_id ?? null,
-'provider_percent'   => $setting->provider_percent ?? 50, 
-'allocation_mode'    => $setting->allocation_mode ?? 'mixed', // Naya
-'is_strict_my_data'  => $setting->is_strict_my_data ?? 0, // 🔥 NAYA ADD KIYA
+                    'provider_percent'   => $setting->provider_percent ?? 50, 
+                    'allocation_mode'    => $setting->allocation_mode ?? 'mixed', // Naya
+                    'is_strict_my_data'  => $setting->is_strict_my_data ?? 0, // 🔥 NAYA ADD KIYA   
                 ]);
 
                 // ==========================================

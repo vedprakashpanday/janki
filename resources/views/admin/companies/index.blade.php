@@ -201,6 +201,18 @@
                                     placeholder="GSTIN">
                             </div>
 
+                            <div class="col-md-12">
+    <div class="form-check form-switch p-3 border rounded bg-light d-flex align-items-center justify-content-between">
+        <div>
+            <label class="form-check-label fw-bold text-primary mb-0" for="c_is_head">
+                <i class="fas fa-crown text-warning me-1"></i> Head Operational Company (Pradhanmantri / Master HO)
+            </label>
+            <small class="text-muted d-block">Turn ON for the main operational company. Only Privileged Head Office employees of this company can access all companies.</small>
+        </div>
+        <input class="form-check-input ms-2" type="checkbox" id="c_is_head" name="is_head" value="1" style="transform: scale(1.4);">
+    </div>
+</div>
+
                             <div class="col-md-12" id="statusFieldContainer">
                                 <label class="small fw-bold">Status</label>
                                 <select class="form-select" id="c_status" name="status">
@@ -744,6 +756,7 @@
             $('#c_id').val('');
             $('#c_map_url').val('');
             $('#directorRows').empty();
+            $('#c_is_head').prop('checked', false);
             $('#logoPreviewBox').addClass('d-none');
             $('#remove_logo_flag').val('0');
 
@@ -782,6 +795,7 @@
                     $('#c_map_url').val('');
                     $('#c_gst_no').val(data.gst_no);
                     $('#c_status').val(data.status);
+                    $('#c_is_head').prop('checked', data.is_head == 1);
                     $('#c_cin_no').val(data.cin_no);
                     $('#c_iso_no').val(data.iso_no);
                     $('#c_trademark').val(data.trademark);

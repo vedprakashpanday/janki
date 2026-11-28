@@ -11,7 +11,8 @@ class PropertyRateApiController extends Controller
     public function index(Request $request)
     {
         $context = $this->getGlobalContext();
-        $query = PropertyRate::with(['company', 'branch', 'project','area.category.propertyType.phase']);
+        // 🔥 FIX: Area ki jagah direct propertyType, category aur subType ko eager load kiya
+        $query = PropertyRate::with(['company', 'branch', 'project', 'propertyType.phase', 'category', 'subType']);
 
         if (!$context->is_god) {
             $query->where('company_id', $context->company_id);
@@ -45,8 +46,9 @@ class PropertyRateApiController extends Controller
         $context = $this->getGlobalContext();
         
         $request->validate([
-            'property_area_id' => 'required|array',
-            'property_area_id.*' => 'integer',
+            // 🔥 FIX: Area hatakar Category ko primary identifier banaya
+            'property_category_id' => 'required|array',
+            'property_category_id.*' => 'integer',
             'rate_amount' => 'required|numeric|min:0',
             'start_date' => 'required|date',
             'end_date' => 'nullable|date|after_or_equal:start_date'
@@ -55,21 +57,22 @@ class PropertyRateApiController extends Controller
         $hasDirect = $context->is_god || in_array('p_rate_add_direct', $context->permissions);
         $status = $hasDirect ? 'active' : 'pending';
 
-        $areas = \App\Models\PropertyArea::whereIn('id', $request->property_area_id)->get();
+        $categories = \App\Models\PropertyCategory::with('propertyType')->whereIn('id', $request->property_category_id)->get();
         $insertedCount = 0;
 
-        foreach ($areas as $area) {
+        foreach ($categories as $category) {
             if (!$context->is_god) {
-                if ($area->company_id != $context->company_id) continue;
-                if (!$context->is_director && $context->branch_id && $area->branch_id != $context->branch_id) continue;
+                if ($category->company_id != $context->company_id) continue;
+                if (!$context->is_director && $context->branch_id && $category->branch_id != $context->branch_id) continue;
             }
 
-         PropertyRate::create([
-                'company_id' => $area->company_id,
-                'branch_id' => $area->branch_id,
-                'project_id' => $area->project_id, // 👈 Project ID added
-                'property_area_id' => $area->id,
-                'property_sub_type_id' => $request->property_sub_type_id,
+            PropertyRate::create([
+                'company_id' => $category->company_id,
+                'branch_id' => $category->branch_id,
+                'project_id' => $category->project_id, 
+                'property_type_id' => $category->property_type_id,
+                'property_category_id' => $category->id,
+                'property_sub_type_id' => $request->property_sub_type_id, // Villa ke case me aayega, Plot me null
                 'rate_amount' => $request->rate_amount,
                 'start_date' => $request->start_date,
                 'end_date' => $request->end_date,
@@ -79,9 +82,9 @@ class PropertyRateApiController extends Controller
             $insertedCount++;
         }
 
-        if ($insertedCount === 0) return response()->json(['success' => false, 'message' => 'Unauthorized Scope or Invalid Areas!'], 403);
+        if ($insertedCount === 0) return response()->json(['success' => false, 'message' => 'Unauthorized Scope or Invalid Categories!'], 403);
 
-        return response()->json(['success' => true, 'message' => $hasDirect ? "Rate saved for {$insertedCount} area(s)!" : 'Request submitted.']);
+        return response()->json(['success' => true, 'message' => $hasDirect ? "Rate saved for {$insertedCount} product(s)!" : 'Request submitted.']);
     }
 
    public function update(Request $request, $id)
@@ -94,26 +97,27 @@ class PropertyRateApiController extends Controller
         }
 
         $request->validate([
-            'property_area_id' => 'required|array', // Area edit handling
+            'property_category_id' => 'required|array', 
             'rate_amount' => 'required|numeric|min:0',
             'start_date' => 'required|date',
             'end_date' => 'nullable|date|after_or_equal:start_date',
-            'status' => 'sometimes|in:active,inactive,pending' // 👈 Status added
+            'status' => 'sometimes|in:active,inactive,pending' 
         ]);
         
-        $areaId = $request->property_area_id[0] ?? null;
-        $area = \App\Models\PropertyArea::find($areaId);
+        $catId = $request->property_category_id[0] ?? null;
+        $category = \App\Models\PropertyCategory::find($catId);
 
         $rate->update([
-            'company_id' => $area ? $area->company_id : $rate->company_id,
-            'branch_id' => $area ? $area->branch_id : $rate->branch_id,
-            'project_id' => $area ? $area->project_id : $rate->project_id, // 👈 Project updated
-            'property_area_id' => $area ? $area->id : $rate->property_area_id,
+            'company_id' => $category ? $category->company_id : $rate->company_id,
+            'branch_id' => $category ? $category->branch_id : $rate->branch_id,
+            'project_id' => $category ? $category->project_id : $rate->project_id, 
+            'property_type_id' => $category ? $category->property_type_id : $rate->property_type_id,
+            'property_category_id' => $category ? $category->id : $rate->property_category_id,
             'property_sub_type_id' => $request->property_sub_type_id, 
             'rate_amount' => $request->rate_amount,
             'start_date' => $request->start_date,
             'end_date' => $request->end_date,
-            'status' => $request->has('status') ? $request->status : $rate->status // 👈 Status updated
+            'status' => $request->has('status') ? $request->status : $rate->status
         ]);
 
         return response()->json(['success' => true, 'message' => 'Updated successfully.']);
@@ -124,7 +128,6 @@ class PropertyRateApiController extends Controller
     public function approve($id) { PropertyRate::findOrFail($id)->update(['status' => 'active']); return response()->json(['success' => true, 'message' => 'Approved!']); }
     public function reject($id) { PropertyRate::findOrFail($id)->update(['status' => 'inactive']); return response()->json(['success' => true, 'message' => 'Rejected!']); }
 
-    // 🟢 PRINT PREVIEW
     public function printPreview(Request $request)
     {
         if ($request->has('token')) {
@@ -134,9 +137,8 @@ class PropertyRateApiController extends Controller
         $context = $this->getGlobalContext();
         if (!$context) return abort(401, 'Unauthorized Access.');
 
-        $query = PropertyRate::with(['company', 'branch', 'project', 'area.category.propertyType.phase']);
+        $query = PropertyRate::with(['company', 'branch', 'project', 'propertyType.phase', 'category', 'subType']);
 
-       
         if (!$context->is_god) {
             $query->where('company_id', $context->company_id);
             if (!$context->is_director && $context->branch_id) $query->where('branch_id', $context->branch_id);
@@ -149,7 +151,6 @@ class PropertyRateApiController extends Controller
         return view('admin.property_rates.print', compact('propertyRates', 'company', 'branch'));
     }
 
-    // 🟢 EXPORT CSV
     public function exportExcel(Request $request)
     {
         if ($request->has('token')) {
@@ -159,7 +160,7 @@ class PropertyRateApiController extends Controller
         $context = $this->getGlobalContext();
         if (!$context) return abort(401, 'Unauthorized Access.');
 
-       $query = PropertyRate::with(['company', 'branch', 'project', 'area.category.propertyType.phase']);
+        $query = PropertyRate::with(['company', 'branch', 'project', 'propertyType.phase', 'category', 'subType']);
         if (!$context->is_god) {
             $query->where('company_id', $context->company_id);
             if (!$context->is_director && $context->branch_id) $query->where('branch_id', $context->branch_id);
@@ -172,7 +173,7 @@ class PropertyRateApiController extends Controller
 
         $callback = function() use($propertyRates) {
             $file = fopen('php://output', 'w');
-            fputcsv($file, ['ID', 'Rate Amount', 'Start Date', 'End Date', 'Area Name', 'Category', 'Type', 'Phase', 'Company', 'Branch', 'Status']);
+            fputcsv($file, ['ID', 'Rate Amount', 'Start Date', 'End Date', 'Product Type', 'Category', 'Sub Type', 'Phase', 'Company', 'Branch', 'Status']);
 
             foreach ($propertyRates as $row) {
                 fputcsv($file, [
@@ -180,10 +181,10 @@ class PropertyRateApiController extends Controller
                     $row->rate_amount,
                     $row->start_date,
                     $row->end_date ?? 'Ongoing',
-                    $row->area ? $row->area->area_name . ' ' . $row->area->measurement_unit : 'N/A',
-                    ($row->area && $row->area->category) ? $row->area->category->category_name : 'N/A',
-                    ($row->area && $row->area->category && $row->area->category->propertyType) ? $row->area->category->propertyType->type_name : 'N/A',
-                    ($row->area && $row->area->category && $row->area->category->propertyType && $row->area->category->propertyType->phase) ? $row->area->category->propertyType->phase->phase_name : 'N/A',
+                    $row->propertyType ? $row->propertyType->type_name : 'N/A',
+                    $row->category ? $row->category->category_name : 'N/A',
+                    $row->subType ? $row->subType->sub_type_name : 'N/A',
+                    ($row->propertyType && $row->propertyType->phase) ? $row->propertyType->phase->phase_name : 'N/A',
                     $row->company ? $row->company->company_name : 'N/A',
                     $row->branch ? $row->branch->branch_name : 'Head Office',
                     strtoupper($row->status)

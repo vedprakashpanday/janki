@@ -76,20 +76,24 @@ Route::prefix('v1')->group(function () {
             Route::get('/welcome-letter-entities', [\App\Http\Controllers\Api\V1\Admin\WelcomeLetterAdminController::class, 'getEntities']);
             Route::get('/welcome-letter-template', [\App\Http\Controllers\Api\V1\Admin\WelcomeLetterAdminController::class, 'getTemplate']);
             Route::post('/welcome-letter-template', [\App\Http\Controllers\Api\V1\Admin\WelcomeLetterAdminController::class, 'updateTemplate']);
+
         });
     });
 
-    Route::prefix('employee')->group(function () {
+   Route::prefix('employee')->group(function () {
         Route::post('/verify-id', [EmployeeAuthController::class, 'verifyId']);
+        Route::post('/verify-passkey', [EmployeeAuthController::class, 'verifyPasskey']); // 🔥 NAYA: Shared Primary Passkey Check
         Route::post('/bind-device', [EmployeeAuthController::class, 'bindDevice']);
         Route::post('/verify-otp', [EmployeeAuthController::class, 'verifyOtp']);
         Route::post('/resend-otp', [\App\Http\Controllers\Api\V1\Employee\AuthController::class, 'resendOtp']);
 
-        Route::middleware(['auth:sanctum'])->group(function () {
+       Route::middleware(['auth:sanctum'])->group(function () {
             Route::get('/auth/me', [EmployeeAuthController::class, 'me']);
             Route::post('/mark-attendance', [EmployeeAuthController::class, 'markAttendance']);
+            Route::post('/mark-on-duty', [EmployeeAuthController::class, 'markOnDuty']);
+            Route::post('/punch-out', [EmployeeAuthController::class, 'punchOut']); // 🔥 NAYA: Sirf Attendance Punch Out ke liye
             Route::get('/dashboard-data', [EmployeeAuthController::class, 'getDashboardData']);
-            Route::post('/logout', [EmployeeAuthController::class, 'logout']);
+            Route::post('/logout', [EmployeeAuthController::class, 'logout']);     // Sirf Sign Out & Auto-Logout ke liye
         });
     });
 
@@ -155,13 +159,12 @@ Route::prefix('v1')->group(function () {
             Route::post('/developer/columns', [TaskTrackingModuleController::class, 'getColumns']);
             Route::post('/developer/tracking-modules', [TaskTrackingModuleController::class, 'store']);
 
-            // Ye naya search route hai
-    Route::get('privileged-access/search', [\App\Http\Controllers\Api\V1\Admin\PrivilegedAccessController::class, 'searchUsers']);
-
-            // routes/api.php
-Route::get('privileged-access', [\App\Http\Controllers\Api\V1\Admin\PrivilegedAccessController::class, 'index']);
-Route::post('privileged-access', [\App\Http\Controllers\Api\V1\Admin\PrivilegedAccessController::class, 'store']);
-Route::delete('privileged-access/{id}', [\App\Http\Controllers\Api\V1\Admin\PrivilegedAccessController::class, 'destroy']);
+            Route::get('privileged-access/search', [\App\Http\Controllers\Api\V1\Admin\PrivilegedAccessController::class, 'searchUsers']);
+            Route::get('privileged-access/modules', [\App\Http\Controllers\Api\V1\Admin\PrivilegedAccessController::class, 'getModules']); // 🔥 NAYA
+            Route::get('privileged-access', [\App\Http\Controllers\Api\V1\Admin\PrivilegedAccessController::class, 'index']);
+            Route::post('privileged-access', [\App\Http\Controllers\Api\V1\Admin\PrivilegedAccessController::class, 'store']);
+            Route::put('privileged-access/{id}', [\App\Http\Controllers\Api\V1\Admin\PrivilegedAccessController::class, 'update']); // 🔥 NAYA
+            Route::delete('privileged-access/{id}', [\App\Http\Controllers\Api\V1\Admin\PrivilegedAccessController::class, 'destroy']);
         });
 
 
@@ -219,6 +222,9 @@ Route::post('employees/bulk-delete-permanent', [\App\Http\Controllers\Api\V1\Adm
 
     Route::post('role-manager/grade-matrix/load', [\App\Http\Controllers\Api\V1\Admin\RolePermissionController::class, 'loadGradeMatrix']);
 Route::post('role-manager/grade-matrix/save', [\App\Http\Controllers\Api\V1\Admin\RolePermissionController::class, 'saveGradeMatrix']);
+// 🔥 DESIGNATION-BASED ACCESS CONTROL (DBAC) ROUTES
+Route::post('role-manager/designation-matrix/load', [\App\Http\Controllers\Api\V1\Admin\RolePermissionController::class, 'loadDesignationMatrix']);
+Route::post('role-manager/designation-matrix/save', [\App\Http\Controllers\Api\V1\Admin\RolePermissionController::class, 'saveDesignationMatrix']);
 
     // 🔥 ROLE MANAGER - EXCEPTION MATRIX ROUTES
     Route::post('role-manager/matrix/load', [\App\Http\Controllers\Api\V1\Admin\RolePermissionController::class, 'loadExceptionMatrix']);
@@ -239,6 +245,12 @@ Route::post('role-manager/grade-matrix/save', [\App\Http\Controllers\Api\V1\Admi
         Route::post('/smart-unbind-device', [AccessControlController::class, 'processSmartUnbind']);
         Route::post('/update-shift-timings', [AccessControlController::class, 'updateShiftTimings']);
         Route::post('/update-company-shift-timings', [AccessControlController::class, 'updateCompanyShiftTimings']);
+
+        // 🔥 NAYE ZERO-TRUST ROUTES 🔥
+        Route::post('/toggle-primary-device-type', [AccessControlController::class, 'togglePrimaryDeviceType']);
+        Route::post('/swap-device-role', [AccessControlController::class, 'swapDeviceRole']);
+        Route::post('/regenerate-passkey', [AccessControlController::class, 'regeneratePasskey']);
+        Route::post('/panel-access/bulk-delete', [AccessControlController::class, 'bulkDelete']);
 
         // Telecaller Access & Bulk Actions
         Route::get('telecaller-access', [TelecallerAccessController::class, 'index']);
@@ -278,12 +290,14 @@ Route::post('role-manager/grade-matrix/save', [\App\Http\Controllers\Api\V1\Admi
         Route::post('employees/next-id', [EmployeeController::class, 'getNextSmartId']);
         Route::get('employees-pending', [EmployeeController::class, 'getPendingRequests']);
         Route::post('employees/{id}/status', [EmployeeController::class, 'updateStatus']);
+        // Naya Report Route
+Route::post('employees/report-data', [EmployeeController::class, 'getReportData']);
         Route::apiResource('employees', EmployeeController::class);
 
         // ✅ SAHI TARIQA (api.php mein):
 
 // ✅ 1. CUSTOM ROUTES HAMESHA UPAR RAHENGE
-Route::get('/customers/generate-id', [\App\Http\Controllers\Api\V1\Admin\CustomerController::class, 'generateCredentials']);
+Route::get('/customers/generate-credentials', [\App\Http\Controllers\Api\V1\Admin\CustomerController::class, 'generateCredentials']);
 Route::get('/customers/search-old', [\App\Http\Controllers\Api\V1\Admin\CustomerController::class, 'searchOldCustomer']);
 Route::post('/customers/bulk-delete', [\App\Http\Controllers\Api\V1\Admin\CustomerController::class, 'bulkDelete']);
 Route::get('/customers/directory', [\App\Http\Controllers\Api\V1\Admin\CustomerController::class, 'directory']);
@@ -310,14 +324,17 @@ Route::put('/customers/{id}', [CustomerController::class, 'update']);
 Route::delete('/customers/{id}', [CustomerController::class, 'destroy']);
 Route::post('/customers/{id}/restore', [CustomerController::class, 'restore']);
 Route::post('/customers/{id}/status', [CustomerController::class, 'updateStatus']);
+Route::post('/customers/check-aadhar', [\App\Http\Controllers\Api\V1\Admin\CustomerController::class, 'checkAadhar']);
 
         Route::apiResource('customers', CustomerController::class);
          Route::get('members/next-id', [\App\Http\Controllers\Api\V1\Admin\MemberController::class, 'getNextId']);
          Route::post('members/bulk-delete', [\App\Http\Controllers\Api\V1\Admin\MemberController::class, 'bulkDelete']);
+         Route::post('members/bulk-delete-permanent', [\App\Http\Controllers\Api\V1\Admin\MemberController::class, 'bulkDeletePermanent']);
+         Route::post('members/{id}/restore', [\App\Http\Controllers\Api\V1\Admin\MemberController::class, 'restore']);
 
          // routes/api.php में जोड़ें
 Route::get('/members/search-dynamic', [\App\Http\Controllers\Api\V1\Admin\MemberController::class, 'searchDynamic']);
-
+Route::get('/members/check-aadhar', [MemberController::class, 'checkAadhar']);
          Route::post('members/{id}/approve', [\App\Http\Controllers\Api\V1\Admin\MemberController::class, 'approve']);
 Route::post('members/{id}/reject', [\App\Http\Controllers\Api\V1\Admin\MemberController::class, 'reject']);
 
@@ -335,31 +352,41 @@ Route::get('/members/search-departments', [\App\Http\Controllers\Api\V1\Admin\Me
 Route::get('/members/search-sponsor', [\App\Http\Controllers\Api\V1\Admin\MemberController::class, 'searchSponsorDynamic']);
 
    // Auto-fill Search Routes
-   Route::get('agents-list', [\App\Http\Controllers\Api\V1\Admin\AgentController::class, 'getActiveAgents']);
-Route::get('/search-company', [App\Http\Controllers\Api\V1\Admin\LandownerController::class, 'searchCompany']);
-Route::get('/search-branch', [App\Http\Controllers\Api\V1\Admin\LandownerController::class, 'searchBranch']);
-Route::get('/search-phase', [App\Http\Controllers\Api\V1\Admin\LandownerController::class, 'searchPhase']);
-Route::get('/search-landowners-list', [App\Http\Controllers\Api\V1\Admin\LandownerController::class, 'searchLandownersList']);
+Route::post('landowners/check-aadhar', [\App\Http\Controllers\Api\V1\Admin\LandownerController::class, 'checkAadhar']);
+Route::get('landowners/dropdown/companies', [\App\Http\Controllers\Api\V1\Admin\LandownerController::class, 'getCompanies']);
+Route::get('landowners/dropdown/branches', [\App\Http\Controllers\Api\V1\Admin\LandownerController::class, 'getBranches']);
+Route::get('landowners/dropdown/phases', [\App\Http\Controllers\Api\V1\Admin\LandownerController::class, 'getPhases']);
+Route::get('landowners/dropdown/agents', [\App\Http\Controllers\Api\V1\Admin\LandownerController::class, 'getAgents']);
 
 
 
           Route::apiResource('members', MemberController::class);
         Route::apiResource('member-designations', MemberDesignationController::class);
        // Action Modifiers & Bulk Utilities for Agents
-Route::post('agents/bulk-delete', [\App\Http\Controllers\Api\V1\Admin\AgentController::class, 'bulkDelete']);
-Route::post('agents/{id}/approve', [\App\Http\Controllers\Api\V1\Admin\AgentController::class, 'approve']);
-Route::post('agents/{id}/reject', [\App\Http\Controllers\Api\V1\Admin\AgentController::class, 'reject']);
-Route::get('/agents/search-dynamic', [\App\Http\Controllers\Api\V1\Admin\AgentController::class, 'searchDynamic']);
+        Route::post('agents/bulk-delete', [\App\Http\Controllers\Api\V1\Admin\AgentController::class, 'bulkDelete']);
+        Route::post('agents/{id}/approve', [\App\Http\Controllers\Api\V1\Admin\AgentController::class, 'approve']);
+        Route::post('agents/{id}/reject', [\App\Http\Controllers\Api\V1\Admin\AgentController::class, 'reject']);
+        Route::get('/agents/search-dynamic', [\App\Http\Controllers\Api\V1\Admin\AgentController::class, 'searchDynamic']);
+      
+        Route::post('agents/check-aadhar', [AgentController::class, 'checkAadhar']);
+        Route::get('agents/next-id', [AgentController::class, 'getNextId']);
+        Route::get('agents/phases-by-branch', [AgentController::class, 'getPhasesByBranch']);
+        Route::post('agents/bulk-delete-permanent', [AgentController::class, 'bulkDeletePermanent']);
+        Route::post('agents/{id}/restore', [AgentController::class, 'restore']);
 
-// Base API Resource (Ye line aapke paas pehle se hai, iske upar upar wale routes dalne hain)
-Route::apiResource('agents', AgentController::class);
-        Route::apiResource('landowners', LandownerController::class);
+        Route::apiResource('agents', AgentController::class);
+
+
+        Route::apiResource('landowners', \App\Http\Controllers\Api\V1\Admin\LandownerController::class);
        // 🔥 Vendors / Landowners Custom Actions 🔥
 Route::post('vendors/bulk-delete', [\App\Http\Controllers\Api\V1\Admin\VendorController::class, 'bulkDelete']);
 Route::post('vendors/{id}/approve', [\App\Http\Controllers\Api\V1\Admin\VendorController::class, 'approve']);
 Route::post('vendors/{id}/reject', [\App\Http\Controllers\Api\V1\Admin\VendorController::class, 'reject']);
+// 1. CUSTOM ROUTES KO HAMESHA RESOURCE ROUTES SE UPAR RAKHEIN:
+Route::post('vendors/check-aadhar', [\App\Http\Controllers\Api\V1\Admin\VendorController::class, 'checkAadhar']);
+Route::get('vendors/next-id', [\App\Http\Controllers\Api\V1\Admin\VendorController::class, 'getNextVendorId']);
 
-// Base Resource hamesha custom routes ke neeche rahega
+// 2. ISKE BAAD NORMAL RESOURCE ROUTES RAKHEIN:
 Route::apiResource('vendors', \App\Http\Controllers\Api\V1\Admin\VendorController::class);
 
         // --- Finance & Vouchers ---
@@ -374,6 +401,8 @@ Route::post('/ledgers/{id}/status', [LedgerController::class, 'updateStatus']);
         // =======================================================
         
         // 1. Dynamic 3-Letter Search APIs
+        Route::get('/debit_vouchers/get-loan-stats', [DebitVoucherApiController::class, 'getEmployeeLoanStats']);
+        Route::get('/debit_vouchers/get-child-ledgers', [DebitVoucherApiController::class, 'getChildLedgers']);
         Route::get('/debit_vouchers/get-khesra', [\App\Http\Controllers\Api\V1\Admin\DebitVoucherApiController::class, 'getLandownerKhesra']);
         Route::get('/debit_vouchers/search-companies', [DebitVoucherApiController::class, 'searchCompanies']);
         Route::get('/debit_vouchers/search-branches', [DebitVoucherApiController::class, 'searchBranches']);
@@ -454,6 +483,8 @@ Route::prefix('letterheads')->group(function () {
     
     // 🔥 NAYA: Send to Notice Board Route
     Route::post('/send', [\App\Http\Controllers\Api\V1\Admin\LetterheadController::class, 'sendToNoticeBoard']);
+    // Send Letterhead via Email
+    Route::post('/send-email', [\App\Http\Controllers\Api\V1\Admin\LetterheadController::class, 'sendEmail']);
 });
 
 Route::apiResource('letterheads', \App\Http\Controllers\Api\V1\Admin\LetterheadController::class);
@@ -527,7 +558,9 @@ Route::get('travel-allowances/{id}', [\App\Http\Controllers\Api\V1\Admin\TravelA
     Route::post('filters/designations', [\App\Http\Controllers\Api\V1\Admin\LeaveApplicationApiController::class, 'getFilterDesignations']);
     Route::post('filters/employees', [\App\Http\Controllers\Api\V1\Admin\LeaveApplicationApiController::class, 'getFilterEmployees']);
 
-
+// 🔥 Short Leave Toggle Routes
+Route::get('short-leave-status', [\App\Http\Controllers\Api\V1\Admin\LeaveApplicationApiController::class, 'getShortLeaveStatus']);
+Route::post('toggle-short-leave', [\App\Http\Controllers\Api\V1\Admin\LeaveApplicationApiController::class, 'toggleShortLeaveStatus']);
         Route::get('leave-applications/dropdown/users', [\App\Http\Controllers\Api\V1\Admin\LeaveApplicationApiController::class, 'getUsersByDesignation']);
        
         Route::post('leave-applications/{id}/approve', [\App\Http\Controllers\Api\V1\Admin\LeaveApplicationApiController::class, 'approve']);
@@ -574,14 +607,26 @@ Route::delete('attendance-time-windows/{id}', [\App\Http\Controllers\Api\V1\Admi
 // Telecaller Calling Panel APIs
         Route::get('/telecalling/allocations', [\App\Http\Controllers\Api\V1\Employee\TelecallingController::class, 'getAllocations']);
         Route::post('/telecalling/allocations/{id}/feedback', [\App\Http\Controllers\Api\V1\Employee\TelecallingController::class, 'updateFeedback']);
-// 🔥 NAYA: Print Route 🔥
-        Route::get('/telecalling/allocations/print', [\App\Http\Controllers\Api\V1\Employee\TelecallingController::class, 'printReport']);
+// ==========================================
+// 4. PRINT REPORT FUNCTION
+// ==========================================
+Route::get('/telecalling/allocations/print', [\App\Http\Controllers\Api\V1\Employee\TelecallingController::class, 'printReport']);
+// 🔥 YAHAN APNA NAYA SECURITY BREACH ROUTE DALEIN 🔥
+Route::post('/telecalling/report-breach', [\App\Http\Controllers\Api\V1\Employee\TelecallingController::class, 'reportSecurityBreach']);
 
+// ⬇️ YAHAN YE DO LINES ADD KARO ⬇️
+Route::get('/telecalling/allocated-telecallers', [\App\Http\Controllers\Api\V1\Employee\TelecallingController::class, 'getAllocatedTelecallersList']);
+        Route::post('/telecalling/reassign-stats', [\App\Http\Controllers\Api\V1\Employee\TelecallingController::class, 'getReassignmentStats']);
+        Route::post('/telecalling/reset-reassign-data', [\App\Http\Controllers\Api\V1\Employee\TelecallingController::class, 'resetReassignData']);
+        
+        // ⬇️ YEH NAYI LINE ADD KAREIN ⬇️
+        Route::post('/telecalling/reassign-date-stats', [\App\Http\Controllers\Api\V1\Employee\TelecallingController::class, 'getReassignDateStats']);
 
         // API Routes for Time Window
 Route::get('attendance-time-windows/dropdown', [\App\Http\Controllers\Api\V1\Admin\AttendanceTimeWindowController::class, 'getDropdownData']);
 Route::post('attendance-time-windows/store', [\App\Http\Controllers\Api\V1\Admin\AttendanceTimeWindowController::class, 'store']);
-
+// Route API ke andar
+Route::get('/bank-details/ceo-banks', [\App\Http\Controllers\Api\V1\Admin\BankDetailController::class, 'getCeoBanks']);
 Route::get('/bank-details/daily', [BankDetailController::class, 'getDailyData']);
     Route::get('/bank-details/directory', [BankDetailController::class, 'getDirectoryData']);
     Route::post('/bank-details/{id}/status', [BankDetailController::class, 'updateStatus']);
@@ -933,6 +978,7 @@ Route::prefix('stocks/masters')->group(function () {
 // 🔥 BOOKING & COMMISSION MODULE API ROUTES 🔥
 // =======================================================
 Route::prefix('bookings')->group(function () {
+    Route::post('/{id}/status', [\App\Http\Controllers\Api\V1\Admin\BookingApiController::class, 'updateStatus']);
     Route::get('/check-declaration/{id}', [\App\Http\Controllers\Api\V1\Admin\BookingApiController::class, 'checkCustomerDeclaration']);
     Route::get('/cadre-limits/{customerId}', [\App\Http\Controllers\Api\V1\Admin\BookingApiController::class, 'getCadreLimits']);
     Route::get('/cadre-designations', [\App\Http\Controllers\Api\V1\Admin\BookingApiController::class, 'getCadreDesignations']);
@@ -958,23 +1004,37 @@ Route::get('/bookings', [\App\Http\Controllers\Api\V1\Admin\BookingApiController
 Route::post('/bookings/{id}/cancel', [\App\Http\Controllers\Api\V1\Admin\BookingApiController::class, 'cancelBooking']);
 // Jo edit aur update wale routes the wo group ke bahar hain (Upar wala group unse pehle hona zaroori hai)
 Route::get('/bookings/{id}/edit-data', [\App\Http\Controllers\Api\V1\Admin\BookingApiController::class, 'editData']);
+
+// Isko hamesha dynamic route se UPAR rakhein:
+Route::post('bookings/bulk-delete', [\App\Http\Controllers\Api\V1\Admin\BookingApiController::class, 'bulkDelete']);
+
+
+
 Route::put('/bookings/{id}', [\App\Http\Controllers\Api\V1\Admin\BookingApiController::class, 'updateBooking']);
 
 Route::prefix('payments')->group(function () {
+    // 🔥 FIX: '/payments' hata kar sirf '/check-unique' karein 🔥
+    Route::get('/check-unique', [\App\Http\Controllers\Api\V1\Admin\PaymentApiController::class, 'checkUniqueField']);
+    Route::get('/active-global-offers', [\App\Http\Controllers\Api\V1\Admin\PaymentApiController::class, 'getActiveGlobalOffers']);
     Route::get('/', [\App\Http\Controllers\Api\V1\Admin\PaymentApiController::class, 'index']);
     Route::get('/pending-customers', [\App\Http\Controllers\Api\V1\Admin\PaymentApiController::class, 'getPendingCustomers']);
-    // 🔥 NAYE ROUTES: Signatory & Cash OTP 🔥
     Route::get('/get-signatory', [\App\Http\Controllers\Api\V1\Admin\PaymentApiController::class, 'getSignatoryForEmployee']);
     Route::post('/send-cash-otp', [\App\Http\Controllers\Api\V1\Admin\PaymentApiController::class, 'sendCashOtp']);
     Route::post('/verify-cash-otp', [\App\Http\Controllers\Api\V1\Admin\PaymentApiController::class, 'verifyCashOtp']);
-    
-    // 🔥 YAHAN YE NAYI LINE ADD KAREIN 🔥
-    Route::get('/form-dependencies', [\App\Http\Controllers\Api\V1\Admin\PaymentApiController::class, 'getFormDependencies']); 
-    
+    Route::get('/form-dependencies', [\App\Http\Controllers\Api\V1\Admin\PaymentApiController::class, 'getFormDependencies']);
+    Route::post('/bulk-delete', [\App\Http\Controllers\Api\V1\Admin\PaymentApiController::class, 'bulkDelete']);
     Route::get('/booking-details/{booking_id}', [\App\Http\Controllers\Api\V1\Admin\PaymentApiController::class, 'getBookingDetails']);
     Route::post('/store', [\App\Http\Controllers\Api\V1\Admin\PaymentApiController::class, 'store']);
     Route::get('/passbook-data/{passbook_no}', [\App\Http\Controllers\Api\V1\Admin\PaymentApiController::class, 'getPassbookData']);
     Route::post('/cancel/{id}', [\App\Http\Controllers\Api\V1\Admin\PaymentApiController::class, 'cancelReceipt']);
+    Route::post('/restore/{id}', [\App\Http\Controllers\Api\V1\Admin\PaymentApiController::class, 'restore']);
+    Route::put('/update/{id}', [\App\Http\Controllers\Api\V1\Admin\PaymentApiController::class, 'updateReceipt']);
+    Route::post('/approve/{id}', [\App\Http\Controllers\Api\V1\Admin\PaymentApiController::class, 'approve']);
+    Route::post('/reject/{id}', [\App\Http\Controllers\Api\V1\Admin\PaymentApiController::class, 'reject']);
+    Route::post('/bulk-force-delete', [\App\Http\Controllers\Api\V1\Admin\PaymentApiController::class, 'bulkForceDelete']);  
+
+    // 🔥 Wildcard {id} hamesha sabse neeche + whereNumber 🔥
+    Route::get('/{id}', [\App\Http\Controllers\Api\V1\Admin\PaymentApiController::class, 'show'])->whereNumber('id');
 });
 
 
@@ -1006,6 +1066,82 @@ Route::post('/attendance-time-windows/cancel-early-off', [App\Http\Controllers\A
 // Employee Route (Inside Employee Middleware)
 Route::get('/employee/check-early-off-status', [App\Http\Controllers\Api\V1\Employee\AuthController::class, 'checkEarlyOffStatus']);
 Route::post('filters/leave-report', [\App\Http\Controllers\Api\V1\Admin\LeaveApplicationApiController::class, 'generateReport']);
+
+// =======================================================
+        // 🔥 CUSTOMER CALLING PORTAL APIs (Shared for Admin/Employee) 🔥
+        // =======================================================
+        Route::prefix('calling-portal')->group(function () {
+            // Naye Filter aur Queue wale routes
+            Route::get('/filter-dependencies', [\App\Http\Controllers\Api\V1\Employee\CustomerCallingController::class, 'getFilterDependencies']);
+            Route::get('/assigned-queue', [\App\Http\Controllers\Api\V1\Employee\CustomerCallingController::class, 'getAssignedQueue']);
+           
+            
+            // Call save karne wala route (jo pehle banaya tha)
+            Route::post('/submit-log', [\App\Http\Controllers\Api\V1\Employee\CustomerCallingController::class, 'submitCallLog']);
+        });
+
+
+        Route::get('/calling-portal/supervisor-dashboard', [\App\Http\Controllers\Api\V1\Employee\CustomerCallingController::class, 'getSupervisorDashboard']);
+
+
+// Aadhaar Check & Autofill Route
+Route::post('v1/employees/check-aadhar', [EmployeeController::class, 'checkAadhar']);
+        Route::post('/employees/check-aadhar', [EmployeeController::class, 'checkAadhar']);
+
+        Route::get('/members/check-aadhar', [MemberController::class, 'checkAadhar']);
+
+Route::get('garbage-settings', [\App\Http\Controllers\Api\V1\Admin\GarbageSettingController::class, 'index']);
+    Route::post('garbage-settings/update', [\App\Http\Controllers\Api\V1\Admin\GarbageSettingController::class, 'update']);
+
+Route::get('/master-map-print', [\App\Http\Controllers\Api\V1\Admin\PropertyUnitApiController::class, 'masterMapPrint'])->name('master.map.print');
+
+// Employee NOC Routes (API)
+Route::get('/employee-nocs-get-employees', [\App\Http\Controllers\Api\V1\Admin\EmployeeNocController::class, 'getEmployeesByFilter']);
+
+Route::post('/employee-nocs/bulk-delete', [\App\Http\Controllers\Api\V1\Admin\EmployeeNocController::class, 'bulkDelete']); // Agar bulk delete feature chahiye
+Route::post('/employee-nocs/{id}/status', [\App\Http\Controllers\Api\V1\Admin\EmployeeNocController::class, 'updateStatus']);
+Route::apiResource('employee-nocs', \App\Http\Controllers\Api\V1\Admin\EmployeeNocController::class);
+
+
+            // =======================================================
+        // 🔥 DECLARATION FORM MODULE API ROUTES 🔥
+        // =======================================================
+        Route::prefix('declaration-forms')->group(function () {
+            Route::get('/directory', [\App\Http\Controllers\Api\V1\Admin\DeclarationFormApiController::class, 'directory']);
+            Route::get('/customers', [\App\Http\Controllers\Api\V1\Admin\DeclarationFormApiController::class, 'getCustomers']);
+            Route::get('/customer-passbook/{customerId}', [\App\Http\Controllers\Api\V1\Admin\DeclarationFormApiController::class, 'getCustomerPassbook']);
+            Route::get('/managing-directors', [\App\Http\Controllers\Api\V1\Admin\DeclarationFormApiController::class, 'getManagingDirectors']);
+            Route::post('/bulk-delete', [\App\Http\Controllers\Api\V1\Admin\DeclarationFormApiController::class, 'bulkDelete']);
+            Route::post('/force-bulk-delete', [\App\Http\Controllers\Api\V1\Admin\DeclarationFormApiController::class, 'forceBulkDelete']);
+            Route::post('/{id}/approve', [\App\Http\Controllers\Api\V1\Admin\DeclarationFormApiController::class, 'approve']);
+            Route::post('/{id}/reject', [\App\Http\Controllers\Api\V1\Admin\DeclarationFormApiController::class, 'reject']);
+        });
+        Route::apiResource('declaration-forms', \App\Http\Controllers\Api\V1\Admin\DeclarationFormApiController::class);
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+        
+
+
+
+
+
 
 
 
@@ -1206,6 +1342,9 @@ Route::get('/cleanup-bad-allocations', function() {
         return response()->json(['status' => 'Error', 'message' => $e->getMessage()]);
     }
 });
+
+
+
 
 Route::get('/telecalling/today-stats', [App\Http\Controllers\Api\V1\Employee\TelecallingController::class, 'getTodayStats']);
 

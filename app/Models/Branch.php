@@ -9,15 +9,19 @@ class Branch extends Model
 {
     use HasFactory,Notifiable;
 
-    protected $fillable = [
-        'company_id',        // Ye naya field allow kiya
-        'branch_id', 
-        'branch_name', 
-        'branch_state',      
-        'branch_district',   
-        'opening_date',      
-        'branch_location', 
-        'branch_map', 
+   protected $fillable = [
+        'company_id',
+        'branch_id',
+        'branch_code',
+        'branch_name',
+        'branch_state',
+        'branch_district',
+        'opening_date',
+        'branch_location',
+        'branch_map',
+        'map_url',
+        'latitude',
+        'longitude',
         'branch_status'
     ];
 

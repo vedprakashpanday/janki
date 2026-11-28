@@ -24,8 +24,8 @@
                         <th width="5%"><input type="checkbox" id="selectAll"></th>
                         <th>Area Details</th>
                         <th>Company & Project</th>
-                            <th>Category</th>
-                        <th>Type & Phase</th>
+                            {{-- <th>Category</th>
+                        <th>Type & Phase</th> --}}
                         <th>Status</th>
                         <th width="15%">Actions</th>
                     </tr>
@@ -84,7 +84,7 @@
                             <select class="form-control select2-modal" id="project_id" name="project_id[]" multiple="multiple" style="width:100%;"></select>
                         </div>
 
-                    <div class="mb-3">
+                    {{-- <div class="mb-3">
                         <div class="d-flex justify-content-between align-items-center mb-1">
                             <label class="form-label mb-0">Select Phase</label>
                             <div><button type="button" class="btn btn-sm btn-outline-primary py-0" onclick="selectAll('#phase_id')">Select All</button> <button type="button" class="btn btn-sm btn-outline-danger py-0" onclick="clearAll('#phase_id')">Clear All</button></div>
@@ -106,7 +106,7 @@
                             <div><button type="button" class="btn btn-sm btn-outline-primary py-0" onclick="selectAll('#property_category_id')">Select All</button> <button type="button" class="btn btn-sm btn-outline-danger py-0" onclick="clearAll('#property_category_id')">Clear All</button></div>
                         </div>
                         <select class="form-control select2-modal" id="property_category_id" name="property_category_id[]" multiple="multiple" required style="width:100%;"></select>
-                    </div>
+                    </div> --}}
 
                     <div class="row">
     <div class="col-3 mb-3">
@@ -175,15 +175,15 @@
     } 
 },
 
-                { data: 'category.category_name', defaultContent: 'N/A' },
-                { 
-                    data: 'category',
-                    render: function(data, type, row) {
-                        let typeName = data && data.property_type ? data.property_type.type_name : 'N/A';
-                        let phaseName = data && data.property_type && data.property_type.phase ? data.property_type.phase.phase_name : 'N/A';
-                        return `${typeName} <br><small class="text-muted"><i class="fas fa-building"></i> ${phaseName}</small>`;
-                    }
-                },
+                // { data: 'category.category_name', defaultContent: 'N/A' },
+                // { 
+                //     data: 'category',
+                //     render: function(data, type, row) {
+                //         let typeName = data && data.property_type ? data.property_type.type_name : 'N/A';
+                //         let phaseName = data && data.property_type && data.property_type.phase ? data.property_type.phase.phase_name : 'N/A';
+                //         return `${typeName} <br><small class="text-muted"><i class="fas fa-building"></i> ${phaseName}</small>`;
+                //     }
+                // },
                 { data: 'status', render: data => `<span class="badge ${data === 'active' ? 'bg-success' : (data === 'pending' ? 'bg-warning' : 'bg-danger')}">${data.toUpperCase()}</span>` },
                 {
                     data: null, orderable: false,

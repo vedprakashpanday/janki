@@ -12,30 +12,122 @@ use App\Services\MediaConverterService;
 use Carbon\Carbon;
 use App\Models\Attendance;
 use App\Models\LeaveApplication;
+use App\Models\EmployeeSessionLog;
 
 class AuthController extends Controller
 {
 
+// =========================================================================
+    // HELPER 1: Secondary Device Time Window Checker (Strict IST + Indefinite)
+    // =========================================================================
+    private function isSecondaryWindowActive($login): bool
+    {
+        if (!$login || $login->s_status !== 'allow') {
+            return false;
+        }
+
+        $nowIST      = Carbon::now('Asia/Kolkata');
+        $currentDate = $nowIST->format('Y-m-d');
+        $currentTime = $nowIST->format('H:i:s');
+
+        if (!empty($login->s_date_from) && $currentDate < $login->s_date_from) {
+            return false;
+        }
+
+        if (!empty($login->s_date_to) && $currentDate > $login->s_date_to) {
+            return false;
+        }
+
+        if (!empty($login->s_time_from) && !empty($login->s_time_to)) {
+            if ($login->s_time_from < $login->s_time_to) {
+                return ($currentTime >= $login->s_time_from && $currentTime <= $login->s_time_to);
+            }
+            return ($currentTime >= $login->s_time_from || $currentTime <= $login->s_time_to);
+        } elseif (!empty($login->s_time_from) && empty($login->s_time_to)) {
+            if (!empty($login->s_date_from) && $currentDate === $login->s_date_from) {
+                return ($currentTime >= $login->s_time_from);
+            }
+            return true;
+        }
+
+        return true;
+    }
+
+    // =========================================================================
+    // HELPER 2: Personal Device Shift Check (Strict IST: p_time_from to p_time_to)
+    // =========================================================================
+    private function isWithinPersonalShift($login): bool
+    {
+        if (!$login || empty($login->p_time_from) || empty($login->p_time_to)) {
+            return true;
+        }
+
+        $currentTime = Carbon::now('Asia/Kolkata')->format('H:i:s');
+
+        if ($login->p_time_from < $login->p_time_to) {
+            return ($currentTime >= $login->p_time_from && $currentTime <= $login->p_time_to);
+        }
+
+        return ($currentTime >= $login->p_time_from || $currentTime <= $login->p_time_to);
+    }
+
+    // =========================================================================
+    // HELPER 3: Session Event Logger (Login / Manual Logout / Auto Logout)
+    // =========================================================================
+    private function logSessionEvent(
+        Request $request,
+        string $userId,
+        string $panelId,
+        string $eventType,
+        ?string $deviceToken = null,
+        ?string $deviceRole = null,
+        ?string $lat = null,
+        ?string $lng = null
+    ): void {
+        EmployeeSessionLog::create([
+            'user_id'      => $userId,
+            'panel_id'     => $panelId,
+            'event_type'   => $eventType,
+            'device_token' => $deviceToken,
+            'device_role'  => $deviceRole,
+            'latitude'     => $lat,
+            'longitude'    => $lng,
+            'ip_address'   => $request->ip(),
+            'user_agent'   => substr((string) $request->userAgent(), 0, 500),
+            'event_date'   => now()->format('Y-m-d'),
+            'event_time'   => now()->format('H:i:s'),
+        ]);
+    }
+
+    // =========================================================================
+    // STEP 1 OF LOGIN: VERIFY PANEL ID
+    // =========================================================================
     public function verifyId(Request $request)
     {
         $request->validate([
-            'panel_id' => 'required|string',
+            'panel_id'     => 'required|string',
             'device_token' => 'required|string',
-            'latitude' => 'nullable|string',
-            'longitude' => 'nullable|string',
+            'latitude'     => 'nullable|string',
+            'longitude'    => 'nullable|string',
         ]);
 
         $login = EmployeeLogin::with('employee')->where('panel_id', $request->panel_id)->first();
 
-        if (!$login) return response()->json(['status' => 'error', 'message' => 'Invalid Panel ID!'], 404);
-        if (!$login->employee || $login->employee->emp_status !== 'active') {
+        if (!$login) {
+            return response()->json(['status' => 'error', 'message' => 'Invalid Panel ID!'], 404);
+        }
+      $activeEmployee = $this->resolveActiveEmployee($login);
+        if (!$activeEmployee || $activeEmployee->emp_status !== 'active') {
             return response()->json(['status' => 'error', 'message' => 'Access Denied! Account is inactive.'], 403);
         }
-        if ($login->p_status !== 'allow') return response()->json(['status' => 'error', 'message' => 'Access blocked by Admin.'], 403);
+        if ($login->p_status !== 'allow') {
+            return response()->json(['status' => 'error', 'message' => 'Access blocked by Admin.'], 403);
+        }
 
         $baseToken = $request->device_token;
         $empId = $login->user_id;
 
+        // 1. Blocked Device Check
         $blockedDevices = $login->blocked_devices ?? [];
         foreach ($blockedDevices as $bToken) {
             if (str_ends_with($bToken, '_' . $baseToken)) {
@@ -43,31 +135,62 @@ class AuthController extends Controller
             }
         }
 
+        // 2. First-Time Primary Device Binding
         if (empty($login->primary_device)) {
-            return response()->json(['status' => 'require_password', 'message' => 'First time login. Enter Password to bind device.']);
+            return response()->json([
+                'status'    => 'require_password',
+                'bind_slot' => 'primary',
+                'message'   => 'First time login. Enter Password to bind your Primary device.'
+            ]);
         }
 
+        // 3. Secondary Device Binding Slot Active
         if ($login->s_status === 'allow' && empty($login->secondary_device)) {
             if (!str_ends_with($login->primary_device, '_' . $baseToken)) {
-                return response()->json(['status' => 'require_password', 'message' => 'Secondary Slot Active. Enter Password to permanently bind this device.']);
+                if (!$this->isSecondaryWindowActive($login)) {
+                    return response()->json(['status' => 'error', 'message' => 'Secondary access time slot is not active or has expired!'], 403);
+                }
+                return response()->json([
+                    'status'    => 'require_password',
+                    'bind_slot' => 'secondary',
+                    'message'   => 'Secondary Slot Active. Enter Password to bind this device.'
+                ]);
             }
         }
 
+        // 4. Own Primary Device Matched -> Direct OTP
         if (str_ends_with($login->primary_device, '_' . $baseToken)) {
-            return $this->sendOtp($login, 'Welcome back! OTP sent to your registered email.');
+            return $this->sendOtp($login, 'Welcome back! OTP sent.');
         }
 
+        // 5. Own Secondary Device Matched -> Check Time Window -> OTP
         if (!empty($login->secondary_device) && str_ends_with($login->secondary_device, '_' . $baseToken)) {
-            return $this->sendOtp($login, 'Secondary Access Verified! OTP sent to your email.');
+            if (!$this->isSecondaryWindowActive($login)) {
+                return response()->json(['status' => 'error', 'message' => 'Secondary device access time has expired!'], 403);
+            }
+            return $this->sendOtp($login, 'Secondary Access Verified! OTP sent.');
         }
 
-        $isRecognizedDevice = EmployeeLogin::where('primary_device', 'LIKE', '%' . $baseToken)
-            ->orWhere('secondary_device', 'LIKE', '%' . $baseToken)
-            ->exists();
-        if ($isRecognizedDevice) {
-            return $this->sendOtp($login, 'Shared Device Detected! Bypass successful, OTP sent.');
+        // 6. Shared PRIMARY Device Check (Sirf kisi aur ka Primary Device allowed hai, Passkey ke saath)
+        $isSharedPrimaryDevice = EmployeeLogin::where('primary_device', 'LIKE', '%_' . $baseToken)->exists();
+
+        if ($isSharedPrimaryDevice) {
+            // Check Passkey Lock Status
+            if ($login->passkey_locked_until && now()->lessThan($login->passkey_locked_until)) {
+                $minsLeft = max(1, now()->diffInMinutes($login->passkey_locked_until) + 1);
+                return response()->json([
+                    'status'  => 'passkey_locked',
+                    'message' => "Too many wrong passkey attempts! Locked for {$minsLeft} minute(s)."
+                ], 423);
+            }
+
+            return response()->json([
+                'status'  => 'require_passkey',
+                'message' => 'Shared Primary Device detected! Enter your 6-digit Passkey to continue.'
+            ]);
         }
 
+        // 7. Unrecognized Device -> Log to other_devices & Block
         $otherDevices = $login->other_devices ?? [];
         $fullOtherToken = $empId . '_O_' . $baseToken;
         $alreadyLogged = false;
@@ -81,10 +204,10 @@ class AuthController extends Controller
         if (!$alreadyLogged) {
             $otherDevices[] = [
                 'device_token' => $fullOtherToken,
-                'latitude' => $request->latitude ?? 'Location Denied',
-                'longitude' => $request->longitude ?? 'Location Denied',
-                'time' => now()->format('Y-m-d h:i A'),
-                'status' => 'pending'
+                'latitude'     => $request->latitude ?? 'Location Denied',
+                'longitude'    => $request->longitude ?? 'Location Denied',
+                'time'         => now()->format('Y-m-d h:i A'),
+                'status'       => 'pending'
             ];
             $login->update(['other_devices' => $otherDevices]);
         }
@@ -92,12 +215,84 @@ class AuthController extends Controller
         return response()->json(['status' => 'unauthorized_device', 'message' => 'Unrecognized device blocked!'], 403);
     }
 
+    // =========================================================================
+    // NEW: VERIFY 6-DIGIT PASSKEY (WITH EXPONENTIAL LOCK: 5m -> 10m -> 20m...)
+    // =========================================================================
+    public function verifyPasskey(Request $request)
+    {
+        $request->validate([
+            'panel_id'     => 'required|string',
+            'passkey'      => 'required|string|size:6',
+            'device_token' => 'required|string',
+        ]);
+
+        $login = EmployeeLogin::with('employee')->where('panel_id', $request->panel_id)->first();
+
+     $activeEmployee = $login ? $this->resolveActiveEmployee($login) : null;
+        if (!$login || !$activeEmployee || $activeEmployee->emp_status !== 'active' || $login->p_status !== 'allow') {
+            return response()->json(['status' => 'error', 'message' => 'Access Denied!'], 403);
+        }
+
+        // Confirm device is actually a registered Primary Device
+        $isSharedPrimaryDevice = EmployeeLogin::where('primary_device', 'LIKE', '%_' . $request->device_token)->exists();
+        if (!$isSharedPrimaryDevice) {
+            return response()->json(['status' => 'error', 'message' => 'Unauthorized device for passkey login!'], 403);
+        }
+
+        // Check active lock
+        if ($login->passkey_locked_until && now()->lessThan($login->passkey_locked_until)) {
+            $minsLeft = max(1, now()->diffInMinutes($login->passkey_locked_until) + 1);
+            return response()->json([
+                'status'  => 'passkey_locked',
+                'message' => "Passkey locked! Please try again after {$minsLeft} minute(s)."
+            ], 423);
+        }
+
+        // Wrong Passkey Handling
+        if (empty($login->passkey) || $login->passkey !== $request->passkey) {
+            $attempts = ($login->passkey_attempts ?? 0) + 1;
+            $login->passkey_attempts = $attempts;
+
+            if ($attempts >= 3) {
+                // 3rd attempt = 5 min, 4th = 10 min, 5th = 20 min, 6th = 40 min...
+                $lockMinutes = 5 * (2 ** ($attempts - 3));
+                $login->passkey_locked_until = now()->addMinutes($lockMinutes);
+                $login->save();
+
+                return response()->json([
+                    'status'  => 'passkey_locked',
+                    'message' => "Invalid Passkey! Account passkey locked for {$lockMinutes} minutes (Attempt #{$attempts})."
+                ], 423);
+            }
+
+            $login->save();
+            $remaining = 3 - $attempts;
+            return response()->json([
+                'status'  => 'error',
+                'message' => "Invalid Passkey! {$remaining} attempt(s) left before 5-minute lock."
+            ], 401);
+        }
+
+        // Correct Passkey -> Reset attempts & lock -> Send OTP
+        $login->passkey_attempts = 0;
+        $login->passkey_locked_until = null;
+        $login->save();
+
+        return $this->sendOtp($login, 'Passkey Verified! Please enter the OTP.');
+    }
+
+    // =========================================================================
+    // STEP 2 OF LOGIN: BIND DEVICE (PASSWORD + OFFICE/PERSONAL SELECTION)
+    // =========================================================================
     public function bindDevice(Request $request)
     {
         $request->validate([
-            'panel_id' => 'required|string',
+            'panel_id'       => 'required|string',
             'panel_password' => 'required|string',
-            'device_token' => 'required|string'
+            'device_token'   => 'required|string',
+            'device_type'    => 'nullable|in:office,personal',
+            'latitude'       => 'nullable|string',
+            'longitude'      => 'nullable|string',
         ]);
 
         $login = EmployeeLogin::where('panel_id', $request->panel_id)->first();
@@ -108,29 +303,29 @@ class AuthController extends Controller
 
         $baseToken = $request->device_token;
         $fullTokenToSave = '';
+        $deviceRole = '';
 
         if (empty($login->primary_device)) {
-            $fullTokenToSave = $login->user_id . '_P_' . $baseToken;
-            $login->primary_device = $fullTokenToSave;
-        } else if ($login->s_status === 'allow' && empty($login->secondary_device)) {
-            $currentTime = now()->format('H:i:s');
-            $currentDate = now()->format('Y-m-d');
-            $isSecondaryTime = false;
-
-            if ($currentDate >= $login->s_date_from && $currentDate <= $login->s_date_to) {
-                if ($login->s_time_from < $login->s_time_to) {
-                    $isSecondaryTime = ($currentTime >= $login->s_time_from && $currentTime <= $login->s_time_to);
-                } else {
-                    $isSecondaryTime = ($currentTime >= $login->s_time_from || $currentTime <= $login->s_time_to);
-                }
+            // Primary binding ke waqt Office ya Personal select karna zaroori hai
+            if (!$request->filled('device_type')) {
+                return response()->json([
+                    'status'  => 'require_device_type',
+                    'message' => 'Password matched! Please select Office Device or Personal Device.'
+                ]);
             }
 
-            if (!$isSecondaryTime) {
+            $fullTokenToSave = $login->user_id . '_P_' . $baseToken;
+            $login->primary_device = $fullTokenToSave;
+            $login->primary_device_type = $request->device_type;
+            $deviceRole = 'primary_' . $request->device_type;
+        } elseif ($login->s_status === 'allow' && empty($login->secondary_device)) {
+            if (!$this->isSecondaryWindowActive($login)) {
                 return response()->json(['status' => 'error', 'message' => 'Emergency time slot has expired!'], 403);
             }
 
             $fullTokenToSave = $login->user_id . '_S_' . $baseToken;
             $login->secondary_device = $fullTokenToSave;
+            $deviceRole = 'secondary';
 
             $otherDevices = $login->other_devices ?? [];
             $filteredOther = array_filter($otherDevices, function ($d) use ($baseToken) {
@@ -143,29 +338,44 @@ class AuthController extends Controller
 
         $login->save();
 
-        $employee = Employee::where('member_id', $login->user_id)->first();
-        if (!$employee) return response()->json(['status' => 'error', 'message' => 'Master profile error.'], 404);
+        $employee = $this->resolveActiveEmployee($login);
+        if (!$employee || $employee->emp_status !== 'active') {
+            return response()->json(['status' => 'error', 'message' => 'Active master profile not found.'], 404);
+        }
+       
 
         $token = $employee->createToken($fullTokenToSave)->plainTextToken;
 
+        // Log Login Session
+        $this->logSessionEvent(
+            $request,
+            $login->user_id,
+            $login->panel_id,
+            'login',
+            $fullTokenToSave,
+            $deviceRole,
+            $request->latitude,
+            $request->longitude
+        );
+
         return response()->json([
-            'status' => 'success',
-            'message' => 'Device bound successfully! Access Granted.',
-            'emp_token' => $token,
+            'status'       => 'success',
+            'message'      => 'Device bound successfully! Access Granted.',
+            'emp_token'    => $token,
             'emp_panel_id' => $login->panel_id
         ]);
     }
 
     private function sendOtp($login, $message)
     {
-        $otp = str_pad(rand(0, 999999), 6, "0", STR_PAD_LEFT);
+        $otp = str_pad((string) rand(0, 999999), 6, "0", STR_PAD_LEFT);
         $login->panel_otp = $otp;
         $login->otp_time_till = now()->addMinutes(3);
         $login->save();
 
         return response()->json([
-            'status' => 'require_otp',
-            'message' => 'Device verified. Please enter the OTP shown below.',
+            'status'   => 'require_otp',
+            'message'  => $message ?: 'Device verified. Please enter the OTP shown below.',
             'mock_otp' => $otp
         ]);
     }
@@ -182,20 +392,24 @@ class AuthController extends Controller
             return response()->json(['status' => 'error', 'message' => 'Invalid Panel ID!'], 404);
         }
 
-        return $this->sendOtp($login, 'A fresh OTP has been sent to your email.');
+        return $this->sendOtp($login, 'A fresh OTP has been generated.');
     }
 
+    // =========================================================================
+    // STEP 3 OF LOGIN: VERIFY OTP & LOG SESSION
+    // =========================================================================
     public function verifyOtp(Request $request)
     {
         $request->validate([
-            'panel_id' => 'required',
-            'panel_otp' => 'required',
-            'device_token' => 'required'
+            'panel_id'     => 'required|string',
+            'panel_otp'    => 'required|string',
+            'device_token' => 'required|string',
+            'latitude'     => 'nullable|string',
+            'longitude'    => 'nullable|string',
         ]);
 
         try {
-            $loginRecord = DB::table('employee_logins')
-                ->where('panel_id', $request->panel_id)
+            $loginRecord = EmployeeLogin::where('panel_id', $request->panel_id)
                 ->where('panel_otp', $request->panel_otp)
                 ->first();
 
@@ -203,31 +417,57 @@ class AuthController extends Controller
                 return response()->json(['status' => 'error', 'message' => 'Invalid OTP or Panel ID!'], 401);
             }
 
-            if (\Carbon\Carbon::now()->greaterThan($loginRecord->otp_time_till)) {
+            if (Carbon::now()->greaterThan($loginRecord->otp_time_till)) {
                 return response()->json(['status' => 'error', 'message' => 'OTP has expired! Please request a new login.'], 401);
             }
 
-            $employee = Employee::where('member_id', $loginRecord->user_id)->first();
-
-            if (!$employee) {
-                return response()->json(['status' => 'error', 'message' => 'Employee Record Not Found in Database!'], 404);
+           $employee = $this->resolveActiveEmployee($loginRecord);
+            if (!$employee || $employee->emp_status !== 'active') {
+                return response()->json(['status' => 'error', 'message' => 'Active Employee Record Not Found!'], 404);
             }
 
-            $isSecondary = !empty($loginRecord->secondary_device) && str_ends_with($loginRecord->secondary_device, '_' . $request->device_token);
-            $prefix = $isSecondary ? '_S_' : '_P_';
-            $fullTokenName = $loginRecord->user_id . $prefix . $request->device_token;
+            $baseToken = $request->device_token;
+            $isOwnPrimary = !empty($loginRecord->primary_device) && str_ends_with($loginRecord->primary_device, '_' . $baseToken);
+            $isOwnSecondary = !empty($loginRecord->secondary_device) && str_ends_with($loginRecord->secondary_device, '_' . $baseToken);
 
+            if ($isOwnSecondary) {
+                if (!$this->isSecondaryWindowActive($loginRecord)) {
+                    return response()->json(['status' => 'error', 'message' => 'Secondary device access time has expired!'], 403);
+                }
+                $prefix = '_S_';
+                $deviceRole = 'secondary';
+            } elseif ($isOwnPrimary) {
+                $prefix = '_P_';
+                $deviceRole = 'primary_' . ($loginRecord->primary_device_type ?? 'office');
+            } else {
+                $prefix = '_P_';
+                $deviceRole = 'shared_primary';
+            }
+
+            $fullTokenName = $loginRecord->user_id . $prefix . $baseToken;
             $token = $employee->createToken($fullTokenName)->plainTextToken;
 
-            DB::table('employee_logins')->where('panel_id', $request->panel_id)->update([
-                'panel_otp' => null,
+            $loginRecord->update([
+                'panel_otp'     => null,
                 'otp_time_till' => null
             ]);
 
+            // Log Login Session
+            $this->logSessionEvent(
+                $request,
+                $loginRecord->user_id,
+                $loginRecord->panel_id,
+                'login',
+                $fullTokenName,
+                $deviceRole,
+                $request->latitude,
+                $request->longitude
+            );
+
             return response()->json([
-                'status' => 'success',
-                'message' => 'Login Successful',
-                'emp_token' => $token,
+                'status'       => 'success',
+                'message'      => 'Login Successful',
+                'emp_token'    => $token,
                 'emp_panel_id' => $request->panel_id
             ]);
         } catch (\Exception $e) {
@@ -254,6 +494,61 @@ class AuthController extends Controller
                     }
 
                     $user = $request->user();
+
+                    // 🔥 2. 500-Meter Punch-In Geofencing (Secondary & Personal Primary Only)
+        $tokenName = $user && $user->currentAccessToken() ? $user->currentAccessToken()->name : '';
+        $isSecondaryToken = str_contains($tokenName, '_S_');
+        $isPersonalPrimary = str_contains($tokenName, '_P_')
+            && ($login->primary_device_type === 'personal')
+            && !empty($login->primary_device)
+            && str_ends_with($tokenName, '_' . (preg_match('/_(P|S|O)_(.+)$/', $login->primary_device, $m) ? $m[2] : $login->primary_device));
+
+        // Office Primary Device ke liye koi geofence check nahi — sirf Secondary aur Personal Primary par lagega
+        if ($isSecondaryToken || $isPersonalPrimary) {
+            $targetLat = null;
+            $targetLng = null;
+            $locationLabel = '';
+
+            if (!empty($user->branch_id)) {
+                $branch = DB::table('branches')->where('id', $user->branch_id)->first();
+                $targetLat = $branch->latitude ?? null;
+                $targetLng = $branch->longitude ?? null;
+                $locationLabel = $branch ? ($branch->branch_name . ' Branch') : 'Branch';
+            } else {
+                $company = DB::table('companies')->where('id', $user->company_id)->first();
+                $targetLat = $company->latitude ?? null;
+                $targetLng = $company->longitude ?? null;
+                $locationLabel = $company ? ($company->company_name . ' Head Office') : 'Head Office';
+            }
+
+            if (empty($targetLat) || empty($targetLng)) {
+                return response()->json([
+                    'status'  => 'error',
+                    'message' => "{$locationLabel} ka GPS location (Latitude/Longitude) database me set nahi hai. Admin se contact karein!"
+                ], 422);
+            }
+
+            $distanceMeters = $this->calculateDistanceInMeters(
+                (float) $request->latitude,
+                (float) $request->longitude,
+                (float) $targetLat,
+                (float) $targetLng
+            );
+
+            if ($distanceMeters > 500) {
+                $distanceDisplay = $distanceMeters >= 1000
+                    ? round($distanceMeters / 1000, 2) . ' km (' . $distanceMeters . ' meter)'
+                    : $distanceMeters . ' meter';
+
+                return response()->json([
+                    'status'  => 'error',
+                    'message' => "Punch In Denied! Aap {$locationLabel} se {$distanceDisplay} door hain. Punch In ke liye 500 meter ke andar hona zaroori hai."
+                ], 422);
+            }
+        }
+
+
+
                     $today = Carbon::now()->format('Y-m-d');
                     $systemTime = Carbon::now();
 
@@ -348,78 +643,219 @@ class AuthController extends Controller
                     return response()->json(['status' => 'success', 'message' => $verificationStatus === 'pending' ? 'Punch Recorded. Sent to HR for Validation!' : 'Attendance Marked Successfully!']);
     }
 
-  public function logout(Request $request)
-{
-    $login = EmployeeLogin::where('panel_id', $request->panel_id)->first();
-    $isAutoLogout = $request->has('is_auto') && $request->is_auto == 1;
+    // =========================================================================
+    // MARK ON DUTY (OD) — NO 500M GEOFENCE, REQUIRES GPS + REASON + PROOF
+    // =========================================================================
+    public function markOnDuty(Request $request, MediaConverterService $mediaConverter)
+    {
+        $request->validate([
+            'panel_id'       => 'required|string',
+            'reason'         => 'required|string|min:5',
+            'proof_images'   => 'required|array|min:1',
+            'proof_images.*' => 'image|max:5120',
+            'latitude'       => 'required|string',
+            'longitude'      => 'required|string',
+        ]);
 
-    // 🔥 1. Strict Location Check for Punch Out (Auto-logout pe location nahi mangenge)
-    if (!$isAutoLogout && (empty($request->latitude) || empty($request->longitude) || $request->latitude == 'Location Denied')) {
-        return response()->json(['status' => 'error', 'message' => 'Punch Out ke liye Location permission ON hona zaroori hai!'], 422);
-    }
+        if (empty($request->latitude) || empty($request->longitude) || $request->latitude === 'Location Denied') {
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'On Duty (OD) mark karne ke liye GPS Location ON hona zaroori hai!'
+            ], 422);
+        }
 
-    if ($login) {
-        $today = now()->format('Y-m-d');
-        $currentTime = now()->format('H:i:s');
+        $login = EmployeeLogin::where('panel_id', $request->panel_id)->first();
+        if (!$login) {
+            return response()->json(['status' => 'error', 'message' => 'Invalid device panel.'], 404);
+        }
+
+        $nowIST  = Carbon::now('Asia/Kolkata');
+        $today   = $nowIST->format('Y-m-d');
+        $nowTime = $nowIST->format('H:i:s');
+
+        $proofPaths = [];
+        if ($request->hasFile('proof_images')) {
+            foreach ($request->file('proof_images') as $file) {
+                $media = $mediaConverter->uploadAndConvert($file);
+                if ($media) {
+                    $proofPaths[] = $media->file_path;
+                }
+            }
+        }
+
+        if (empty($proofPaths)) {
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'Proof image upload nahi ho paayi. Please try again.'
+            ], 422);
+        }
+
         $attendance = Attendance::where('user_id', $login->user_id)->where('date', $today)->first();
+        $newSession = [
+            'in'  => $nowTime,
+            'out' => null,
+            'lat' => $request->latitude,
+            'lng' => $request->longitude,
+            'od'  => true,
+        ];
 
-        if ($attendance) {
-            // ... Aapka existing punch out logic ...
-            $logs = $attendance->session_logs ? json_decode($attendance->session_logs, true) : [];
-            $lastIndex = count($logs) - 1;
-
-            if ($lastIndex >= 0 && $logs[$lastIndex]['out'] === null) {
-                $logs[$lastIndex]['out'] = $isAutoLogout ? 'Auto-Closed' : $currentTime;
-                if (!$isAutoLogout) {
-                    $logs[$lastIndex]['out_lat'] = $request->latitude;
-                    $logs[$lastIndex]['out_lng'] = $request->longitude;
-                }
-            }
-            // 🔥 NAYA: Mark early off availed so it stays valid even if canceled later
-            $emp = Employee::where('member_id', $login->user_id)->first();
-            $remarks = $attendance->remarks;
-            
-            if ($emp) {
-                $isEarlyOffActive = \Illuminate\Support\Facades\DB::table('early_duty_offs')
-                    ->where('date', $today)
-                    ->where('company_id', $emp->company_id)
-                    ->where(function($query) use ($emp) {
-                        $query->where('branch_id', $emp->branch_id)
-                              ->orWhereNull('branch_id');
-                    })->exists();
-
-                if ($isEarlyOffActive && !$isAutoLogout && strpos($remarks ?? '', '(Availed Early Off)') === false) {
-                    $remarks = $remarks ? $remarks . ' | (Availed Early Off)' : '(Availed Early Off)';
-                }
-            }
-
-            $attendance->update([
-                'session_logs' => json_encode($logs),
-                'logout_time' => !$isAutoLogout ? $currentTime : $attendance->logout_time,
-                'remarks' => $remarks
+        if (!$attendance) {
+            Attendance::create([
+                'user_id'                => $login->user_id,
+                'date'                   => $today,
+                'present'                => 0,
+                'is_on_duty'             => true,
+                'login_time'             => $nowTime,
+                'latitude'               => $request->latitude,
+                'longitude'              => $request->longitude,
+                'remarks'                => 'On Duty (OD) Request via Dashboard',
+                'session_logs'           => json_encode([$newSession]),
+                'is_late_punch'          => false,
+                'punch_reason'           => 'ON DUTY (OD): ' . $request->reason,
+                'punch_proof_images'     => $proofPaths,
+                'hr_verification_status' => 'pending',
             ]);
         } else {
-            // 🔥 2. BUG FIX: Agar Punch In miss hua tha, toh naya record create karo (Half Day banega)
-            if (!$isAutoLogout) {
+            $logs = $attendance->session_logs ? json_decode($attendance->session_logs, true) : [];
+            $logs[] = $newSession;
+            $existingProofs = is_array($attendance->punch_proof_images) ? $attendance->punch_proof_images : [];
+
+            $attendance->update([
+                'is_on_duty'             => true,
+                'login_time'             => $attendance->login_time ?: $nowTime,
+                'latitude'               => $request->latitude,
+                'longitude'              => $request->longitude,
+                'remarks'                => 'On Duty (OD) Request via Dashboard',
+                'session_logs'           => json_encode($logs),
+                'punch_reason'           => 'ON DUTY (OD): ' . $request->reason,
+                'punch_proof_images'     => array_values(array_merge($existingProofs, $proofPaths)),
+                'hr_verification_status' => 'pending',
+            ]);
+        }
+
+        return response()->json([
+            'status'  => 'success',
+            'message' => 'On Duty (OD) Request submitted! HR verification ke baad attendance update ho jayegi.'
+        ]);
+    }
+
+    
+  // =========================================================================
+    // 1. PUNCH OUT ONLY (Sirf Attendance mark karega — Logout / Token delete NAHI)
+    // =========================================================================
+    public function punchOut(Request $request)
+    {
+        $user = $request->user();
+        $panelId = $request->panel_id;
+        $login = $panelId
+            ? EmployeeLogin::where('panel_id', $panelId)->first()
+            : ($user ? EmployeeLogin::where('user_id', $user->member_id)->first() : null);
+
+        $lat = $request->latitude ?? null;
+        $lng = $request->longitude ?? null;
+
+        if (empty($lat) || empty($lng) || $lat == 'Location Denied') {
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'Punch Out ke liye Location permission ON hona zaroori hai!'
+            ], 422);
+        }
+
+        if ($login) {
+            $today = Carbon::now('Asia/Kolkata')->format('Y-m-d');
+            $currentTime = Carbon::now('Asia/Kolkata')->format('H:i:s');
+            $attendance = Attendance::where('user_id', $login->user_id)->where('date', $today)->first();
+
+            if ($attendance) {
+                $logs = $attendance->session_logs ? json_decode($attendance->session_logs, true) : [];
+                $lastIndex = count($logs) - 1;
+
+                if ($lastIndex >= 0 && $logs[$lastIndex]['out'] === null) {
+                    $logs[$lastIndex]['out'] = $currentTime;
+                    $logs[$lastIndex]['out_lat'] = $lat;
+                    $logs[$lastIndex]['out_lng'] = $lng;
+                }
+
+                $emp = Employee::where('member_id', $login->user_id)->first();
+                $remarks = $attendance->remarks;
+
+                if ($emp) {
+                    $isEarlyOffActive = DB::table('early_duty_offs')
+                        ->where('date', $today)
+                        ->where('company_id', $emp->company_id)
+                        ->where(function ($query) use ($emp) {
+                            $query->where('branch_id', $emp->branch_id)
+                                  ->orWhereNull('branch_id');
+                        })->exists();
+
+                    if ($isEarlyOffActive && strpos($remarks ?? '', '(Availed Early Off)') === false) {
+                        $remarks = $remarks ? $remarks . ' | (Availed Early Off)' : '(Availed Early Off)';
+                    }
+                }
+
+                $attendance->update([
+                    'session_logs' => json_encode($logs),
+                    'logout_time'  => $currentTime,
+                    'remarks'      => $remarks
+                ]);
+            } else {
                 Attendance::create([
-                    'user_id' => $login->user_id,
-                    'date' => $today,
-                    'login_time' => null, // Missed punch in
-                    'logout_time' => $currentTime,
-                    'present' => 0,
-                    'half_day' => 1, 
-                    'remarks' => 'Missed Punch-In',
+                    'user_id'      => $login->user_id,
+                    'date'         => $today,
+                    'login_time'   => null,
+                    'logout_time'  => $currentTime,
+                    'present'      => 0,
+                    'half_day'     => 1,
+                    'remarks'      => 'Missed Punch-In',
                     'session_logs' => json_encode([
-                        ['in' => null, 'out' => $currentTime, 'out_lat' => $request->latitude, 'out_lng' => $request->longitude]
+                        ['in' => null, 'out' => $currentTime, 'out_lat' => $lat, 'out_lng' => $lng]
                     ]),
                 ]);
             }
         }
-    }
-    return response()->json(['status' => 'success', 'message' => 'Punched Out Successfully!']);
-}
 
-public function checkEarlyOffStatus(Request $request)
+        return response()->json(['status' => 'success', 'message' => 'Punched Out Successfully!']);
+    }
+
+    // =========================================================================
+    // 2. SIGN OUT / 15-MIN AUTO-LOGOUT (Sirf Session Log + Token Delete — Attendance touch NAHI)
+    // =========================================================================
+    public function logout(Request $request)
+    {
+        $user = $request->user();
+        $panelId = $request->panel_id;
+        $login = $panelId
+            ? EmployeeLogin::where('panel_id', $panelId)->first()
+            : ($user ? EmployeeLogin::where('user_id', $user->member_id)->first() : null);
+
+        $isAutoLogout = $request->has('is_auto') && $request->is_auto == 1;
+        $lat = $request->latitude ?? $request->logout_lat ?? null;
+        $lng = $request->longitude ?? $request->logout_lng ?? null;
+
+        if ($login) {
+            $currentTokenName = $user && $user->currentAccessToken() ? $user->currentAccessToken()->name : $request->device_token;
+            $this->logSessionEvent(
+                $request,
+                $login->user_id,
+                $login->panel_id,
+                $isAutoLogout ? 'auto_logout' : 'manual_logout',
+                $currentTokenName,
+                null,
+                $lat,
+                $lng
+            );
+        }
+
+        if ($user && $user->currentAccessToken()) {
+            $user->currentAccessToken()->delete();
+        }
+
+        return response()->json([
+            'status'  => 'success',
+            'message' => $isAutoLogout ? 'Auto Logged Out!' : 'Signed Out Successfully!'
+        ]);
+    }
+    public function checkEarlyOffStatus(Request $request)
     {
         $user = $request->user();
         $todayStr = date('Y-m-d');
@@ -435,14 +871,33 @@ public function checkEarlyOffStatus(Request $request)
         return response()->json(['status' => 'success', 'is_early_off' => $isEarlyOffToday]);
     }
 
+   // =========================================================================
+    // AUTH ME (INCLUDES PERSONAL DEVICE LIVE DOWNGRADE STATUS)
+    // =========================================================================
     public function me(Request $request)
     {
         $user = $request->user();
         $permissions = \App\Http\Controllers\Controller::getLiveActivePermissions($user);
         $isSecondaryDevice = false;
+        $primaryDeviceType = 'office';
 
-        if ($user && $user->currentAccessToken() && str_contains($user->currentAccessToken()->name, '_S_')) {
-            $isSecondaryDevice = true;
+        if ($user && $user->currentAccessToken()) {
+            $tokenName = $user->currentAccessToken()->name;
+
+            if (str_contains($tokenName, '_S_')) {
+                $isSecondaryDevice = true;
+            } elseif (str_contains($tokenName, '_P_')) {
+                $loginRecord = EmployeeLogin::where('user_id', $user->member_id)->first();
+                if ($loginRecord) {
+                    $primaryDeviceType = $loginRecord->primary_device_type ?? 'office';
+                    // Agar Personal Primary Device hai aur working hours (login_start -> logout_start) ke bahar hai
+                    if ($primaryDeviceType === 'personal' && $loginRecord->primary_device === $tokenName) {
+                       if (!$this->isWithinPersonalShift($loginRecord)) {
+                                $isSecondaryDevice = true;
+                            }
+                    }
+                }
+            }
         }
 
         $logoUrl = null;
@@ -450,18 +905,18 @@ public function checkEarlyOffStatus(Request $request)
         $branchName = 'N/A';
 
         if (!empty($user->company_id)) {
-            $company = \Illuminate\Support\Facades\DB::table('companies')->where('id', $user->company_id)->first();
+            $company = DB::table('companies')->where('id', $user->company_id)->first();
             if ($company) {
                 $companyName = $company->company_name;
                 $logoUrl = !empty($company->company_logo) ? asset($company->company_logo) : null;
             }
         }
         if (!empty($user->branch_id)) {
-            $branch = \Illuminate\Support\Facades\DB::table('branches')->where('id', $user->branch_id)->value('branch_name');
+            $branch = DB::table('branches')->where('id', $user->branch_id)->value('branch_name');
             if ($branch) $branchName = $branch;
         }
 
-        $empRecord = \Illuminate\Support\Facades\DB::table('adm_regist')->where('id', $user->id)->first();
+        $empRecord = DB::table('adm_regist')->where('id', $user->id)->first();
 
         $designationName = 'Employee Access';
         $departmentName = 'General Dept';
@@ -471,41 +926,40 @@ public function checkEarlyOffStatus(Request $request)
             $passportPhoto = $empRecord->passport_photo ?? $empRecord->photo ?? null;
 
             if (!empty($empRecord->designation_id)) {
-                $desigName = \Illuminate\Support\Facades\DB::table('designations')->where('id', $empRecord->designation_id)->value('designation_name');
-                if ($desigName) {
-                    $designationName = $desigName;
-                }
+                $desigName = DB::table('designations')->where('id', $empRecord->designation_id)->value('designation_name');
+                if ($desigName) $designationName = $desigName;
             } elseif (!empty($empRecord->designation)) {
                 $designationName = $empRecord->designation;
             }
 
             if (!empty($empRecord->department_id)) {
-                $deptName = \Illuminate\Support\Facades\DB::table('departments')->where('id', $empRecord->department_id)->value('department_name');
-                if ($deptName) {
-                    $departmentName = $deptName;
-                }
+                $deptName = DB::table('departments')->where('id', $empRecord->department_id)->value('department_name');
+                if ($deptName) $departmentName = $deptName;
             }
         }
 
         return response()->json([
             'status' => 'success',
             'data' => [
-                'id' => $user->id,
-                'member_id' => $user->member_id,
-                'contact_no' => $user->contact_no ?? $user->mobile ?? '',
-                'address' => $user->address ?? $user->permanent_address ?? '',
-                'name' => $user->full_name ?? $user->employee_name ?? 'User',
-                'email' => $user->email,
-                'designation_name' => $designationName,
-                'department_name' => $departmentName,
-                'passport_photo' => $passportPhoto ? asset($passportPhoto) : null,
-                'company_logo' => $logoUrl,
-                'company_id' => $user->company_id ?? '',
-                'company_name' => $companyName,
-                'branch_id' => $user->branch_id ?? null,
-                'branch_name' => $branchName,
+                'id'                  => $user->id,
+                'member_id'           => $user->member_id,
+                'contact_no'          => $user->contact_no ?? $user->mobile ?? '',
+                'address'             => $user->address ?? $user->permanent_address ?? '',
+                'name'                => $user->full_name ?? $user->employee_name ?? 'User',
+                'email'               => $user->email,
+                'designation_name'    => $designationName,
+                'department_name'     => $departmentName,
+                'passport_photo'      => $passportPhoto ? asset($passportPhoto) : null,
+                'company_logo'        => $logoUrl,
+                'company_id'          => $user->company_id ?? '',
+                'company_name'        => $companyName,
+                'branch_id'           => $user->branch_id ?? null,
+                'branch_name'         => $branchName,
+                'primary_device_type' => $primaryDeviceType,
                 'is_secondary_device' => $isSecondaryDevice,
-                'permissions' => $permissions,
+                'permissions'         => $permissions,
+                'appointment_letter'  => $empRecord ? $empRecord->appointment_letter : null,
+                'invitation_letter'   => $empRecord ? $empRecord->invitation_letter : null,
             ]
         ]);
     }
@@ -535,21 +989,53 @@ public function checkEarlyOffStatus(Request $request)
                   ->orWhereNull('branch_id');
         })->exists();
 
-    $holidays = \App\Models\Holiday::where(function ($query) use ($checkStart, $checkEnd) {
-        $query->whereBetween('start_date', [$checkStart, $checkEnd])->orWhere(function ($q) use ($checkStart, $checkEnd) {
-            $q->where('start_date', '<=', $checkEnd)->where(function ($subQ) use ($checkStart) {
-                $subQ->whereNull('end_date')->orWhere('end_date', '>=', $checkStart);
-            });
-        });
-    })->get()->flatMap(function ($holiday) {
-        $period = \Carbon\CarbonPeriod::create($holiday->start_date, $holiday->end_date ?? $holiday->start_date);
-        $dts = [];
-        foreach ($period as $dt) {
-            $dts[] = $dt->format('Y-m-d');
+    // $holidays = \App\Models\Holiday::where(function ($query) use ($checkStart, $checkEnd) {
+    //     $query->whereBetween('start_date', [$checkStart, $checkEnd])->orWhere(function ($q) use ($checkStart, $checkEnd) {
+    //         $q->where('start_date', '<=', $checkEnd)->where(function ($subQ) use ($checkStart) {
+    //             $subQ->whereNull('end_date')->orWhere('end_date', '>=', $checkStart);
+    //         });
+    //     });
+    // })->get()->flatMap(function ($holiday) {
+    //     $period = \Carbon\CarbonPeriod::create($holiday->start_date, $holiday->end_date ?? $holiday->start_date);
+    //     $dts = [];
+    //     foreach ($period as $dt) {
+    //         $dts[] = $dt->format('Y-m-d');
+    //     }
+    //     return $dts;
+    // })->toArray();
+    // $holidayDates = array_flip($holidays);
+
+     // 🔥 NEW: Optimized Holiday & Special Working Day Fetcher (Supports Custom Dates) 🔥
+    $holidayDates = [];
+    $workingDaysRecord = [];
+
+    // Holidays nikalna
+    $allHolidays = \App\Models\Holiday::all();
+    foreach ($allHolidays as $holiday) {
+        if ($holiday->is_custom_date == 1 && is_array($holiday->custom_dates)) {
+            foreach ($holiday->custom_dates as $cd) $holidayDates[$cd] = true;
+        } elseif ($holiday->start_date) {
+            $period = \Carbon\CarbonPeriod::create($holiday->start_date, $holiday->end_date ?? $holiday->start_date);
+            foreach ($period as $dt) $holidayDates[$dt->format('Y-m-d')] = true;
         }
-        return $dts;
-    })->toArray();
-    $holidayDates = array_flip($holidays);
+    }
+
+    // Special Working Days nikalna (Target Based)
+    $allWorkingDays = \App\Models\NoticeWorkingDay::with('notice')->get();
+    foreach ($allWorkingDays as $wd) {
+        if (!$wd->notice || $wd->notice->status !== 'active') continue;
+        
+        $n = $wd->notice;
+        if (!empty($n->target_company_id) && $n->target_company_id != $user->company_id) continue;
+        if (!empty($n->target_branch_id) && $n->target_branch_id != 'HO' && $n->target_branch_id != $user->branch_id) continue;
+
+        if ($wd->is_custom_date == 1 && is_array($wd->custom_dates)) {
+            foreach ($wd->custom_dates as $cd) $workingDaysRecord[$cd] = true;
+        } elseif ($wd->start_date) {
+            $period = \Carbon\CarbonPeriod::create($wd->start_date, $wd->end_date ?? $wd->start_date);
+            foreach ($period as $dt) $workingDaysRecord[$dt->format('Y-m-d')] = true;
+        }
+    }
 
     $leaves = LeaveApplication::where('user_id', $user->id)
         ->where('status', 'approved')
@@ -606,6 +1092,13 @@ public function checkEarlyOffStatus(Request $request)
 
         $isWeeklyOff = (strtolower($dateObj->format('l')) === strtolower($effectiveOffDay));
         $isHoliday = isset($holidayDates[$dateStr]);
+        $isSpecialWorkingDay = isset($workingDaysRecord[$dateStr]);
+
+        // 🔥 OVERRIDE: Agar Special Working Day hai, toh Week-off / Holiday cancel ho jayega 🔥
+        if ($isSpecialWorkingDay) {
+            $isWeeklyOff = false;
+            $isHoliday = false; 
+        }
         $isFuture = $dateStr > $todayDate;
 
         // 1. Check karein ki kya aaj is employee ki company/branch ke liye Early Off declared hai
@@ -902,4 +1395,54 @@ public function checkEarlyOffStatus(Request $request)
         'is_early_off' => $isEarlyOffToday // 🔥 Added for frontend Dashboard check
     ]);
 }
+
+// =========================================================================
+    // HELPER 4: Haversine Formula — Exact Distance in Meters
+    // =========================================================================
+    private function calculateDistanceInMeters(float $lat1, float $lon1, float $lat2, float $lon2): float
+    {
+        $earthRadius = 6371000; // meters
+
+        $dLat = deg2rad($lat2 - $lat1);
+        $dLon = deg2rad($lon2 - $lon1);
+
+        $a = sin($dLat / 2) * sin($dLat / 2)
+           + cos(deg2rad($lat1)) * cos(deg2rad($lat2))
+           * sin($dLon / 2) * sin($dLon / 2);
+
+        $c = 2 * atan2(sqrt($a), sqrt(1 - $a));
+
+        return round($earthRadius * $c);
+    }
+
+    // =========================================================================
+    // HELPER 5: Auto-Resolve Active Employee on Transfer via service_id
+    // =========================================================================
+    private function resolveActiveEmployee(EmployeeLogin $login): ?Employee
+    {
+        $emp = Employee::where('member_id', $login->user_id)->first();
+
+        if ($emp && $emp->emp_status === 'active') {
+            return $emp;
+        }
+
+        // Agar purana record transferred hai, toh same service_id se naya active record dhundho
+        if ($emp && $emp->emp_status === 'transferred' && !empty($emp->service_id)) {
+            $activeEmp = Employee::where('service_id', $emp->service_id)
+                ->where('emp_status', 'active')
+                ->orderBy('id', 'desc')
+                ->first();
+
+            if ($activeEmp) {
+                // employee_logins ko automatically naye member_id par sync kar do (device intact rahega)
+                $login->user_id = $activeEmp->member_id;
+                $login->save();
+
+                return $activeEmp;
+            }
+        }
+
+        return $emp;
+    }
+
 }

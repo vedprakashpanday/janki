@@ -154,14 +154,15 @@
             sendLoginRequest(); // Function me move kar diya taaki resend me bhi kaam aaye
         });
 
-        function sendLoginRequest(isResend = false) {
+       function sendLoginRequest(isResend = false) {
             const data = {
                 email: $('#email').val(),
                 password: $('#password').val(),
-                session_id: currentLoginSessionId
+                session_id: currentLoginSessionId,
+                force_resend: isResend ? 1 : 0 // Agar Resend click hua to hi email bheje
             };
 
-            $('#loginBtn').html('<i class="fas fa-spinner fa-spin me-2"></i> Requesting...').prop('disabled', true);
+            $('#loginBtn').html('<i class="fas fa-spinner fa-spin me-2"></i> Checking...').prop('disabled', true);
             $('#messageBox').addClass('d-none');
             
             if(isResend) {
@@ -173,13 +174,32 @@
                 type: 'POST',
                 data: data,
                 success: function(response) {
-                    $('#messageBox').removeClass('d-none').html(
-                        '<div class="alert alert-warning border-0 bg-warning bg-opacity-10 text-warning-emphasis"><i class="fas fa-envelope-open-text me-2"></i>Waiting for Admin approval...</div>'
-                    );
-                    
-                    // 🔥 Request jaane ke baad dono button dikhao
-                    $('#actionLinks').removeClass('d-none');
-                    $('#resendBtn').html('<i class="fas fa-redo-alt me-1"></i> Resend Email');
+                    // 🔥 CASE 1: Din ka pehla login nahi hai -> Koi email nahi gaya, seedha Passkey maango
+                    if (response.status === 'passkey_required') {
+                        $('#loginBtn').html('Secure Login <i class="fas fa-arrow-right ms-2"></i>').prop('disabled', false);
+                        
+                        $('#messageBox').removeClass('d-none').html(
+                            '<div class="alert alert-info border-0 bg-info bg-opacity-10 text-info-emphasis"><i class="fas fa-key me-2"></i>' + response.message + '</div>'
+                        );
+
+                        // Seedha Passkey box khol do
+                        $('#passkeySection').removeClass('d-none').hide().slideDown();
+                        $('#passkeyInput').focus();
+
+                        // Action links dikhao taaki zarurat padne par Resend Email dabakar mail mangwa sake
+                        $('#actionLinks').removeClass('d-none');
+                        $('#tryAnotherWayBtn').addClass('d-none'); // Passkey box pehle se khula hai isliye iski zarurat nahi
+                    } 
+                    // 🔥 CASE 2: Din ka pehla login hai -> Approval Email gaya hai
+                    else {
+                        $('#messageBox').removeClass('d-none').html(
+                            '<div class="alert alert-warning border-0 bg-warning bg-opacity-10 text-warning-emphasis"><i class="fas fa-envelope-open-text me-2"></i>Waiting for Admin approval...</div>'
+                        );
+                        
+                        $('#actionLinks').removeClass('d-none');
+                        $('#tryAnotherWayBtn').removeClass('d-none');
+                        $('#resendBtn').html('<i class="fas fa-redo-alt me-1"></i> Resend Email');
+                    }
                 },
                 error: function(xhr) {
                     $('#loginBtn').html('Secure Login <i class="fas fa-arrow-right ms-2"></i>').prop('disabled', false);
@@ -203,10 +223,11 @@
             $('#passkeyInput').focus();
         });
 
-        // --- 3. VERIFY PASSKEY CLICK ---
+       // --- 3. VERIFY PASSKEY CLICK ---
         $('#verifyPasskeyBtn').on('click', function() {
             let passkey = $('#passkeyInput').val();
             let email = $('#email').val();
+            let password = $('#password').val();
 
             if(!passkey) {
                 alert("Please enter the Passkey"); return;
@@ -217,13 +238,12 @@
             $.ajax({
                 url: '/api/v1/admin/auth/verify-passkey',
                 type: 'POST',
-                data: { email: email, passkey: passkey },
+                data: { email: email, password: password, passkey: passkey },
                 success: function(data) {
                     $('#messageBox').removeClass('d-none').html(
                         '<div class="alert alert-success border-0 bg-success bg-opacity-10 text-success"><i class="fas fa-check-circle me-2"></i>Passkey Verified! Redirecting...</div>'
                     );
                     
-                    // Token aur details save karo
                     localStorage.setItem('admin_token', data.token);
                     if (data.user) {
                         localStorage.setItem('user_email', data.user.email || '');
@@ -243,6 +263,7 @@
             });
         });
 
+        
         // --- REVERB LISTENER LOGIC ---
         window.Echo.channel('login-status.' + currentLoginSessionId)
             .listen('.LoginApproved', (data) => {

@@ -4,18 +4,40 @@ namespace App\Http\Controllers\Api\V1\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Ledger;
+use App\Models\TblLedger; // Child model import
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class LedgerController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
-        // Branch logic removed, fetch all ledgers
-        $ledgers = Ledger::orderBy('id', 'desc')->get();
-        return response()->json(['status' => 'success', 'data' => $ledgers]);
+        // 🟢 Fetch parent ledgers with their child ledgers count
+        $query = Ledger::withCount('childLedgers')->orderBy('id', 'desc');
+        
+        $totalData = Ledger::count();
+        $totalFiltered = $query->count();
+
+        // Datatables pagination logic
+        if ($request->has('length') && $request->input('length') != -1) {
+            $query->offset($request->input('start', 0))->limit($request->input('length', 10));
+        }
+
+        $ledgers = $query->get();
+
+        $data = $ledgers->map(function ($l) {
+            $l->child_ledger_count = $l->child_ledgers_count ?? 0;
+            return $l;
+        });
+
+        return response()->json([
+            "draw"            => intval($request->input('draw')),
+            "recordsTotal"    => $totalData,
+            "recordsFiltered" => $totalFiltered,
+            "data"            => $data
+        ]);
     }
 
-    // NAYA: Code Generate karne ka API (Form me auto-fill ke liye)
     public function generateCode()
     {
         $lastLedger = Ledger::orderBy('id', 'desc')->first();
@@ -37,43 +59,63 @@ class LedgerController extends Controller
         ]);
 
         $user = auth()->user();
-        $status = 'Pending'; // Default fallback
+        $status = 'Pending'; 
 
         $data = $request->only(['ledger_name', 'ledger_code', 'from_date', 'to_date', 'status']);
-        
-        // Nayi lines add karein
         $data['phase_id'] = $request->has('add_phase_toggle') ? $request->phase_id : null;
         $data['company_id'] = $request->has('add_phase_toggle') ? $request->company_id : null;
 
-        // 🛡️ RBAC LOGIC ON ADD
-        // Dhyan de: Auth::user()->can() aapke RBAC package (jaise Spatie) par depend karta hai.
+        // RBAC Checks
         if ($user->can('ledger_add_direct')) {
-            $status = $request->status ?? 'Active'; // User ka choice manenge
+            $status = $request->status ?? 'Active'; 
         } elseif ($user->can('ledger_add_request')) {
-            $status = 'Pending'; // Hamesha Pending
+            $status = 'Pending';
         } else {
             return response()->json(['status' => 'error', 'message' => 'Unauthorized Access'], 403);
         }
 
-        $ledger = Ledger::create([
-            'ledger_name' => $request->ledger_name,
-            'ledger_code' => $request->ledger_code,
-            'from_date'   => $request->from_date,
-            'to_date'     => $request->to_date,
-            'status'      => $status
-        ]);
+        DB::beginTransaction();
+        try {
+            $data['status'] = $status;
+            
+            // 1. Create Parent Head of Account
+            $ledger = Ledger::create($data);
 
-        // 🔥 NAYA: 'data' variable me $ledger return kar rahe hain taaki auto-fill ho sake
-        return response()->json([
-            'status' => 'success', 
-            'message' => "Ledger Created! Code: {$ledger->ledger_code}",
-            'data' => $ledger 
-        ]);
+            // 2. Save Child Ledgers (From dynamic rows)
+            if ($request->has('child_ledgers')) {
+                $childLedgersData = json_decode($request->child_ledgers, true);
+                
+                foreach ($childLedgersData as $child) {
+                    if (!empty($child['name']) && !empty($child['code'])) {
+                        // Agar main status pending hai toh child bhi pending rahega
+                        $childStatus = $user->can('ledger_add_direct') ? ($child['status'] ?? 'active') : 'pending';
+
+                        $ledger->childLedgers()->create([
+                            'ledger_name' => $child['name'],
+                            'ledger_code' => strtoupper($child['code']),
+                            'status'      => $childStatus,
+                        ]);
+                    }
+                }
+            }
+
+            DB::commit();
+            return response()->json([
+                'status' => 'success', 
+                'message' => "Master Ledger & Child Ledgers Created!",
+                'data' => $ledger 
+            ]);
+
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return response()->json(['status' => 'error', 'message' => $e->getMessage()], 500);
+        }
     }
 
-  public function show($id)
+    public function show($id)
     {
-        $ledger = Ledger::with(['phase', 'company'])->findOrFail($id);
+        // Fetch Parent Ledger along with Phase, Company and its Child Ledgers
+        $ledger = Ledger::with(['phase', 'company', 'childLedgers'])->findOrFail($id);
         return response()->json(['status' => 'success', 'data' => $ledger]);
     }
 
@@ -84,53 +126,104 @@ class LedgerController extends Controller
             'ledger_code' => 'required|unique:ledgers,ledger_code,'.$id
         ]);
 
-        $ledger = Ledger::findOrFail($id);
-       $data = $request->only(['ledger_name', 'ledger_code', 'from_date', 'to_date', 'status']);
-        
-        // Nayi lines add karein
-        $data['phase_id'] = $request->has('add_phase_toggle') ? $request->phase_id : null;
-        $data['company_id'] = $request->has('add_phase_toggle') ? $request->company_id : null;
-        
-        $ledger->update($data);
-        
-        return response()->json(['status' => 'success', 'message' => 'Ledger Updated Successfully!']);
+        DB::beginTransaction();
+        try {
+            $ledger = Ledger::findOrFail($id);
+            $data = $request->only(['ledger_name', 'ledger_code', 'from_date', 'to_date', 'status']);
+            $data['phase_id'] = $request->has('add_phase_toggle') ? $request->phase_id : null;
+            $data['company_id'] = $request->has('add_phase_toggle') ? $request->company_id : null;
+            
+            $currentStatus = $request->status ?? $ledger->status;
+            $data['status'] = $currentStatus;
+
+            $ledger->update($data);
+
+            // Sync Child Ledgers
+            if ($request->has('child_ledgers')) {
+                $childLedgersData = json_decode($request->child_ledgers, true);
+                $existingIds = [];
+
+                foreach ($childLedgersData as $child) {
+                    if (!empty($child['name']) && !empty($child['code'])) {
+                        $childStatus = $child['status'] ?? 'active';
+
+                        if (isset($child['id']) && $child['id'] != '') {
+                            $childLedger = TblLedger::find($child['id']);
+                            if ($childLedger) {
+                                $childLedger->update([
+                                    'ledger_name' => $child['name'],
+                                    'ledger_code' => strtoupper($child['code']),
+                                    'status'      => $childStatus,
+                                ]);
+                                $existingIds[] = $childLedger->id;
+                            }
+                        } else {
+                            $newChild = $ledger->childLedgers()->create([
+                                'ledger_name' => $child['name'],
+                                'ledger_code' => strtoupper($child['code']),
+                                'status'      => $childStatus,
+                            ]);
+                            $existingIds[] = $newChild->id;
+                        }
+                    }
+                }
+                // Jo row bhej me nahi aayi, use delete kardo
+                $ledger->childLedgers()->whereNotIn('id', $existingIds)->delete();
+            }
+
+            // Agar Parent Inactive hua to bacche bhi inactive
+            if ($currentStatus === 'Inactive') {
+                $ledger->childLedgers()->update(['status' => 'inactive']);
+            }
+
+            DB::commit();
+            return response()->json(['status' => 'success', 'message' => 'Ledger Master Updated Successfully!']);
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return response()->json(['status' => 'error', 'message' => $e->getMessage()], 500);
+        }
     }
     
     public function destroy($id)
     {
-        Ledger::findOrFail($id)->delete();
-        return response()->json(['status' => 'success', 'message' => 'Ledger Deleted Successfully!']);
+        $ledger = Ledger::findOrFail($id);
+        $ledger->delete(); // child ledgers will cascade delete automatically due to DB foreign key constraint
+        return response()->json(['status' => 'success', 'message' => 'Ledger Master Deleted Successfully!']);
     }
 
-    // NAYA: Bulk Delete
     public function bulkDelete(Request $request)
     {
-        $request->validate([
-            'ids' => 'required|array'
-        ]);
-
-        Ledger::whereIn('id', $request->ids)->delete();
+        $request->validate(['ids' => 'required|array']);
+        Ledger::whereIn('id', $request->ids)->delete(); // Cascades logically if setup right
         return response()->json(['status' => 'success', 'message' => 'Selected Ledgers Deleted Successfully!']);
     }
 
-    // NAYA: Approve / Reject Status
     public function updateStatus(Request $request, $id)
     {
         $request->validate(['action' => 'required|in:approve,reject']);
         $ledger = Ledger::findOrFail($id);
-
         $user = auth()->user();
 
-        if ($request->action === 'approve') {
-            if (!$user->can('ledger_appr')) return response()->json(['message' => 'Unauthorized'], 403);
-            $ledger->update(['status' => 'Active']);
-            $msg = "Ledger Approved!";
-        } else {
-            if (!$user->can('ledger_rej')) return response()->json(['message' => 'Unauthorized'], 403);
-            $ledger->update(['status' => 'Inactive']);
-            $msg = "Ledger Rejected!";
+        DB::beginTransaction();
+        try {
+            if ($request->action === 'approve') {
+                if (!$user->can('ledger_appr')) return response()->json(['message' => 'Unauthorized'], 403);
+                $ledger->update(['status' => 'Active']);
+                // Baccho ko bhi active kardo agar unka pending tha
+                $ledger->childLedgers()->where('status', 'pending')->update(['status' => 'active']);
+                $msg = "Ledger Master Approved!";
+            } else {
+                if (!$user->can('ledger_rej')) return response()->json(['message' => 'Unauthorized'], 403);
+                $ledger->update(['status' => 'Inactive']);
+                // Baccho ko inactive kardo
+                $ledger->childLedgers()->update(['status' => 'inactive']);
+                $msg = "Ledger Master Rejected!";
+            }
+            DB::commit();
+            return response()->json(['status' => 'success', 'message' => $msg]);
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return response()->json(['status' => 'error', 'message' => 'Something went wrong.'], 500);
         }
-
-        return response()->json(['status' => 'success', 'message' => $msg]);
     }
 }

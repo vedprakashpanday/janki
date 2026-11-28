@@ -10,61 +10,98 @@ use Illuminate\Support\Facades\DB;
 
 class AgentController extends Controller
 {
+
+private function hasAgentAdminPower($context = null)
+    {
+        $context = $context ?? $this->getGlobalContext();
+        if (!$context) return false;
+        return $context->is_god
+            || in_array($context->role_level, ['ceo', 'director', 'admin', 'developer', 'delegated_admin', 'scoped_admin'])
+            || $this->hasModuleAdminPower($context, 'agent')
+            || $this->hasModuleAdminPower($context, 'agents')
+            || $this->hasModuleAdminPower($context, 'agent_dir');
+    }
+
+    private function resolveDeletedByName($code)
+    {
+        if (empty($code)) return null;
+        $code = trim((string) $code);
+
+        $emp = \App\Models\Employee::where('member_id', $code)->first();
+        if ($emp) return ($emp->full_name ?? 'N/A') . " ({$emp->member_id})";
+
+        $ceo = \App\Models\SuperAdmin::where('ceo_id', $code)->first();
+        if ($ceo) return ($ceo->full_name ?? 'N/A') . " ({$ceo->ceo_id})";
+
+        $dir = \App\Models\Director::where('director_id', $code)->first();
+        if ($dir) return ($dir->full_name ?? 'N/A') . " ({$dir->director_id})";
+
+        if (is_numeric($code)) {
+            $adminUser = \App\Models\User::find((int) $code);
+            if ($adminUser) return ($adminUser->name ?? 'Admin') . " (Admin)";
+        }
+
+        return $code;
+    }
+
+
     // ==========================================
     // 1. GET: Server-Side Data Load
     // ==========================================
-    public function index(Request $request)
+   public function index(Request $request)
     {
-        // === DEBUGGING START ===
-        \Log::info('--- AGENT DATATABLE DEBUG START ---');
-
         $user = auth('sanctum')->user() ?? request()->user();
-        
         if (!$user) {
-            \Log::error('DEBUG FAIL: User is NULL. API Token is not authenticating.');
-            return response()->json([
-                'error' => 'Unauthorized', 
-                'debug_msg' => 'API Token pass nahi ho raha ya user login nahi hai.'
-            ], 401);
+            return response()->json(['error' => 'Unauthorized'], 401);
         }
 
-        \Log::info('DEBUG: Logged in Email -> ' . $user->email);
-        
-        $developerEmails = ['admin@jankivilla.com', 'superadmin@example.com', 'vedprakash@infoera.in'];
-        $hasRole = method_exists($user, 'hasRole') ? $user->hasRole(['CEO', 'Director', 'Admin', 'Super Admin']) : false;
-        $isGod = $hasRole || in_array($user->email, $developerEmails);
+        $context = $this->getGlobalContext();
+        $isAdminPower = $this->hasAgentAdminPower($context);
 
-        \Log::info("DEBUG: Is God/Admin? -> " . ($isGod ? 'YES' : 'NO'));
-        \Log::info("DEBUG: User Branch ID -> " . $user->branch_id);
+        $query = $isAdminPower
+            ? Agent::withTrashed()->with(['branch.company', 'company', 'phase'])
+            : Agent::with(['branch.company', 'company', 'phase']);
 
-        $query = Agent::with(['branch.company']);
-
-        if (!$isGod) {
-            if (empty($user->branch_id)) {
-                \Log::info('DEBUG: Normal User - No Branch. Fetching Head Office agents.');
-                $query->whereNull('branch_id');
+        if (!$isAdminPower) {
+            if ($context && $context->is_director) {
+                $query->where('company_id', $user->company_id);
             } else {
-                \Log::info('DEBUG: Normal User - Branch ID: ' . $user->branch_id);
-                $query->where('branch_id', $user->branch_id);
+                // Non-admin employee sirf apna enter kiya hua data dekhega
+                $query->where('created_by', $user->id);
             }
         }
 
         $pageType = $request->input('page_type', 'daily');
-        \Log::info("DEBUG: Page Type Requested -> " . $pageType);
-
         if ($pageType === 'daily') {
-            $today = now()->toDateString();
-            \Log::info("DEBUG: Filtering for TODAY -> " . $today);
-            $query->whereDate('agents.created_at', $today);
+            $query->whereDate('agents.created_at', now()->toDateString());
         }
 
-        // SQL Query kya ban rahi hai check karte hain
-        $sql = $query->toSql();
-        $bindings = $query->getBindings();
-        \Log::info("DEBUG: Executing SQL -> " . $sql, $bindings);
+        // Live Top Filters: Company & Branch
+        if ($request->filled('company_id')) {
+            $query->where('company_id', $request->company_id);
+        }
 
+        if ($request->filled('branch_id')) {
+            $bVal = (string) $request->branch_id;
+            if ($bVal === 'HO' || str_starts_with($bVal, 'HO_')) {
+                $query->whereNull('branch_id');
+            } else {
+                $query->where('branch_id', $bVal);
+            }
+        }
+
+        if ($request->has('search') && $request->input('search.value')) {
+            $search = $request->input('search.value');
+            $query->where(function ($q) use ($search) {
+                $q->where('full_name', 'LIKE', "%{$search}%")
+                  ->orWhere('agent_id', 'LIKE', "%{$search}%")
+                  ->orWhere('contact_no', 'LIKE', "%{$search}%")
+                  ->orWhere('aadhar_no', 'LIKE', "%{$search}%");
+            });
+        }
+
+        $totalData = $isAdminPower ? Agent::withTrashed()->count() : Agent::count();
         $totalFiltered = $query->count();
-        \Log::info("DEBUG: Records Found (After Filter) -> " . $totalFiltered);
 
         $start = $request->input('start', 0);
         $length = $request->input('length', 10);
@@ -73,19 +110,16 @@ class AgentController extends Controller
         }
 
         $agents = $query->orderBy('agents.id', 'desc')->get();
-        \Log::info('--- AGENT DATATABLE DEBUG END ---');
-        // === DEBUGGING END ===
+        $agents->transform(function ($a) {
+            $a->deleted_by_name = $this->resolveDeletedByName($a->deleted_by);
+            return $a;
+        });
 
-        // DataTables response me custom debug data bhej rahe hain taaki Network Tab me dikhe
         return response()->json([
             "draw" => intval($request->input('draw')),
-            "recordsTotal" => Agent::count(),
+            "recordsTotal" => $totalData,
             "recordsFiltered" => $totalFiltered,
-            "data" => $agents,
-            // Ye 3 variables Network Tab me sachai bata denge
-            "DEBUG_EMAIL" => $user->email,
-            "DEBUG_IS_ADMIN" => $isGod ? 'Yes' : 'No',
-            "DEBUG_PAGE_TYPE" => $pageType
+            "data" => $agents
         ]);
     }
 
@@ -95,25 +129,102 @@ class AgentController extends Controller
     public function store(Request $request)
     {
         $request->validate([
-            'full_name' => 'required',
-            'contact_no' => 'required',
-            'joining_date' => 'required|date'
+            'company_id'           => 'required',
+            'joining_date'         => 'required|date',
+            'full_name'            => 'required',
+            'father_name'   => 'required',
+            'gender'               => 'required',
+            'marital_status'       => 'required',
+            'dob'                  => 'required|date',
+            'contact_no'           => 'required|digits:10',
+            'alternate_no'         => 'required|digits:10',
+            'aadhar_no'            => 'required|digits:12',
+            'comm_ward_no'         => 'required',
+            'comm_mohalla'         => 'required',
+            'comm_panchayat'       => 'required',
+            'comm_po'              => 'required',
+            'comm_ps'              => 'required',
+            'comm_block'           => 'required',
+            'comm_district'        => 'required',
+            'comm_state'           => 'required',
+            'comm_pincode'         => 'required|digits:6',
+            'comm_landmark'        => 'required',
+            'corr_ward_no'         => 'required',
+            'corr_mohalla'         => 'required',
+            'corr_panchayat'       => 'required',
+            'corr_po'              => 'required',
+            'corr_ps'              => 'required',
+            'corr_block'           => 'required',
+            'corr_district'        => 'required',
+            'corr_state'           => 'required',
+            'corr_pincode'         => 'required|digits:6',
+            'corr_landmark'        => 'required',
+            'banks'                => 'required|array|min:1',
+            'banks.*.account_name' => 'required',
+            'banks.*.account_no'   => 'required',
+            'banks.*.account_type' => 'required',
+            'banks.*.bank_name'    => 'required',
+            'banks.*.branch'       => 'required',
+            'banks.*.ifsc_code'    => 'required',
+            'nominee_name'         => 'required',
+            'nominee_father_name'     => 'required',
+            'nominee_mobile'       => 'required|digits:10',
+            'nominee_aadhar'       => 'required|digits:12',
+            'nom_comm_ward_no'     => 'required',
+            'nom_comm_mohalla'     => 'required',
+            'nom_comm_panchayat'   => 'required',
+            'nom_comm_po'          => 'required',
+            'nom_comm_ps'          => 'required',
+            'nom_comm_block'       => 'required',
+            'nom_comm_district'    => 'required',
+            'nom_comm_state'       => 'required',
+            'nom_comm_pincode'     => 'required|digits:6',
+            'nom_comm_landmark'    => 'required',
+            'nom_corr_ward_no'     => 'required',
+            'nom_corr_mohalla'     => 'required',
+            'nom_corr_panchayat'   => 'required',
+            'nom_corr_po'          => 'required',
+            'nom_corr_ps'          => 'required',
+            'nom_corr_block'       => 'required',
+            'nom_corr_district'    => 'required',
+            'nom_corr_state'       => 'required',
+            'nom_corr_pincode'     => 'required|digits:6',
+            'nom_corr_landmark'    => 'required',
+            'aadhar_pdf'            => 'required_without:old_aadhar_pdf|file|mimes:pdf|max:5120',
+            'pan_pdf'               => 'required_without:old_pan_pdf|file|mimes:pdf|max:5120',
+            'bank_passbook_pdf'     => 'required_without:old_bank_passbook_pdf|file|mimes:pdf|max:5120',
+            'passport_photo'        => 'required_without:old_passport_photo|image|max:5120',
+            'nom_aadhar_pdf'        => 'required_without:old_nom_aadhar_pdf|file|mimes:pdf|max:5120',
+            'nom_pan_pdf'           => 'required_without:old_nom_pan_pdf|file|mimes:pdf|max:5120',
+            'nom_bank_passbook_pdf' => 'required_without:old_nom_bank_passbook_pdf|file|mimes:pdf|max:5120',
+            'nom_passport_photo'    => 'required_without:old_nom_passport_photo|image|max:5120',
         ]);
 
-        $data = $request->except(['_token', 'page_type']);
+        $data = $request->except([
+            '_token', 'page_type', 'agent_id', '_method', 'banks',
+            'comm_ward_no', 'comm_mohalla', 'comm_panchayat', 'comm_po', 'comm_ps', 'comm_block', 'comm_district', 'comm_state', 'comm_pincode', 'comm_landmark',
+            'corr_ward_no', 'corr_mohalla', 'corr_panchayat', 'corr_po', 'corr_ps', 'corr_block', 'corr_district', 'corr_state', 'corr_pincode', 'corr_landmark',
+            'nom_comm_ward_no', 'nom_comm_mohalla', 'nom_comm_panchayat', 'nom_comm_po', 'nom_comm_ps', 'nom_comm_block', 'nom_comm_district', 'nom_comm_state', 'nom_comm_pincode', 'nom_comm_landmark',
+            'nom_corr_ward_no', 'nom_corr_mohalla', 'nom_corr_panchayat', 'nom_corr_po', 'nom_corr_ps', 'nom_corr_block', 'nom_corr_district', 'nom_corr_state', 'nom_corr_pincode', 'nom_corr_landmark',
+        ]);
+
         $user = auth('sanctum')->user() ?? request()->user();
-        
-        $developerEmails = ['admin@jankivilla.com', 'superadmin@example.com', 'vedprakash@infoera.in'];
-        $hasRole = method_exists($user, 'hasRole') ? $user->hasRole(['CEO', 'Director', 'Admin', 'Super Admin']) : false;
-        $isGod = $hasRole || in_array($user?->email, $developerEmails);
+        $context = $this->getGlobalContext();
+        $isAdminPower = $this->hasAgentAdminPower($context);
+
+        $data['created_by'] = $user->id;
+        $data['phase_id'] = $request->filled('phase_id') ? $request->phase_id : null;
 
         try {
             DB::beginTransaction();
 
             $branch = null;
-            if (!empty($request->branch_id)) {
+            $branchRaw = (string) $request->branch_id;
+            $isHO = empty($branchRaw) || $branchRaw === 'null' || str_starts_with($branchRaw, 'HO_');
+
+            if (!$isHO) {
                 $branch = Branch::with('company')->findOrFail($request->branch_id);
-                if (!$isGod && $branch->id != $user->branch_id) {
+                if (!$isAdminPower && $branch->id != $user->branch_id) {
                     return response()->json(['status' => 'error', 'message' => 'Unauthorized!'], 403);
                 }
                 $data['company_id'] = $branch->company_id;
@@ -134,17 +245,13 @@ class AgentController extends Controller
             }
 
             $maxSeq = 0;
-            $allAgentsIds = Agent::where('company_id', $data['company_id'])->pluck('agent_id');
-            
+            $allAgentsIds = Agent::withTrashed()->where('company_id', $data['company_id'])->pluck('agent_id');
             foreach ($allAgentsIds as $aid) {
                 if ($aid) {
                     $parts = explode('/', $aid);
                     $seqPart = end($parts);
-                    if (is_numeric($seqPart)) {
-                        $seq = (int)$seqPart;
-                        if ($seq > $maxSeq) {
-                            $maxSeq = $seq;
-                        }
+                    if (is_numeric($seqPart) && (int) $seqPart > $maxSeq) {
+                        $maxSeq = (int) $seqPart;
                     }
                 }
             }
@@ -159,34 +266,121 @@ class AgentController extends Controller
 
             $pageType = $request->input('page_type', 'daily');
             $permPrefix = ($pageType === 'directory') ? 'agent_dir_' : 'agent_';
-            
-            // Check permission safely
-            if (($user && method_exists($user, 'can') && $user->can($permPrefix . 'add_direct')) || $isGod) {
+            $livePerms = self::getLiveActivePermissions($user);
+
+            if ($isAdminPower || in_array($permPrefix . 'add_direct', $livePerms)) {
                 $data['agent_status'] = 'active';
+                $data['approved_by'] = $user->member_id ?? $user->ceo_id ?? $user->director_id ?? (string) $user->id;
             } else {
                 $data['agent_status'] = 'pending';
             }
 
-            $fileFields = ['aadhar_pdf', 'pan_pdf', 'bank_passbook_pdf', 'driving_license_pdf', 'passport_pdf', 'passport_photo', 'tenth_pdf', 'twelfth_pdf', 'graduation_pdf', 'pg_pdf', 'other_pdf', 'nom_aadhar_pdf', 'nom_pan_pdf', 'nom_bank_passbook_pdf', 'nom_driving_license_pdf', 'nom_passport_pdf', 'nom_passport_photo', 'nom_tenth_pdf', 'nom_twelfth_pdf', 'nom_graduation_pdf', 'nom_pg_pdf', 'nom_other_pdf'];
+            // Files
+            $fileFields = [
+                'aadhar_pdf', 'pan_pdf', 'bank_passbook_pdf', 'driving_license_pdf', 'passport_pdf',
+                'passport_photo', 'tenth_pdf', 'twelfth_pdf', 'graduation_pdf', 'pg_pdf', 'other_pdf',
+                'nom_aadhar_pdf', 'nom_pan_pdf', 'nom_bank_passbook_pdf', 'nom_driving_license_pdf',
+                'nom_passport_pdf', 'nom_passport_photo', 'nom_tenth_pdf', 'nom_twelfth_pdf',
+                'nom_graduation_pdf', 'nom_pg_pdf', 'nom_other_pdf'
+            ];
             foreach ($fileFields as $field) {
                 if ($request->hasFile($field)) {
                     $file = $request->file($field);
                     $filename = time() . '_' . uniqid() . '.' . $file->getClientOriginalExtension();
                     $file->move(public_path('uploads/agents'), $filename);
                     $data[$field] = 'uploads/agents/' . $filename;
+                } elseif ($request->filled('old_' . $field)) {
+                    $data[$field] = $request->input('old_' . $field);
                 }
             }
 
-            if ($data['agent_status'] == 'active') {
+            if ($data['agent_status'] === 'active') {
                 $data['d_o_l'] = null;
                 $data['leaving_remarks'] = null;
+            }
+           if ($request->marital_status === 'Unmarried') {
+            $data['spouse_name'] = null;
+            $data['anniversary_date'] = null;
+        } elseif ($request->marital_status !== 'Married') {
+            $data['anniversary_date'] = null;
+        }
+
+            // Build Address String with Exact Labels
+        $addressLabelMap = [
+            'Ward No/House No.'    => 'ward_no',
+            'Mohalla/Village'      => 'mohalla',
+            'Panchayat'            => 'panchayat',
+            'Post Office (P.O)'    => 'po',
+            'Police Station (P.S)' => 'ps',
+            'Block/Circle'         => 'block',
+            'District'             => 'district',
+            'State'                => 'state',
+            'Pincode'              => 'pincode',
+            'Landmark'             => 'landmark',
+        ];
+
+        $buildAddr = function ($prefix) use ($request, $addressLabelMap) {
+            $arr = [];
+            foreach ($addressLabelMap as $lbl => $k) {
+                $val = trim((string) $request->input("{$prefix}_{$k}"));
+                $arr[] = "{$lbl} :- " . ($val !== '' ? $val : 'N/A');
+            }
+            return implode(', ', $arr);
+        };
+
+        $buildAddrJson = function ($prefix) use ($request, $addressLabelMap) {
+            $obj = [];
+            foreach ($addressLabelMap as $lbl => $k) {
+                $obj[$lbl] = trim((string) $request->input("{$prefix}_{$k}"));
+            }
+            return $obj;
+        };
+
+        $data['communication_address']  = $buildAddr('comm');
+        $data['correspondence_address'] = $buildAddr('corr');
+        $data['nominee_address_json']   = [
+            'communication_address'  => $buildAddrJson('nom_comm'),
+            'correspondence_address' => $buildAddrJson('nom_corr'),
+        ];
+        $data['nominee_address'] = $buildAddr('nom_comm');
+
+            // First bank ko agents table me bhi sync karein (backward compatibility)
+            $banks = $request->banks ?? [];
+            if (!empty($banks[0])) {
+                $data['account_name'] = $banks[0]['account_name'] ?? null;
+                $data['account_no']   = $banks[0]['account_no'] ?? null;
+                $data['account_type'] = $banks[0]['account_type'] ?? null;
+                $data['bank_name']    = $banks[0]['bank_name'] ?? null;
+                $data['bank_branch']  = $banks[0]['branch'] ?? null;
+                $data['ifsc_code']    = $banks[0]['ifsc_code'] ?? null;
             }
 
             $agent = Agent::create($data);
 
-            DB::commit(); 
-            return response()->json(['status' => 'success', 'message' => "Agent saved! ID: {$agent->agent_id}"]);
+            // Multiple Banks Save in tbl_bank_details
+            $creatorCode = $user->member_id ?? $user->ceo_id ?? $user->director_id ?? (string) $user->id;
+            foreach ($banks as $b) {
+                if (!empty($b['account_no'])) {
+                    DB::table('tbl_bank_details')->insert([
+                        'company_id'   => $agent->company_id ?? 1,
+                        'branch_id'    => $agent->branch_id,
+                        'member_id'    => $agent->agent_id,
+                        'account_name' => $b['account_name'] ?? null,
+                        'account_no'   => $b['account_no'] ?? null,
+                        'account_type' => $b['account_type'] ?? null,
+                        'bank_name'    => $b['bank_name'] ?? null,
+                        'branch'       => $b['branch'] ?? null,
+                        'ifsc_code'    => $b['ifsc_code'] ?? null,
+                        'created_by'   => $creatorCode,
+                        'status'       => $agent->agent_status === 'active' ? 'active' : 'pending',
+                        'created_at'   => now(),
+                        'updated_at'   => now(),
+                    ]);
+                }
+            }
 
+            DB::commit();
+            return response()->json(['status' => 'success', 'message' => "Agent saved! ID: {$agent->agent_id}"]);
         } catch (\Exception $e) {
             DB::rollBack();
             return response()->json(['status' => 'error', 'message' => $e->getMessage()], 500);
@@ -198,17 +392,18 @@ class AgentController extends Controller
     // ==========================================
     public function show($id)
     {
-        $agent = Agent::with(['branch.company'])->findOrFail($id);
+        $agent = Agent::withTrashed()->with(['branch.company', 'company', 'phase'])->findOrFail($id);
         $user = auth('sanctum')->user() ?? request()->user();
-        
-        $developerEmails = ['admin@jankivilla.com', 'superadmin@example.com', 'vedprakash@infoera.in'];
-        $hasRole = method_exists($user, 'hasRole') ? $user->hasRole(['CEO', 'Director', 'Admin', 'Super Admin']) : false;
-        
-        if (!$hasRole && !in_array($user?->email, $developerEmails)) {
-            if ($agent->branch_id != $user->branch_id && $agent->branch_id !== null) {
-                return response()->json(['status' => 'error', 'message' => 'Unauthorized Scope!'], 403);
-            }
+        $isAdminPower = $this->hasAgentAdminPower();
+
+        if (!$isAdminPower && $agent->created_by != $user->id && $agent->branch_id != $user->branch_id) {
+            return response()->json(['status' => 'error', 'message' => 'Unauthorized Scope!'], 403);
         }
+
+        $agent->banks = DB::table('tbl_bank_details')
+            ->where('member_id', $agent->agent_id)
+            ->get();
+
         return response()->json(['status' => 'success', 'data' => $agent]);
     }
 
@@ -217,25 +412,42 @@ class AgentController extends Controller
     // ==========================================
     public function update(Request $request, $id)
     {
-        $agent = Agent::findOrFail($id);
+        $agent = Agent::withTrashed()->findOrFail($id);
         $user = auth('sanctum')->user() ?? request()->user();
-        
-        $developerEmails = ['admin@jankivilla.com', 'superadmin@example.com', 'vedprakash@infoera.in'];
-        $hasRole = method_exists($user, 'hasRole') ? $user->hasRole(['CEO', 'Director', 'Admin', 'Super Admin']) : false;
-        
-        if (!$hasRole && !in_array($user?->email, $developerEmails)) {
-            if ($agent->branch_id != $user->branch_id && $agent->branch_id !== null) {
-                return response()->json(['status' => 'error', 'message' => 'Unauthorized Scope!'], 403);
-            }
-        }
-        
-        $data = $request->except(['_token', 'agent_id', '_method', 'page_type']);
+        $isAdminPower = $this->hasAgentAdminPower();
 
-        if (empty($data['password'])) {
-            unset($data['password']);
+        if (!$isAdminPower && $agent->created_by != $user->id && $agent->branch_id != $user->branch_id) {
+            return response()->json(['status' => 'error', 'message' => 'Unauthorized Scope!'], 403);
         }
 
-        $fileFields = ['aadhar_pdf', 'pan_pdf', 'bank_passbook_pdf', 'driving_license_pdf', 'passport_pdf', 'passport_photo', 'tenth_pdf', 'twelfth_pdf', 'graduation_pdf', 'pg_pdf', 'other_pdf', 'nom_aadhar_pdf', 'nom_pan_pdf', 'nom_bank_passbook_pdf', 'nom_driving_license_pdf', 'nom_passport_pdf', 'nom_passport_photo', 'nom_tenth_pdf', 'nom_twelfth_pdf', 'nom_graduation_pdf', 'nom_pg_pdf', 'nom_other_pdf'];
+        $data = $request->except([
+            '_token', 'page_type', 'agent_id', '_method', 'banks',
+            'comm_ward_no', 'comm_mohalla', 'comm_panchayat', 'comm_po', 'comm_ps', 'comm_block', 'comm_district', 'comm_state', 'comm_pincode', 'comm_landmark',
+            'corr_ward_no', 'corr_mohalla', 'corr_panchayat', 'corr_po', 'corr_ps', 'corr_block', 'corr_district', 'corr_state', 'corr_pincode', 'corr_landmark',
+            'nom_comm_ward_no', 'nom_comm_mohalla', 'nom_comm_panchayat', 'nom_comm_po', 'nom_comm_ps', 'nom_comm_block', 'nom_comm_district', 'nom_comm_state', 'nom_comm_pincode', 'nom_comm_landmark',
+            'nom_corr_ward_no', 'nom_corr_mohalla', 'nom_corr_panchayat', 'nom_corr_po', 'nom_corr_ps', 'nom_corr_block', 'nom_corr_district', 'nom_corr_state', 'nom_corr_pincode', 'nom_corr_landmark',
+        ]);
+
+        // Strip all old_* hidden preview keys before insert/update
+        $data = array_filter($data, function ($key) {
+            return !str_starts_with((string) $key, 'old_');
+        }, ARRAY_FILTER_USE_KEY);
+
+        if (empty($data['password'])) unset($data['password']);
+        $data['phase_id'] = $request->filled('phase_id') ? $request->phase_id : null;
+
+        $branchRaw = (string) $request->branch_id;
+        if (empty($branchRaw) || $branchRaw === 'null' || str_starts_with($branchRaw, 'HO_')) {
+            $data['branch_id'] = null;
+        }
+
+        $fileFields = [
+            'aadhar_pdf', 'pan_pdf', 'bank_passbook_pdf', 'driving_license_pdf', 'passport_pdf',
+            'passport_photo', 'tenth_pdf', 'twelfth_pdf', 'graduation_pdf', 'pg_pdf', 'other_pdf',
+            'nom_aadhar_pdf', 'nom_pan_pdf', 'nom_bank_passbook_pdf', 'nom_driving_license_pdf',
+            'nom_passport_pdf', 'nom_passport_photo', 'nom_tenth_pdf', 'nom_twelfth_pdf',
+            'nom_graduation_pdf', 'nom_pg_pdf', 'nom_other_pdf'
+        ];
         foreach ($fileFields as $field) {
             if ($request->hasFile($field)) {
                 $file = $request->file($field);
@@ -249,118 +461,203 @@ class AgentController extends Controller
             $data['d_o_l'] = null;
             $data['leaving_remarks'] = null;
         }
+        if ($request->marital_status === 'Unmarried') {
+            $data['spouse_name'] = null;
+            $data['anniversary_date'] = null;
+        } elseif ($request->marital_status !== 'Married') {
+            $data['anniversary_date'] = null;
+        }
+
+        $buildAddr = function ($prefix) use ($request) {
+            $map = [
+                'Ward No' => 'ward_no', 'Mohalla/Village' => 'mohalla', 'Panchayat/Circle' => 'panchayat',
+                'P.O' => 'po', 'P.S.' => 'ps', 'Block' => 'block', 'District' => 'district',
+                'State' => 'state', 'Pincode' => 'pincode', 'Landmark' => 'landmark'
+            ];
+            $arr = [];
+            foreach ($map as $lbl => $k) {
+                $val = trim((string) $request->input("{$prefix}_{$k}"));
+                $arr[] = "{$lbl} :- " . ($val !== '' ? $val : 'N/A');
+            }
+            return implode(', ', $arr);
+        };
+        $data['communication_address'] = $buildAddr('comm');
+        $data['correspondence_address'] = $buildAddr('corr');
+        $data['nominee_address_json'] = [
+            'communication_address' => [
+                'Ward No' => trim((string) $request->nom_comm_ward_no),
+                'Mohalla/Village' => trim((string) $request->nom_comm_mohalla),
+                'Panchayat/Circle' => trim((string) $request->nom_comm_panchayat),
+                'P.O' => trim((string) $request->nom_comm_po),
+                'P.S.' => trim((string) $request->nom_comm_ps),
+                'Block' => trim((string) $request->nom_comm_block),
+                'District' => trim((string) $request->nom_comm_district),
+                'State' => trim((string) $request->nom_comm_state),
+                'Pincode' => trim((string) $request->nom_comm_pincode),
+                'Landmark' => trim((string) $request->nom_comm_landmark),
+            ],
+            'correspondence_address' => [
+                'Ward No' => trim((string) $request->nom_corr_ward_no),
+                'Mohalla/Village' => trim((string) $request->nom_corr_mohalla),
+                'Panchayat/Circle' => trim((string) $request->nom_corr_panchayat),
+                'P.O' => trim((string) $request->nom_corr_po),
+                'P.S.' => trim((string) $request->nom_corr_ps),
+                'Block' => trim((string) $request->nom_corr_block),
+                'District' => trim((string) $request->nom_corr_district),
+                'State' => trim((string) $request->nom_corr_state),
+                'Pincode' => trim((string) $request->nom_corr_pincode),
+                'Landmark' => trim((string) $request->nom_corr_landmark),
+            ],
+        ];
+        $data['nominee_address'] = $buildAddr('nom_comm');
+
+        $banks = $request->banks ?? [];
+        if (!empty($banks[0])) {
+            $data['account_name'] = $banks[0]['account_name'] ?? null;
+            $data['account_no']   = $banks[0]['account_no'] ?? null;
+            $data['account_type'] = $banks[0]['account_type'] ?? null;
+            $data['bank_name']    = $banks[0]['bank_name'] ?? null;
+            $data['bank_branch']  = $banks[0]['branch'] ?? null;
+            $data['ifsc_code']    = $banks[0]['ifsc_code'] ?? null;
+        }
 
         try {
             DB::beginTransaction();
-
-            $companyIdForLock = $data['company_id'] ?? $agent->company_id;
-            $branchIdForLock = $data['branch_id'] ?? $agent->branch_id;
-
-            $lockedCompany = \App\Models\Company::where('id', $companyIdForLock)->lockForUpdate()->first();
-            $companyCode = $lockedCompany ? $lockedCompany->company_code : 'CMP';
-
-            if (empty($agent->agent_id) || str_contains($agent->agent_id, '/AG/')) {
-
-                if (!empty($branchIdForLock)) {
-                    $branch = \App\Models\Branch::find($branchIdForLock);
-                    $branchCode = $branch->branch_code ?? strtoupper(substr($branch->branch_name, 0, 3));
-                    $prefix = "{$companyCode}-{$branchCode}-Agent/";
-                } else {
-                    $prefix = "{$companyCode}-H/";
-                }
-
-                $maxSeq = 0;
-                $allAgentsIds = Agent::where('company_id', $companyIdForLock)->pluck('agent_id');
-
-                foreach ($allAgentsIds as $aid) {
-                    if ($aid && (str_contains($aid, '-Agent/') || str_contains($aid, '-H/'))) {
-                        $parts = explode('/', $aid);
-                        $seqPart = end($parts);
-                        if (is_numeric($seqPart)) {
-                            $seq = (int)$seqPart;
-                            if ($seq > $maxSeq) {
-                                $maxSeq = $seq;
-                            }
-                        }
-                    }
-                }
-
-                $nextSeq = str_pad($maxSeq + 1, 2, '0', STR_PAD_LEFT);
-                $data['agent_id'] = $prefix . $nextSeq;
-            }
-
             $agent->update($data);
+
+            // Sync Multiple Banks
+            DB::table('tbl_bank_details')->where('member_id', $agent->agent_id)->delete();
+            $creatorCode = $user->member_id ?? $user->ceo_id ?? $user->director_id ?? (string) $user->id;
+            foreach ($banks as $b) {
+                if (!empty($b['account_no'])) {
+                    DB::table('tbl_bank_details')->insert([
+                        'company_id'   => $agent->company_id ?? 1,
+                        'branch_id'    => $agent->branch_id,
+                        'member_id'    => $agent->agent_id,
+                        'account_name' => $b['account_name'] ?? null,
+                        'account_no'   => $b['account_no'] ?? null,
+                        'account_type' => $b['account_type'] ?? null,
+                        'bank_name'    => $b['bank_name'] ?? null,
+                        'branch'       => $b['branch'] ?? null,
+                        'ifsc_code'    => $b['ifsc_code'] ?? null,
+                        'created_by'   => $creatorCode,
+                        'status'       => $agent->agent_status === 'active' ? 'active' : 'pending',
+                        'created_at'   => now(),
+                        'updated_at'   => now(),
+                    ]);
+                }
+            }
 
             DB::commit();
             return response()->json(['status' => 'success', 'message' => 'Agent updated successfully']);
-
         } catch (\Exception $e) {
             DB::rollBack();
             return response()->json(['status' => 'error', 'message' => $e->getMessage()], 500);
         }
     }
 
-    // ==========================================
-    // 5. DESTROY
-    // ==========================================
     public function destroy($id)
     {
         $agent = Agent::findOrFail($id);
         $user = auth('sanctum')->user() ?? request()->user();
-        
-        $developerEmails = ['admin@jankivilla.com', 'superadmin@example.com', 'vedprakash@infoera.in'];
-        $hasRole = method_exists($user, 'hasRole') ? $user->hasRole(['CEO', 'Director', 'Admin', 'Super Admin']) : false;
-        
-        if (!$hasRole && !in_array($user?->email, $developerEmails)) {
-            if ($agent->branch_id != $user->branch_id && $agent->branch_id !== null) {
-                return response()->json(['status' => 'error', 'message' => 'Unauthorized Scope!'], 403);
-            }
+        $isAdminPower = $this->hasAgentAdminPower();
+
+        if (!$isAdminPower && $agent->created_by != $user->id && $agent->branch_id != $user->branch_id) {
+            return response()->json(['status' => 'error', 'message' => 'Unauthorized Scope!'], 403);
         }
-        $agent->delete();
-        return response()->json(['status' => 'success', 'message' => 'Deleted successfully']);
+
+        $agent->deleted_by = $user->member_id ?? $user->ceo_id ?? $user->director_id ?? (string) $user->id;
+        $agent->save();
+        $agent->delete(); // Soft delete
+
+        return response()->json(['status' => 'success', 'message' => 'Agent moved to trash!']);
     }
 
-    
     public function bulkDelete(Request $request)
     {
         $user = auth('sanctum')->user() ?? request()->user();
-        $query = Agent::query();
-        
-        $developerEmails = ['admin@jankivilla.com', 'superadmin@example.com', 'vedprakash@infoera.in'];
-        $hasRole = method_exists($user, 'hasRole') ? $user->hasRole(['CEO', 'Director', 'Admin', 'Super Admin']) : false;
-        
-        if (!$hasRole && !in_array($user?->email, $developerEmails)) {
-            $query->where('branch_id', $user->branch_id);
-        }
+        $isAdminPower = $this->hasAgentAdminPower();
+        $deletedBy = $user->member_id ?? $user->ceo_id ?? $user->director_id ?? (string) $user->id;
 
+        $query = Agent::query();
+        if (!$isAdminPower) {
+            $query->where('created_by', $user->id);
+        }
         if ($request->input('page_type') === 'daily') {
             $query->whereDate('created_at', now()->toDateString());
         }
 
         if ($request->delete_entire_db == 1) {
-            if ($request->has('search_query') && $request->search_query) {
+            if ($request->filled('search_query')) {
                 $search = $request->search_query;
-                $query->where(function($q) use ($search) {
+                $query->where(function ($q) use ($search) {
                     $q->where('full_name', 'LIKE', "%{$search}%")
                       ->orWhere('agent_id', 'LIKE', "%{$search}%")
                       ->orWhere('contact_no', 'LIKE', "%{$search}%");
                 });
             }
-            $query->delete();
+            $agents = $query->get();
         } else {
-            $query->whereIn('id', $request->ids)->delete();
+            $agents = $query->whereIn('id', $request->ids ?? [])->get();
         }
 
-        return response()->json(['status' => 'success', 'message' => 'Selected agents deleted successfully.']);
+        foreach ($agents as $a) {
+            $a->deleted_by = $deletedBy;
+            $a->save();
+            $a->delete();
+        }
+
+        return response()->json(['status' => 'success', 'message' => 'Selected agents deleted (soft delete) successfully!']);
     }
 
-    // ==========================================
-    // 7. APPROVE & REJECT
-    // ==========================================
+    public function bulkDeletePermanent(Request $request)
+    {
+        if (!$this->hasAgentAdminPower()) {
+            return response()->json(['status' => 'error', 'message' => 'Unauthorized! Only Admins can permanently delete.'], 403);
+        }
+
+        $ids = $request->ids ?? [];
+        if (empty($ids)) return response()->json(['status' => 'error', 'message' => 'No agents selected!'], 400);
+
+        DB::beginTransaction();
+        try {
+            $agents = Agent::withTrashed()->whereIn('id', $ids)->get();
+            foreach ($agents as $a) {
+                DB::table('tbl_bank_details')->where('member_id', $a->agent_id)->delete();
+                $a->forceDelete();
+            }
+            DB::commit();
+            return response()->json(['status' => 'success', 'message' => 'Selected agents permanently deleted!']);
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return response()->json(['status' => 'error', 'message' => $e->getMessage()], 500);
+        }
+    }
+
+    public function restore($id)
+    {
+        if (!$this->hasAgentAdminPower()) {
+            return response()->json(['status' => 'error', 'message' => 'Unauthorized! Only Admins can restore.'], 403);
+        }
+
+        $agent = Agent::withTrashed()->findOrFail($id);
+        $agent->deleted_by = null;
+        $agent->save();
+        $agent->restore();
+
+        return response()->json(['status' => 'success', 'message' => 'Agent restored successfully!']);
+    }
+
     public function approve($id)
     {
+        $user = auth('sanctum')->user() ?? request()->user();
+        $approverCode = $user->member_id ?? $user->ceo_id ?? $user->director_id ?? (string) $user->id;
+
         $agent = Agent::findOrFail($id);
-        $agent->update(['agent_status' => 'active']);
+        $agent->update([
+            'agent_status' => 'active',
+            'approved_by'  => $approverCode,
+        ]);
         return response()->json(['status' => 'success', 'message' => 'Agent Approved']);
     }
 
@@ -371,10 +668,62 @@ class AgentController extends Controller
         return response()->json(['status' => 'success', 'message' => 'Agent Rejected']);
     }
 
-    // ==========================================
-    // 8. OTHERS
-    // ==========================================
-    public function getActiveAgents() 
+    public function getNextId(Request $request)
+    {
+        $companyId = $request->company_id;
+        if (!$companyId) return response()->json(['next_id' => '']);
+
+        $company = \App\Models\Company::find($companyId);
+        $companyCode = $company ? $company->company_code : 'CMP';
+
+        $branchRaw = (string) $request->branch_id;
+        $isHO = empty($branchRaw) || $branchRaw === 'null' || str_starts_with($branchRaw, 'HO_');
+
+        if (!$isHO) {
+            $branch = Branch::find($branchRaw);
+            $branchCode = $branch ? ($branch->branch_code ?? strtoupper(substr($branch->branch_name, 0, 3))) : 'BR';
+            $prefix = "{$companyCode}-{$branchCode}-Agent/";
+        } else {
+            $prefix = "{$companyCode}-H-Agent/";
+        }
+
+        $maxSeq = 0;
+        $allIds = Agent::withTrashed()->where('company_id', $companyId)->pluck('agent_id');
+        foreach ($allIds as $aid) {
+            if ($aid) {
+                $parts = explode('/', $aid);
+                $seqPart = end($parts);
+                if (is_numeric($seqPart) && (int) $seqPart > $maxSeq) {
+                    $maxSeq = (int) $seqPart;
+                }
+            }
+        }
+
+        $nextSeq = str_pad($maxSeq + 1, 2, '0', STR_PAD_LEFT);
+        return response()->json(['next_id' => $prefix . $nextSeq]);
+    }
+
+    public function getPhasesByBranch(Request $request)
+    {
+        $companyId = $request->company_id;
+        $branchRaw = (string) $request->branch_id;
+        $isHO = empty($branchRaw) || $branchRaw === 'null' || str_starts_with($branchRaw, 'HO_');
+
+        $query = DB::table('phases');
+        if ($companyId) {
+            $query->where('company_id', $companyId);
+        }
+        if ($isHO) {
+            $query->whereNull('branch_id');
+        } else {
+            $query->where('branch_id', $branchRaw);
+        }
+
+        $phases = $query->orderBy('phase_name', 'asc')->get(['id', 'phase_name']);
+        return response()->json(['status' => 'success', 'data' => $phases]);
+    }
+
+    public function getActiveAgents()
     {
         $agents = Agent::where('agent_status', 'active')->get(['agent_id', 'full_name']);
         return response()->json(['status' => 'success', 'data' => $agents]);
@@ -384,13 +733,9 @@ class AgentController extends Controller
     {
         $companyId = $request->input('company_id');
         $branchId = $request->input('branch_id');
-        
+
         $query = Agent::where('agent_status', 'active');
-        
-        if ($companyId) {
-            $query->where('company_id', $companyId);
-        }
-        
+        if ($companyId) $query->where('company_id', $companyId);
         if ($branchId) {
             $query->where('branch_id', $branchId);
         } elseif ($request->has('branch_id') && empty($branchId)) {
@@ -398,7 +743,123 @@ class AgentController extends Controller
         }
 
         $agents = $query->orderBy('full_name', 'asc')->get(['agent_id', 'full_name']);
-        
         return response()->json(['status' => 'success', 'data' => $agents]);
     }
+
+    public function checkAadhar(Request $request)
+    {
+        $aadhar = trim($request->aadhar);
+        if (empty($aadhar) || strlen($aadhar) !== 12) {
+            return response()->json(['status' => 'error', 'message' => 'Invalid Aadhar'], 400);
+        }
+
+        $agent = Agent::withTrashed()->where('aadhar_no', $aadhar)->latest('id')->first();
+        if ($agent) {
+            $data = $agent->toArray();
+            $data['banks'] = DB::table('tbl_bank_details')
+                ->where('member_id', $agent->agent_id)
+                ->get()
+                ->toArray();
+
+            return response()->json(['status' => 'success', 'data' => $data]);
+        }
+
+        return response()->json(['status' => 'not_found', 'data' => null]);
+    }
+
+    public function exportExcel(Request $request)
+    {
+        if (!auth()->check() && $request->has('token')) {
+            $accessToken = \Laravel\Sanctum\PersonalAccessToken::findToken($request->token);
+            if ($accessToken) auth()->login($accessToken->tokenable);
+        }
+
+        $user = auth()->user();
+        $context = $this->getGlobalContext();
+        $isAdminPower = $this->hasAgentAdminPower($context);
+
+        $query = Agent::with(['branch', 'company', 'phase']);
+        if (!$isAdminPower && $user) {
+            $query->where('created_by', $user->id);
+        }
+
+        if ($request->filled('ids')) {
+            $query->whereIn('id', explode(',', $request->ids));
+        } else {
+            if ($request->input('page_type') === 'daily') {
+                $query->whereDate('created_at', now()->toDateString());
+            }
+            if ($request->filled('company_id')) $query->where('company_id', $request->company_id);
+            if ($request->filled('branch_id')) {
+                $bVal = (string) $request->branch_id;
+                if ($bVal === 'HO' || str_starts_with($bVal, 'HO_')) $query->whereNull('branch_id');
+                else $query->where('branch_id', $bVal);
+            }
+        }
+
+        $agents = $query->orderBy('id', 'desc')->get();
+        $fileName = 'Agents_Export_' . date('Y-m-d_H-i-s') . '.csv';
+
+        return response()->streamDownload(function () use ($agents) {
+            if (ob_get_level() > 0) ob_clean();
+            $file = fopen('php://output', 'w');
+            fputcsv($file, ['S.No', 'Agent ID', 'Name', 'Mobile', 'Company', 'Branch', 'Phase', 'Joining Date', 'Status']);
+            $i = 1;
+            foreach ($agents as $a) {
+                fputcsv($file, [
+                    $i++,
+                    $a->agent_id ?? 'N/A',
+                    $a->full_name ?? 'N/A',
+                    $a->contact_no ?? 'N/A',
+                    $a->company->company_name ?? 'N/A',
+                    $a->branch->branch_name ?? 'Head Office',
+                    $a->phase->phase_name ?? 'N/A',
+                    $a->joining_date ?? 'N/A',
+                    ucfirst((string) $a->agent_status),
+                ]);
+            }
+            fclose($file);
+        }, $fileName, ['Content-type' => 'text/csv']);
+    }
+
+    public function printAgents(Request $request)
+    {
+        if (!auth()->check() && $request->has('token')) {
+            $accessToken = \Laravel\Sanctum\PersonalAccessToken::findToken($request->token);
+            if ($accessToken) auth()->login($accessToken->tokenable);
+        }
+
+        $user = auth()->user();
+        $context = $this->getGlobalContext();
+        $isAdminPower = $this->hasAgentAdminPower($context);
+
+        $query = Agent::with(['branch', 'company', 'phase']);
+        if (!$isAdminPower && $user) {
+            $query->where('created_by', $user->id);
+        }
+
+        if ($request->filled('ids')) {
+            $query->whereIn('id', explode(',', $request->ids));
+        } else {
+            if ($request->input('page_type') === 'daily') {
+                $query->whereDate('created_at', now()->toDateString());
+            }
+            if ($request->filled('company_id')) $query->where('company_id', $request->company_id);
+            if ($request->filled('branch_id')) {
+                $bVal = (string) $request->branch_id;
+                if ($bVal === 'HO' || str_starts_with($bVal, 'HO_')) $query->whereNull('branch_id');
+                else $query->where('branch_id', $bVal);
+            }
+        }
+
+        $agents = $query->orderBy('id', 'desc')->get();
+        $company = \App\Models\Company::find($request->company_id ?? ($agents->first()->company_id ?? 1));
+        $branch = ($request->filled('branch_id') && !str_starts_with((string) $request->branch_id, 'HO_'))
+            ? Branch::find($request->branch_id)
+            : null;
+
+        return view('admin.agents_print', compact('agents', 'company', 'branch'));
+    }
 }
+
+

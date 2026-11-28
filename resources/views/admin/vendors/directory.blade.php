@@ -129,18 +129,20 @@
         <div id="mobileCardsContainer" class="d-block d-md-none"></div>
     </div>
 
-    <!-- 🔥 FLOATING BULK DELETE BAR -->
-    <div id="floatingActionBar" style="display:none; position:fixed; bottom:30px; left:50%; transform:translateX(-50%); z-index:1050;" class="bg-dark p-3 rounded-pill shadow-lg d-flex align-items-center gap-3 border border-secondary">
+    <!-- Main div se d-flex aur gap-3 hata diya gaya hai -->
+<div id="floatingActionBar" style="display:none; position:fixed; bottom:30px; left:50%; transform:translateX(-50%); z-index:1050;" class="bg-dark p-3 rounded-pill shadow-lg border border-secondary">
+    <!-- Naya inner div add kiya for flex layout -->
+    <div class="d-flex align-items-center gap-3">
         <span class="text-white fw-bold" id="selectedCountText">0 Selected</span>
         <div class="form-check m-0">
             <input class="form-check-input border-warning" type="checkbox" id="selectAllDatabase">
             <label class="form-check-label text-warning fw-bold" for="selectAllDatabase" style="cursor:pointer;">Select All (Full Database)</label>
         </div>
-        <!-- 🛡️ SECURED: Bulk Delete Permission -->
-        <button class="btn btn-danger btn-sm rounded-pill px-3 secured-item" data-permission="vendor_dir_delete" id="bulkDeleteBtn">
+        <button class="btn btn-danger btn-sm rounded-pill px-3 secured-item" data-permission="vendor_delete" id="bulkDeleteBtn">
             <i class="fas fa-trash-alt me-1"></i> Delete
         </button>
     </div>
+</div>
 
     <div class="modal fade" id="viewModal" tabindex="-1">
         <!-- Purana Modal HTML same rahega -->
@@ -233,6 +235,15 @@
                     <form id="vendorForm" enctype="multipart/form-data">
                         <input type="hidden" id="edit_id">
 
+                        <!-- 🔥 NAYA: Aadhar Quick Autofill at Top 🔥 -->
+<div class="p-3 bg-light border-bottom d-flex flex-wrap align-items-center gap-3" id="aadharCheckSection">
+    <label class="mb-0 fw-bold text-primary text-nowrap"><i class="fas fa-search me-1"></i> Quick Autofill:</label>
+    <div class="input-group input-group-sm" style="max-width: 300px;">
+        <input type="text" id="check_aadhar_no" class="form-control border-primary" placeholder="Enter 12-digit Aadhar..." maxlength="12">
+        <button type="button" id="btnCheckAadhar" class="btn btn-primary fw-bold text-white">Auto-Fill</button>
+    </div>
+    <div id="aadharCheckMsg" class="small fw-medium"></div>
+</div>
                         <ul class="nav nav-tabs px-4 pt-3 bg-light" role="tablist">
                             <li class="nav-item"><button class="nav-link active fw-bold" data-bs-toggle="tab"
                                     data-bs-target="#tab-personal" type="button"><i class="fas fa-user me-1"></i>
@@ -266,17 +277,17 @@
                                         <datalist id="branchList"></datalist>
                                     </div>
                                     
-                                    <!-- 🔥 NAYA: Vendor ID Field 🔥 -->
-                                    <div class="col-md-3">
-                                        <label class="form-label text-secondary small">Vendor ID</label>
-                                        <input type="text" name="vendor_id" class="form-control bg-light fw-bold text-primary" placeholder="Auto Generated" readonly>
-                                    </div>
+                                    <!-- 🔥 NAYA: Editable Vendor ID Field 🔥 -->
+<div class="col-md-3">
+    <label class="form-label text-secondary small">Vendor ID</label>
+    <input type="text" name="vendor_id" id="f_vendor_id" class="form-control fw-bold text-primary" placeholder="Auto Generated">
+</div>
 
-                                    <!-- 🔥 NAYA: Password Field (Hamesha visible rahega) 🔥 -->
-                                    <div class="col-md-3 password-div">
-                                        <label class="form-label text-secondary small">Password <span class="text-info">(Auto)</span></label>
-                                        <input type="text" name="password" class="form-control bg-light fw-bold text-danger" id="f_password" placeholder="Auto Generated">
-                                    </div>
+<!-- 🔥 NAYA: Editable Password Field 🔥 -->
+<div class="col-md-3 password-div">
+    <label class="form-label text-secondary small">Password <span class="text-info">(Auto)</span></label>
+    <input type="text" name="password" class="form-control fw-bold text-danger" id="f_password" placeholder="Auto Generated">
+</div>
 
                                     <div class="col-md-6 mt-3">
                                         <label class="form-label text-secondary small">Vendor Type</label>
@@ -343,13 +354,46 @@
                                     <div class="col-md-4"><label class="form-label text-secondary small">Email ID</label><input type="email" name="email" class="form-control" id="f_email"></div>
                                     <div class="col-md-4"><label class="form-label text-secondary small">Aadhar Card No.<span class="text-danger">*</span></label><input type="text" name="aadhar_no" class="form-control" id="f_aadhar" maxlength="12" required></div>
                                     <div class="col-md-4"><label class="form-label text-secondary small">PAN No.</label><input type="text" name="pan_no" class="form-control text-uppercase" id="f_pan" maxlength="10"></div>
-                                    <div class="col-md-4"><label class="form-label text-secondary small">Native Place</label><input type="text" name="native_place" class="form-control" id="f_native"></div>
-                                    <div class="col-md-8"><label class="form-label text-secondary small">Communication Address</label><input type="text" name="communication_address" class="form-control" id="f_address"></div>
-                                    <div class="col-md-4"><label class="form-label text-secondary small">City/Town/Village</label><input type="text" name="city" class="form-control" id="f_city"></div>
-                                    <div class="col-md-4"><label class="form-label text-secondary small">Pin Code</label><input type="text" name="pin_code" class="form-control" id="f_pin" maxlength="6"></div>
+                                    <!-- ====== COMMUNICATION ADDRESS ====== -->
+<div class="col-12 mt-4">
+    <h6 class="fw-bold text-primary border-bottom pb-2">Communication Address</h6>
+</div>
+<div class="col-md-3"><label class="small text-secondary">Ward No</label><input type="text" name="comm_ward_no" class="form-control comm-field"></div>
+<div class="col-md-3"><label class="small text-secondary">Mohalla/Village</label><input type="text" name="comm_mohalla" class="form-control comm-field"></div>
+<div class="col-md-3"><label class="small text-secondary">Panchayat/Circle</label><input type="text" name="comm_panchayat" class="form-control comm-field"></div>
+<div class="col-md-3"><label class="small text-secondary">P.O</label><input type="text" name="comm_po" class="form-control comm-field"></div>
+<div class="col-md-3"><label class="small text-secondary">P.S.</label><input type="text" name="comm_ps" class="form-control comm-field"></div>
+<div class="col-md-3"><label class="small text-secondary">Block</label><input type="text" name="comm_block" class="form-control comm-field"></div>
+<div class="col-md-3"><label class="small text-secondary">District</label><input type="text" name="comm_district" class="form-control comm-field"></div>
+<div class="col-md-3"><label class="small text-secondary">State</label><input type="text" name="comm_state" class="form-control comm-field"></div>
+<div class="col-md-3"><label class="small text-secondary">Pin Code</label><input type="text" name="comm_pincode" class="form-control comm-field" maxlength="6"></div>
+<div class="col-md-3"><label class="small text-secondary">Landmark</label><input type="text" name="comm_landmark" class="form-control comm-field"></div>
+
+<!-- ====== CHECKBOX ====== -->
+<div class="col-12 mt-3 mb-2">
+    <div class="form-check">
+        <input class="form-check-input border-primary shadow-sm" type="checkbox" id="sameAsComm">
+        <label class="form-check-label fw-bold text-primary" for="sameAsComm">Correspondence Address Same as Communication Address</label>
+    </div>
+</div>
+
+<!-- ====== CORRESPONDENCE ADDRESS ====== -->
+<div class="col-12">
+    <h6 class="fw-bold text-primary border-bottom pb-2">Correspondence Address</h6>
+</div>
+<div class="col-md-3"><label class="small text-secondary">Ward No</label><input type="text" name="corr_ward_no" class="form-control corr-field"></div>
+<div class="col-md-3"><label class="small text-secondary">Mohalla/Village</label><input type="text" name="corr_mohalla" class="form-control corr-field"></div>
+<div class="col-md-3"><label class="small text-secondary">Panchayat/Circle</label><input type="text" name="corr_panchayat" class="form-control corr-field"></div>
+<div class="col-md-3"><label class="small text-secondary">P.O</label><input type="text" name="corr_po" class="form-control corr-field"></div>
+<div class="col-md-3"><label class="small text-secondary">P.S.</label><input type="text" name="corr_ps" class="form-control corr-field"></div>
+<div class="col-md-3"><label class="small text-secondary">Block</label><input type="text" name="corr_block" class="form-control corr-field"></div>
+<div class="col-md-3"><label class="small text-secondary">District</label><input type="text" name="corr_district" class="form-control corr-field"></div>
+<div class="col-md-3"><label class="small text-secondary">State</label><input type="text" name="corr_state" class="form-control corr-field"></div>
+<div class="col-md-3"><label class="small text-secondary">Pin Code</label><input type="text" name="corr_pincode" class="form-control corr-field" maxlength="6"></div>
+<div class="col-md-3"><label class="small text-secondary">Landmark</label><input type="text" name="corr_landmark" class="form-control corr-field"></div>
                                 </div>
 
-                                <div class="row g-3 mt-4 pt-3 border-top bg-light rounded p-2">
+                                <div class="row g-3 mt-4 pt-3 border-top bg-light rounded p-2" id="statusSection">
                                     <div class="col-md-4">
                                         <label class="form-label text-secondary small fw-bold">Vendor Status</label>
                                         <select name="vendor_status" id="f_status" class="form-select">
@@ -483,78 +527,215 @@
                 'nom_passport_pdf', 'nom_passport_photo', 'nom_other_pdf'
             ];
 
-            window.showMessage = function(message, type = 'success') {
-                let modal = $('#responseModal');
-                let header = modal.find('.modal-header');
-                let title = $('#responseModalTitle');
-                let icon = $('#responseModalIcon');
-                let btn = $('#responseModalBtn');
-                let closeBtn = modal.find('.btn-close');
+            // Address Parsing Function (Reusable)
+            function fillAddressFields(addressString, prefix) {
+                if(!addressString) return;
+                let mappings = {
+                    'Ward No': 'ward_no', 'Mohalla/Village': 'mohalla', 'Panchayat/Circle': 'panchayat',
+                    'P.O': 'po', 'P.S.': 'ps', 'Block': 'block', 'District': 'district',
+                    'State': 'state', 'Pincode': 'pincode', 'Landmark': 'landmark'
+                };
+                let parts = addressString.split(', ');
+                let currentKey = null; let currentValue = "";
+                parts.forEach(part => {
+                    let kv = part.split(' :- ');
+                    if(kv.length >= 2 && mappings[kv[0].trim()]) {
+                        if(currentKey) $(`input[name="${prefix}_${mappings[currentKey]}"]`).val(currentValue.trim());
+                        currentKey = kv[0].trim();
+                        currentValue = kv.slice(1).join(' :- ');
+                    } else if (currentKey) { currentValue += ', ' + part; }
+                });
+                if(currentKey) $(`input[name="${prefix}_${mappings[currentKey]}"]`).val(currentValue.trim());
+            }
 
-                header.removeClass('bg-success bg-danger text-white');
-                icon.removeClass('fa-check-circle text-success fa-times-circle text-danger');
-                btn.removeClass('btn-success btn-danger');
-                closeBtn.removeClass('btn-close-white');
-
-                if (type === 'error') {
-                    title.text('Error Occurred!');
-                    header.addClass('bg-danger text-white');
-                    icon.addClass('fas fa-times-circle text-danger');
-                    btn.addClass('btn-danger');
-                    closeBtn.addClass('btn-close-white');
-                } else {
-                    title.text('Success!');
-                    header.addClass('bg-success text-white');
-                    icon.addClass('fas fa-check-circle text-success');
-                    btn.addClass('btn-success');
-                    closeBtn.addClass('btn-close-white');
+            $('.comm-field').on('input', function() {
+                if ($('#sameAsComm').is(':checked')) {
+                    let name = $(this).attr('name').replace('comm_', 'corr_');
+                    $(`input[name="${name}"]`).val($(this).val());
                 }
+            });
 
-                $('#responseModalMessage').text(message);
-                modal.modal('show');
-            };
+            $('#sameAsComm').change(function() {
+                if ($(this).is(':checked')) {
+                    $('.comm-field').each(function() {
+                        let name = $(this).attr('name').replace('comm_', 'corr_');
+                        $(`input[name="${name}"]`).val($(this).val());
+                    });
+                    $('.corr-field').prop('readonly', true).addClass('bg-light');
+                } else {
+                    $('.corr-field').prop('readonly', false).removeClass('bg-light').val('');
+                }
+            });
+
+
+            // ====== COMPANY & BRANCH DATALIST LOGIC ======
+function loadCompanies(callback = null) {
+    $.get('/api/v1/landowners/dropdown/companies', function(res) {
+        let opts = '';
+        if (res.data) {
+            res.data.forEach(c => {
+                opts += `<option data-value="${c.id}" value="${c.company_name}"></option>`;
+            });
+        }
+        $('#companyList').html(opts);
+        if (typeof callback === 'function') callback();
+    });
+}
+
+function loadBranches(companyId, callback = null) {
+    if (!companyId) {
+        $('#branchList').empty();
+        $('#branch_search_input').val('').prop('readonly', true);
+        $('#hidden_branch_id').val('');
+        return;
+    }
+    $.get(`/api/v1/landowners/dropdown/branches?company_id=${companyId}`, function(res) {
+        let compName = $('#company_search_input').val();
+        let opts = `<option data-value="" value="Head Office (${compName})"></option>`;
+        if (res.data) {
+            res.data.forEach(b => {
+                opts += `<option data-value="${b.id}" value="${b.branch_name}"></option>`;
+            });
+        }
+        $('#branchList').html(opts);
+        $('#branch_search_input').prop('readonly', false);
+        if (typeof callback === 'function') callback();
+    });
+}
+
+$('#company_search_input').on('input', function() {
+    let val = $(this).val();
+    let selectedOption = $(`#companyList option[value="${val}"]`);
+    
+    if(selectedOption.length > 0) {
+        let compId = selectedOption.data('value');
+        $('#hidden_company_id').val(compId);
+        $('#branch_search_input').val('');
+        $('#hidden_branch_id').val('');
+        loadBranches(compId, fetchNextVendorId); // <-- Yahan add kiya
+    } else {
+        $('#hidden_company_id').val('');
+        $('#branch_search_input').val('').prop('readonly', true);
+        $('#f_vendor_id').val(''); // <-- Clear ID
+    }
+});
+
+$('#branch_search_input').on('input', function() {
+    let val = $(this).val();
+    let selectedOption = $(`#branchList option[value="${val}"]`);
+    if(selectedOption.length > 0) {
+        $('#hidden_branch_id').val(selectedOption.data('value'));
+        fetchNextVendorId(); // <-- Yahan add kiya
+    } else {
+        $('#hidden_branch_id').val('');
+    }
+});
+            // ==========================================
+            // 🔥 NAYA: AADHAR QUICK AUTOFILL 🔥
+            // ==========================================
+            $('#btnCheckAadhar').click(function() {
+                let aadhar = $('#check_aadhar_no').val();
+                let msgBox = $('#aadharCheckMsg');
+                if(aadhar.length !== 12) {
+                    msgBox.html('<span class="text-danger fw-bold">Please enter a valid 12-digit Aadhar.</span>');
+                    return;
+                }
+                msgBox.html('<span class="text-info"><i class="fas fa-spinner fa-spin"></i> Checking Database...</span>');
+
+                $.ajax({
+                    url: '/api/v1/vendors/check-aadhar',
+                    type: 'POST',
+                    data: { aadhar: aadhar },
+                    headers: { 'Authorization': 'Bearer ' + apiToken },
+                    success: function(res) {
+                        if (res.status === 'success' && res.data) {
+                            msgBox.html('<span class="text-success fw-bold"><i class="fas fa-check-circle"></i> Data Found! Regenerating.</span>');
+                            let d = res.data;
+
+                            Object.keys(d).forEach(key => {
+                                if (['id', 'vendor_id', 'password', 'company_id', 'branch_id', 'communication_address', 'correspondence_address'].includes(key)) return;
+                                let input = $(`#vendorForm [name="${key}"]`);
+                                if (input.length && input.attr('type') !== 'file' && input.attr('type') !== 'radio') {
+                                    if (typeof d[key] !== 'object' && d[key] !== null) input.val(d[key]);
+                                }
+                            });
+
+                            if (d.company_id) {
+                                $('#f_company').val(d.company_id);
+                                loadBranches(d.company_id, function(){
+                                    if (d.branch_id) $('#f_branch').val(d.branch_id);
+                                });
+                            }
+
+                            fillAddressFields(d.communication_address, 'comm');
+                            fillAddressFields(d.correspondence_address, 'corr');
+                            if(d.communication_address && d.communication_address === d.correspondence_address) {
+                                $('#sameAsComm').prop('checked', true).trigger('change');
+                            }
+                            
+                            $('input[name="gender"]').prop('checked', false);
+                            if (d.gender) $(`input[name="gender"][value="${d.gender}"]`).prop('checked', true);
+
+                            $('input[name="marital_status"]').prop('checked', false);
+                            if (d.marital_status) $(`input[name="marital_status"][value="${d.marital_status}"]`).prop('checked', true);
+
+                            $('.old-doc-hidden').remove();
+                            docFields.forEach(field => {
+                                let filePath = d[field];
+                                let input = $(`#vendorForm [name="${field}"]`);
+                                if (input.length && filePath) {
+                                    $('#vendorForm').append(`<input type="hidden" name="old_${field}" class="old-doc-hidden" value="${filePath}">`);
+                                    let wrapper = input.next('.file-preview-wrapper');
+                                    let content = wrapper.find('.preview-content');
+                                    let fullUrl = filePath.startsWith('/') ? filePath : '/' + filePath;
+                                    let ext = filePath.split('.').pop().toLowerCase();
+                                    
+                                    if (['jpg', 'jpeg', 'png', 'webp', 'bmp'].includes(ext)) {
+                                        content.html(`<img src="${fullUrl}" style="max-height:80px; border-radius:6px;">`);
+                                    } else {
+                                        content.html(`<div class="p-2 small"><i class="fas fa-file-pdf text-danger me-2"></i><a href="${fullUrl}" target="_blank">View File</a></div>`);
+                                    }
+                                    wrapper.show();
+                                }
+                            });
+
+                            $('#edit_id').val(''); 
+                        } else {
+                            msgBox.html('<span class="text-danger fw-bold">No previous record found!</span>');
+                        }
+                    }
+                });
+            });
+
 
             // ==========================================
-            // 1. DATA TABLES (Directory Setup)
+            // 1. DATA TABLES 
             // ==========================================
             let table = $('#vendorTable').DataTable({
-                 language: {
-        infoFiltered: ""
-    },
+                language: { infoFiltered: "" },
                 processing: true,
                 serverSide: true,
                 ajax: {
-                    url: '/api/v1/vendors',
-                    data: function (d) {
-                        d.type = 'directory'; // 🔥 POORA DATA LANE KE LIYE DIRECTORY FLAG
-                    }
-                },
+    url: '/api/v1/vendors',
+    data: function (d) {
+        d.type = 'directory'; // 🔥 POORA DATA LANE KE LIYE DIRECTORY FLAG
+    }
+},
                 dom: '<"row mb-3"<"col-md-6"B><"col-md-6"f>>rt<"row mt-3"<"col-md-6"i><"col-md-6"p>>',
                 buttons: [{
                     extend: 'excelHtml5',
                     text: '<i class="fas fa-file-excel me-1"></i> Export All to Excel',
-                    className: 'btn btn-success btn-sm shadow-sm rounded-3',
-                    action: function(e, dt, button, config) {
-                        let oldLength = dt.page.len();
-                        dt.page.len(-1).draw();
-                        dt.one('draw', function() {
-                            $.fn.dataTable.ext.buttons.excelHtml5.action.call(this, e, dt, button, config);
-                            dt.page.len(oldLength).draw();
-                        });
-                    }
+                    className: 'btn btn-success btn-sm shadow-sm rounded-3'
                 }],
                 columns: [
-                    { 
-                        data: 'id', 
-                        orderable: false,
-                        render: d => `<input type="checkbox" class="form-check-input row-checkbox" value="${d}">` 
-                    },
+                    { data: 'id', orderable: false, render: d => `<input type="checkbox" class="form-check-input row-checkbox" value="${d}">` },
                     { data: 'vendor_id', render: d => `<span class="fw-bold text-primary">${d}</span>` },
                     { 
                         data: 'branch_id',
                         render: (d, t, row) => {
-                            let compName = row.branch && row.branch.company ? row.branch.company.company_name : 'Master Company';
-                            let branchName = row.branch ? row.branch.branch_name : 'N/A';
+                            // 🔥 FIX: Company & Head Office proper display
+                            let compName = row.company ? row.company.company_name : (row.branch && row.branch.company ? row.branch.company.company_name : 'Master Company');
+                            let branchName = row.branch ? row.branch.branch_name : 'Head Office';
                             return `<div class="small fw-bold text-primary"><i class="fas fa-building me-1"></i> ${compName}</div>
                                     <div class="small text-muted"><i class="fas fa-map-marker-alt text-danger me-1"></i> ${branchName}</div>`;
                         }
@@ -572,288 +753,214 @@
                         className: 'text-end text-nowrap',
                         orderable: false,
                         render: function(d, t, row) {
-                            // 🛡️ SECURED: Permission updated to vendor_dir_*
+                            let permPrefix = window.currentViewType === 'directory' ? 'vendor_dir' : 'vendor';
                             let actions = `<div class="d-flex justify-content-end flex-nowrap gap-1">
                                 <button type="button" class="btn btn-sm btn-light text-info view-btn" title="View" data-id="${d}"><i class="fas fa-eye"></i></button>
-                                <button type="button" class="btn btn-sm btn-light text-primary edit-btn secured-item" data-permission="vendor_dir_edit" title="Edit" data-id="${d}"><i class="fas fa-edit"></i></button>
-                                <button type="button" class="btn btn-sm btn-light text-danger delete-btn secured-item" data-permission="vendor_dir_delete" title="Delete" data-id="${d}"><i class="fas fa-trash-alt"></i></button>`;
+                                <button type="button" class="btn btn-sm btn-light text-primary edit-btn secured-item" data-permission="${permPrefix}_edit" title="Edit" data-id="${d}"><i class="fas fa-edit"></i></button>
+                                <button type="button" class="btn btn-sm btn-light text-danger delete-btn secured-item" data-permission="${permPrefix}_delete" title="Delete" data-id="${d}"><i class="fas fa-trash-alt"></i></button>`;
                             
                             if(row.vendor_status === 'pending') {
-                                actions += `<button type="button" class="btn btn-sm btn-success approve-btn secured-item" data-permission="vendor_dir_appr" title="Approve" data-id="${d}"><i class="fas fa-check"></i></button>
-                                            <button type="button" class="btn btn-sm btn-warning reject-btn secured-item" data-permission="vendor_dir_rej" title="Reject" data-id="${d}"><i class="fas fa-times"></i></button>`;
+                                actions += `<button type="button" class="btn btn-sm btn-success approve-btn secured-item" data-permission="${permPrefix}_appr" title="Approve" data-id="${d}"><i class="fas fa-check"></i></button>
+                                            <button type="button" class="btn btn-sm btn-warning reject-btn secured-item" data-permission="${permPrefix}_rej" title="Reject" data-id="${d}"><i class="fas fa-times"></i></button>`;
                             }
                             actions += `</div>`;
                             return actions;
                         }
                     }
                 ],
-                drawCallback: function(settings) {
-                    renderMobileCards(settings.json.data);
-                    if (typeof window.applyPermissions === 'function') window.applyPermissions();
-                    $('#selectAllPage').prop('checked', false); 
-                }
+               drawCallback: function(settings) {
+    $('#selectAllPage, #selectAllDatabase').prop('checked', false); 
+    isFullDatabaseSelected = false;
+    $('#floatingActionBar').fadeOut(); // Data change hone par bar hide ho jaye
+    if (typeof window.applyPermissions === 'function') window.applyPermissions();
+}
             });
 
-            function renderMobileCards(data) {
-                let html = '';
-                if (!data || data.length === 0) {
-                    html = '<div class="text-center p-3 text-muted bg-light rounded">No vendors found.</div>';
-                } else {
-                    data.forEach(d => {
-                        let st = d.vendor_status === 'active' ? `<span class="badge bg-success">Active</span>` : 
-                                (d.vendor_status === 'pending' ? `<span class="badge bg-warning text-dark">Pending</span>` : `<span class="badge bg-danger">In-Active</span>`);
-                        let compName = d.branch && d.branch.company ? d.branch.company.company_name : 'Master Company';
-                        let branchName = d.branch ? d.branch.branch_name : 'N/A';
 
-                        html += `<div class="mobile-item">
-                            <div class="d-flex justify-content-between align-items-start mb-2">
-                                <div><h6 class="fw-bold text-dark mb-0">${d.full_name}</h6><span class="text-primary small fw-bold">${d.vendor_id}</span></div>
-                                ${st}
-                            </div>
-                            <div class="small text-muted mb-1"><i class="fas fa-building text-info me-1"></i> ${compName} - ${branchName}</div>
-                            <div class="small text-muted"><i class="fas fa-phone me-1"></i> ${d.contact_no}</div>
-                            <div class="mt-2 pt-2 border-top d-flex gap-2">
-                                <button type="button" class="btn btn-sm btn-light text-info flex-fill view-btn" data-id="${d.id}">View</button>
-                                <!-- 🛡️ SECURED: Permission updated to vendor_dir_* -->
-                                <button type="button" class="btn btn-sm btn-light text-primary flex-fill edit-btn secured-item" data-permission="vendor_dir_edit" data-id="${d.id}">Edit</button>
-                                <button type="button" class="btn btn-sm btn-light text-danger flex-fill delete-btn secured-item" data-permission="vendor_dir_delete" data-id="${d.id}">Delete</button>
-                            </div>
-                        </div>`;
-                    });
-                }
-                $('#mobileCardsContainer').html(html);
-                if (typeof window.applyPermissions === 'function') window.applyPermissions();
+window.applyContextLock = function(prefillCompId = null, prefillBranchId = null) {
+    $.get('/api/v1/branches/ui-context', function(res) {
+        let ctx = res.context || res.data || res || {}; 
+        let company = res.company || {};
+        let isMaster = (company && !company.parent_id && !ctx.branch_id);
+
+        let compInput = $('#company_search_input');
+        let branchInput = $('#branch_search_input');
+
+        // 1. GOD ya Master Admin (Sab allowed, editable)
+        if (ctx.is_god || isMaster) {
+            compInput.prop('readonly', false);
+            branchInput.prop('readonly', false);
+        } 
+        // 2. Director (Company locked, Branch changeable)
+        else if (ctx.is_director || (company && company.parent_id && !ctx.branch_id)) {
+            compInput.val(company.company_name).prop('readonly', true);
+            $('#hidden_company_id').val(ctx.company_id);
+            branchInput.prop('readonly', false);
+        } 
+        // 3. Normal Employee (Dono Fields Locked)
+        else {
+            compInput.val(company ? company.company_name : 'Unknown').prop('readonly', true);
+            $('#hidden_company_id').val(ctx.company_id);
+            
+            branchInput.prop('readonly', true);
+            if(mode === 'add') {
+                branchInput.val("Locked to your Branch");
+                $('#hidden_branch_id').val(ctx.branch_id || '');
             }
-
-            $('#f_status').on('change', function() {
-                if ($(this).val() === 'inactive') {
-                    $('.leave-fields').removeClass('d-none');
-                } else {
-                    $('.leave-fields').addClass('d-none');
-                    $('#f_dol, #f_remarks').val('');
-                }
-            });
-
-            $('#mobileSearch').on('keyup', function() {
-                let v = $(this).val().toLowerCase();
-                $('.mobile-item').filter(function() {
-                    $(this).toggle($(this).text().toLowerCase().indexOf(v) > -1)
-                });
-            });
-            $('#mobileExcelBtn').click(() => $('.buttons-excel').click());
+        }
+    });
+};
 
             // ==========================================
-            // 3. CONTEXT BASED AUTO-LOCK (God, Director, Employee)
+            // 5. MODALS OPEN LOGIC (UPDATED WITH LOCK)
             // ==========================================
-            window.applyContextLock = function() {
-                $.get('/api/v1/branches/ui-context', function(res) {
-                    let ctx = res.context;
-                    let company = res.company;
-                    let isMaster = (company && !company.parent_id && !ctx.branch_id);
+            window.openModal = function(type, id = null) {
+    mode = type;
+    $('#vendorForm')[0].reset();
+    $('.file-preview-wrapper').hide().find('.preview-content').empty();
+    $('#modalTitle').text(type === 'add' ? 'Register Vendor' : 'Edit Vendor');
+    $('.nav-tabs button:first').tab('show');
+    $('#f_status').trigger('change');
+    $('.old-doc-hidden').remove();
+    $('#aadharCheckMsg').empty();
+    $('#check_aadhar_no').val(''); // Clear Aadhar search top input
 
-                    let compInput = $('#company_search_input');
-                    let branchInput = $('#branch_search_input');
+    // 🔥 FIX: Status section hide on add, show on edit
+    if (type === 'add') {
+        $('#statusSection').hide();
+        $('#aadharCheckSection').show();
+    } else {
+        $('#statusSection').show();
+        $('#aadharCheckSection').hide(); // Edit mode me quick search chupana behtar hai
+    }
 
-                    if(ctx.is_god || isMaster) {
-                        compInput.prop('readonly', false);
-                        branchInput.prop('readonly', false);
-                    } else if(ctx.is_director || (company && company.parent_id && !ctx.branch_id)) {
-                        compInput.val(company.company_name).prop('readonly', true);
-                        $('#hidden_company_id').val(ctx.company_id);
-                        $('#hidden_company_name').val(company.company_name);
-                        branchInput.prop('readonly', false);
-                    } else {
-                        compInput.val(company ? company.company_name : '').prop('readonly', true);
-                        $('#hidden_company_id').val(ctx.company_id);
-                        $('#hidden_company_name').val(company ? company.company_name : '');
-                        
-                        branchInput.val('Autofilled Branch').prop('readonly', true); 
-                        $('#hidden_branch_id').val(ctx.branch_id);
+    // 🔥 FIX: Modal turant dikhao, wait mat karo API ka!
+    $('#vendorModal').modal('show');
+    $('#company_search_input').val('Loading...').prop('readonly', true);
+
+    loadCompanies(function() {
+        if (type === 'add') {
+            $('#f_password').val('').prop('readonly', true);
+            $('input[name="vendor_id"]').val('');
+            $('#company_search_input').val('').prop('readonly', false);
+            applyContextLock(); 
+            // Lock function apply hone ke baad ID fetcher check karega
+            setTimeout(fetchNextVendorId, 1000); 
+        } else if (type === 'edit') {
+            $('#f_password').prop('readonly', false);
+            $.get({
+                url: `/api/v1/vendors/${id}`, 
+                success: function(res) {
+                    let d = res.data;
+                    $('#edit_id').val(d.id);
+                    
+                    if (d.company) {
+                        $('#company_search_input').val(d.company.company_name).prop('readonly', false);
+                        $('#hidden_company_id').val(d.company_id);
+                    }
+                    if (d.branch) {
+                        $('#branch_search_input').val(d.branch.branch_name);
+                        $('#hidden_branch_id').val(d.branch_id);
+                    } else if (d.company) {
+                        $('#branch_search_input').val('Head Office (' + d.company.company_name + ')');
+                        $('#hidden_branch_id').val('');
+                    }
+
+                    $('#f_vendor_id').val(d.vendor_id);
+                    $('.password-div').show();
+                    $('#f_password').val(d.password);
+
+                    // Baaki fields auto-fill logic (same as before)
+                    $('#f_name').val(d.full_name);
+                    $('#f_vtype').val(d.vendor_type);
+                                $('#f_gstin').val(d.vendor_gstin);
+                                $('#f_sodowo').val(d.father_spouse_name);
+                                $('#f_mother').val(d.mother_name);
+                                $('#f_blood').val(d.blood_group);
+                                $('#f_dob').val(d.dob);
+                                $('#f_doa').val(d.anniversary_date);
+                                $('#f_mob').val(d.contact_no);
+                                $('#f_alt').val(d.alternate_no);
+                                $('#f_email').val(d.email);
+                                $('#f_aadhar').val(d.aadhar_no);
+                                $('#f_pan').val(d.pan_no);
+                                $('#f_native').val(d.native_place);
+                                
+                                fillAddressFields(d.communication_address, 'comm');
+                                fillAddressFields(d.correspondence_address, 'corr');
+                                if(d.communication_address && d.communication_address === d.correspondence_address) {
+                                    $('#sameAsComm').prop('checked', true).trigger('change');
+                                }
+
+                                $('input[name="gender"]').prop('checked', false);
+                                if (d.gender) $(`input[name="gender"][value="${d.gender}"]`).prop('checked', true);
+
+                                $('input[name="marital_status"]').prop('checked', false);
+                                if (d.marital_status) $(`input[name="marital_status"][value="${d.marital_status}"]`).prop('checked', true);
+
+                                $('#f_status').val(d.vendor_status).trigger('change');
+                                $('#f_dol').val(d.d_o_l);
+                                $('#f_remarks').val(d.leaving_remarks);
+
+                                $('#f_acc_name').val(d.account_name);
+                                $('#f_acc_no').val(d.account_no);
+                                $('#f_acc_type').val(d.account_type);
+                                $('#f_bank_name').val(d.bank_name);
+                                $('#f_bank_branch').val(d.bank_branch);
+                                $('#f_ifsc').val(d.ifsc_code);
+
+                                $('#f_n_name').val(d.nominee_name);
+                                $('#f_n_rel').val(d.nominee_relation);
+                                $('#f_n_so').val(d.nominee_so_do_wo);
+                                $('#f_n_dob').val(d.nominee_dob);
+                                $('#f_n_mob').val(d.nominee_mobile);
+                                $('#f_n_alt').val(d.nominee_alternate_mobile);
+                                $('#f_n_email').val(d.nominee_email);
+                                $('#f_n_aadhar').val(d.nominee_aadhar);
+                                $('#f_n_pan').val(d.nominee_pan);
+                                $('#f_n_pin').val(d.nominee_pincode);
+                                $('#f_n_state').val(d.nominee_state);
+                                $('#f_n_dist').val(d.nominee_district);
+                                $('#f_n_addr').val(d.nominee_address);
+
+                                docFields.forEach(field => {
+                                    let filePath = d[field];
+                                    let input = $(`#vendorForm [name="${field}"]`);
+                                    if (input.length && filePath) {
+                                        $('#vendorForm').append(`<input type="hidden" name="old_${field}" class="old-doc-hidden" value="${filePath}">`);
+                                        let wrapper = input.next('.file-preview-wrapper');
+                                        let content = wrapper.find('.preview-content');
+                                        let fullUrl = filePath.startsWith('/') ? filePath : '/' + filePath;
+                                        let ext = filePath.split('.').pop().toLowerCase();
+                                        if (['jpg', 'jpeg', 'png', 'webp', 'bmp'].includes(ext)) {
+                                            content.html(`<img src="${fullUrl}" style="max-height:80px; border-radius:6px;">`);
+                                        } else {
+                                            content.html(`<div class="p-2 small"><i class="fas fa-file-pdf text-danger me-2"></i><a href="${fullUrl}" target="_blank">View File</a></div>`);
+                                        }
+                                        wrapper.show();
+                                    }
+                                });
+                            }
+                        });
                     }
                 });
             };
 
             // ==========================================
-            // 4. DYNAMIC 3-LETTER SEARCH (Company & Branch)
-            // ==========================================
-            $('#company_search_input').on('keyup', function() {
-                let q = $(this).val();
-                if(q.length >= 3 && !$(this).prop('readonly')) {
-                    $.get('/api/v1/companies/search-dynamic', {q: q}, function(res) {
-                        let options = '';
-                        res.data.forEach(c => options += `<option value="${c.company_name}" data-id="${c.id}">`);
-                        $('#companyList').html(options);
-                    });
-                }
-            });
-
-            $('#company_search_input').on('change', function() {
-                let val = $(this).val();
-                let opt = $(`#companyList option[value="${val}"]`);
-                if(opt.length) {
-                    $('#hidden_company_id').val(opt.data('id'));
-                    $('#hidden_company_name').val(val);
-                    $('#branch_search_input').val(''); 
-                    $('#hidden_branch_id').val('');
-                }
-            });
-
-            $('#branch_search_input').on('keyup', function() {
-                let q = $(this).val();
-                let compId = $('#hidden_company_id').val();
-                let compName = $('#hidden_company_name').val();
-                
-                if(q.length >= 3 && compId && !$(this).prop('readonly')) {
-                    $.get('/api/v1/branches/search-dynamic', {q: q, company_id: compId}, function(res) {
-                        let options = `<option value="Head Office (${compName})" data-id="">`; 
-                        res.data.forEach(b => options += `<option value="${b.branch_name}" data-id="${b.id}">`);
-                        $('#branchList').html(options);
-                    });
-                }
-            });
-
-            $('#branch_search_input').on('change', function() {
-                let val = $(this).val();
-                let opt = $(`#branchList option[value="${val}"]`);
-                if(opt.length) {
-                    $('#hidden_branch_id').val(opt.data('id') || ''); 
-                }
-            });
-
-            // ==========================================
-            // 5. MODALS OPEN LOGIC
-            // ==========================================
-            window.openModal = function(type, id = null) {
-                mode = type;
-                $('#vendorForm')[0].reset();
-                $('.file-preview-wrapper').hide().find('.preview-content').empty();
-                $('#modalTitle').text(type === 'add' ? 'Register Vendor' : 'Edit Vendor');
-                $('.nav-tabs button:first').tab('show');
-                $('#f_status').trigger('change');
-
-                // Isko replace karein isse:
-if (type === 'add') {
-    $('#f_password').val('').prop('readonly', true); // Add mode me type na kar sake, auto-fill ho
-    $('input[name="vendor_id"]').val('');
-    docFields.forEach(field => $(`#link_${field}`).empty());
-    applyContextLock(); 
-} else if (type === 'edit') {
-    $('#f_password').prop('readonly', false);
-                    $.get({
-                        url: `/api/v1/vendors/${id}`, 
-                        success: function(res) {
-                            let d = res.data;
-                            $('#edit_id').val(d.id);
-                            
-                            if (d.branch && d.branch.company) {
-                                $('#company_search_input').val(d.branch.company.company_name).prop('readonly', true);
-                                $('#hidden_company_id').val(d.branch.company_id);
-                                $('#hidden_company_name').val(d.branch.company.company_name);
-                                
-                                $('#branch_search_input').val(d.branch.branch_name).prop('readonly', true);
-                                $('#hidden_branch_id').val(d.branch_id);
-                            }
-
-                            $('.password-div').show();
-                            $('#f_password').val(d.password);
-
-                            $('#f_name').val(d.full_name);
-                            $('#f_vtype').val(d.vendor_type);
-                            $('#f_gstin').val(d.vendor_gstin);
-                            $('#f_sodowo').val(d.father_spouse_name);
-                            $('#f_mother').val(d.mother_name);
-                            $('#f_blood').val(d.blood_group);
-                            $('#f_dob').val(d.dob);
-                            $('#f_doa').val(d.anniversary_date);
-                            $('#f_mob').val(d.contact_no);
-                            $('#f_alt').val(d.alternate_no);
-                            $('#f_email').val(d.email);
-                            $('#f_aadhar').val(d.aadhar_no);
-                            $('#f_pan').val(d.pan_no);
-                            $('#f_native').val(d.native_place);
-                            $('#f_address').val(d.communication_address);
-                            $('#f_city').val(d.city);
-                            $('#f_pin').val(d.pin_code);
-
-                            $('input[name="gender"]').prop('checked', false);
-                            if (d.gender) $(`input[name="gender"][value="${d.gender}"]`).prop('checked', true);
-
-                            $('input[name="marital_status"]').prop('checked', false);
-                            if (d.marital_status) $(`input[name="marital_status"][value="${d.marital_status}"]`).prop('checked', true);
-
-                            $('#f_status').val(d.vendor_status).trigger('change');
-                            $('#f_dol').val(d.d_o_l);
-                            $('#f_remarks').val(d.leaving_remarks);
-
-                            $('#f_acc_name').val(d.account_name);
-                            $('#f_acc_no').val(d.account_no);
-                            $('#f_acc_type').val(d.account_type);
-                            $('#f_bank_name').val(d.bank_name);
-                            $('#f_bank_branch').val(d.bank_branch);
-                            $('#f_ifsc').val(d.ifsc_code);
-
-                            $('#f_n_name').val(d.nominee_name);
-                            $('#f_n_rel').val(d.nominee_relation);
-                            $('#f_n_so').val(d.nominee_so_do_wo);
-                            $('#f_n_dob').val(d.nominee_dob);
-                            $('#f_n_mob').val(d.nominee_mobile);
-                            $('#f_n_alt').val(d.nominee_alternate_mobile);
-                            $('#f_n_email').val(d.nominee_email);
-                            $('#f_n_aadhar').val(d.nominee_aadhar);
-                            $('#f_n_pan').val(d.nominee_pan);
-                            $('#f_n_pin').val(d.nominee_pincode);
-                            $('#f_n_state').val(d.nominee_state);
-                            $('#f_n_dist').val(d.nominee_district);
-                            $('#f_n_addr').val(d.nominee_address);
-
-                            let vendorFiles = [
-                                'aadhar_pdf', 'pan_pdf', 'bank_passbook_pdf', 'driving_license_pdf', 'passport_pdf', 'other_pdf',
-                                'nom_aadhar_pdf', 'nom_pan_pdf', 'nom_bank_passbook_pdf', 'nom_driving_license_pdf', 'nom_passport_pdf', 'nom_other_pdf',
-                                'passport_photo', 'nom_passport_photo'
-                            ];
-
-                            vendorFiles.forEach(field => {
-                                let filePath = d[field];
-                                let input = $(`#vendorForm [name="${field}"]`);
-                                if (input.length && filePath) {
-                                    let wrapper = input.next('.file-preview-wrapper');
-                                    let content = wrapper.find('.preview-content');
-                                    let fullUrl = filePath.startsWith('/') ? filePath : '/' + filePath;
-                                    let ext = filePath.split('.').pop().toLowerCase();
-                                    let imageExts = ['jpg', 'jpeg', 'png', 'webp', 'bmp'];
-
-                                    if (imageExts.includes(ext)) {
-                                        content.html(`<img src="${fullUrl}" style="max-height:80px; border-radius:6px;">`);
-                                    } else {
-                                        content.html(`<div class="p-2 small"><i class="fas fa-file-pdf text-danger me-2"></i><a href="${fullUrl}" target="_blank">View File</a></div>`);
-                                    }
-                                    wrapper.show();
-                                }
-                            });
-
-                            docFields.forEach(field => {
-                                if (d[field]) {
-                                    $(`#link_${field}`).html(`<a href="/${d[field]}" target="_blank" class="d-inline-block small mt-1 text-primary fw-bold text-decoration-none"><i class="fas fa-external-link-alt"></i> View Uploaded File</a>`);
-                                } else {
-                                    $(`#link_${field}`).empty();
-                                }
-                            });
-                        }
-                    });
-                }
-                $('#vendorModal').modal('show');
-            };
-
-            $(document).on('click', '.edit-btn', function() {
-                openModal('edit', $(this).data('id'));
-            });
-
-            // ==========================================
-            // 6. FORM SUBMIT
+            // 6. FORM SUBMIT (UPDATED)
             // ==========================================
             $('#vendorForm').submit(function(e) {
                 e.preventDefault();
                 let formData = new FormData(this);
+                
+                // 🔥 FORCE APPEND DISABLED FIELDS: Agar employee ya director ho aur disabled hon, to backend me null nahi jayega
+                if($('#f_company').is(':disabled') && $('#f_company').val()) {
+                    formData.append('company_id', $('#f_company').val());
+                }
+                if($('#f_branch').is(':disabled')) {
+                    formData.append('branch_id', $('#f_branch').val() || ''); // Branch na hone par (Head Office) empty hi jayega
+                }
+                
                 let id = $('#edit_id').val();
                 let url = mode === 'add' ? '/api/v1/vendors' : `/api/v1/vendors/${id}`; 
                 if (mode === 'edit') formData.append('_method', 'PUT');
@@ -862,30 +969,23 @@ if (type === 'add') {
                 btn.prop('disabled', true).text('Saving...');
 
                 $.ajax({
-                    url: url,
-                    type: 'POST',
-                    data: formData,
-                    processData: false,
-                    contentType: false,
+                    url: url, type: 'POST', data: formData, processData: false, contentType: false,
                     success: function(res) {
                         $('#vendorModal').modal('hide');
                         table.ajax.reload(null, false);
                         showMessage(res.message, 'success');
                     },
                     error: function(err) {
-                        let errMsg = 'Something went wrong!';
-                        if (err.responseJSON && err.responseJSON.message) errMsg = err.responseJSON.message;
-                        showMessage(errMsg, 'error');
+                        showMessage(err.responseJSON?.message || 'Something went wrong!', 'error');
                     },
-                    complete: function() {
-                        btn.prop('disabled', false).text('Save Vendor Details');
-                    }
+                    complete: function() { btn.prop('disabled', false).text('Save Vendor Details'); }
                 });
             });
 
-            // ==========================================
-            // 7. VIEW, DELETE, APPROVE, REJECT
-            // ==========================================
+            $(document).on('click', '.edit-btn', function() {
+                openModal('edit', $(this).data('id'));
+            });
+            // View Modal Fixes
             $(document).on('click', '.view-btn', function() {
                 $.get({
                     url: `/api/v1/vendors/${$(this).data('id')}`, 
@@ -894,11 +994,11 @@ if (type === 'add') {
                         $('#v_vendor_id').text(d.vendor_id || 'N/A');
                         $('#v_password').text(d.password || 'N/A');
 
-                        let branchText = 'N/A';
-                        if (d.branch) {
-                            let compName = d.branch.company ? d.branch.company.company_name : 'Master Company';
-                            branchText = compName + ' - ' + d.branch.branch_name;
-                        }
+                        // 🔥 FIX: Branch N/A Display 
+                        let branchText = 'Head Office';
+                        if (d.company) branchText += ' (' + d.company.company_name + ')';
+                        if (d.branch) branchText = (d.branch.company ? d.branch.company.company_name : 'Master Company') + ' - ' + d.branch.branch_name;
+                        
                         $('#v_branch').text(branchText);
                         $('#v_type').text(d.vendor_type || 'N/A');
 
@@ -926,6 +1026,20 @@ if (type === 'add') {
                 });
             });
 
+            // ==========================================
+            // 🔥 FLOATING BAR FIX 🔥 (Point 1)
+            // ==========================================
+            function toggleFloatingBar() {
+                let count = $('.row-checkbox:checked').length;
+                if(count > 0 || isFullDatabaseSelected) {
+                    $('#selectedCountText').text(isFullDatabaseSelected ? 'All Database Selected' : `${count} Selected`);
+                    $('#floatingActionBar').fadeIn();
+                } else {
+                    $('#floatingActionBar').fadeOut();
+                }
+            }
+            
+           
             $(document).on('click', '.delete-btn', function() {
                 if (confirm("Delete Vendor?")) {
                     $.ajax({
@@ -1071,7 +1185,20 @@ if (type === 'add') {
 }
 $('#f_name, #f_aadhar').on('input', generatePassword);
 
-
+function fetchNextVendorId() {
+    if(mode !== 'add') return;
+    let compId = $('#hidden_company_id').val();
+    let branchId = $('#hidden_branch_id').val() || '';
+    
+    if(compId) {
+        $('#f_vendor_id').val('Generating...');
+        $.get(`/api/v1/vendors/next-id?company_id=${compId}&branch_id=${branchId}`, function(res) {
+            if(res.status === 'success') {
+                $('#f_vendor_id').val(res.next_id);
+            }
+        });
+    }
+}
 
 
         });

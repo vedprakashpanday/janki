@@ -88,9 +88,7 @@
                         </div>
 
                         <div class="input-group shadow-sm">
-                            <select class="form-select select2-init bg-light" id="customer_id" name="customer_ids[]"
-                                multiple="multiple" required style="pointer-events: none;"
-                                data-placeholder="Search and add multiple customers...">
+                            <select class="form-select select2-init" id="customer_id" name="customer_ids[]" multiple="multiple" required data-placeholder="Search and add multiple customers...">
                             </select>
                         </div>
                     </div>
@@ -328,31 +326,24 @@
         </div>
     </div>
 
-    <!-- 🟢 IMPORTED DECLARATION FORM MODAL 🟢 -->
+  <!-- 🟢 IMPORTED DECLARATION FORM MODAL 🟢 -->
     <div class="modal fade" id="declarationModal" tabindex="-1" style="z-index: 1060;" data-bs-backdrop="static">
         <div class="modal-dialog modal-xl modal-dialog-centered">
             <div class="modal-content border-0 shadow-lg">
                 <div class="modal-header bg-warning text-dark border-0">
-                    <h5 class="modal-title fw-bold"><i class="fas fa-sitemap me-2"></i> Unified Commission Declaration
-                        Form</h5>
+                    <h5 class="modal-title fw-bold"><i class="fas fa-sitemap me-2"></i> Unified Commission Declaration Form</h5>
                     <button type="button" class="btn-close shadow-none" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body bg-light">
-                    <!-- 🔥 NAYA: Unified Team Head Search Box 🔥 -->
-                    <div class="row mb-3 bg-white p-3 rounded shadow-sm border border-warning" style="display: none;">
+                    <div class="row mb-3 bg-white p-3 rounded shadow-sm border border-warning" id="unified_th_row" style="display: none;">
                         <div class="col-md-6">
-                            <label class="form-label fw-bold text-dark mb-1"><i
-                                    class="fas fa-crown text-warning me-1"></i> Select Unified Team Head for this Group
-                                Booking</label>
-                            <input type="text" id="unified_team_head_search"
-                                class="form-control border-warning fw-bold" list="unifiedTeamHeadList"
-                                placeholder="Search Team Head..." autocomplete="off">
+                            <label class="form-label fw-bold text-dark mb-1"><i class="fas fa-crown text-warning me-1"></i> Select Unified Team Head for this Group Booking</label>
+                            <input type="text" id="unified_team_head_search" class="form-control border-warning fw-bold" list="unifiedTeamHeadList" placeholder="Search Team Head..." autocomplete="off">
                             <datalist id="unifiedTeamHeadList"></datalist>
                             <input type="hidden" id="unified_team_head_id">
                         </div>
                         <div class="col-md-6 d-flex align-items-end">
-                            <small class="text-muted fw-bold"><i class="fas fa-info-circle text-primary"></i> Team head
-                                select karne ke baad niche hierarchy table khud ban jayegi.</small>
+                            <small class="text-muted fw-bold"><i class="fas fa-info-circle text-primary"></i> Team head select karne ke baad niche hierarchy khud ban jayegi.</small>
                         </div>
                     </div>
 
@@ -360,9 +351,10 @@
                         <table class="table table-bordered bg-white shadow-sm" id="declarationTable">
                             <thead class="bg-dark text-white">
                                 <tr>
-                                    <th style="width: 35%;">Select Downline Member</th>
-                                    <th style="width: 25%;">Designation From</th>
-                                    <th style="width: 25%;">Designation To</th>
+                                    <th style="width: 25%;">Select Downline Member</th>
+                                    <th style="width: 20%;">Designation From</th>
+                                    <th style="width: 20%;">Designation To</th>
+                                    <th style="width: 20%;">Commission Type</th>
                                     <th style="width: 15%; text-align: center;">Action</th>
                                 </tr>
                             </thead>
@@ -371,10 +363,8 @@
                     </div>
                 </div>
                 <div class="modal-footer border-top-0 d-flex justify-content-end">
-                    <button type="button" class="btn btn-secondary px-4 fw-bold rounded-pill"
-                        data-bs-dismiss="modal">Cancel</button>
-                    <button type="button" class="btn btn-success px-5 fw-bold shadow-sm rounded-pill"
-                        id="saveQuickDeclarationBtn">Save & Attach Declaration</button>
+                    <button type="button" class="btn btn-secondary px-4 fw-bold rounded-pill" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-success px-5 fw-bold shadow-sm rounded-pill" id="saveQuickDeclarationBtn">Save & Attach Declaration</button>
                 </div>
             </div>
         </div>
@@ -596,6 +586,7 @@
         // ==========================================
         // 1. GLOBAL VARIABLES & SETUP
         // ==========================================
+        //console.log("[DEBUG] Script Initialized. Setting up global variables.");
         let globalContext = {};
         let bookingCanvas;
         let targetArea = 0;
@@ -611,11 +602,14 @@
         let initialBookedPlotIds = [];
         let loggedInTeamHead = null;
         let loggedInTeamHeadDisp = null;
+        window.currentBookingIsPlot = true;
 
         let isEditDataLoading = false;
 
         let bookingId = $('#edit_booking_id').val();
         let currentPortal = window.location.pathname.split('/')[1];
+        if (currentPortal == 'employee') { currentPortal = 'emp'; }
+        
         let apiToken = localStorage.getItem(currentPortal + '_token') || localStorage.getItem('admin_token');
 
         $.ajaxSetup({
@@ -632,145 +626,298 @@
                         let fd = new FormData();
                         fd.append('unit_id', p.id);
                         fd.append('action', 'release');
-                        fetch('/api/v1/bookings/toggle-hold', {
-                            method: 'POST',
-                            headers: {
-                                'Authorization': 'Bearer ' + apiToken,
-                                'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content')
-                            },
-                            body: fd,
-                            keepalive: true
-                        });
+                        fetch('/api/v1/bookings/toggle-hold', { method: 'POST', headers: { 'Authorization': 'Bearer ' + apiToken, 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') }, body: fd, keepalive: true });
                     }
                 });
             }
         });
 
         // ==========================================
-        // 7. AUTO-FILL DATA FOR EDIT MODE (RE-BOOKING)
+        // 7. AUTO-FILL DATA FOR EDIT MODE (FLAWLESS FIX)
         // ==========================================
         window.fetchEditData = function(id) {
-            Swal.fire({
-                title: 'Loading Booking Data...',
-                allowOutsideClick: false,
-                didOpen: () => Swal.showLoading()
-            });
+            //console.log("[DEBUG] === fetchEditData called for Booking ID:", id, "===");
+            Swal.fire({ title: 'Loading Booking Data...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
 
-            isEditDataLoading = true;
+            isEditDataLoading = true; 
 
             $.get(`/api/v1/bookings/${id}/edit-data`, function(res) {
+                //console.log("[DEBUG] API Response from edit-data:", res);
                 if (!res.success) {
-                    Swal.close();
-                    return Swal.fire('Error', res.message || 'Failed to fetch data.', 'error');
+                    Swal.close(); return Swal.fire('Error', res.message || 'Failed to fetch data.', 'error');
                 }
 
                 let data = res.data;
 
-                // 1. DATE
+                // 1. DATE FIX
                 if (data.booking_date) {
-                    let bDate = new Date(data.booking_date).toISOString().split('T')[0];
+                    let bDate = data.booking_date.substring(0, 10);
                     $('#booking_date').val(bDate);
+                    //console.log("[DEBUG] Set Booking Date:", bDate);
+                } else {
+                    $('#booking_date').val(new Date().toISOString().split('T')[0]);
                 }
 
                 function setOption(selector, id, text) {
                     if (!id) return;
-                    if ($(selector).find("option[value='" + id + "']").length) {
-                        $(selector).val(id).trigger('change.select2');
-                    } else {
-                        var newOption = new Option(text, id, true, true);
-                        $(selector).append(newOption).trigger('change.select2');
+                    if ($(selector).find("option[value='" + id + "']").length === 0) {
+                        $(selector).append(new Option(text, id, true, true));
                     }
+                    $(selector).val(id).trigger('change.select2');
+                    //console.log(`[DEBUG] setOption executed for ${selector} | ID: ${id} | Text: ${text}`);
                 }
 
-                // Step A: Set Company & Branch
+                // Core Details Setup
                 setOption('#company_id', data.company_id, data.company?.company_name || 'Selected Company');
-                let bVal = data.branch_id || 'HO';
-                let bName = data.branch?.branch_name || 'Head Office';
-                setOption('#branch_id', bVal, bName);
-
-                // Step B: Set Project & Phase
+                setOption('#branch_id', data.branch_id || 'HO', data.branch?.branch_name || 'Head Office');
                 setOption('#project_id', data.project_id, data.project?.project_name || 'Selected Project');
                 setOption('#phase_id', data.phase_id, data.phase?.phase_name || 'Selected Phase');
 
-                // Step C: Set Property Type, Category, Subtype (Directly from Parent DB)
-                // Load types options first to ensure dropdowns have correct data
-                if (data.phase_id) {
-                    $.get(`/api/v1/property-dependencies/types/${data.phase_id}`, function(resTypes) {
-                        let o = '<option value="">Select Type</option>';
-                        if (resTypes.success && resTypes.data) resTypes.data.forEach(t => o +=
-                            `<option value="${t.id}">${t.type_name}</option>`);
-                        o +=
-                        '<option value="mixed" class="text-primary fw-bold">Mixed Portfolio (Plot + Villa)</option>';
-                        $('#property_type_id').html(o);
-
-                        if (data.property_type_id) {
-                            $('#property_type_id').val(data.property_type_id).trigger('change.select2');
-                        }
-
-                        // Set category and subtype after setting type
-                        if (data.property_category_id) {
-                            setOption('#property_category_id', data.property_category_id,
-                                'Selected Category');
-                        }
-                        if (data.property_sub_type_id) {
-                            $('#subTypeWrapper').show();
-                            setOption('#property_sub_type_id', data.property_sub_type_id,
-                                'Selected Subtype');
-                        }
-                    });
+                // 🔥 FIX 1: MULTIPLE CUSTOMERS FULL LIST FIX 🔥
+                //console.log("[DEBUG] Fetching all customers for Company:", data.company_id);
+                let allCustsToSelect = [];
+                if (data.customer) allCustsToSelect.push(data.customer_id);
+                if (data.co_applicants && Array.isArray(data.co_applicants)) {
+                    data.co_applicants.forEach(c => allCustsToSelect.push(c.id));
                 }
-
-                // 2. Customers
-                if (data.customer_id) {
+                
+                let branchParam = data.branch_id || '';
+                $.get(`/api/v1/bookings/customers?company_id=${data.company_id}&branch_id=${branchParam}&booking_id=${id}`, function(res) {
                     let customersHtml = '';
-                    let custIdsArray = data.customer_id.toString().split(',');
-                    custIdsArray.forEach(id => {
-                        let cName = (data.customer && data.customer.id == id) ? data.customer
-                            .customer_name : "Customer " + id;
-                        customersHtml += `<option value="${id}" selected>${cName}</option>`;
-                    });
+                    if (res.success && res.data) {
+                        res.data.forEach(c => {
+                            let cCode = c.customer_code || c.customer_id;
+                            let isSelected = allCustsToSelect.includes(c.id) ? 'selected' : '';
+                            customersHtml += `<option value="${c.id}" ${isSelected}>${c.customer_name} (${cCode})</option>`;
+                        });
+                    }
                     $('#customer_id').html(customersHtml).trigger('change.select2');
-                }
+                    //console.log("[DEBUG] All Customers loaded and selected:", allCustsToSelect);
+                });
 
-                // 3. Booking Type & Areas
+                // Booking Type & Areas
                 if (data.booking_type) $('#booking_type').val(data.booking_type).trigger('change');
                 if (data.total_area) $('#total_area').val(data.total_area);
                 if (data.booking_type === 'token') $('#temp_plot').val(data.temp_plot);
 
-                // 4. STANDARD DISCOUNT & FINANCIALS
-                $('#std_discount_percent').val(data.std_discount_percent || 0);
-                $('#std_discount_amount').val(data.std_discount_amount || 0);
+                // Financials
+                $('#std_discount_percent').val(data.std_discount_percent || 0); 
+                $('#std_discount_amount').val(data.std_discount_amount || 0);   
                 $('#base_amount').val(data.base_amount || 0);
                 $('#discount_amount').val(data.discount_amount || 0);
                 $('#net_payable').val(data.net_payable || 0);
                 $('#downpayment_amount').val(data.downpayment_amount || 0);
 
-                // 5. CADRE DISCOUNT
+                // CATEGORY & TYPE CASCADING FIX
+                let firstUnit = (data.booking_units && data.booking_units.length > 0) ? data.booking_units[0].property_unit : null;
+                
+                if (data.phase_id) {
+                    $.get(`/api/v1/property-dependencies/types/${data.phase_id}`, function(resTypes) {
+                        let o = '<option value="">Select Type</option>';
+                        let selectedTypeName = '';
+
+                        if (resTypes.success && resTypes.data) {
+                            resTypes.data.forEach(t => {
+                                o += `<option value="${t.id}">${t.type_name}</option>`;
+                                if (t.id == data.property_type_id) selectedTypeName = t.type_name.toLowerCase();
+                            });
+                        }
+                        o += '<option value="mixed" class="text-primary fw-bold">Mixed Portfolio (Plot + Villa)</option>';
+                        $('#property_type_id').html(o);
+                        
+                        if (data.property_type_id) {
+                            $('#property_type_id').val(data.property_type_id).trigger('change.select2');
+                        }
+
+                        let isVillaType = selectedTypeName.includes('villa') || selectedTypeName.includes('house');
+                        let isMixedType = data.property_type_id === 'mixed';
+                        
+                        // 🔥 NAYA: Set Plot/Villa Flag on Load 🔥
+                        window.currentBookingIsPlot = !(isVillaType || isMixedType);
+
+                        if (isMixedType) {
+                            $('#lbl_primary_category').html('Plot Category <span class="text-danger">*</span>');
+                            $('#villaCategoryWrapper').show(); $('#villa_category_id').attr('required', true);
+                            $('#subTypeWrapper').show(); $('#property_sub_type_id').attr('required', true);
+
+                            $.get(`/api/v1/property-dependencies/phase-categories/${data.phase_id}`, function(res) {
+                                let o1 = '<option value="">Select Plot Category</option>';
+                                let o2 = '<option value="">Select Villa Category</option>';
+                                if (res.success && res.data) {
+                                    res.data.forEach(c => {
+                                        let catName = c.category_name.toLowerCase();
+                                        if (catName.includes('simplex') || catName.includes('duplex') || catName.includes('villa')) o2 += `<option value="${c.id}">${c.category_name}</option>`;
+                                        else o1 += `<option value="${c.id}">${c.category_name}</option>`;
+                                    });
+                                }
+                                $('#property_category_id').html(o1); $('#villa_category_id').html(o2);
+
+                                if (data.property_category_id) $('#property_category_id').val(data.property_category_id).trigger('change.select2');
+                                if (firstUnit && ((firstUnit.entity_type || '').toLowerCase().includes('villa'))) {
+                                    $('#villa_category_id').val(firstUnit.property_category_id).trigger('change.select2');
+                                }
+                            });
+                        } else {
+                            $('#lbl_primary_category').html('Category <span class="text-danger">*</span>');
+                            $('#villaCategoryWrapper').hide(); $('#villa_category_id').removeAttr('required');
+
+                            if (isVillaType) {
+                                $('#subTypeWrapper').show(); $('#property_sub_type_id').attr('required', true);
+                            } else {
+                                $('#subTypeWrapper').hide(); $('#property_sub_type_id').removeAttr('required');
+                            }
+
+                            $.get(`/api/v1/property-dependencies/categories/${data.property_type_id}`, function(res) {
+                                let o = '<option value="">Select Category</option>';
+                                if (res.success && res.data) res.data.forEach(c => o += `<option value="${c.id}">${c.category_name}</option>`);
+                                $('#property_category_id').html(o);
+                                if (data.property_category_id) $('#property_category_id').val(data.property_category_id).trigger('change.select2');
+                            });
+                        }
+
+                        if (data.property_sub_type_id && data.property_category_id) {
+                            $.get(`/api/v1/bookings/sub-types/${data.property_category_id}`, function(res) {
+                                let o = '<option value="">Select Subtype</option>';
+                                if (res.success && res.data) res.data.forEach(s => o += `<option value="${s.id}">${s.sub_type_name}</option>`);
+                                $('#property_sub_type_id').html(o); $('#property_sub_type_id').val(data.property_sub_type_id).trigger('change.select2');
+                            });
+                        }
+                    });
+                }
+
+              // 🔥 FIX 2: CADRE SACRIFICE ASYNC RENDERING (SELF EDITABLE, JUNIOR READ-ONLY, SENIOR HIDDEN) 🔥
                 if (data.cadre_discounts && data.cadre_discounts.length > 0) {
                     $('#enableCadreDiscount').prop('checked', true);
                     $('#cadreDiscountBox').slideDown();
+                    $('#sacrificeRowsContainer').empty();
+                    
+                    let renderCadreRows = function() {
+                        if (globalDesignations.length === 0) {
+                            setTimeout(renderCadreRows, 300);
+                            return;
+                        }
+                        
+                        let tokenToUse = (data.customer && data.customer.declaration_token) ? data.customer.declaration_token : '';
+                        let isMember = (globalContext.is_member === true || globalContext.role_level === 'member' || (typeof globalContext.profile_id === 'string' && globalContext.profile_id.includes('-M/')));
+                        let myProfileId = globalContext.profile_id;
+                        
+                        $.get(`/api/v1/bookings/cadre-limits/${data.customer_id}?token_no=${tokenToUse}&profile_id=${myProfileId || ''}`, function(limitRes) {
+                            if (limitRes.success) {
+                                window.cadreAllowedMembers = limitRes.allowed_members;
+                            }
+                            
+                            // Logged-in member ki position nikalna
+                            let myPos = limitRes.logged_in_position || 12;
+                            if (isMember && window.cadreAllowedMembers) {
+                                let myAllowedObj = window.cadreAllowedMembers.find(m => m.member_id === myProfileId);
+                                if (myAllowedObj && myAllowedObj.allowed_from_pos) {
+                                    myPos = parseInt(myAllowedObj.allowed_from_pos);
+                                }
+                            }
+                            
+                            let totalCadre = 0;
+                            data.cadre_discounts.forEach(sac => {
+                                totalCadre += parseFloat(sac.discount_percentage || 0);
+                                let rowId = 'sac_' + Math.random().toString(36).substr(2, 9);
+                                
+                                let memberName = sac.member ? sac.member.member_name : "Member ID: " + sac.associate_member_id;
+                                let memberCode = sac.member ? sac.member.member_id : sac.associate_member_id;
+                                let memOpt = `<option value="${memberCode}" selected>${memberName} (${memberCode})</option>`;
+                                
+                                let fromDesigObj = globalDesignations.find(d => d.id == sac.from_designation_id);
+                                let sacFromPos = fromDesigObj ? parseInt(fromDesigObj.position) : 0;
+
+                                // Visibility & Lock Rules for Members
+                                let isSelfRow = (isMember && memberCode.toString() === myProfileId.toString());
+                                let isSeniorRow = (isMember && !isSelfRow && sacFromPos > myPos);
+                                let isJuniorRow = (isMember && !isSelfRow && sacFromPos <= myPos);
+
+                                // 1. Senior Row -> Completely Hidden (d-none) for Junior, but kept in DOM so data isn't lost on Update
+                                let rowHiddenClass = isSeniorRow ? 'd-none' : '';
+                                
+                                // 2. Junior Row (or Senior Row) -> Locked/Read-Only for logged-in member
+                                let isRowLocked = (isMember && !isSelfRow);
+                                let lockStyle = isRowLocked ? 'pointer-events: none; background-color: #e9ecef;' : '';
+                                let lockClass = isRowLocked ? 'bg-light text-secondary' : '';
+
+                                let fromOpts = '<option value="">Select Rank...</option>';
+                                let toOpts = '<option value="">Select Rank...</option>';
+                                
+                                let allowedData = window.cadreAllowedMembers ? window.cadreAllowedMembers.find(m => m.member_id === memberCode) : null;
+                                if (allowedData) {
+                                    let maxPos = allowedData.allowed_from_pos; let minPos = allowedData.allowed_to_pos;
+                                    globalDesignations.forEach(d => {
+                                        let currentPos = parseInt(d.position);
+                                        if (currentPos <= maxPos && currentPos >= minPos) {
+                                            let selFrom = (d.id == sac.from_designation_id) ? 'selected' : '';
+                                            let selTo = (d.id == sac.to_designation_id) ? 'selected' : '';
+                                            fromOpts += `<option value="${d.id}" data-pos="${d.position}" ${selFrom}>${d.designation_name}</option>`;
+                                            toOpts += `<option value="${d.id}" data-pos="${d.position}" ${selTo}>${d.designation_name}</option>`;
+                                        }
+                                    });
+                                } else {
+                                    globalDesignations.forEach(d => {
+                                        let selFrom = (d.id == sac.from_designation_id) ? 'selected' : '';
+                                        let selTo = (d.id == sac.to_designation_id) ? 'selected' : '';
+                                        fromOpts += `<option value="${d.id}" data-pos="${d.position}" ${selFrom}>${d.designation_name}</option>`;
+                                        toOpts += `<option value="${d.id}" data-pos="${d.position}" ${selTo}>${d.designation_name}</option>`;
+                                    });
+                                }
+
+                                let typeOpt = `
+                                    <option value="both" ${sac.discount_type=='both'?'selected':''}>Both</option>
+                                    <option value="plot" ${sac.discount_type=='plot'?'selected':''}>Plot Only</option>
+                                    <option value="construction" ${sac.discount_type=='construction'?'selected':''}>Const. Only</option>
+                                `;
+
+                                let actionHtml = isRowLocked 
+                                    ? `<span class="badge bg-secondary py-2 w-100" title="Read-Only (Downline)"><i class="fas fa-lock"></i> Locked</span>`
+                                    : `<button type="button" class="btn btn-danger btn-sm w-100" onclick="$('#${rowId}').remove(); window.calculateMultiDiscount();"><i class="fas fa-trash"></i></button>`;
+
+                                let html = `
+                                <div class="row g-2 mb-2 sacrifice-row align-items-center ${rowHiddenClass}" id="${rowId}" data-locked="${isRowLocked ? '1' : '0'}">
+                                    <div class="col-md-3" style="${isRowLocked || isSelfRow ? 'pointer-events:none;' : ''}"><select class="form-select select2-sac sac-member ${lockClass}" required>${memOpt}</select></div>
+                                    <div class="col-md-3" style="${lockStyle}"><select class="form-select select2-sac sac-from ${lockClass}" required>${fromOpts}</select></div>
+                                    <div class="col-md-3" style="${lockStyle}"><select class="form-select select2-sac sac-to ${lockClass}" required>${toOpts}</select></div>
+                                    <div class="col-md-2" style="${lockStyle}"><select class="form-select sac-type ${lockClass}" required>${typeOpt}</select></div>
+                                    <div class="col-md-1 text-center">${actionHtml}</div>
+                                </div>`;
+                                $('#sacrificeRowsContainer').append(html);
+                            });
+                            
+                            $('#cadre_discount_percentage').val(totalCadre.toFixed(2) + ' %');
+                            $('.select2-sac').select2({ width: '100%' });
+                        });
+                    };
+                    renderCadreRows();
                 }
 
-                // 6. EMI PLAN & MONTH
+                // EMI PLAN FIX
                 if (data.phase_id) {
-                    loadEmiPlans(data.phase_id);
+                    $.get(`/api/v1/bookings/emi-plans/${data.phase_id}`, function(resEmi) {
+                        let o = '<option value="">Select Option</option>';
+                        if (resEmi.success && resEmi.data) {
+                            loadedEmiPlans = resEmi.data;
+                            resEmi.data.forEach(p => o += `<option value="${p.id}">${p.plan_name} (${p.emi_tenure} Months)</option>`);
+                        }
+                        $('#emi_plan_id').html(o);
+                        
+                        if (data.emi_plan_id || data.custom_emi_months) {
+                            $('#customEmiToggle').prop('checked', true);
+                            $('#customEmiWrapper').slideDown();
+                            $('#btnViewEmiSchedule').slideDown();
+                            
+                            let tenure = data.custom_emi_months || (data.emi_plan ? data.emi_plan.emi_tenure : '');
+                            $('#custom_emi_months').val(tenure);
+
+                            if (data.emi_plan_id) {
+                                $('#emi_plan_id').val(data.emi_plan_id).trigger('change.select2');
+                            }
+                        }
+                    });
                 }
 
-                if (data.emi_plan_id || data.custom_emi_months) {
-                    $('#customEmiToggle').prop('checked', true);
-                    $('#customEmiWrapper').slideDown();
-                    $('#btnViewEmiSchedule').slideDown();
-
-                    let tenure = data.custom_emi_months || (data.emi_plan ? data.emi_plan.emi_tenure : '');
-                    $('#custom_emi_months').val(tenure);
-
-                    if (data.emi_plan_id) {
-                        setOption('#emi_plan_id', data.emi_plan_id, data.emi_plan?.plan_name ||
-                        'Selected Plan');
-                    }
-                }
-
-                // 7. Pre-load Map Selected Plots
+                // Map Selected Plots
                 let initialPlotNames = [];
                 if (data.booking_units && data.booking_units.length > 0) {
                     data.booking_units.forEach(bu => {
@@ -779,12 +926,8 @@
                             initialPlotNames.push(u.unit_number);
                             initialBookedPlotIds.push(u.id);
                             finalSelectedPlots.push({
-                                id: u.id,
-                                unit_number: u.unit_number,
-                                area_taken: bu.area_taken,
-                                is_sliced: u.is_sliced,
-                                db_record: u,
-                                added_at: Date.now()
+                                id: u.id, unit_number: u.unit_number, area_taken: bu.area_taken,
+                                is_sliced: u.is_sliced, db_record: u, added_at: Date.now()
                             });
                             currentSelectedArea += parseFloat(bu.area_taken);
                         }
@@ -793,38 +936,25 @@
                     $('#booking_plot_data').val(JSON.stringify(finalSelectedPlots));
                 }
 
-                isEditDataLoading = false;
+                setTimeout(() => { isEditDataLoading = false; }, 1200);
                 Swal.close();
             });
         };
 
-        // ==========================================
-        // 2. MAIN DOCUMENT READY (WIZARD LOGIC)
-        // ==========================================
         $(document).ready(function() {
-            $('.select2-init').select2({
-                width: '100%',
-                placeholder: 'Select Option'
-            });
+            $('.select2-init').select2({ width: '100%', placeholder: 'Select Option' });
 
             $('#btnBackToLedger').click(function(e) {
-                e.preventDefault();
-                let targetUrl = $(this).attr('href');
+                e.preventDefault(); let targetUrl = $(this).attr('href');
                 if ($('#is_map_edited').val() === 'true' && finalSelectedPlots.length > 0) {
                     let releasePromises = [];
                     finalSelectedPlots.forEach(p => {
                         if (!initialBookedPlotIds.includes(p.id)) {
-                            releasePromises.push($.post('/api/v1/bookings/toggle-hold', {
-                                unit_id: p.id,
-                                action: 'release'
-                            }));
+                            releasePromises.push($.post('/api/v1/bookings/toggle-hold', { unit_id: p.id, action: 'release' }));
                         }
                     });
-                    Promise.all(releasePromises).then(() => window.location.href = targetUrl).catch(() =>
-                        window.location.href = targetUrl);
-                } else {
-                    window.location.href = targetUrl;
-                }
+                    Promise.all(releasePromises).then(() => window.location.href = targetUrl).catch(() => window.location.href = targetUrl);
+                } else { window.location.href = targetUrl; }
             });
 
             $.get('/api/v1/context', function(res) {
@@ -833,35 +963,28 @@
                 let perms = globalContext.permissions || [];
                 let hasDirect = isGod || perms.includes('bookings_add_direct');
 
-                if (!hasDirect) $('#submitBtnText').html(
-                    '<i class="fas fa-paper-plane me-2"></i> Update Request');
+                if (!hasDirect) $('#submitBtnText').html('<i class="fas fa-paper-plane me-2"></i> Update Request');
                 else $('#submitBtnText').html('<i class="fas fa-check-circle me-2"></i> Update Booking');
 
-                let isMember = (globalContext.is_member === true || globalContext.role_level === 'member' ||
-                    (typeof globalContext.profile_id === 'string' && globalContext.profile_id.includes(
-                        '-M/')));
+                let isMember = (globalContext.is_member === true || globalContext.role_level === 'member' || (typeof globalContext.profile_id === 'string' && globalContext.profile_id.includes('-M/')));
 
-                if (isMember) $('#standardDiscountBox').hide();
-                else $('#standardDiscountBox').show();
+                if (isMember) $('#standardDiscountBox').hide(); else $('#standardDiscountBox').show();
 
                 loadCompanies(globalContext);
 
                 if (isMember) {
-                    $.get(`/api/v1/declarations/get-upline-team-head?member_id=${globalContext.profile_id}`,
-                        function(thRes) {
-                            if (thRes.status === 'success') {
-                                loggedInTeamHead = thRes.data.member_id;
-                                loggedInTeamHeadDisp =
-                                    `${thRes.data.member_name} (${thRes.data.member_id}) - ${thRes.data.company_name}`;
-                            }
-                        });
+                    $.get(`/api/v1/declarations/get-upline-team-head?member_id=${globalContext.profile_id}`, function(thRes) {
+                        if (thRes.status === 'success') {
+                            loggedInTeamHead = thRes.data.member_id;
+                            loggedInTeamHeadDisp = `${thRes.data.member_name} (${thRes.data.member_id}) - ${thRes.data.company_name}`;
+                        }
+                    });
                 }
 
                 $.get('/api/v1/phases', function(phaseRes) {
                     if (phaseRes.success && phaseRes.data) allPhasesData = phaseRes.data;
                     loadActiveMembers(null, null);
-                    if (typeof fetchEditData === "function" && typeof bookingId !== 'undefined' &&
-                        bookingId) {
+                    if (typeof fetchEditData === "function" && typeof bookingId !== 'undefined' && bookingId) {
                         fetchEditData(bookingId);
                     }
                 });
@@ -869,191 +992,155 @@
 
             $('#btnResetForm').click(function() {
                 if (finalSelectedPlots.length > 0) {
+                    finalSelectedPlots.forEach(p => { $.post('/api/v1/bookings/toggle-hold', { unit_id: p.id, action: 'release' }); });
+                    finalSelectedPlots = []; currentSelectedArea = 0; updateMapUI();
+                    $('#selected_plots_text').val(''); $('#booking_plot_data').val(''); $('#base_amount').val('0.00'); $('#priceBreakdownBox').slideUp();
+                }
+                $('#bookingWizardForm')[0].reset(); $('.select2-init').val('').trigger('change.select2');
+                $('#customEmiWrapper, #btnViewEmiSchedule').slideUp(); $('#emi_plan_id').prop('required', false).prop('disabled', false); calculateFinalMath();
+            });
+
+            window.clearSelectedMapPlots = function() {
+                if (isEditDataLoading) return;
+                if (finalSelectedPlots.length > 0) {
                     finalSelectedPlots.forEach(p => {
-                        $.post('/api/v1/bookings/toggle-hold', {
-                            unit_id: p.id,
-                            action: 'release'
-                        });
+                        if (!initialBookedPlotIds.includes(p.id)) {
+                            $.post('/api/v1/bookings/toggle-hold', {
+                                unit_id: p.id,
+                                action: 'release'
+                            });
+                        }
                     });
                     finalSelectedPlots = [];
                     currentSelectedArea = 0;
-                    updateMapUI();
                     $('#selected_plots_text').val('');
                     $('#booking_plot_data').val('');
                     $('#base_amount').val('0.00');
+                    window.currentEmiDiscount = 0;
                     $('#priceBreakdownBox').slideUp();
+                    updateMapUI();
+                    calculateFinalMath();
                 }
-                $('#bookingWizardForm')[0].reset();
-                $('.select2-init').val('').trigger('change.select2');
-                $('#customEmiWrapper, #btnViewEmiSchedule').slideUp();
-                $('#emi_plan_id').prop('required', false).prop('disabled', false);
-                calculateFinalMath();
+            };
+
+            // Company Change
+            $('#company_id').on('change', function() {
+            clearSelectedMapPlots();
+                if (isEditDataLoading) return;
+                let id = $(this).val();$('#branch_id, #project_id, #phase_id, #property_type_id, #property_category_id, #villa_category_id, #property_sub_type_id').html('<option value="">Select Option</option>').trigger('change.select2');
+                $('#subTypeWrapper, #villaCategoryWrapper').slideUp();
+                if (id) { loadBranches(id); loadCustomers(id, ''); }
             });
 
-            // Cascading Dropdowns
-            $('#company_id').on('change', function(e) {
+            // Branch Change
+            $('#branch_id').on('change', function() {
+            clearSelectedMapPlots();
                 if (isEditDataLoading) return;
-
-                if (e.originalEvent || $(this).val()) {
-                    let id = $(this).val();
-                    if (e.originalEvent) {
-                        $('#branch_id, #project_id, #phase_id, #property_type_id, #property_category_id')
-                            .html('<option value="">Select Option</option>').trigger('change.select2');
-                    }
-                    if (id && e.originalEvent) {
-                        loadBranches(id);
-                        loadCustomers(id, '');
-                    }
-                }
-            });
-
-            $('#branch_id').on('change', function(e) {
-                if (isEditDataLoading) return;
-
-                if (e.originalEvent || $(this).val()) {
-                    let cId = $('#company_id').val();
-                    let bId = $(this).val();
-                    if (e.originalEvent) $(
-                        '#project_id, #phase_id, #property_type_id, #property_category_id').html(
-                        '<option value="">Select Option</option>').trigger('change.select2');
-                    if (cId && bId && e.originalEvent) {
-                        let apiParam = (bId === 'HO') ? 'null' : bId;
-                        let apiBranchId = (bId === 'HO') ? '' : (bId || '');
-                        $.get(`/api/v1/projects/get-by-branch/${apiParam}?company_id=${cId}`, function(
-                        res) {
-                            let o = '<option value="">Select Project</option>';
-                            if (res.data) res.data.forEach(p => o +=
-                                `<option value="${p.id}">${p.project_name}</option>`);
-                            $('#project_id').html(o);
-                        });
-                        loadCustomers(cId, apiBranchId);
-                        loadActiveMembers(cId, apiBranchId);
-                    }
+                let cId = $('#company_id').val(); let bId = $(this).val();$('#project_id, #phase_id, #property_type_id, #property_category_id, #villa_category_id, #property_sub_type_id').html('<option value="">Select Option</option>').trigger('change.select2');
+                $('#subTypeWrapper, #villaCategoryWrapper').slideUp();
+                if (cId && bId) {
+                    let apiParam = (bId === 'HO') ? 'null' : bId;
+                    $.get(`/api/v1/projects/get-by-branch/${apiParam}?company_id=${cId}`, function(res) {
+                        let o = '<option value="">Select Project</option>';
+                        if (res.data) res.data.forEach(p => o += `<option value="${p.id}">${p.project_name}</option>`);
+                        $('#project_id').html(o);
+                    });
+                    loadCustomers(cId, (bId === 'HO') ? '' : bId); loadActiveMembers(cId, (bId === 'HO') ? '' : bId);
                 }
             });
 
-            $('#project_id').on('change', function(e) {
+            // Project Change
+            $('#project_id').on('change', function() {
+                clearSelectedMapPlots();
                 if (isEditDataLoading) return;
-                if (e.originalEvent || $(this).val()) {
-                    if (e.originalEvent) filterAndLoadPhases($('#company_id').val(), $('#branch_id').val(),
-                        $(this).val());
-                }
+                $('#phase_id, #property_type_id, #property_category_id, #villa_category_id, #property_sub_type_id').html('<option value="">Select Option</option>').trigger('change.select2');
+                $('#subTypeWrapper, #villaCategoryWrapper').slideUp();
+                if ($(this).val()) filterAndLoadPhases($('#company_id').val(), $('#branch_id').val(), $(this).val());
             });
 
-            $('#phase_id').on('change', function(e) {
+            $('#phase_id').on('change', function() {
+                clearSelectedMapPlots();
                 if (isEditDataLoading) return;
-
-                if (e.originalEvent || $(this).val()) {
-                    let pId = $(this).val();
-                    if (pId && e.originalEvent) {
-                        loadEmiPlans(pId);
-                        $.get(`/api/v1/property-dependencies/types/${pId}`, function(res) {
-                            let o = '<option value="">Select Type</option>';
-                            if (res.success && res.data) res.data.forEach(t => o +=
-                                `<option value="${t.id}">${t.type_name}</option>`);
-                            o +=
-                            '<option value="mixed" class="text-primary fw-bold">Mixed Portfolio (Plot + Villa)</option>';
-                            $('#property_type_id').html(o).trigger('change');
-                        });
-                    } else if (e.originalEvent) {
-                        $('#emi_plan_id').html('<option value="">Select EMI Plan (Optional)</option>');
-                        $('#property_type_id').html('<option value="">Select Type</option>');
-                    }
-                }
+                $('#property_type_id, #property_category_id, #villa_category_id, #property_sub_type_id').html('<option value="">Select Option</option>').trigger('change.select2');
+                $('#subTypeWrapper, #villaCategoryWrapper').slideUp();
+                let pId = $(this).val();
+                if (pId) {
+                    loadEmiPlans(pId);
+                    $.get(`/api/v1/property-dependencies/types/${pId}`, function(res) {
+                        let o = '<option value="">Select Type</option>';
+                        if (res.success && res.data) res.data.forEach(t => o += `<option value="${t.id}">${t.type_name}</option>`);
+                        o += '<option value="mixed" class="text-primary fw-bold">Mixed Portfolio (Plot + Villa)</option>';
+                        $('#property_type_id').html(o).trigger('change.select2');
+                    });
+                } else { $('#emi_plan_id').html('<option value="">Select EMI Plan (Optional)</option>'); }
             });
 
-            $('#property_type_id').on('change', function(e) {
+            $('#property_type_id').on('change', function() {
+                clearSelectedMapPlots();
                 if (isEditDataLoading) return;
+                let tId = $(this).val(); let typeText = $(this).find('option:selected').text().toLowerCase();
+                $('#property_category_id, #villa_category_id, #property_sub_type_id').html('<option value="">Select Option</option>').trigger('change.select2');
+                
+                // 🔥 NAYA: SMART PROPERTY DETECTION 🔥
+                window.currentBookingIsPlot = !(typeText.includes('mixed') || typeText.includes('villa') || typeText.includes('house') || typeText.includes('duplex'));
+                
+                if (typeText.includes('mixed')) {
+                    $('#lbl_primary_category').html('Plot Category <span class="text-danger">*</span>');
+                    $('#villaCategoryWrapper').slideDown(); $('#villa_category_id').attr('required', true);
+                    $('#subTypeWrapper').slideDown(); $('#property_sub_type_id').attr('required', true);
 
-                if (e.originalEvent || $(this).val()) {
-                    let tId = $(this).val();
-                    let typeText = $(this).find('option:selected').text().toLowerCase();
-
-                    if (e.originalEvent) $(
-                        '#property_category_id, #villa_category_id, #property_sub_type_id').html(
-                        '<option value="">Select Option</option>');
-
-                    if (typeText.includes('mixed')) {
-                        $('#lbl_primary_category').html('Plot Category <span class="text-danger">*</span>');
-                        $('#villaCategoryWrapper').slideDown();
-                        $('#villa_category_id').attr('required', true);
-                        $('#subTypeWrapper').slideDown();
-                        $('#property_sub_type_id').attr('required', true);
-
-                        let phaseId = $('#phase_id').val();
-                        if (e.originalEvent) {
-                            $.get(`/api/v1/property-dependencies/phase-categories/${phaseId}`, function(
-                            res) {
-                                let o1 = '<option value="">Select Plot Category</option>';
-                                let o2 = '<option value="">Select Villa Category</option>';
-                                if (res.success && res.data) {
-                                    res.data.forEach(c => {
-                                        let catName = c.category_name.toLowerCase();
-                                        if (catName.includes('simplex') || catName.includes(
-                                                'duplex') || catName.includes('villa')) {
-                                            o2 +=
-                                                `<option value="${c.id}">${c.category_name}</option>`;
-                                        } else {
-                                            o1 +=
-                                                `<option value="${c.id}">${c.category_name}</option>`;
-                                        }
-                                    });
-                                }
-                                $('#property_category_id').html(o1);
-                                $('#villa_category_id').html(o2);
+                    let phaseId = $('#phase_id').val();
+                    $.get(`/api/v1/property-dependencies/phase-categories/${phaseId}`, function(res) {
+                        let o1 = '<option value="">Select Plot Category</option>'; let o2 = '<option value="">Select Villa Category</option>';
+                        if (res.success && res.data) {
+                            res.data.forEach(c => {
+                                let catName = c.category_name.toLowerCase();
+                                if (catName.includes('simplex') || catName.includes('duplex') || catName.includes('villa')) o2 += `<option value="${c.id}">${c.category_name}</option>`;
+                                else o1 += `<option value="${c.id}">${c.category_name}</option>`;
                             });
                         }
+                        $('#property_category_id').html(o1); $('#villa_category_id').html(o2);
+                    });
+                } else {
+                    $('#lbl_primary_category').html('Category <span class="text-danger">*</span>');
+                    $('#villaCategoryWrapper').slideUp(); $('#villa_category_id').removeAttr('required');
+
+                    if (typeText.includes('villa') || typeText.includes('house')) {
+                        $('#subTypeWrapper').slideDown(); $('#property_sub_type_id').attr('required', true);
                     } else {
-                        $('#lbl_primary_category').html('Category <span class="text-danger">*</span>');
-                        $('#villaCategoryWrapper').slideUp();
-                        $('#villa_category_id').removeAttr('required');
+                        $('#subTypeWrapper').slideUp(); $('#property_sub_type_id').removeAttr('required');
+                    }
 
-                        if (typeText.includes('villa') || typeText.includes('house')) {
-                            $('#subTypeWrapper').slideDown();
-                            $('#property_sub_type_id').attr('required', true);
-                        } else {
-                            $('#subTypeWrapper').slideUp();
-                            $('#property_sub_type_id').removeAttr('required');
-                        }
-
-                        if (tId && e.originalEvent) {
-                            $.get(`/api/v1/property-dependencies/categories/${tId}`, function(res) {
-                                let o = '<option value="">Select Category</option>';
-                                if (res.success && res.data) res.data.forEach(c => o +=
-                                    `<option value="${c.id}">${c.category_name}</option>`);
-                                $('#property_category_id').html(o).trigger('change');
-                            });
-                        }
+                    if (tId) {
+                        $.get(`/api/v1/property-dependencies/categories/${tId}`, function(res) {
+                            let o = '<option value="">Select Category</option>';
+                            if (res.success && res.data) res.data.forEach(c => o += `<option value="${c.id}">${c.category_name}</option>`);
+                            $('#property_category_id').html(o).trigger('change.select2');
+                        });
                     }
                 }
             });
 
-            $('#property_category_id, #villa_category_id').on('change', function(e) {
+            $('#property_category_id, #villa_category_id').on('change', function() {
                 if (isEditDataLoading) return;
+                $('#property_sub_type_id').html('<option value="">Select Option</option>').trigger('change.select2');
+                let catId = $(this).val();
+                let typeText = $('#property_type_id').find('option:selected').text().toLowerCase();
+                let isMixed = typeText.includes('mixed');
+                let isThisVillaCat = $(this).attr('id') === 'villa_category_id';
+                let isVillaType = typeText.includes('villa') || typeText.includes('house');
 
-                if (e.originalEvent || $(this).val()) {
-                    let catId = $(this).val();
-                    let typeText = $('#property_type_id').find('option:selected').text().toLowerCase();
-                    let isMixed = typeText.includes('mixed');
-                    let isThisVillaCat = $(this).attr('id') === 'villa_category_id';
-                    let isVillaType = typeText.includes('villa') || typeText.includes('house');
-
-                    if ((isMixed && isThisVillaCat && catId) || (!isMixed && isVillaType && catId)) {
-                        if (e.originalEvent) {
-                            $.get(`/api/v1/bookings/sub-types/${catId}`, function(res) {
-                                let o = '<option value="">Select Villa Subtype</option>';
-                                if (res.success && res.data) res.data.forEach(s => o +=
-                                    `<option value="${s.id}">${s.sub_type_name}</option>`);
-                                $('#property_sub_type_id').html(o).trigger('change');
-                            });
-                        }
-                    }
+                if ((isMixed && isThisVillaCat && catId) || (!isMixed && isVillaType && catId)) {
+                    $.get(`/api/v1/bookings/sub-types/${catId}`, function(res) {
+                        let o = '<option value="">Select Villa Subtype</option>';
+                        if (res.success && res.data) res.data.forEach(s => o += `<option value="${s.id}">${s.sub_type_name}</option>`);
+                        $('#property_sub_type_id').html(o).trigger('change.select2');
+                    });
                 }
             });
 
             $('#emi_plan_id').on('change', function(e) {
-                let planId = $(this).val();
-                let dpAmount = 0;
+                let planId = $(this).val(); let dpAmount = 0;
                 if (planId && loadedEmiPlans.length > 0) {
                     let plan = loadedEmiPlans.find(p => p.id == planId);
                     if (plan) {
@@ -1061,46 +1148,34 @@
                         let netPayable = parseFloat($('#net_payable').val()) || 0;
                         dpAmount = (netPayable * window.currentEmiDpPercent) / 100;
                     }
-                } else {
-                    window.currentEmiDpPercent = 0;
-                }
+                } else { window.currentEmiDpPercent = 0; }
 
-                if (!isEditDataLoading && e.originalEvent) {
-                    $('#downpayment_amount').val(dpAmount.toFixed(2));
-                }
-
-                if (e.originalEvent && finalSelectedPlots.length > 0 && $('#booking_type').val() ===
-                    'allotment') fetchLivePrice(true);
+                if (!isEditDataLoading && e.originalEvent) { $('#downpayment_amount').val(dpAmount.toFixed(2)); }
+                if (e.originalEvent && finalSelectedPlots.length > 0 && $('#booking_type').val() === 'allotment') fetchLivePrice(true);
             });
 
             $('#customEmiToggle').on('change', function() {
                 if ($(this).is(':checked')) {
-                    $('#customEmiWrapper').slideDown();
-                    $('#btnViewEmiSchedule').slideDown();
-                    $('#emi_plan_id').prop('required', true);
+                    $('#customEmiWrapper').slideDown(); $('#btnViewEmiSchedule').slideDown(); $('#emi_plan_id').prop('required', true);
                 } else {
-                    $('#customEmiWrapper').slideUp();
-                    $('#custom_emi_months').val('');
-                    $('#emi_plan_id').prop('required', false).val('').trigger('change.select2');
+                    $('#customEmiWrapper').slideUp(); $('#custom_emi_months').val(''); $('#emi_plan_id').prop('required', false).val('').trigger('change.select2');
+                    $('#downpayment_amount').val('0.00');
                     if (finalSelectedPlots.length > 0 && !isEditDataLoading) fetchLivePrice(true);
                 }
             });
 
             let emiTypingTimer;
             $('#custom_emi_months').on('input', function() {
-                let months = parseInt($(this).val());
-                let newPlanId = '';
+                let months = parseInt($(this).val()); let newPlanId = '';
                 if (months && months > 0) {
-                    let matchedPlan = loadedEmiPlans.find(p => months >= p.tenure_from && months <= p
-                        .tenure_to);
+                    let matchedPlan = loadedEmiPlans.find(p => months >= p.tenure_from && months <= p.tenure_to);
                     if (matchedPlan) newPlanId = matchedPlan.id;
                 }
                 if ($('#emi_plan_id').val() != newPlanId) {
                     $('#emi_plan_id').val(newPlanId).trigger('change');
                     clearTimeout(emiTypingTimer);
                     emiTypingTimer = setTimeout(() => {
-                        if (finalSelectedPlots.length > 0 && $('#booking_type').val() ===
-                            'allotment') fetchLivePrice(false);
+                        if (finalSelectedPlots.length > 0 && $('#booking_type').val() === 'allotment') fetchLivePrice(false);
                     }, 800);
                 }
             });
@@ -1111,12 +1186,9 @@
                 let downpayment = parseFloat($('#downpayment_amount').val()) || 0;
                 let bookingDate = $('#booking_date').val();
 
-                if (!months || months <= 0) return Swal.fire('Wait!',
-                    'Please enter a valid number of months.', 'warning');
-                if (netPayable <= 0) return Swal.fire('Wait!',
-                    'Net payable amount is zero. Please complete map slicing first.', 'warning');
-                if (downpayment >= netPayable) return Swal.fire('Wait!',
-                    'Downpayment cannot be greater than or equal to Net Payable.', 'warning');
+                if (!months || months <= 0) return Swal.fire('Wait!', 'Please enter a valid number of months.', 'warning');
+                if (netPayable <= 0) return Swal.fire('Wait!', 'Net payable amount is zero. Please complete map slicing first.', 'warning');
+                if (downpayment >= netPayable) return Swal.fire('Wait!', 'Downpayment cannot be greater than or equal to Net Payable.', 'warning');
                 if (!bookingDate) return Swal.fire('Wait!', 'Please select a Booking Date.', 'warning');
 
                 let emiPrincipal = netPayable - downpayment;
@@ -1128,70 +1200,67 @@
 
                 let html = '';
                 if (downpayment > 0) {
-                    html +=
-                        `<tr class="table-success"><td class="fw-bold text-success">DP</td><td><span class="badge bg-success text-white border">Downpayment (Upfront)</span></td><td class="text-end pe-4 fw-bold text-success">₹${downpayment.toFixed(2)}</td></tr>`;
+                    html += `<tr class="table-success"><td class="fw-bold text-success">DP</td><td><span class="badge bg-success text-white border">Downpayment (Upfront)</span></td><td class="text-end pe-4 fw-bold text-success">₹${downpayment.toFixed(2)}</td></tr>`;
                 }
 
                 let bDateObj = new Date(bookingDate);
                 for (let i = 1; i <= months; i++) {
                     let d = new Date(bDateObj.getFullYear(), bDateObj.getMonth() + i, bDateObj.getDate());
-                    let dateStr = d.toLocaleDateString('en-IN', {
-                        day: '2-digit',
-                        month: 'short',
-                        year: 'numeric'
-                    });
-                    html +=
-                        `<tr><td class="fw-bold text-muted">${i}</td><td><span class="badge bg-light text-dark border"><i class="fas fa-clock text-secondary"></i> ${dateStr}</span></td><td class="text-end pe-4 fw-bold text-danger">₹${emiAmount}</td></tr>`;
+                    let dateStr = d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+                    html += `<tr><td class="fw-bold text-muted">${i}</td><td><span class="badge bg-light text-dark border"><i class="fas fa-clock text-secondary"></i> ${dateStr}</span></td><td class="text-end pe-4 fw-bold text-danger">₹${emiAmount}</td></tr>`;
                 }
-                $('#emiScheduleBody').html(html);
-                $('#emiScheduleModal').modal('show');
+                $('#emiScheduleBody').html(html); $('#emiScheduleModal').modal('show');
             });
 
             $('#phase_id, #total_area, #booking_type').on('change input', function() {
-                let p = $('#phase_id').val();
-                let a = $('#total_area').val();
-                let t = $('#booking_type').val();
-                if (p && a > 0 && t === 'allotment') $('#btnOpenMap').prop('disabled', false);
-                else $('#btnOpenMap').prop('disabled', true);
+                let p = $('#phase_id').val(); let a = $('#total_area').val(); let t = $('#booking_type').val();
+                if (p && a > 0 && t === 'allotment') $('#btnOpenMap').prop('disabled', false); else $('#btnOpenMap').prop('disabled', true);
             });
 
-            $('#booking_type').on('change', function() {
+         $('#booking_type').on('change', function() {
                 if ($(this).val() === 'token') {
-                    $('#base_amount').removeAttr('readonly').removeClass('bg-light').addClass(
-                        'border-primary').attr('placeholder', 'Enter Approx Total Value');
                     $('#selected_plots_text').val('Token Booking - No Map Required');
                     $('#multiLocationWrapper').hide();
                     $('#tempPlotWrapper').slideDown();
-                    $('#temp_plot').attr('required', true);
+
+                    $('#temp_plot').removeAttr('required');
+                    $('#total_area').removeAttr('required');
+
+                    $('#base_amount').removeAttr('readonly').removeClass('bg-light').addClass('border-primary').attr('placeholder', 'Enter Approx Total Value (Optional)');
+                    $('#base_amount').removeAttr('min').removeAttr('required');
+
                     $('#btnOpenMap').prop('disabled', true).hide();
                 } else {
-                    $('#base_amount').attr('readonly', true).addClass('bg-light').removeClass(
-                        'border-primary');
+                    $('#base_amount').attr('readonly', true).addClass('bg-light').removeClass('border-primary');
+                    $('#base_amount').attr('min', '1').attr('required', true);
+
                     let names = finalSelectedPlots.map(p => p.unit_number).join(', ');
                     $('#selected_plots_text').val(names);
                     $('#tempPlotWrapper').hide();
+
                     $('#temp_plot').removeAttr('required').val('');
+                    $('#total_area').attr('required', true);
+
                     $('#multiLocationWrapper').show();
                     $('#btnOpenMap').show();
                 }
                 if (!isEditDataLoading) calculateFinalMath();
             });
 
-            $('#std_discount_percent, #std_discount_amount, #base_amount').on('input', function() {
-                calculateFinalMath();
-            });
+            $('#std_discount_percent, #std_discount_amount, #base_amount').on('input', function() { calculateFinalMath(); });
 
-         // 🔥 FIX: Global declaration of loadCadreLimits 🔥
+           // 🔥 UPDATED: Load Cadre Limits with Logged-In Position Tracking 🔥
             window.loadCadreLimits = function(custId, token) {
                 Swal.fire({
                     title: 'Loading Hierarchy Limits...',
                     allowOutsideClick: false,
                     didOpen: () => { Swal.showLoading(); }
                 });
-                $.get(`/api/v1/bookings/cadre-limits/${custId}?token_no=${token}`, function(limitRes) {
+                $.get(`/api/v1/bookings/cadre-limits/${custId}?token_no=${token}&profile_id=${globalContext.profile_id || ''}`, function(limitRes) {
                     Swal.close();
                     if (limitRes.success) {
                         window.cadreAllowedMembers = limitRes.allowed_members;
+                        window.loggedInUserPos = limitRes.logged_in_position || 12;
                         $('#cadreDiscountBox').slideDown();
                         if ($('#sacrificeRowsContainer').children().length === 0) window.addSacrificeRow();
                     } else {
@@ -1201,839 +1270,687 @@
                 });
             };
 
+            // ==============================================================
+            // 🔥 NAYA ENGINE: CREATE/EDIT DECLARATION (PLOT VS VILLA SMART LOCK) 🔥
+            // ==============================================================
+
             $('#enableCadreDiscount').off('change').on('change', function() {
                 let isChecked = $(this).is(':checked');
                 if (!isChecked) {
-                    $('#cadreDiscountBox').slideUp();
-                    $('#sacrificeRowsContainer').empty();
-                    $('#cadre_discount_percentage').val('0 %');
-                    calculateFinalMath();
-                    return;
+                    $('#cadreDiscountBox').slideUp(); $('#sacrificeRowsContainer').empty(); $('#cadre_discount_percentage').val('0 %'); calculateFinalMath(); return;
                 }
 
                 let custIds = $('#customer_id').val();
-                if (!custIds || custIds.length === 0) {
-                    $(this).prop('checked', false);
-                    return Swal.fire('Wait!', 'Please select at least one Customer first!', 'warning');
-                }
+                if (!custIds || custIds.length === 0) { $(this).prop('checked', false); return Swal.fire('Wait!', 'Please select at least one Customer first!', 'warning'); }
 
-                let isMultiple = custIds.length > 1;
-                let custIdString = custIds.join(',');
-                let primaryCustId = custIds[0];
+                let isMultiple = Array.isArray(custIds) && custIds.length > 1; 
+                let custIdString = Array.isArray(custIds) ? custIds.join(',') : custIds; 
+                let primaryCustId = Array.isArray(custIds) ? custIds[0] : custIds;
 
-                Swal.fire({
-                    title: 'Checking History...',
-                    allowOutsideClick: false,
-                    didOpen: () => {
-                        Swal.showLoading();
-                    }
-                });
+                // Ensure property type is checked before opening modal
+                let typeTextCheck = $('#property_type_id').find('option:selected').text().toLowerCase();
+                window.currentBookingIsPlot = !(typeTextCheck.includes('mixed') || typeTextCheck.includes('villa') || typeTextCheck.includes('house') || typeTextCheck.includes('duplex'));
 
-                $.get(`/api/v1/bookings/check-declaration/${custIdString}`, function(res) {
+                Swal.fire({ title: 'Checking History...', allowOutsideClick: false, didOpen: () => { Swal.showLoading(); } });
+
+                $.get(`/api/v1/bookings/check-declaration/${custIdString}?profile_id=${globalContext.profile_id || ''}`, function(res) {
                     Swal.close();
+                    let loggedInPos = res.logged_in_position || 12;
+
                     if (isMultiple) {
-                        if (res.success && res.has_declaration && res.forms && res.forms.length >
-                            0) {
+                        if (res.success && res.has_declaration && res.forms && res.forms.length > 0) {
                             let formOptions = {};
-                            res.forms.forEach(f => {
-                                formOptions[f.token_no] = `${f.date} — ${f.associate_name}`;
-                            });
+                            res.forms.forEach(f => { formOptions[f.token_no] = `${f.date} — ${f.associate_name}`; });
                             Swal.fire({
-                                title: 'Existing Declaration Found!',
-                                text: 'Is group me kisi customer ka pehle se form majood hai. Ek form choose karein ya naya banayein:',
-                                input: 'select',
-                                inputOptions: formOptions,
-                                inputPlaceholder: 'Select a Form',
-                                showCancelButton: true,
-                                showDenyButton: true,
-                                confirmButtonText: '<i class="fas fa-check"></i> Use Selected',
-                                denyButtonText: '<i class="fas fa-plus"></i> Make New Form',
-                                cancelButtonText: 'Cancel',
-                                confirmButtonColor: '#28a745',
-                                denyButtonColor: '#17a2b8',
-                                customClass: {
-                                    actions: 'gap-2'
-                                },
-                                inputValidator: (value) => {
-                                    return new Promise((resolve) => {
-                                        if (value || Swal.getDenyButton()
-                                            .contains(document.activeElement))
-                                            resolve();
-                                        else resolve(
-                                            'Please select a form to continue!'
-                                            );
-                                    });
-                                }
-                          }).then((result) => {
-                                if (result.isConfirmed && result.value) {
-                                    window.loadCadreLimits(primaryCustId, result.value); // Use window.
-                                } else if (result.isDenied) {
-                                    openUnifiedDeclarationModal(null, null);
-                                } else {
-                                    $('#enableCadreDiscount').prop('checked', false);
-                                }
+                                title: 'Existing Declaration Found!', text: 'Is group me kisi customer ka pehle se form majood hai. Ek form choose karein ya naya banayein:',
+                                input: 'select', inputOptions: formOptions, inputPlaceholder: 'Select a Form', showCancelButton: true, showDenyButton: true,
+                                confirmButtonText: '<i class="fas fa-check"></i> Use Selected', denyButtonText: '<i class="fas fa-edit"></i> Top-Up / Edit Form',
+                                confirmButtonColor: '#28a745', denyButtonColor: '#17a2b8', customClass: { actions: 'gap-2' },
+                                inputValidator: (value) => { return new Promise((resolve) => { if (value || Swal.getDenyButton().contains(document.activeElement)) resolve(); else resolve('Please select a form to continue!'); }); }
+                            }).then((result) => {
+                                if (result.isConfirmed && result.value) { 
+                                    window.loadCadreLimits(primaryCustId, result.value); 
+                                } else if (result.isDenied) { 
+                                    window.openUnifiedDeclarationModal(res.team_head, res.team_head_name, res.forms[0].rows || [], loggedInPos); 
+                                } else { $('#enableCadreDiscount').prop('checked', false); }
                             });
-                        } else {
-                            openUnifiedDeclarationModal(null, null);
-                        }
+                        } else { window.openUnifiedDeclarationModal(null, null, [], loggedInPos); }
                     } else {
                         if (res.success && res.has_declaration && res.latest_token) {
-                            Swal.fire({
-                                toast: true,
-                                position: 'top-end',
-                                icon: 'success',
-                                title: 'Existing Declaration Auto-Applied!',
-                                showConfirmButton: false,
-                                timer: 3000
-                            });
-                          window.loadCadreLimits(primaryCustId, res.latest_token); // Use window.
+                            Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: 'Existing Declaration Auto-Applied!', showConfirmButton: false, timer: 3000 });
+                            window.loadCadreLimits(primaryCustId, res.latest_token);
                         } else {
                             Swal.fire({
-                                title: 'Declaration Missing!',
-                                text: 'Customer ka Declaration Form nahi bhara hai. Kripya pehle use bharein.',
-                                icon: 'warning',
-                                showCancelButton: true,
-                                confirmButtonColor: '#ffc107',
-                                cancelButtonColor: '#6c757d',
-                                confirmButtonText: '<i class="fas fa-sitemap text-dark"></i> Open Declaration Form',
-                                cancelButtonText: 'Cancel'
+                                title: 'Declaration Missing / Incomplete!', text: 'Customer ka Declaration Form nahi bhara hai ya Top-Up zaroori hai.', icon: 'warning',
+                                showCancelButton: true, confirmButtonColor: '#ffc107', cancelButtonColor: '#6c757d', confirmButtonText: '<i class="fas fa-sitemap text-dark"></i> Open Declaration Form', cancelButtonText: 'Cancel'
                             }).then((result) => {
                                 if (result.isConfirmed) {
-                                    if (res.team_head && res.team_head_name)
-                                        openUnifiedDeclarationModal(res.team_head, res
-                                            .team_head_name);
-                                    else openUnifiedDeclarationModal(null, null);
-                                } else {
-                                    $('#enableCadreDiscount').prop('checked', false);
-                                }
+                                    let existingRows = (res.forms && res.forms.length > 0) ? res.forms[0].rows : [];
+                                    if (res.team_head && res.team_head_name) window.openUnifiedDeclarationModal(res.team_head, res.team_head_name, existingRows, loggedInPos); 
+                                    else window.openUnifiedDeclarationModal(null, null, existingRows, loggedInPos);
+                                } else { $('#enableCadreDiscount').prop('checked', false); }
                             });
                         }
                     }
-                }).fail(function() {
-                    $('#enableCadreDiscount').prop('checked', false);
-                    Swal.fire('Error', 'Network connection failed!', 'error');
-                });
+                }).fail(function() { $('#enableCadreDiscount').prop('checked', false); Swal.fire('Error', 'Network connection failed!', 'error'); });
             });
 
             $('#declarationModal').on('hidden.bs.modal', function() {
                 let token = $('#f_declaration_token').val();
-                if (!token) {
-                    $('#enableCadreDiscount').prop('checked', false);
-                    $('#cadreDiscountBox').slideUp();
-                    $('#sacrificeRowsContainer').empty();
-                    $('#cadre_discount_percentage').val('0 %');
-                    calculateFinalMath();
+                if (!token && $('#sacrificeRowsContainer').children().length === 0) { 
+                    $('#enableCadreDiscount').prop('checked', false); 
+                    $('#cadreDiscountBox').slideUp(); 
+                    $('#sacrificeRowsContainer').empty(); 
+                    $('#cadre_discount_percentage').val('0 %'); 
+                    calculateFinalMath(); 
                 }
             });
 
-            // =========================================================
-            // 🔥 PREVIEW BUTTON CLICK 🔥
-            // =========================================================
             $('#btnPreviewBooking').click(function() {
-                if (!$('#bookingWizardForm')[0].checkValidity()) {
-                    $('#bookingWizardForm')[0].reportValidity();
-                    return;
-                }
+                if (!$('#bookingWizardForm')[0].checkValidity()) { $('#bookingWizardForm')[0].reportValidity(); return; }
 
                 let custIds = $('#customer_id').val();
-                if (!custIds || custIds.length === 0) {
-                    return Swal.fire('Error', 'Please select at least one Customer!', 'error');
-                }
-
-                if ($('#booking_type').val() === 'allotment' && !$('#booking_plot_data').val()) {
-                    return Swal.fire('Error', 'Please select plots from the map first!', 'error');
-                }
+                if (!custIds || custIds.length === 0) return Swal.fire('Error', 'Please select at least one Customer!', 'error');
+                if ($('#booking_type').val() === 'allotment' && !$('#booking_plot_data').val()) return Swal.fire('Error', 'Please select plots from the map first!', 'error');
 
                 let bDate = $('#booking_date').val();
-                let compBranch = $('#company_id option:selected').text() + ' - ' + ($('#branch_id').val() ?
-                    $('#branch_id option:selected').text() : 'Head Office');
-                let custNames = [];
-                $('#customer_id option:selected').each(function() {
-                    custNames.push($(this).text());
-                });
-                let phaseProj = $('#project_id option:selected').text() + ' / ' + $(
-                    '#phase_id option:selected').text();
-                let propDetails = $('#property_type_id option:selected').text() + ' (' + $(
-                    '#property_category_id option:selected').text() + ')';
-
-                $('#conf_date').text(bDate);
-                $('#conf_company_branch').text(compBranch);
-                $('#conf_customer').html(custNames.join('<br>'));
-                $('#conf_phase_project').text(phaseProj);
-                $('#conf_property_details').text(propDetails);
-                $('#conf_area').text($('#total_area').val() + ' SqFt');
-
-                if ($('#booking_type').val() === 'token') {
-                    $('#conf_plots').text('Token Advance: ' + $('#temp_plot').val());
-                } else {
-                    $('#conf_plots').text($('#selected_plots_text').val());
-                }
+                let compBranch = $('#company_id option:selected').text() + ' - ' + ($('#branch_id').val() ? $('#branch_id option:selected').text() : 'Head Office');
+                let custNames = []; $('#customer_id option:selected').each(function() { custNames.push($(this).text()); });
+                let phaseProj = $('#project_id option:selected').text() + ' / ' + $('#phase_id option:selected').text();
+                let propDetails = $('#property_type_id option:selected').text() + ' (' + $('#property_category_id option:selected').text() + ')';
+                
+                $('#conf_date').text(bDate); $('#conf_company_branch').text(compBranch); $('#conf_customer').html(custNames.join('<br>'));
+                $('#conf_phase_project').text(phaseProj); $('#conf_property_details').text(propDetails); $('#conf_area').text($('#total_area').val() + ' SqFt');
+                
+                if($('#booking_type').val() === 'token') $('#conf_plots').text('Token Advance: ' + $('#temp_plot').val());
+                else $('#conf_plots').text($('#selected_plots_text').val());
 
                 $('#conf_booking_type').text($('#booking_type option:selected').text());
-                $('#conf_emi_plan').text($('#emi_plan_id').val() ? $('#emi_plan_id option:selected')
-                .text() : 'No EMI (Full Payment)');
+                $('#conf_emi_plan').text($('#emi_plan_id').val() ? $('#emi_plan_id option:selected').text() : 'No EMI (Full Payment)');
                 $('#conf_base_amount').text('₹ ' + $('#base_amount').val());
-                $('#conf_std_discount').text($('#std_discount_percent').val() + '\%  (₹' + $(
-                    '#std_discount_amount').val() + ')');
-
+                $('#conf_std_discount').text($('#std_discount_percent').val() + '%  (₹' + $('#std_discount_amount').val() + ')');
                 $('#conf_cadre_discount').text($('#cadre_discount_percentage').val());
                 $('#conf_total_discount').text('₹ ' + $('#discount_amount').val());
 
-                // 🔥 Smart DP and Balance Calculation 🔥
                 let netPayable = parseFloat($('#net_payable').val()) || 0;
                 let bookingType = $('#booking_type').val();
                 let isEmiOn = $('#customEmiToggle').is(':checked');
-
+                
                 $('#conf_net_payable').text('₹ ' + netPayable.toFixed(2));
 
                 if (bookingType === 'token') {
-                    $('#conf_dp_amount').parent().removeClass('d-flex').addClass('d-none');
-                    $('#conf_left_payable').parent().removeClass('d-flex').addClass('d-none');
+                    $('#conf_dp_amount').parent().removeClass('d-flex').addClass('d-none'); $('#conf_left_payable').parent().removeClass('d-flex').addClass('d-none');
                 } else if (bookingType === 'allotment') {
-                    $('#conf_dp_amount').parent().removeClass('d-none').addClass('d-flex');
-                    $('#conf_left_payable').parent().removeClass('d-none').addClass('d-flex');
-
+                    $('#conf_dp_amount').parent().removeClass('d-none').addClass('d-flex'); $('#conf_left_payable').parent().removeClass('d-none').addClass('d-flex');
                     if (isEmiOn) {
-                        let dpAmount = parseFloat($('#downpayment_amount').val()) || 0;
-                        let leftBalance = netPayable - dpAmount;
-
+                        let dpAmount = parseFloat($('#downpayment_amount').val()) || 0; let leftBalance = netPayable - dpAmount;
                         $('#conf_dp_amount').siblings('span.text-muted').text('Downpayment (To Pay Now):');
-                        $('#conf_dp_amount').text('₹ ' + dpAmount.toFixed(2));
-                        $('#conf_left_payable').text('₹ ' + leftBalance.toFixed(2));
+                        $('#conf_dp_amount').text('₹ ' + dpAmount.toFixed(2)); $('#conf_left_payable').text('₹ ' + leftBalance.toFixed(2));
                     } else {
                         $('#conf_dp_amount').siblings('span.text-muted').text('Full Amount (To Pay Now):');
-                        $('#conf_dp_amount').text('₹ ' + netPayable.toFixed(2));
-                        $('#conf_left_payable').text('₹ 0.00');
+                        $('#conf_dp_amount').text('₹ ' + netPayable.toFixed(2)); $('#conf_left_payable').text('₹ 0.00');
                     }
                 }
 
-                // 3. Cadre Sacrifice Preview List
-                if ($('#enableCadreDiscount').is(':checked') && $('.sacrifice-row').length > 0) {
+               if ($('#enableCadreDiscount').is(':checked') && $('.sacrifice-row').not('.d-none').length > 0) {
                     let cadreHtml = '';
-                    $('.sacrifice-row').each(function() {
-                        let mName = $(this).find('.sac-member option:selected').text();
-                        let dFrom = $(this).find('.sac-from option:selected').text();
-                        let dTo = $(this).find('.sac-to option:selected').text();
-                        let type = $(this).find('.sac-type option:selected').text();
-                        if ($(this).find('.sac-member').val()) {
-                            cadreHtml +=
-                                `<li class="list-group-item px-2 py-1"><i class="fas fa-user-check text-success me-2"></i><b>${mName}</b>: Sacrificed from ${dFrom} to ${dTo} (${type})</li>`;
-                        }
+                    $('.sacrifice-row').not('.d-none').each(function() {
+                        let mName = $(this).find('.sac-member option:selected').text(); let dFrom =$(this).find('.sac-from option:selected').text();
+                        let dTo = $(this).find('.sac-to option:selected').text(); let type =$(this).find('.sac-type option:selected').text();
+                        if($(this).find('.sac-member').val()) cadreHtml += `<li class="list-group-item px-2 py-1"><i class="fas fa-user-check text-success me-2"></i><b>${mName}</b>: Sacrificed from ${dFrom} to ${dTo} (${type})</li>`;
                     });
-                    if (cadreHtml !== '') {
-                        $('#conf_cadre_list').html(cadreHtml);
-                        $('#conf_cadre_box').show();
-                    } else {
-                        $('#conf_cadre_box').hide();
-                    }
-                } else {
-                    $('#conf_cadre_box').hide();
-                }
+                    if(cadreHtml !== '') { $('#conf_cadre_list').html(cadreHtml); $('#conf_cadre_box').show(); } else { $('#conf_cadre_box').hide(); }
+                } else { $('#conf_cadre_box').hide(); }
 
-                // Show Confirmation Modal
                 $('#bookingConfirmationModal').modal('show');
             });
 
-            // 2. FINAL SAVE BUTTON CLICK (Actual API Call Yahan Hogi)
             $('#btnFinalSaveBooking').off('click').on('click', function() {
-
-                let hasExpired = false;
-                let nowTime = Date.now();
+                let hasExpired = false; let nowTime = Date.now();
                 finalSelectedPlots.forEach(p => {
-                    if (!initialBookedPlotIds.includes(p.id) && p.added_at) {
-                        if (nowTime - p.added_at > 300000) {
-                            hasExpired = true;
-                        }
-                    }
+                    if (!initialBookedPlotIds.includes(p.id) && p.added_at) { if (nowTime - p.added_at > 300000) { hasExpired = true; } }
                 });
+                if (hasExpired) { $('#bookingConfirmationModal').modal('hide'); return Swal.fire('Session Expired!', 'Aapka plot 5min se adhik time lene ke karan release ho gaya hai.', 'error'); }
 
-                if (hasExpired) {
-                    $('#bookingConfirmationModal').modal('hide');
-                    return Swal.fire('Session Expired!',
-                        'Aapka plot 5min se adhik time lene ke karan release ho gaya hai.', 'error');
-                }
-
-                let btn = $(this);
-                let originalText = btn.html();
-                btn.prop('disabled', true).html(
-                    '<i class="fas fa-spinner fa-spin me-1"></i> Saving Data...');
+                let btn = $(this); let originalText = btn.html();
+                btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin me-1"></i> Saving Data...');
 
                 let formData = $('#bookingWizardForm').serializeArray();
-                if (typeof bookingId !== 'undefined' && bookingId) formData.push({
-                    name: '_method',
-                    value: 'PUT'
-                });
-
+                if(typeof bookingId !== 'undefined' && bookingId) formData.push({ name: '_method', value: 'PUT' }); 
+                
                 let sacrifices = [];
                 $('.sacrifice-row').each(function() {
-                    let mId = $(this).find('.sac-member').val();
-                    let fromId = $(this).find('.sac-from').val();
-                    let toId = $(this).find('.sac-to').val();
-                    let type = $(this).find('.sac-type').val();
-                    if (mId && fromId && toId) sacrifices.push({
-                        member_id: mId,
-                        from_designation_id: fromId,
-                        to_designation_id: toId,
-                        discount_type: type
-                    });
+                    let mId = $(this).find('.sac-member').val(); let fromId =$(this).find('.sac-from').val(); let toId = $(this).find('.sac-to').val(); let type =$(this).find('.sac-type').val();
+                    if (mId && fromId && toId) sacrifices.push({ member_id: mId, from_designation_id: fromId, to_designation_id: toId, discount_type: type });
                 });
-                formData.push({
-                    name: 'cadre_sacrifices_data',
-                    value: JSON.stringify(sacrifices)
-                });
+                formData.push({ name: 'cadre_sacrifices_data', value: JSON.stringify(sacrifices) });
 
-                let submitUrl = (typeof bookingId !== 'undefined' && bookingId) ?
-                    `/api/v1/bookings/${bookingId}` : '/api/v1/bookings/store';
+                let submitUrl = (typeof bookingId !== 'undefined' && bookingId) ? `/api/v1/bookings/${bookingId}` : '/api/v1/bookings/store';
 
                 $.post(submitUrl, $.param(formData), function(res) {
                     if (res.success) {
-                        finalSelectedPlots = [];
-                        $('#is_map_edited').val('false');
-                        $('#bookingConfirmationModal').modal('hide');
+                        finalSelectedPlots = []; $('#is_map_edited').val('false'); $('#bookingConfirmationModal').modal('hide');
 
                         let bookingType = $('#booking_type').val();
                         let dpAmount = parseFloat($('#downpayment_amount').val()) || 0;
+                        let netPayable = parseFloat($('#net_payable').val()) || 0; 
+                        if (bookingType === 'token') dpAmount = 0; 
 
-                        // Token booking me Amount 0 jayega taaki modal editable ho
-                        if (bookingType === 'token') {
-                            dpAmount = 0;
-                        }
+                        let isMemberLevel = (globalContext.is_member === true || globalContext.role_level === 'member' || (typeof globalContext.profile_id === 'string' && globalContext.profile_id.includes('-M/')));
+                        let hasDirectPermission = globalContext.is_god || (globalContext.permissions && globalContext.permissions.includes('recp_add_direct'));
 
-                        let isMemberLevel = (globalContext.is_member === true || globalContext
-                            .role_level === 'member' || (typeof globalContext.profile_id ===
-                                'string' && globalContext.profile_id.includes('-M/')));
-                        let hasDirectPermission = globalContext.is_god || (globalContext
-                            .permissions && globalContext.permissions.includes(
-                                'recp_add_direct'));
-
-                        // Allotment me dpAmount > 0 hona chahiye, Token me sirf condition hi kaafi hai
-                        if ((dpAmount > 0 || bookingType === 'token') && !isMemberLevel &&
-                            hasDirectPermission) {
+                        if ((dpAmount > 0 || bookingType === 'token') && !isMemberLevel && hasDirectPermission) {
                             let newBookingId = res.booking_id || bookingId;
-                            let cId = $('#company_id').val();
-                            let bId = $('#branch_id').val() || '';
+                            let cId = $('#company_id').val(); let bId = $('#branch_id').val() || '';
 
-                            $.get(`/api/v1/payments/form-dependencies?company_id=${cId}&branch_id=${bId}`,
-                                function(depRes) {
-                                    if (depRes.status === 'success') {
-                                        if (depRes.data.is_god) {
-                                            $('#ir_created_by_wrapper').show();
-                                            let empOpts =
-                                                '<option value="">Select Employee</option>';
-                                            depRes.data.employees.forEach(emp => {
-                                                let mId = emp.member_id || emp.id;
-                                                empOpts +=
-                                                    `<option value="${mId}">${emp.full_name} (${mId})</option>`;
-                                            });
-                                            $('#ir_created_by').html(empOpts);
-                                        } else {
-                                            $('#ir_created_by_wrapper').hide();
-                                            window.fetchSignatory(depRes.data.profile_id);
-                                        }
+                            $.get(`/api/v1/payments/form-dependencies?company_id=${cId}&branch_id=${bId}`, function(depRes) {
+                                if (depRes.status === 'success') {
+                                    if (depRes.data.is_god) {
+                                        $('#ir_created_by_wrapper').show();
+                                        let empOpts = '<option value="">Select Employee</option>';
+                                        depRes.data.employees.forEach(emp => {
+                                            let mId = emp.member_id || emp.id; empOpts += `<option value="${mId}">${emp.full_name} (${mId})</option>`;
+                                        });
+                                        $('#ir_created_by').html(empOpts);
+                                    } else {
+                                        $('#ir_created_by_wrapper').hide(); window.fetchSignatory(depRes.data.profile_id); 
                                     }
-                                });
-
-                            $.get(`/api/v1/payments/booking-details/${newBookingId}`, function(
-                            bRes) {
-                                if (bRes.status === 'success') {
-                                    $('#ir_receipt_no').val(bRes.data.suggested_receipt_no);
-                                    $('#ir_admission_no').val(bRes.data
-                                        .suggested_admission_no);
-                                    $('#ir_amount').attr('data-net-payable', bRes.data
-                                        .net_payable);
                                 }
                             });
 
-                            $('#ir_company_id').val(cId);
-                            $('#ir_branch_id').val(bId);
-                            $('#ir_booking_id').val(newBookingId);
+                            $.get(`/api/v1/payments/booking-details/${newBookingId}`, function(bRes) {
+                                 if(bRes.status === 'success') {
+                                     $('#ir_receipt_no').val(bRes.data.suggested_receipt_no); $('#ir_admission_no').val(bRes.data.suggested_admission_no); $('#ir_amount').attr('data-net-payable', bRes.data.net_payable); 
+                                 }
+                            });
 
-                            if (bookingType === 'token') {
-                                $('#ir_amount').val('').prop('readonly', false).focus();
-                            } else {
-                                $('#ir_amount').val(dpAmount.toFixed(2)).prop('readonly', true);
-                            }
+                            $('#ir_company_id').val(cId); $('#ir_branch_id').val(bId); $('#ir_booking_id').val(newBookingId); 
 
-                            $('#ir_payment_mode').val('Cash').trigger('change');
-                            $('#ir_cash_otp').val('').prop('disabled', false);
-                            $('#btnSendOtp').text('Send OTP').prop('disabled', false);
-                            $('#btnVerifyOtp').text('Verify').removeClass('btn-success').addClass(
-                                'btn-danger').prop('disabled', true);
-                            $('.cash-box').removeClass('border-success bg-success bg-opacity-10')
-                                .addClass('border-danger');
-                            $('#is_cash_verified').val('0');
-
+                            if (bookingType === 'token') { $('#ir_amount').val('').prop('readonly', false).focus(); } else { $('#ir_amount').val(dpAmount.toFixed(2)).prop('readonly', true); }
+                            
+                            $('#ir_payment_mode').val('Cash').trigger('change'); $('#ir_cash_otp').val('').prop('disabled', false); $('#btnSendOtp').text('Send OTP').prop('disabled', false); $('#btnVerifyOtp').text('Verify').removeClass('btn-success').addClass('btn-danger').prop('disabled', true); $('.cash-box').removeClass('border-success bg-success bg-opacity-10').addClass('border-danger');$('#is_cash_verified').val('0');
                             $('#initialReceiptModal').modal('show');
                         } else {
                             let msgTitle = isMemberLevel ? 'Booking Requested!' : 'Success!';
-                            let msgText = isMemberLevel ?
-                                'Your booking has been requested and plot is locked. Downpayment noted.' :
-                                res.message;
-
-                            Swal.fire(msgTitle, msgText, 'success').then(() => {
-                                window.location.href = `/${currentPortal}/bookings`;
-                            });
+                            let msgText = isMemberLevel ? 'Your booking has been requested and plot is locked. Downpayment noted.' : res.message;
+                            Swal.fire(msgTitle, msgText, 'success').then(() => { window.location.href = `/${currentPortal}/bookings`; });
                         }
                     }
                 }).fail(function(err) {
-                    btn.prop('disabled', false).html(originalText);
-                    $('#bookingConfirmationModal').modal('hide');
-                    Swal.fire('Error', err.responseJSON?.message || 'Update failed', 'error');
+                    btn.prop('disabled', false).html(originalText); $('#bookingConfirmationModal').modal('hide'); Swal.fire('Error', err.responseJSON?.message || 'Update failed', 'error');
                 });
             });
-
-            // =========================================================
-            // 💡 RECEIPT MODAL GLOBAL EVENTS & HELPERS 💡
-            // =========================================================
 
             window.fetchSignatory = function(empId) {
                 $('#ir_auth_signatory_name').val('Fetching...');
                 $.get('/api/v1/payments/get-signatory?employee_id=' + empId, function(res) {
                     if (res.status === 'success') {
-                        $('#ir_auth_signatory_id').val(res.data.id);
-                        $('#ir_auth_signatory_name').val(res.data.name);
-                    } else {
-                        $('#ir_auth_signatory_name').val('No Signatory Mapped!');
-                        $('#ir_auth_signatory_id').val('');
-                    }
+                        $('#ir_auth_signatory_id').val(res.data.id); $('#ir_auth_signatory_name').val(res.data.name);
+                    } else { $('#ir_auth_signatory_name').val('No Signatory Mapped!'); $('#ir_auth_signatory_id').val(''); }
                 });
             };
 
             $(document).on('change', '#ir_created_by', function() {
-                if ($(this).val()) window.fetchSignatory($(this).val());
-                else {
-                    $('#ir_auth_signatory_id').val('');
-                    $('#ir_auth_signatory_name').val('');
-                }
+                if($(this).val()) window.fetchSignatory($(this).val()); else { $('#ir_auth_signatory_id').val(''); $('#ir_auth_signatory_name').val(''); }
             });
 
             window.updateWaterfallPreview = function() {
                 let amount = parseFloat($('#ir_amount').val()) || 0;
-
                 let savedNet = $('#ir_amount').attr('data-net-payable');
                 let netPayable = savedNet ? parseFloat(savedNet) : (parseFloat($('#net_payable').val()) || 0);
+                
+                let html = ''; let rem = amount;
+                let admCap = 1100; let enrCap = 15000; let allCap = Math.max(0, (netPayable * 0.25) - 16100);
 
-                let html = '';
-                let rem = amount;
-
-                let admCap = 1100;
-                let enrCap = 15000;
-                let allCap = Math.max(0, (netPayable * 0.25) - 16100);
-
-                if (rem > 0) {
-                    let fill = Math.min(rem, admCap);
-                    html +=
-                        `<span class="badge bg-primary me-1 mb-1 fs-6">Admission: ₹${fill.toFixed(2)}</span>`;
-                    rem -= fill;
-                }
-                if (rem > 0) {
-                    let fill = Math.min(rem, enrCap);
-                    html +=
-                        `<span class="badge bg-info text-dark me-1 mb-1 fs-6">Enrollment: ₹${fill.toFixed(2)}</span>`;
-                    rem -= fill;
-                }
-                if (rem > 0) {
-                    let fill = Math.min(rem, allCap);
-                    html +=
-                        `<span class="badge bg-warning text-dark me-1 mb-1 fs-6">Allotment: ₹${fill.toFixed(2)}</span>`;
-                    rem -= fill;
-                }
-                if (rem > 0) {
-                    html += `<span class="badge bg-success mb-1 fs-6">Premium: ₹${rem.toFixed(2)}</span>`;
-                }
-
-                if (amount === 0) html =
-                    '<span class="text-danger fw-bold">No amount received. Please enter manually.</span>';
+                if (rem > 0) { let fill = Math.min(rem, admCap); html += `<span class="badge bg-primary me-1 mb-1 fs-6">Admission: ₹${fill.toFixed(2)}</span>`; rem -= fill; }
+                if (rem > 0) { let fill = Math.min(rem, enrCap); html += `<span class="badge bg-info text-dark me-1 mb-1 fs-6">Enrollment: ₹${fill.toFixed(2)}</span>`; rem -= fill; }
+                if (rem > 0) { let fill = Math.min(rem, allCap); html += `<span class="badge bg-warning text-dark me-1 mb-1 fs-6">Allotment: ₹${fill.toFixed(2)}</span>`; rem -= fill; }
+                if (rem > 0) { html += `<span class="badge bg-success mb-1 fs-6">Premium: ₹${rem.toFixed(2)}</span>`; }
+                if(amount === 0) html = '<span class="text-danger fw-bold">No amount received. Please enter manually.</span>';
                 $('#ir_split_details_html').html(html);
             };
 
-            $(document).on('input', '#ir_amount', function() {
-                window.updateWaterfallPreview();
-            });
+            $(document).on('input', '#ir_amount', function() { window.updateWaterfallPreview(); });
 
             $(document).on('change', '#ir_payment_mode', function() {
                 let mode = $(this).val();
                 if (mode === 'Cash') {
-                    $('.ir-bank-details').hide();
-                    $('.ir-bank-details input').prop('required', false).val('');
-                    $('#cashOtpSection').slideDown();
-                    $('#is_cash_verified').val('0');
-                    $('#btnProcessInitialReceipt').prop('disabled', true);
+                    $('.ir-bank-details').hide(); $('.ir-bank-details input').prop('required', false).val('');$('#cashOtpSection').slideDown(); $('#is_cash_verified').val('0'); $('#btnProcessInitialReceipt').prop('disabled', true);
                 } else {
-                    $('.ir-bank-details').show();
-                    $('input[name="chq_no"], input[name="chq_date"]').prop('required', true);
-                    $('#cashOtpSection').slideUp();
-                    $('#is_cash_verified').val('1');
-                    $('#btnProcessInitialReceipt').prop('disabled', false);
+                    $('.ir-bank-details').show();$('input[name="chq_no"], input[name="chq_date"]').prop('required', true); $('#cashOtpSection').slideUp(); $('#is_cash_verified').val('1'); $('#btnProcessInitialReceipt').prop('disabled', false);
                 }
             });
 
             $(document).off('click', '#btnSendOtp').on('click', '#btnSendOtp', function() {
-                let btn = $(this);
-                let authId = $('#ir_auth_signatory_id').val();
-                let companyId = $('#ir_company_id').val();
-                let bookingId = $('#ir_booking_id').val();
-
-                if (!authId) return Swal.fire('Error', 'No Approved By Signatory mapped!', 'error');
-                if (!bookingId) return Swal.fire('Error', 'Booking ID missing!', 'error');
-
+                let btn = $(this); let authId = $('#ir_auth_signatory_id').val(); let companyId = $('#ir_company_id').val(); let bookingId = $('#ir_booking_id').val(); 
+                if(!authId) return Swal.fire('Error', 'No Approved By Signatory mapped!', 'error');
+                if(!bookingId) return Swal.fire('Error', 'Booking ID missing!', 'error');
+                
                 btn.prop('disabled', true).text('Sending...');
                 $.post('/api/v1/payments/send-cash-otp', {
-                    _token: $('meta[name="csrf-token"]').attr('content'),
-                    amount: $('#ir_amount').val(),
-                    auth_signatory_id: authId,
-                    company_id: companyId,
-                    booking_id: bookingId
+                    _token: $('meta[name="csrf-token"]').attr('content'), amount: $('#ir_amount').val(), auth_signatory_id: authId, company_id: companyId, booking_id: bookingId 
                 }, function(res) {
-                    if (res.status === 'success') {
-                        Swal.fire('Sent!', 'OTP sent to Accounts/Admin email.', 'success');
-                        $('#btnVerifyOtp').prop('disabled', false);
-                        $('#ir_cash_otp').prop('disabled', false).val('');
-                        btn.text('Resend OTP').prop('disabled', false);
-                    } else {
-                        Swal.fire('Error', res.message, 'error');
-                        btn.text('Send OTP').prop('disabled', false);
-                    }
-                }).fail(function() {
-                    Swal.fire('Error', 'Failed to send OTP.', 'error');
-                    btn.prop('disabled', false).text('Send OTP');
-                });
+                    if(res.status === 'success') {
+                        Swal.fire('Sent!', 'OTP sent to Accounts/Admin email.', 'success'); $('#btnVerifyOtp').prop('disabled', false); $('#ir_cash_otp').prop('disabled', false).val(''); btn.text('Resend OTP').prop('disabled', false);
+                    } else { Swal.fire('Error', res.message, 'error'); btn.text('Send OTP').prop('disabled', false); }
+                }).fail(function() { Swal.fire('Error', 'Failed to send OTP.', 'error'); btn.prop('disabled', false).text('Send OTP'); });
             });
 
             $(document).off('click', '#btnVerifyOtp').on('click', '#btnVerifyOtp', function() {
-                let otp = $('#ir_cash_otp').val();
-                let authId = $('#ir_auth_signatory_id').val();
-                let bookingId = $('#ir_booking_id').val();
-
-                if (!otp) return Swal.fire('Error', 'Please enter 6-digit OTP', 'error');
-
-                let btn = $(this);
-                btn.prop('disabled', true).text('Verifying...');
-
+                let otp = $('#ir_cash_otp').val(); let authId = $('#ir_auth_signatory_id').val(); let bookingId = $('#ir_booking_id').val(); 
+                if(!otp) return Swal.fire('Error', 'Please enter 6-digit OTP', 'error');
+                
+                let btn = $(this); btn.prop('disabled', true).text('Verifying...');
                 $.post('/api/v1/payments/verify-cash-otp', {
-                    _token: $('meta[name="csrf-token"]').attr('content'),
-                    auth_signatory_id: authId,
-                    otp: otp,
-                    booking_id: bookingId
+                    _token: $('meta[name="csrf-token"]').attr('content'), auth_signatory_id: authId, otp: otp, booking_id: bookingId 
                 }, function(res) {
-                    if (res.status === 'success') {
-                        $('#is_cash_verified').val('1');
-                        $('#btnProcessInitialReceipt').prop('disabled', false);
-                        $('.cash-box').removeClass('border-danger').addClass(
-                            'border-success bg-success bg-opacity-10');
-                        btn.text('Verified!').removeClass('btn-danger').addClass('btn-success');
-                        $('#ir_cash_otp').prop('disabled', true);
-                        $('#btnSendOtp').prop('disabled', true);
-                    } else {
-                        Swal.fire('Error', 'Invalid or Expired OTP', 'error');
-                        btn.prop('disabled', false).text('Verify');
-                        $('#ir_cash_otp').prop('disabled', false).val('');
-                    }
-                }).fail(function() {
-                    Swal.fire('Error', 'Failed to verify.', 'error');
-                    btn.prop('disabled', false).text('Verify');
-                    $('#ir_cash_otp').prop('disabled', false);
-                });
+                    if(res.status === 'success') {
+                        $('#is_cash_verified').val('1'); $('#btnProcessInitialReceipt').prop('disabled', false); 
+                        $('.cash-box').removeClass('border-danger').addClass('border-success bg-success bg-opacity-10'); btn.text('Verified!').removeClass('btn-danger').addClass('btn-success'); $('#ir_cash_otp').prop('disabled', true); $('#btnSendOtp').prop('disabled', true);
+                    } else { Swal.fire('Error', 'Invalid or Expired OTP', 'error'); btn.prop('disabled', false).text('Verify'); $('#ir_cash_otp').prop('disabled', false).val(''); }
+                }).fail(function() { Swal.fire('Error', 'Failed to verify.', 'error'); btn.prop('disabled', false).text('Verify'); $('#ir_cash_otp').prop('disabled', false); });
             });
 
-            $(document).on('shown.bs.modal', '#initialReceiptModal', function() {
-                window.updateWaterfallPreview();
-            });
+            $(document).on('shown.bs.modal', '#initialReceiptModal', function () { window.updateWaterfallPreview(); });
 
             $(document).on('click', '#btnProcessInitialReceipt', function() {
-                if ($('#is_cash_verified').val() === '0') return Swal.fire('Wait!',
-                    'Please verify Cash Payment via OTP first.', 'warning');
-                if (!$('#initialReceiptForm')[0].checkValidity()) {
-                    $('#initialReceiptForm')[0].reportValidity();
-                    return;
-                }
+                if ($('#is_cash_verified').val() === '0') return Swal.fire('Wait!', 'Please verify Cash Payment via OTP first.', 'warning');
+                if (!$('#initialReceiptForm')[0].checkValidity()) { $('#initialReceiptForm')[0].reportValidity(); return; }
 
-                let btn = $(this);
-                btn.prop('disabled', true).html(
-                '<i class="fas fa-spinner fa-spin me-1"></i> Processing...');
-
+                let btn = $(this); btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin me-1"></i> Processing...');
                 $.post('/api/v1/payments/store', $('#initialReceiptForm').serialize(), function(res) {
                     if (res.status === 'success') {
-                        $('#initialReceiptModal').modal('hide');
-                        Swal.fire('Done!', 'Receipt generated successfully.', 'success').then(
-                    () => {
-                            window.location.href = `/${currentPortal}/bookings`;
-                        });
-                    } else {
-                        btn.prop('disabled', false).html(
-                            '<i class="fas fa-check-circle me-1"></i> Generate Receipt');
-                        Swal.fire('Error', res.message, 'error');
-                    }
-                }).fail(function(err) {
-                    btn.prop('disabled', false).html(
-                        '<i class="fas fa-check-circle me-1"></i> Generate Receipt');
-                    Swal.fire('Error', err.responseJSON?.message || 'Payment processing failed.',
-                        'error');
-                });
+                        $('#initialReceiptModal').modal('hide'); Swal.fire('Done!', 'Receipt generated successfully.', 'success').then(() => { window.location.href = `/${currentPortal}/bookings`; });
+                    } else { btn.prop('disabled', false).html('<i class="fas fa-check-circle me-1"></i> Generate Receipt'); Swal.fire('Error', res.message, 'error'); }
+                }).fail(function(err) { btn.prop('disabled', false).html('<i class="fas fa-check-circle me-1"></i> Generate Receipt'); Swal.fire('Error', err.responseJSON?.message || 'Payment processing failed.', 'error'); });
             });
 
-            $(document).on('click', '#btnSkipReceipt', function() {
-                $('#initialReceiptModal').modal('hide');
-                window.location.href = `/${currentPortal}/bookings`;
-            });
+            $(document).on('click', '#btnSkipReceipt', function() { $('#initialReceiptModal').modal('hide'); window.location.href = `/${currentPortal}/bookings`; });
         });
 
         $('#btnOpenMap').on('click', function() {
-            $('#is_map_edited').val('true');
-            let phaseId = $('#phase_id').val();
-            targetArea = parseFloat($('#total_area').val()) || 0;
-            Swal.fire({
-                title: 'Loading Map...',
-                allowOutsideClick: false,
-                didOpen: () => {
-                    Swal.showLoading();
-                }
-            });
-
+            $('#is_map_edited').val('true'); let phaseId = $('#phase_id').val(); targetArea = parseFloat($('#total_area').val()) || 0;
+            Swal.fire({ title: 'Loading Map...', allowOutsideClick: false, didOpen: () => { Swal.showLoading(); } });
             $.get(`/api/v1/property-units/phase-map/${phaseId}`, function(res) {
                 Swal.close();
-                if (!res.success || !res.map_url) return Swal.fire('No Map',
-                    'Base map not found for this phase.', 'error');
-                $('#ui_target_area').text(targetArea);
-                updateMapUI();
-                $('#bookingMapModal').modal('show');
-                setTimeout(() => {
-                    initBookingCanvas(res.map_url, res.units);
-                }, 500);
+                if (!res.success || !res.map_url) return Swal.fire('No Map', 'Base map not found for this phase.', 'error');
+                $('#ui_target_area').text(targetArea); updateMapUI(); $('#bookingMapModal').modal('show');
+                setTimeout(() => { initBookingCanvas(res.map_url, res.units); }, 500);
             });
         });
-
+       
         // ==============================================================
-        // 3. UNIFIED DECLARATION MODAL LOGIC & HELPERS
+        // 🔥 SMART PER-COMMISSION-TYPE HIERARCHY & SPLIT ENGINE 🔥
         // ==============================================================
+        window.declarationMaxPos = 12; // Global Ceiling for Logged-In User
 
-        window.openUnifiedDeclarationModal = function(prefillThId = null, prefillThName = null) {
-            $('#f_declaration_token').val('');
-            let isMember = (globalContext.is_member === true || globalContext.role_level === 'member' || (
-                typeof globalContext.profile_id === 'string' && globalContext.profile_id.includes('-M/')));
+        // Helper: Upar wali rows ko scan karke specific Commission Type (Plot/Const/Both) ki agli starting position nikalna
+        window.getMaxPosForCommissionType = function(currentRow, commType, isFirstHeadRow = false) {
+            let ceiling = window.declarationMaxPos || 12;
+            if (isFirstHeadRow) return ceiling;
 
-            $('#declarationBody').empty();
-            window.rowCounter = 0;
+            let minPlotToPos = null;
+            let minConstToPos = null;
+            let currentMemId = currentRow.find('.dec-member-select').val();
 
-            let selectedCustomersCount = $('#customer_id').val() ? $('#customer_id').val().length : 0;
+            // Current row se upar wali saari rows (locked + active) check karo
+            currentRow.prevAll('tr').not('#topup_btn_row').each(function() {
+                let r = $(this);
+                let rMemId = r.hasClass('locked-row') ? r.data('member') : r.find('.dec-member-select').val();
 
-            if (selectedCustomersCount <= 1) {
-                $('#unified_th_row').hide();
-                if (prefillThId && prefillThName) {
-                    $('#unified_team_head_id').val(prefillThId);
-                    window.addDeclarationRow(prefillThId, 12, true, prefillThName);
-                } else if (isMember && loggedInTeamHead) {
-                    $('#unified_team_head_id').val(loggedInTeamHead);
-                    window.addDeclarationRow(loggedInTeamHead, 12, true, loggedInTeamHeadDisp);
+                // Agar ye split row hai (same member ki dusri row), toh khud ki pehli row ko skip karo, sirf apne se senior/upline ki limit dekho
+                if (currentMemId && rMemId && currentMemId.toString() === rMemId.toString()) {
+                    return true; // continue
                 }
+
+                let rType = '';
+                let rToPos = null;
+
+                if (r.hasClass('locked-row')) {
+                    rType = r.data('type') || 'plot';
+                    let dToId = r.data('to');
+                    let dObj = allDesignations.find(d => d.id == dToId);
+                    if (dObj) rToPos = parseInt(dObj.position);
+                } else {
+                    rType = r.find('.dec-com-type').val() || 'plot';
+                    let posAttr = r.find('.dec-desig-to option:selected').data('pos');
+                    if (posAttr !== undefined && posAttr !== '') rToPos = parseInt(posAttr);
+                }
+
+                if (rToPos !== null && !isNaN(rToPos)) {
+                    if (rType === 'plot' || rType === 'both') {
+                        if (minPlotToPos === null || rToPos < minPlotToPos) minPlotToPos = rToPos;
+                    }
+                    if (rType === 'construction' || rType === 'both') {
+                        if (minConstToPos === null || rToPos < minConstToPos) minConstToPos = rToPos;
+                    }
+                }
+            });
+
+            let allowedMax = ceiling;
+            if (commType === 'plot') {
+                if (minPlotToPos !== null) allowedMax = minPlotToPos - 1;
+            } else if (commType === 'construction') {
+                if (minConstToPos !== null) allowedMax = minConstToPos - 1;
+            } else if (commType === 'both') {
+                let pLimit = minPlotToPos !== null ? (minPlotToPos - 1) : ceiling;
+                let cLimit = minConstToPos !== null ? (minConstToPos - 1) : ceiling;
+                allowedMax = Math.min(pLimit, cLimit);
+            }
+
+            return Math.min(allowedMax, ceiling);
+        };
+
+        // Helper: Kisi bhi row ke 'Designation From' dropdown ko uske Commission Type ke hisaab se refresh karna
+        window.refreshRowDesigFrom = function(row) {
+            let isFirstHeadRow = (row.attr('data-is-root') === 'true');
+            let cType = row.find('.dec-com-type').val() || 'plot';
+            let allowedMaxPos = window.getMaxPosForCommissionType(row, cType, isFirstHeadRow);
+
+            let desigFromSelect = row.find('.dec-desig-from');
+            let prevVal = desigFromSelect.val();
+            let desigFromOptions = '<option value="">-- Select Designation From --</option>';
+
+            allDesignations.forEach(d => {
+                if (parseInt(d.position) <= allowedMaxPos) {
+                    let sel = (d.id == prevVal) ? 'selected' : '';
+                    desigFromOptions += `<option value="${d.id}" data-pos="${d.position}" ${sel}>${d.designation_name} (Pos: ${d.position})</option>`;
+                }
+            });
+
+            desigFromSelect.html(desigFromOptions);
+
+            if (!desigFromSelect.val()) {
+                row.find('.dec-desig-to').empty().append('<option value="">-- Select Designation To --</option>').prop('disabled', true);
+                row.find('.add-dec-row-btn').prop('disabled', true);
+            } else {
+                desigFromSelect.trigger('change');
+            }
+        };
+
+        window.openUnifiedDeclarationModal = function(prefillThId = null, prefillThName = null, existingRows = [], loggedInPos = 12) {
+            $('#f_declaration_token').val('');
+            let isMember = (globalContext.is_member === true || globalContext.role_level === 'member' || (typeof globalContext.profile_id === 'string' && globalContext.profile_id.includes('-M/')));
+            let myProfileId = globalContext.profile_id;
+            
+            window.declarationMaxPos = parseInt(loggedInPos) || 12;
+
+            $('#declarationBody').empty(); window.rowCounter = 0;
+
+            let selectedCustomersCount = $('#customer_id').val() ? (Array.isArray($('#customer_id').val()) ? $('#customer_id').val().length : 1) : 0;
+            
+            if (prefillThId && prefillThName) {
+                if (selectedCustomersCount > 1) {
+                    $('#unified_th_row').show();
+                    $('#unified_team_head_search').val(prefillThName).prop('readonly', false).removeClass('bg-light').css('pointer-events', 'auto');
+                } else {
+                    $('#unified_th_row').hide();
+                }
+                $('#unified_team_head_id').val(prefillThId);
+            } else if (isMember && loggedInTeamHead) {
+                $('#unified_th_row').show();
+                $('#unified_team_head_search').val(loggedInTeamHeadDisp).prop('readonly', true).addClass('bg-light').css('pointer-events', 'none');
+                $('#unified_team_head_id').val(loggedInTeamHead); 
             } else {
                 $('#unified_th_row').show();
-                if (isMember && loggedInTeamHead) {
-                    $('#unified_team_head_search').val(loggedInTeamHeadDisp).prop('readonly', false).removeClass(
-                        'bg-light').css('pointer-events', 'auto');
-                    $('#unified_team_head_id').val(loggedInTeamHead);
-                    window.addDeclarationRow(loggedInTeamHead, 12, true, loggedInTeamHeadDisp);
-                } else {
-                    $('#unified_team_head_search').val('').prop('readonly', false).removeClass('bg-light').css(
-                        'pointer-events', 'auto');
-                    $('#unified_team_head_id').val('');
+                $('#unified_team_head_search').val('').prop('readonly', false).removeClass('bg-light').css('pointer-events', 'auto'); 
+                $('#unified_team_head_id').val('');
+            }
+
+            if (existingRows && existingRows.length > 0) {
+                let highestExistingPos = 0; 
+                
+                existingRows.forEach(r => {
+                    window.rowCounter++;
+                    let dFromObj = allDesignations.find(d => d.id == r.designation_from);
+                    let pFrom = dFromObj ? parseInt(dFromObj.position) : 0;
+                    if (pFrom > highestExistingPos) highestExistingPos = pFrom;
+                    
+                    let fromDesigName = dFromObj?.designation_name || `ID: ${r.designation_from}`;
+                    let toDesigName = allDesignations.find(d => d.id == r.designation_to)?.designation_name || `ID: ${r.designation_to}`;
+                    let cType = r.discount_type || 'plot';
+                    let cTypeText = cType === 'both' ? 'Both (Plot+Const)' : (cType === 'construction' ? 'Const. Only' : 'Plot Only');
+
+                    let isHidden = (isMember && pFrom > window.declarationMaxPos) ? 'd-none' : '';
+
+                    $('#declarationBody').append(`
+                    <tr class="bg-light locked-row ${isHidden}" data-member="${r.member_id}" data-from="${r.designation_from}" data-to="${r.designation_to}" data-type="${cType}">
+                        <td><input type="text" class="form-control bg-light text-secondary fw-bold border-0" value="${r.member_id}" readonly></td>
+                        <td><input type="text" class="form-control bg-light text-secondary border-0" value="${fromDesigName}" readonly></td>
+                        <td><input type="text" class="form-control bg-light text-secondary border-0" value="${toDesigName}" readonly></td>
+                        <td><input type="text" class="form-control bg-light text-secondary border-0 text-center fw-bold" value="${cTypeText}" readonly></td>
+                        <td class="text-center align-middle"><span class="badge bg-secondary"><i class="fas fa-lock"></i> Locked</span></td>
+                    </tr>`);
+                });
+
+                let canTopUp = (!isMember) ? (highestExistingPos < 12) : (window.declarationMaxPos > highestExistingPos);
+
+                if (canTopUp) {
+                    $('#declarationBody').prepend(`
+                    <tr id="topup_btn_row">
+                        <td colspan="5" class="text-center bg-white py-3 border-bottom-0">
+                            <button type="button" class="btn btn-outline-success fw-bold px-4 shadow-sm" onclick="window.addDeclarationRow('${prefillThId || ''}', ${window.declarationMaxPos}, true, '${prefillThName || ''}'); $('#topup_btn_row').remove();">
+                                <i class="fas fa-arrow-up me-2"></i> Add Senior Hierarchy (Top-Up)
+                            </button>
+                        </td>
+                    </tr>`); 
                 }
+            } else {
+                let startId = prefillThId || (isMember ? loggedInTeamHead : '');
+                let startName = prefillThName || (isMember ? loggedInTeamHeadDisp : '');
+                if (isMember) { startId = myProfileId; startName = `My Self (${myProfileId})`; }
+                if (startId) window.addDeclarationRow(startId, window.declarationMaxPos, true, startName);
             }
 
             $('#declarationModal').modal('show');
         };
 
         let unifiedTeamHeadMap = {};
-        $('#unified_team_head_search').on('input change', function() {
-            let val = $(this).val();
-            let compId = $('#company_id').val();
-
+        $('#unified_team_head_search').off('input change').on('input change', function() {
+            let val = $(this).val(); let compId =$('#company_id').val();
             if (unifiedTeamHeadMap[val]) {
-                let selectedData = unifiedTeamHeadMap[val];
-                $('#unified_team_head_id').val(selectedData.id);
-                $('#declarationBody').empty();
-                window.rowCounter = 0;
-                window.addDeclarationRow(selectedData.id, 12, true, val);
-                return;
+                let selectedData = unifiedTeamHeadMap[val]; $('#unified_team_head_id').val(selectedData.id);
+                $('#declarationBody').empty(); window.rowCounter = 0; window.addDeclarationRow(selectedData.id, window.declarationMaxPos || 12, true, val); return;
             }
-
             if (val.length >= 3) {
                 let roleLevel = globalContext.role_level || (globalContext.is_member ? 'member' : 'employee');
                 let profileId = globalContext.profile_id || '';
-                $.get(`/api/v1/declarations/search-team-heads?q=${val}&company_id=${compId||''}&role_level=${roleLevel}&profile_id=${profileId}`,
-                    function(res) {
-                        let options = '';
-                        unifiedTeamHeadMap = {};
-                        res.data.forEach(m => {
-                            let disp = `${m.member_name} (${m.member_id})`;
-                            options += `<option value="${disp}">`;
-                            unifiedTeamHeadMap[disp] = {
-                                id: m.member_id,
-                                pos: m.position
-                            };
-                        });
-                        $('#unifiedTeamHeadList').html(options);
+                $.get(`/api/v1/declarations/search-team-heads?q=${val}&company_id=${compId||''}&role_level=${roleLevel}&profile_id=${profileId}`, function(res) {
+                    let options = ''; unifiedTeamHeadMap = {};
+                    res.data.forEach(m => {
+                        let disp = `${m.member_name} (${m.member_id})`; options += `<option value="${disp}">`; unifiedTeamHeadMap[disp] = { id: m.member_id, pos: m.position };
                     });
+                    $('#unifiedTeamHeadList').html(options);
+                });
             }
         });
 
-        let allDesignations = [];
-        window.rowCounter = 0;
-        $.get('/api/v1/declarations/get-all-designations', function(res) {
-            if (res.status === 'success') allDesignations = res.data.sort((a, b) => b.position - a.position);
-        });
+        let allDesignations = []; window.rowCounter = 0;
+        $.get('/api/v1/declarations/get-all-designations', function(res) { if (res.status === 'success') allDesignations = res.data.sort((a, b) => b.position - a.position); });
 
-        window.addDeclarationRow = function(parentSponsorId, maxDesigFromPosition, isFirstRow = false, firstRowName = '') {
-            window.rowCounter++;
-            let rowId = `dec_row_${window.rowCounter}`;
-            let desigFromOptions = '<option value="">-- Select Designation From --</option>';
+        // 🔥 RESTORED IN EDIT.BLADE.PHP: window.addDeclarationRow 🔥
+        window.addDeclarationRow = function(parentSponsorId, maxDesigFromPosition, isFirstRow = false, firstRowName = '', forceType = '', isSplitRow = false) {
+            window.rowCounter++; 
+            let rowId = `dec_row_${window.rowCounter}`; 
+            
+            let defaultType = forceType ? forceType : 'plot';
+            let typeOptions = '';
+            if (window.currentBookingIsPlot && !forceType) {
+                typeOptions = `<option value="plot" selected>Plot Only</option>`;
+            } else {
+                typeOptions = `
+                    <option value="plot" ${defaultType === 'plot' ? 'selected' : ''}>Plot Only</option>
+                    <option value="construction" ${defaultType === 'construction' ? 'selected' : ''}>Const. Only</option>
+                    <option value="both" ${defaultType === 'both' ? 'selected' : ''}>Both (Plot+Const)</option>
+                `;
+            }
+            let isPlotLocked = (window.currentBookingIsPlot && !forceType);
+            let typeDropdown = `<select class="form-select border-info fw-bold dec-com-type" required ${isPlotLocked ? 'disabled' : ''}>${typeOptions}</select>`;
+            let showSplitBtn = !isPlotLocked && defaultType !== 'both' && !isSplitRow;
 
-            let effectiveMaxPos = (isFirstRow && maxDesigFromPosition > 12) ? 12 : maxDesigFromPosition;
-
-            allDesignations.forEach(d => {
-                if (isFirstRow) {
-                    if (d.position <= effectiveMaxPos) {
-                        desigFromOptions +=
-                            `<option value="${d.id}" data-pos="${d.position}">${d.designation_name} (Pos: ${d.position})</option>`;
-                    }
-                } else {
-                    if (d.position < effectiveMaxPos) {
-                        desigFromOptions +=
-                            `<option value="${d.id}" data-pos="${d.position}">${d.designation_name} (Pos: ${d.position})</option>`;
-                    }
-                }
-            });
+            let isRootMember = (isFirstRow && !isSplitRow && $('#declarationBody tr').not('#topup_btn_row').length === 0);
 
             let html = `
-                <tr id="${rowId}" data-row="${window.rowCounter}">
+                <tr id="${rowId}" data-row="${window.rowCounter}" data-is-root="${isRootMember ? 'true' : 'false'}" data-is-split="${isSplitRow ? 'true' : 'false'}">
                     <td><select class="form-select border-primary fw-bold dec-member-select" required><option value="">Loading...</option></select></td>
-                    <td><select class="form-select dec-desig-from" required>${desigFromOptions}</select></td>
+                    <td><select class="form-select dec-desig-from" required><option value="">-- Select Designation From --</option></select></td>
                     <td><select class="form-select dec-desig-to" required disabled><option value="">-- Select Designation To --</option></select></td>
-                    <td class="text-center align-middle">
-                        <button type="button" class="btn btn-sm btn-primary add-dec-row-btn shadow-sm" disabled><i class="fas fa-plus"></i></button>
+                    <td>${typeDropdown}</td>
+                    <td class="text-center align-middle text-nowrap">
+                        <button type="button" class="btn btn-sm btn-info split-dec-row-btn shadow-sm" style="${showSplitBtn ? '' : 'display:none;'}" title="Split for Const/Plot"><i class="fas fa-code-branch"></i></button>
+                        <button type="button" class="btn btn-sm btn-primary add-dec-row-btn shadow-sm" disabled title="Add Downline"><i class="fas fa-plus"></i></button>
                         ${window.rowCounter > 1 ? `<button type="button" class="btn btn-sm btn-danger ms-1 remove-dec-row-btn shadow-sm"><i class="fas fa-trash"></i></button>` : ''}
                     </td>
                 </tr>`;
+            
             $('#declarationBody').append(html);
+            let newRowObj = $(`#${rowId}`);
 
             if (isFirstRow) {
-                $(`#${rowId} .dec-member-select`).html(
-                    `<option value="${parentSponsorId}" selected>${firstRowName}</option>`).css('pointer-events',
-                    'none').addClass('bg-light');
+                newRowObj.find('.dec-member-select').html(`<option value="${parentSponsorId}" selected>${firstRowName}</option>`).css('pointer-events', 'none').addClass('bg-light');
+                window.refreshRowDesigFrom(newRowObj);
             } else {
                 $.get({
                     url: `/api/v1/declarations/get-downline?sponsor_id=${parentSponsorId}`,
-                    headers: {
-                        'Authorization': 'Bearer ' + apiToken
-                    },
+                    headers: { 'Authorization': 'Bearer ' + apiToken },
                     success: function(res) {
                         let memOpts = `<option value="">-- Select Downline Member --</option>`;
                         if (res.data.length === 0) memOpts = `<option value="">No downline found!</option>`;
-                        else res.data.forEach(m => {
-                            memOpts +=
-                                `<option value="${m.member_id}">${m.member_name} (${m.member_id})</option>`;
-                        });
-                        $(`#${rowId} .dec-member-select`).html(memOpts);
+                        else res.data.forEach(m => { memOpts += `<option value="${m.member_id}">${m.member_name} (${m.member_id})</option>`; });
+                        newRowObj.find('.dec-member-select').html(memOpts);
+                        window.refreshRowDesigFrom(newRowObj);
                     }
                 });
             }
         };
 
-        $(document).on('change', '.dec-desig-from', function() {
+        // 🔥 THE SPLIT BUTTON LOGIC 🔥
+        $(document).off('click', '.split-dec-row-btn').on('click', '.split-dec-row-btn', function() {
+            let currentRow = $(this).closest('tr');
+            let sponsorId = currentRow.find('.dec-member-select').val();
+            let sponsorName = currentRow.find('.dec-member-select option:selected').text();
+            let currentType = currentRow.find('.dec-com-type').val();
+
+            if (!sponsorId) return Swal.fire('Error', 'Please select a member first.', 'warning');
+            if (currentType === 'both') return Swal.fire('Info', 'Commission is already set to Both. No need to split.', 'info');
+
+            let newType = (currentType === 'plot') ? 'construction' : 'plot';
+            
+            $(this).hide();
+            currentRow.find('.add-dec-row-btn').hide();
+            
+            window.addDeclarationRow(sponsorId, window.declarationMaxPos, true, sponsorName, newType, true);
+        });
+
+        $(document).off('change', '.dec-member-select').on('change', '.dec-member-select', function() {
             let row = $(this).closest('tr');
-            let selectedPos = $(this).find('option:selected').data('pos');
+            window.refreshRowDesigFrom(row);
+        });
+
+        $(document).off('change', '.dec-com-type').on('change', '.dec-com-type', function() {
+            let row = $(this).closest('tr');
+            let isSplitRow = (row.attr('data-is-split') === 'true');
+            if ($(this).val() === 'both' || isSplitRow) row.find('.split-dec-row-btn').hide();
+            else if (!window.currentBookingIsPlot) row.find('.split-dec-row-btn').show();
+
+            window.refreshRowDesigFrom(row);
+        });
+
+        $(document).off('change', '.dec-desig-from').on('change', '.dec-desig-from', function() {
+            let row = $(this).closest('tr'); 
+            let selectedPos = $(this).find('option:selected').data('pos'); 
             let desigToSelect = row.find('.dec-desig-to');
-            desigToSelect.empty().append('<option value="">-- Select Designation To --</option>').prop('disabled',
-                true);
+            let prevToVal = desigToSelect.val();
+            
+            desigToSelect.empty().append('<option value="">-- Select Designation To --</option>').prop('disabled', true); 
             row.find('.add-dec-row-btn').prop('disabled', true);
-            if (selectedPos) {
-                allDesignations.forEach(d => {
-                    if (d.position <= selectedPos) desigToSelect.append(
-                        `<option value="${d.id}" data-pos="${d.position}">${d.designation_name} (Pos: ${d.position})</option>`
-                    );
+            
+            if (selectedPos !== undefined && selectedPos !== '') {
+                allDesignations.forEach(d => { 
+                    if (parseInt(d.position) <= parseInt(selectedPos)) {
+                        let sel = (d.id == prevToVal) ? 'selected' : '';
+                        desigToSelect.append(`<option value="${d.id}" data-pos="${d.position}" ${sel}>${d.designation_name} (Pos: ${d.position})</option>`); 
+                    }
                 });
                 desigToSelect.prop('disabled', false);
+                if (desigToSelect.val()) desigToSelect.trigger('change');
             }
         });
 
-       $(document).on('change', '.dec-desig-to', function() {
+        $(document).off('change', '.dec-desig-to').on('change', '.dec-desig-to', function() {
             let row = $(this).closest('tr');
-            if ($(this).val() !== '') row.find('.add-dec-row-btn').prop('disabled', false);
-            else row.find('.add-dec-row-btn').prop('disabled', true);
+            let dToVal = $(this).val();
+            let cTypeVal = row.find('.dec-com-type').val();
+            
+            if (dToVal !== '' && (window.currentBookingIsPlot || (!window.currentBookingIsPlot && cTypeVal !== ''))) {
+                row.find('.add-dec-row-btn').prop('disabled', false); 
+            } else { 
+                row.find('.add-dec-row-btn').prop('disabled', true); 
+            }
         });
 
-        // 🔥 NAYA FIX: Cadre Discount Calculation Trigger 🔥
-        $(document).on('change', '.sac-to, .sac-type', function() {
-            window.calculateMultiDiscount();
-        });
-        
-        // (Iske niche .add-dec-row-btn ka click event hoga)
-        $(document).on('click', '.add-dec-row-btn', function() {
+        $(document).off('click', '.add-dec-row-btn').on('click', '.add-dec-row-btn', function() {
             let currentRow = $(this).closest('tr');
-            $(this).hide();
             let sponsorId = currentRow.find('.dec-member-select').val();
-            let nextDesigFromPos = currentRow.find('.dec-desig-to option:selected').data('pos');
-            if (!sponsorId) {
-                alert('Select downline first!');
-                $(this).show();
-                return;
-            }
-            window.addDeclarationRow(sponsorId, nextDesigFromPos, false);
+            if (!sponsorId) { alert('Select downline first!'); return; }
+            
+            $(this).hide();
+            currentRow.find('.split-dec-row-btn').hide();
+            window.addDeclarationRow(sponsorId, window.declarationMaxPos, false);
         });
 
-        $(document).on('click', '.remove-dec-row-btn', function() {
+        $(document).off('click', '.remove-dec-row-btn').on('click', '.remove-dec-row-btn', function() {
             let row = $(this).closest('tr');
-            row.prev('tr').find('.add-dec-row-btn').show();
+            let prevRow = row.prev('tr');
+            prevRow.find('.add-dec-row-btn').show();
+            if (!window.currentBookingIsPlot && prevRow.find('.dec-com-type').val() !== 'both' && prevRow.attr('data-is-split') !== 'true') {
+                prevRow.find('.split-dec-row-btn').show();
+            }
             row.remove();
         });
-
-       $('#saveQuickDeclarationBtn').off('click').on('click', function() {
-            let isValid = true;
-            let declarationData = [];
-            $('#declarationBody tr').each(function() {
-                let memId = $(this).find('.dec-member-select').val();
-                let dFrom = $(this).find('.dec-desig-from').val();
+        // 4. SAVE FINAL FORM TO DB
+        $('#saveQuickDeclarationBtn').off('click').on('click', function() {
+            let isValid = true; let declarationData = [];
+            
+            $('#declarationBody tr').not('.locked-row').not('#topup_btn_row').each(function() {
+                let memId = $(this).find('.dec-member-select').val(); 
+                let dFrom = $(this).find('.dec-desig-from').val(); 
                 let dTo = $(this).find('.dec-desig-to').val();
-                if (!memId || !dFrom || !dTo) isValid = false;
-                else declarationData.push({
-                    member_id: memId,
-                    designation_from: dFrom,
-                    designation_to: dTo
+                let cType = $(this).find('.dec-com-type').val() || 'plot'; 
+                
+                if (!memId || !dFrom || !dTo || !cType) isValid = false; 
+                else declarationData.push({ member_id: memId, designation_from: dFrom, designation_to: dTo, discount_type: cType });
+            });
+            
+            $('#declarationBody tr.locked-row').each(function() {
+                declarationData.push({ 
+                    member_id: $(this).data('member'), 
+                    designation_from: $(this).data('from'), 
+                    designation_to: $(this).data('to'),
+                    discount_type: $(this).data('type') || 'plot'
                 });
             });
+
             if (!isValid) return Swal.fire('Error', 'Please fill all required fields.', 'error');
+            if (declarationData.length === 0) return Swal.fire('Error', 'No data to save.', 'error');
 
             let custIds = $('#customer_id').val();
-            // Important: Handle empty array scenario
-            if (!custIds || custIds.length === 0) return Swal.fire('Error', 'Select a customer first.', 'error');
-            
             let custIdString = Array.isArray(custIds) ? custIds.join(',') : custIds;
-            
-            // NAYA: Team Head ki value uthao modal se
+            let primaryCustId = Array.isArray(custIds) ? custIds[0] : custIds;
             let thId = $('#unified_team_head_id').val() || $('#f_team_head').val();
 
-            let btn = $(this);
-            btn.text('Saving...').prop('disabled', true);
+            let btn = $(this); btn.text('Saving...').prop('disabled', true);
             $.post('/api/v1/declarations/save-declaration', {
-                rows: declarationData,
-                customer_ids: custIdString,
-                team_head_id: thId, // Pura fix isme chhipa hai
-                _token: $('meta[name="csrf-token"]').attr('content')
+                rows: declarationData, customer_ids: custIdString, team_head_id: thId, _token: $('meta[name="csrf-token"]').attr('content')
             }, function(res) {
                 if (res.status === 'success') {
-                    $('#f_declaration_token').val(res.token_no);
-                    $('#declarationModal').modal('hide');
-                    Swal.fire('Success', 'Declaration saved! You can now enable Cadre Sacrifice.', 'success').then(() => {
-                        let primaryId = Array.isArray(custIds) ? custIds[0] : custIds;
-                        window.loadCadreLimits(primaryId, res.token_no); // Global function calling
+                    $('#f_declaration_token').val(res.token_no); $('#declarationModal').modal('hide');
+                    Swal.fire('Success', 'Declaration Saved! You can now enable Cadre Sacrifice.', 'success').then(() => {
+                        window.loadCadreLimits(primaryCustId, res.token_no); 
                         $('#enableCadreDiscount').prop('checked', true);
                     });
-                } else {
-                    Swal.fire('Error', res.message || 'Saving failed', 'error');
-                }
-            }).always(function() {
-                btn.text('Save & Attach Declaration').prop('disabled', false);
-            });
+                } else { Swal.fire('Error', res.message || 'Saving failed', 'error'); }
+            }).always(function() { btn.text('Save & Attach Declaration').prop('disabled', false); });
         });
 
         function loadCompanies(ctx = null) {
@@ -2041,18 +1958,14 @@
                 let o = '<option value="">Select Company</option>';
                 if (res.data) res.data.forEach(c => o += `<option value="${c.id}">${c.company_name}</option>`);
                 $('#company_id').html(o);
-                if (ctx && !ctx.is_god && ctx.company_id) {
-                    $('#company_id').val(ctx.company_id).trigger('change').css('pointer-events', 'none').addClass(
-                        'bg-light');
-                }
+                if (ctx && !ctx.is_god && ctx.company_id) { $('#company_id').val(ctx.company_id).trigger('change').css('pointer-events', 'none').addClass('bg-light'); }
             });
         }
 
         function loadBranches(companyId) {
             let companyName = $('#company_id option:selected').text();
             $.get(`/api/v1/phases/get-branches/${companyId}`, function(res) {
-                let o =
-                    '<option value="">Select Branch...</option><option value="HO" class="fw-bold text-primary">Head Office</option>';
+                let o = '<option value="">Select Branch...</option><option value="HO" class="fw-bold text-primary">Head Office</option>';
                 if (res.data) res.data.forEach(b => o += `<option value="${b.id}">${b.branch_name}</option>`);
                 $('#branch_id').html(o);
             });
@@ -2061,8 +1974,7 @@
         function loadCustomers(companyId, branchId) {
             $.get(`/api/v1/bookings/customers?company_id=${companyId}&branch_id=${branchId}`, function(res) {
                 let o = '<option value="">Select Customer...</option>';
-                if (res.success && res.data) res.data.forEach(c => o +=
-                    `<option value="${c.id}">${c.customer_name} (${c.customer_id})</option>`);
+                if (res.success && res.data) res.data.forEach(c => o += `<option value="${c.id}">${c.customer_name} (${c.customer_id})</option>`);
                 $('#customer_id').html(o).trigger('change');
             });
         }
@@ -2072,8 +1984,7 @@
                 let o = '<option value="">Select EMI Plan (Optional)</option>';
                 if (res.success && res.data) {
                     loadedEmiPlans = res.data;
-                    res.data.forEach(p => o +=
-                        `<option value="${p.id}">${p.plan_name} (${p.emi_tenure} Months)</option>`);
+                    res.data.forEach(p => o += `<option value="${p.id}">${p.plan_name} (${p.emi_tenure} Months)</option>`);
                 }
                 $('#emi_plan_id').html(o).trigger('change');
             });
@@ -2082,11 +1993,8 @@
         window.filterAndLoadPhases = function(cId, bId, pId) {
             let o = '<option value="">Select Phase</option>';
             allPhasesData.forEach(p => {
-                let c = p.company_id ? p.company_id.toString() : '';
-                let b = p.branch_id ? p.branch_id.toString() : '';
-                let proj = p.project_id ? p.project_id.toString() : '';
-                if ((!cId || cId === c) && (!bId || (bId === 'HO' && b === '') || bId === b) && (!pId || pId ===
-                        proj)) o += `<option value="${p.id}">${p.phase_name}</option>`;
+                let c = p.company_id ? p.company_id.toString() : ''; let b = p.branch_id ? p.branch_id.toString() : ''; let proj = p.project_id ? p.project_id.toString() : '';
+                if ((!cId || cId === c) && (!bId || (bId === 'HO' && b === '') || bId === b) && (!pId || pId === proj)) o += `<option value="${p.id}">${p.phase_name}</option>`;
             });
             $('#phase_id').html(o).trigger('change');
         }
@@ -2096,97 +2004,136 @@
                 cadreDesignationsCache = '<option value="">Select Rank...</option>';
                 if (res.success && res.data) {
                     globalDesignations = res.data.sort((a, b) => b.position - a.position);
-                    globalDesignations.forEach(d => cadreDesignationsCache +=
-                        `<option value="${d.id}" data-pos="${d.position}">${d.designation_name}</option>`);
+                    globalDesignations.forEach(d => cadreDesignationsCache += `<option value="${d.id}" data-pos="${d.position}">${d.designation_name}</option>`);
                 }
             });
         }
 
+       // 🔥 UPDATED: Self-Only Sacrifice for Members & Full Pool for Admin/Staff 🔥
         window.addSacrificeRow = function() {
+            let isMember = (globalContext.is_member === true || globalContext.role_level === 'member' || (typeof globalContext.profile_id === 'string' && globalContext.profile_id.includes('-M/')));
+            let myProfileId = globalContext.profile_id;
+
             let selectedMembers = [];
             $('.sac-member').each(function() {
                 if ($(this).val()) selectedMembers.push($(this).val());
             });
+
+            // Agar Member login hai aur usne apni row pehle hi add kar li hai (aur split nahi hai)
+            if (isMember && selectedMembers.includes(myProfileId)) {
+                return Swal.fire('Restricted!', 'Aap sirf apna khud ka Cadre Sacrifice set kar sakte hain.', 'warning');
+            }
+
             let rowId = 'sac_' + Date.now();
             let filteredMembersCache = '<option value="">Select Associate...</option>';
+            let autoSelectMember = '';
+
             if (window.cadreAllowedMembers) {
                 window.cadreAllowedMembers.forEach(m => {
-                    if (!selectedMembers.includes(m.member_id.toString())) {
-                        filteredMembersCache +=
-                            `<option value="${m.member_id}">${m.member_name} (${m.member_id})</option>`;
+                    // Member ko sirf khud ka naam dikhega, Admin/Employee ko sabhi allowed members dikhenge
+                    if (isMember) {
+                        if (m.member_id.toString() === myProfileId.toString()) {
+                            filteredMembersCache += `<option value="${m.member_id}" selected>${m.member_name} (${m.member_id})</option>`;
+                            autoSelectMember = m.member_id;
+                        }
+                    } else {
+                        if (!selectedMembers.includes(m.member_id.toString())) {
+                            filteredMembersCache += `<option value="${m.member_id}">${m.member_name} (${m.member_id})</option>`;
+                        }
                     }
                 });
             }
-            let html =
-                `<div class="row g-2 mb-2 sacrifice-row" id="${rowId}"><div class="col-md-3"><select class="form-select select2-sac sac-member" required>${filteredMembersCache}</select></div><div class="col-md-3"><select class="form-select select2-sac sac-from" required><option value="">Select Rank...</option></select></div><div class="col-md-3"><select class="form-select select2-sac sac-to" required><option value="">Select Rank...</option></select></div><div class="col-md-2"><select class="form-select sac-type" required><option value="plot">Plot Only</option><option value="construction">Const. Only</option><option value="both">Both</option></select></div><div class="col-md-1 text-center"><button type="button" class="btn btn-danger btn-sm w-100" onclick="$('#${rowId}').remove(); window.calculateMultiDiscount();"><i class="fas fa-trash"></i></button></div></div>`;
+
+            if (isMember && !autoSelectMember) {
+                return Swal.fire('Not In Hierarchy!', 'Aapka naam is customer ke Declaration Form mein shamil nahi hai.', 'error');
+            }
+
+            let lockMemberSelect = isMember ? 'style="pointer-events: none;" class="form-select select2-sac sac-member bg-light"' : 'class="form-select select2-sac sac-member"';
+
+            let html = `
+                <div class="row g-2 mb-2 sacrifice-row" id="${rowId}">
+                    <div class="col-md-3"><select ${lockMemberSelect} required>${filteredMembersCache}</select></div>
+                    <div class="col-md-3"><select class="form-select select2-sac sac-from" required><option value="">Select Rank...</option></select></div>
+                    <div class="col-md-3"><select class="form-select select2-sac sac-to" required><option value="">Select Rank...</option></select></div>
+                    <div class="col-md-2"><select class="form-select sac-type" required><option value="plot">Plot Only</option><option value="construction">Const. Only</option><option value="both">Both</option></select></div>
+                    <div class="col-md-1 text-center"><button type="button" class="btn btn-danger btn-sm w-100" onclick="$('#${rowId}').remove(); window.calculateMultiDiscount();"><i class="fas fa-trash"></i></button></div>
+                </div>`;
+            
             $('#sacrificeRowsContainer').append(html);
-            $('.select2-sac').select2({
-                width: '100%'
-            });
+            $('.select2-sac').select2({ width: '100%' });
+
+            // Agar Member login hai toh turant uske ranks load kar do
+            if (isMember && autoSelectMember) {
+                $(`#${rowId} .sac-member`).trigger('change');
+            }
         };
-        $(document).on('change', '.sac-member', function() {
-            let row = $(this).closest('.sacrifice-row');
-            let memId = $(this).val();
+
+      function populateSacrificeRanks(row) {
+            let memId = row.find('.sac-member').val();
+            let sacType = row.find('.sac-type').val() || 'plot';
             let fromSelect = row.find('.sac-from');
             let toSelect = row.find('.sac-to');
+            let prevFrom = fromSelect.val();
+            let prevTo = toSelect.val();
+
             fromSelect.empty().append('<option value="">Select Rank...</option>');
             toSelect.empty().append('<option value="">Select Rank...</option>');
+
             if (memId && window.cadreAllowedMembers) {
                 let allowedData = window.cadreAllowedMembers.find(m => m.member_id === memId);
                 if (allowedData) {
                     let maxPos = allowedData.allowed_from_pos;
                     let minPos = allowedData.allowed_to_pos;
+
+                    if (sacType === 'plot' && allowedData.plot_from_pos !== null) {
+                        maxPos = allowedData.plot_from_pos;
+                        minPos = allowedData.plot_to_pos;
+                    } else if (sacType === 'construction' && allowedData.const_from_pos !== null) {
+                        maxPos = allowedData.const_from_pos;
+                        minPos = allowedData.const_to_pos;
+                    }
+
                     globalDesignations.forEach(d => {
                         let currentPos = parseInt(d.position);
                         if (currentPos <= maxPos && currentPos >= minPos) {
-                            fromSelect.append(
-                                `<option value="${d.id}" data-pos="${d.position}">${d.designation_name}</option>`
-                            );
-                            toSelect.append(
-                                `<option value="${d.id}" data-pos="${d.position}">${d.designation_name}</option>`
-                            );
+                            fromSelect.append(`<option value="${d.id}" data-pos="${d.position}" ${d.id == prevFrom ? 'selected' : ''}>${d.designation_name}</option>`);
+                            toSelect.append(`<option value="${d.id}" data-pos="${d.position}" ${d.id == prevTo ? 'selected' : ''}>${d.designation_name}</option>`);
                         }
                     });
-                    fromSelect.select2({
-                        width: '100%'
-                    });
-                    toSelect.select2({
-                        width: '100%'
-                    });
+                    fromSelect.select2({ width: '100%' });
+                    toSelect.select2({ width: '100%' });
                 }
             }
+        }
+
+        $(document).on('change', '.sac-member', function() {
+            populateSacrificeRanks($(this).closest('.sacrifice-row'));
         });
+
+        $(document).on('change', '.sac-type', function() {
+            let row = $(this).closest('.sacrifice-row');
+            if (row.attr('data-locked') !== '1') {
+                populateSacrificeRanks(row);
+            }
+            window.calculateMultiDiscount();
+        });
+
         window.calculateMultiDiscount = function() {
             let sacrifices = [];
             $('.sacrifice-row').each(function() {
-                let fromId = $(this).find('.sac-from').val();
-                let toId = $(this).find('.sac-to').val();
-                let type = $(this).find('.sac-type').val();
-                if (fromId && toId) sacrifices.push({
-                    from_designation_id: fromId,
-                    to_designation_id: toId,
-                    discount_type: type
-                });
+                let fromId = $(this).find('.sac-from').val(); let toId = $(this).find('.sac-to').val(); let type = $(this).find('.sac-type').val();
+                if (fromId && toId) sacrifices.push({ from_designation_id: fromId, to_designation_id: toId, discount_type: type });
             });
-            if (sacrifices.length === 0) {
-                $('#cadre_discount_percentage').val('0 %');
-                calculateFinalMath();
-                return;
-            }
-            $.post('/api/v1/bookings/calculate-multi-discount', {
-                sacrifices: JSON.stringify(sacrifices),
-                _token: $('meta[name="csrf-token"]').attr('content')
-            }, function(res) {
+            if (sacrifices.length === 0) { $('#cadre_discount_percentage').val('0 %'); calculateFinalMath(); return; }
+            $.post('/api/v1/bookings/calculate-multi-discount', { sacrifices: JSON.stringify(sacrifices), _token: $('meta[name="csrf-token"]').attr('content') }, function(res) {
                 if (res.success) {
-                    let total = parseFloat(res.data.plot_discount_percentage) + parseFloat(res.data
-                        .construction_discount_percentage);
-                    $('#cadre_discount_percentage').val(total.toFixed(2) + ' %');
-                    calculateFinalMath();
+                    let total = parseFloat(res.data.plot_discount_percentage) + parseFloat(res.data.construction_discount_percentage);
+                    $('#cadre_discount_percentage').val(total.toFixed(2) + ' %'); calculateFinalMath();
                 }
             });
         };
 
-        window.calculateFinalMath = function() {
+       window.calculateFinalMath = function() {
             let base = parseFloat($('#base_amount').val()) || 0;
             let stdPercent = parseFloat($('#std_discount_percent').val()) || 0;
             let stdFlatAmount = parseFloat($('#std_discount_amount').val()) || 0;
@@ -2194,8 +2141,12 @@
             let cadrePercent = parseFloat(cadrePercentStr.replace(' %', '')) || 0;
             let emiDiscount = window.currentEmiDiscount || 0;
 
-            let stdPercentAmount = (base * stdPercent) / 100;
-            let cadreAmt = (base * cadrePercent) / 100;
+            let intermediateNet = base - emiDiscount - stdFlatAmount;
+            if (intermediateNet < 0) intermediateNet = 0;
+
+            let stdPercentAmount = (intermediateNet * stdPercent) / 100;
+            let cadreAmt = (intermediateNet * cadrePercent) / 100;
+
             let totalDiscount = emiDiscount + stdPercentAmount + stdFlatAmount + cadreAmt;
             let net = base - totalDiscount;
             net = net < 0 ? 0 : net;
@@ -2207,94 +2158,69 @@
                 let dpAmount = (net * window.currentEmiDpPercent) / 100;
                 $('#downpayment_amount').val(dpAmount.toFixed(2));
             }
-        }
-        $('#std_discount_percent, #std_discount_amount, #base_amount').on('input', function() {
-            calculateFinalMath();
-        });
+        };
+
+        $('#std_discount_percent, #std_discount_amount, #base_amount').on('input', function() { calculateFinalMath(); });
 
         window.openQuickCustomerModal = function() {
             $('#customerForm')[0].reset();
             $('#branch_id_hidden, #hidden_company_id, #f_member_id, #f_team_head, #f_declaration_token').val('');
-            $('#old_customer_block').hide();
-            $('.file-preview-wrapper').hide();
-            $('#btnOpenDeclaration').prop('disabled', true).removeClass('btn-success text-white').addClass(
-                'btn-warning text-dark').html('<i class="fas fa-sitemap me-1"></i> Declaration Form');
+            $('#old_customer_block').hide(); $('.file-preview-wrapper').hide();
+            $('#btnOpenDeclaration').prop('disabled', true).removeClass('btn-success text-white').addClass('btn-warning text-dark').html('<i class="fas fa-sitemap me-1"></i> Declaration Form');
 
             let isGodMode = globalContext.is_god === true || globalContext.is_god === 1;
 
             if (!isGodMode) {
                 let mainCompId = globalContext.company_id || $('#company_id').val();
                 let mainCompText = $('#company_id option:selected').text() || "Assigned Company";
-                $('#f_company').val(mainCompText).css('pointer-events', 'none').addClass('bg-light').prop('readonly',
-                    true);
+                $('#f_company').val(mainCompText).css('pointer-events', 'none').addClass('bg-light').prop('readonly', true);
                 $('#hidden_company_id').val(mainCompId);
 
                 let mainBranchId = globalContext.branch_id || $('#branch_id').val() || '';
                 let mainBranchText = $('#branch_id option:selected').text() || "Head Office";
-                $('#f_branch').val(mainBranchText).css('pointer-events', 'none').addClass('bg-light').prop('readonly',
-                    true);
+                $('#f_branch').val(mainBranchText).css('pointer-events', 'none').addClass('bg-light').prop('readonly', true);
                 $('#branch_id_hidden').val(mainBranchId);
 
-                let isMember = (globalContext.profile_id && typeof globalContext.profile_id === 'string' &&
-                    globalContext.profile_id.includes('-M/'));
+                let isMember = (globalContext.profile_id && typeof globalContext.profile_id === 'string' && globalContext.profile_id.includes('-M/'));
                 if (isMember) {
-                    $('#member_search_input').val(`Loading... (${globalContext.profile_id})`).css('pointer-events',
-                        'none').addClass('bg-light').prop('readonly', true);
+                    $('#member_search_input').val(`Loading... (${globalContext.profile_id})`).css('pointer-events', 'none').addClass('bg-light').prop('readonly', true);
                     $('#f_member_id').val(globalContext.profile_id);
                     $.get(`/api/v1/declarations/search-associate?q=${globalContext.profile_id}`, function(memRes) {
                         if (memRes.status === 'success' && memRes.data.length > 0) {
-                            $('#member_search_input').val(
-                                `${memRes.data[0].member_name} (${globalContext.profile_id})`);
+                            $('#member_search_input').val(`${memRes.data[0].member_name} (${globalContext.profile_id})`);
                         } else {
-                            $('#member_search_input').val(
-                                `${globalContext.profile_id} (${globalContext.profile_id})`);
+                            $('#member_search_input').val(`${globalContext.profile_id} (${globalContext.profile_id})`);
                         }
-                        $.get(`/api/v1/declarations/get-upline-team-head?member_id=${globalContext.profile_id}`,
-                            function(res) {
-                                if (res.status === 'success') {
-                                    $('#team_head_search_input').val(
-                                        `${res.data.member_name} (${res.data.member_id})`).prop(
-                                        'readonly', false).removeClass('bg-light').css('pointer-events',
-                                        'auto');
-                                    $('#f_team_head').val(res.data.member_id);
-                                    $('#btnOpenDeclaration').prop('disabled', false);
-                                }
-                            });
+                        $.get(`/api/v1/declarations/get-upline-team-head?member_id=${globalContext.profile_id}`, function(res) {
+                            if (res.status === 'success') {
+                                $('#team_head_search_input').val(`${res.data.member_name} (${res.data.member_id})`).prop('readonly', false).removeClass('bg-light').css('pointer-events', 'auto');
+                                $('#f_team_head').val(res.data.member_id);
+                                $('#btnOpenDeclaration').prop('disabled', false);
+                            }
+                        });
                     });
                 } else {
-                    $('#team_head_search_input, #member_search_input').css('pointer-events', 'auto').removeClass(
-                        'bg-light').prop('readonly', false);
+                    $('#team_head_search_input, #member_search_input').css('pointer-events', 'auto').removeClass('bg-light').prop('readonly', false);
                 }
             } else {
-                $('#f_company, #f_branch, #member_search_input, #team_head_search_input').css('pointer-events', 'auto')
-                    .removeClass('bg-light').prop('readonly', false);
+                $('#f_company, #f_branch, #member_search_input, #team_head_search_input').css('pointer-events', 'auto').removeClass('bg-light').prop('readonly', false);
             }
 
             let cId = $('#hidden_company_id').val() || 1;
             $.get(`/api/v1/customers/generate-id?company_id=${cId}`, function(res) {
-                if (res && res.status === 'success') {
-                    $('#f_cust_id').val(res.customer_id);
-                    $('#f_cust_code').val(res.customer_code);
-                }
+                if (res && res.status === 'success') { $('#f_cust_id').val(res.customer_id); $('#f_cust_code').val(res.customer_code); }
             });
             $('#customerModal').modal('show');
         };
 
-        let modalCompanyMap = {};
-        let modalBranchMap = {};
-        let modalMemberMap = {};
-        let modalTeamHeadMap = {};
+        let modalCompanyMap = {}; let modalBranchMap = {}; let modalMemberMap = {}; let modalTeamHeadMap = {};
 
         $('#f_company').on('input', function() {
             let val = $(this).val();
             if (val.length >= 3) {
                 $.get('/api/v1/companies/search-dynamic?q=' + val, function(res) {
-                    let options = '';
-                    modalCompanyMap = {};
-                    if (res.data) res.data.forEach(c => {
-                        options += `<option value="${c.company_name}">`;
-                        modalCompanyMap[c.company_name] = c.id;
-                    });
+                    let options = ''; modalCompanyMap = {};
+                    if (res.data) res.data.forEach(c => { options += `<option value="${c.company_name}">`; modalCompanyMap[c.company_name] = c.id; });
                     $('#companyList').html(options);
                 });
             }
@@ -2308,29 +2234,18 @@
                 $('#branchList').html(`<option value="Head Office (${val})">`);
                 modalBranchMap[`Head Office (${val})`] = '';
                 $.get(`/api/v1/customers/generate-id?company_id=${cId}`, function(res) {
-                    if (res && res.status === 'success') {
-                        $('#f_cust_id').val(res.customer_id);
-                        $('#f_cust_code').val(res.customer_code);
-                    }
+                    if (res && res.status === 'success') { $('#f_cust_id').val(res.customer_id); $('#f_cust_code').val(res.customer_code); }
                 });
-            } else {
-                $('#hidden_company_id').val('');
-            }
+            } else { $('#hidden_company_id').val(''); }
         });
 
         $('#f_branch').on('input', function() {
-            let val = $(this).val();
-            let compId = $('#hidden_company_id').val();
+            let val = $(this).val(); let compId = $('#hidden_company_id').val();
             if (val.length >= 3 && compId) {
                 $.get(`/api/v1/branches/search-dynamic?q=${val}&company_id=${compId}`, function(res) {
                     let compName = $('#f_company').val();
-                    let options = `<option value="Head Office (${compName})">`;
-                    modalBranchMap = {};
-                    modalBranchMap[`Head Office (${compName})`] = '';
-                    if (res.data) res.data.forEach(b => {
-                        options += `<option value="${b.branch_name}">`;
-                        modalBranchMap[b.branch_name] = b.id;
-                    });
+                    let options = `<option value="Head Office (${compName})">`; modalBranchMap = {}; modalBranchMap[`Head Office (${compName})`] = '';
+                    if (res.data) res.data.forEach(b => { options += `<option value="${b.branch_name}">`; modalBranchMap[b.branch_name] = b.id; });
                     $('#branchList').html(options);
                 });
             }
@@ -2343,226 +2258,77 @@
         });
 
         $('#member_search_input').on('input change', function() {
-            let val = $(this).val();
-            let compId = $('#hidden_company_id').val();
-            let teamHeadId = $('#f_team_head').val();
-
+            let val = $(this).val(); let compId = $('#hidden_company_id').val(); let teamHeadId = $('#f_team_head').val();
             if (modalMemberMap[val]) {
                 let selectedMemId = modalMemberMap[val];
                 $('#f_member_id').val(selectedMemId);
-
                 if (!teamHeadId) {
                     $.get(`/api/v1/declarations/get-upline-team-head?member_id=${selectedMemId}`, function(res) {
                         if (res.status === 'success') {
-                            let th = res.data;
-                            let thDisp = `${th.member_name} (${th.member_id})`;
-                            $('#team_head_search_input').val(thDisp);
-                            $('#f_team_head').val(th.member_id);
+                            let th = res.data; let thDisp = `${th.member_name} (${th.member_id})`;
+                            $('#team_head_search_input').val(thDisp); $('#f_team_head').val(th.member_id);
                             modalTeamHeadMap[thDisp] = th.member_id;
-                            $('#btnOpenDeclaration').prop('disabled', false).removeClass('btn-secondary')
-                                .addClass('btn-warning');
+                            $('#btnOpenDeclaration').prop('disabled', false).removeClass('btn-secondary').addClass('btn-warning');
                         }
                     });
                 }
                 return;
             }
-
             $('#f_member_id').val('');
             if (val.length >= 3) {
                 let url = `/api/v1/declarations/search-associate?q=${val}`;
                 if (teamHeadId) url += `&team_head_id=${teamHeadId}`;
                 if (compId) url += `&company_id=${compId}`;
                 $.get(url, function(res) {
-                    let options = '';
-                    modalMemberMap = {};
+                    let options = ''; modalMemberMap = {}; 
                     if (res.data) {
                         res.data.forEach(m => {
                             let compName = m.company ? m.company.company_name : 'N/A';
                             let disp = `${m.member_name} (${m.member_id}) - ${compName}`;
-                            options += `<option value="${disp}">`;
-                            modalMemberMap[disp] = m.member_id;
+                            options += `<option value="${disp}">`; modalMemberMap[disp] = m.member_id;
                         });
                     }
                     $('#memberListOptions').html(options);
                 });
-            } else {
-                $('#memberListOptions').empty();
-            }
+            } else { $('#memberListOptions').empty(); }
         });
 
         $('#team_head_search_input').on('input change', function() {
-            let val = $(this).val();
-            let compId = $('#hidden_company_id').val();
-
+            let val = $(this).val(); let compId = $('#hidden_company_id').val();
             if (modalTeamHeadMap[val]) {
                 $('#f_team_head').val(modalTeamHeadMap[val]);
-                $('#btnOpenDeclaration').prop('disabled', false).removeClass('btn-secondary').addClass(
-                    'btn-warning');
+                $('#btnOpenDeclaration').prop('disabled', false).removeClass('btn-secondary').addClass('btn-warning');
                 return;
             }
-
-            $('#f_team_head').val('');
-            $('#btnOpenDeclaration').prop('disabled', true).removeClass('btn-warning').addClass('btn-secondary');
-
+            $('#f_team_head').val(''); $('#btnOpenDeclaration').prop('disabled', true).removeClass('btn-warning').addClass('btn-secondary');
             if (val.length >= 3) {
                 let ctx = window.userContext || {};
                 let roleLevel = ctx.role_level || (ctx.is_member ? 'member' : 'employee');
                 let profileId = ctx.profile_id || '';
-                $.get(`/api/v1/declarations/search-team-heads?q=${val}&company_id=${compId||''}&role_level=${roleLevel}&profile_id=${profileId}`,
-                    function(res) {
-                        let options = '';
-                        modalTeamHeadMap = {};
-                        res.data.forEach(m => {
-                            let disp = `${m.member_name} (${m.member_id})`;
-                            options += `<option value="${disp}">`;
-                            modalTeamHeadMap[disp] = m.member_id;
-                        });
-                        $('#teamHeadListOptions').html(options);
+                $.get(`/api/v1/declarations/search-team-heads?q=${val}&company_id=${compId||''}&role_level=${roleLevel}&profile_id=${profileId}`, function(res) {
+                    let options = ''; modalTeamHeadMap = {}; 
+                    res.data.forEach(m => {
+                        let disp = `${m.member_name} (${m.member_id})`; options += `<option value="${disp}">`; modalTeamHeadMap[disp] = m.member_id;
                     });
-            }
-        });
-
-        $('#f_name, #f_aadhar').on('input', function() {
-            let name = $('#f_name').val() || '';
-            let aadhar = $('#f_aadhar').val() || '';
-            if (name.length >= 3 && aadhar.length >= 4) {
-                let pass = name.substring(0, 3).toLowerCase() + '@' + aadhar.substring(aadhar.length - 4);
-                $('#f_password').val(pass.charAt(0).toUpperCase() + pass.slice(1));
-            }
-        });
-
-        $('#btnOpenDeclaration').click(function() {
-            $('#unified_th_row').hide();
-            let thId = $('#f_team_head').val();
-            let thNameFull = $('#team_head_search_input').val();
-            let isOldCustomer = $('#is_old_customer').is(':checked');
-            let oldCustomerCode = $('#old_customer_code').val();
-
-            if (!thId) return Swal.fire('Error', 'Select a Team Head first!', 'error');
-            if ($('#f_declaration_token').val() !== '') {
-                $('#declarationModal').modal('show');
-                return;
-            }
-
-            if (isOldCustomer && oldCustomerCode) {
-                let custId = $('#edit_id').val() || $('#f_cust_id').val();
-                Swal.fire({
-                    title: 'Checking History...',
-                    allowOutsideClick: false,
-                    didOpen: () => {
-                        Swal.showLoading();
-                    }
+                    $('#teamHeadListOptions').html(options);
                 });
-                $.get(`/api/v1/bookings/check-declaration/${custId}`, function(res) {
-                    Swal.close();
-                    if (res.success && res.has_declaration && res.forms && res.forms.length > 0) {
-                        Swal.fire({
-                            title: 'Existing Declaration Found!',
-                            text: 'Is customer ka pehle se Declaration Form majood hai.',
-                            icon: 'info',
-                            showCancelButton: true,
-                            confirmButtonText: '<i class="fas fa-check"></i> Use Existing',
-                            cancelButtonText: '<i class="fas fa-plus"></i> Make New Form',
-                            confirmButtonColor: '#28a745',
-                            cancelButtonColor: '#007bff'
-                        }).then((result) => {
-                            if (result.isConfirmed) {
-                                $('#f_declaration_token').val(res.latest_token);
-                                $('#btnOpenDeclaration').removeClass('btn-warning').addClass(
-                                    'btn-success text-white').html(
-                                    '<i class="fas fa-check-circle me-1"></i> Existing Attached'
-                                );
-                                Swal.fire('Linked!', 'Purana form link kar diya gaya hai.',
-                                    'success');
-                            } else if (result.dismiss === Swal.DismissReason.cancel) {
-                                $('#f_declaration_token').val('');
-                                $('#declarationBody').empty();
-                                window.rowCounter = 0;
-                                window.addDeclarationRow(thId, 12, true, thNameFull);
-                                $('#declarationModal').modal('show');
-                            }
-                        });
-                    } else {
-                        $('#declarationBody').empty();
-                        window.rowCounter = 0;
-                        window.addDeclarationRow(thId, 12, true, thNameFull);
-                        $('#declarationModal').modal('show');
-                    }
-                }).fail(function() {
-                    Swal.close();
-                    $('#declarationBody').empty();
-                    window.rowCounter = 0;
-                    window.addDeclarationRow(thId, 12, true, thNameFull);
-                    $('#declarationModal').modal('show');
-                });
-            } else {
-                $('#declarationBody').empty();
-                window.rowCounter = 0;
-                window.addDeclarationRow(thId, 12, true, thNameFull);
-                $('#declarationModal').modal('show');
             }
-        });
-
-        $('#customerForm').submit(function(e) {
-            e.preventDefault();
-            if (!this.checkValidity()) return;
-            let formData = new FormData(this);
-            formData.append('_token', $('meta[name="csrf-token"]').attr('content'));
-            let btn = $('#saveBtn');
-            btn.prop('disabled', true).text('Saving...');
-            $.ajax({
-                url: '/api/v1/customers',
-                type: 'POST',
-                headers: {
-                    'Authorization': 'Bearer ' + apiToken
-                },
-                data: formData,
-                processData: false,
-                contentType: false,
-                success: function(res) {
-                    $('#customerModal').modal('hide');
-                    Swal.fire('Success', res.message, 'success');
-                    if (res.data) {
-                        let newOption = new Option(
-                            `${res.data.customer_name} (${res.data.customer_id}) - Mob: ${res.data.customer_mobile}`,
-                            res.data.id, true, true);
-                        let currentVals = $('#customer_id').val() || [];
-                        if (!Array.isArray(currentVals)) currentVals = [currentVals];
-                        currentVals.push(res.data.id);
-                        $('#customer_id').append(newOption).val(currentVals).trigger('change');
-                    }
-                },
-                error: function(err) {
-                    Swal.fire('Error', err.responseJSON?.message || 'Something went wrong!', 'error');
-                },
-                complete: function() {
-                    btn.prop('disabled', false).text('Save Customer Details');
-                }
-            });
         });
 
         function hexToRgba(hex, alpha) {
             if (!/^#[0-9A-F]{6}$/i.test(hex)) return hex;
-            let r = parseInt(hex.slice(1, 3), 16),
-                g = parseInt(hex.slice(3, 5), 16),
-                b = parseInt(hex.slice(5, 7), 16);
+            let r = parseInt(hex.slice(1, 3), 16), g = parseInt(hex.slice(3, 5), 16), b = parseInt(hex.slice(5, 7), 16);
             return `rgba(${r},${g},${b},${alpha})`;
         }
 
-        function getMapFocusZoom(containerW, containerH, units) {
-            let minX = Infinity,
-                minY = Infinity,
-                maxX = -Infinity,
-                maxY = -Infinity;
+       function getMapFocusZoom(containerW, containerH, units) {
+            let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
             let hasShapes = false;
+
             if (units && units.length > 0) {
                 units.forEach(u => {
-                    let eType = (u.entity_type || '').toLowerCase();
-                    let isBookable = eType.includes('plot') || eType.includes('commercial') || eType.includes(
-                        'villa') || eType.includes('simplex') || eType.includes('duplex');
-                    if (!isBookable) return;
-                    let coords = typeof u.map_coordinates === 'string' ? JSON.parse(u.map_coordinates) : u
-                        .map_coordinates;
+                    let rawCoords = (u.is_sliced && u.virtual_map_coordinates) ? u.virtual_map_coordinates : u.map_coordinates;
+                    let coords = typeof rawCoords === 'string' ? JSON.parse(rawCoords) : rawCoords;
                     if (Array.isArray(coords)) {
                         coords.forEach(p => {
                             if (p.x < minX) minX = p.x;
@@ -2574,49 +2340,32 @@
                     }
                 });
             }
-            if (!hasShapes) return {
-                zoom: 1,
-                cx: containerW / 2,
-                cy: containerH / 2
-            };
-            let padding = 10;
+
+            if (!hasShapes) return { zoom: 1, cx: containerW / 2, cy: containerH / 2 };
+
+            let padding = 30;
             let focusW = (maxX - minX) + (padding * 2);
             let focusH = (maxY - minY) + (padding * 2);
-            let cx = minX + (focusW - padding * 2) / 2;
-            let cy = minY + (focusH - padding * 2) / 2;
+            let cx = minX + (maxX - minX) / 2;
+            let cy = minY + (maxY - minY) / 2;
+
+            // Width aur Height dono ke hisaab se exact screen fit
             let zoom = Math.min(containerW / focusW, containerH / focusH);
-            zoom = zoom * 1.10;
-            if (zoom > 4.0) zoom = 4.0;
-            return {
-                zoom: zoom,
-                cx: cx,
-                cy: cy
-            };
+            if (zoom > 2) zoom = 2;
+            if (zoom < 0.05) zoom = 0.05;
+
+            return { zoom: zoom, cx: cx, cy: cy };
         }
 
         function initBookingCanvas(imageUrl, units) {
             let container = document.getElementById('bookingCanvasContainer');
             $(container).empty().append('<canvas id="bookingMapCanvas"></canvas>');
-            bookingCanvas = new fabric.Canvas('bookingMapCanvas', {
-                width: container.clientWidth,
-                height: container.clientHeight,
-                selection: false,
-                hoverCursor: 'pointer'
-            });
+            bookingCanvas = new fabric.Canvas('bookingMapCanvas', { width: container.clientWidth, height: container.clientHeight, selection: false, hoverCursor: 'pointer' });
             let focus = getMapFocusZoom(container.clientWidth, container.clientHeight, units);
             if (imageUrl) {
                 fabric.Image.fromURL(imageUrl, function(img) {
-                    img.set({
-                        left: 0,
-                        top: 0,
-                        originX: 'left',
-                        originY: 'top',
-                        selectable: false,
-                        evented: false
-                    });
-                    bookingCanvas.add(img);
-                    bookingCanvas.sendToBack(img);
-                    bookingCanvas.requestRenderAll();
+                    img.set({ left: 0, top: 0, originX: 'left', originY: 'top', selectable: false, evented: false });
+                    bookingCanvas.add(img); bookingCanvas.sendToBack(img); bookingCanvas.requestRenderAll();
                 });
             }
             bookingCanvas.setZoom(focus.zoom);
@@ -2626,12 +2375,8 @@
             window.currentMapUnits = units;
             if (units && units.length > 0) {
                 units.forEach(unit => {
-                    let coords = typeof unit.map_coordinates === 'string' ? JSON.parse(unit.map_coordinates) : unit
-                        .map_coordinates;
-                    if (coords && coords.length > 0) {
-                        unit.map_coordinates = coords;
-                        createInteractivePlot(unit, bookingCanvas);
-                    }
+                    let coords = typeof unit.map_coordinates === 'string' ? JSON.parse(unit.map_coordinates) : unit.map_coordinates;
+                    if (coords && coords.length > 0) { unit.map_coordinates = coords; createInteractivePlot(unit, bookingCanvas); }
                 });
             }
             bookingCanvas.renderAll();
@@ -2639,18 +2384,12 @@
         }
 
         function checkSlicingGuardrails(selectedChain, newPlot, isMultiMode = false) {
-            for (let chainPlot of selectedChain) {
-                if (chainPlot.id === newPlot.id) return {
-                    valid: true
-                };
-            }
-            let rawNewBounds = (newPlot.is_sliced && newPlot.virtual_boundaries) ? newPlot.virtual_boundaries : newPlot
-                .boundaries;
+            for (let chainPlot of selectedChain) { if (chainPlot.id === newPlot.id) return { valid: true }; }
+            let rawNewBounds = (newPlot.is_sliced && newPlot.virtual_boundaries) ? newPlot.virtual_boundaries : newPlot.boundaries;
             let bNew = typeof rawNewBounds === 'string' ? JSON.parse(rawNewBounds) : (rawNewBounds || {});
             let nName = newPlot.unit_number.toString().toLowerCase();
             let primaryAnchor = selectedChain[0];
-            let rawPrimaryBounds = (primaryAnchor.is_sliced && primaryAnchor.virtual_boundaries) ? primaryAnchor
-                .virtual_boundaries : primaryAnchor.boundaries;
+            let rawPrimaryBounds = (primaryAnchor.is_sliced && primaryAnchor.virtual_boundaries) ? primaryAnchor.virtual_boundaries : primaryAnchor.boundaries;
             let bPrimary = typeof rawPrimaryBounds === 'string' ? JSON.parse(rawPrimaryBounds) : (rawPrimaryBounds || {});
 
             let primaryRoads = Object.values(bPrimary).filter(v => v && v.toString().toLowerCase().includes('road')).length;
@@ -2658,111 +2397,111 @@
             if (primaryRoads >= 2 && newRoads >= 2) {
                 let hasStrictCommonRoad = false;
                 ['east', 'west', 'north', 'south'].forEach(d => {
-                    if (bPrimary[d]?.toString().toLowerCase().includes('road') && bNew[d]?.toString().toLowerCase()
-                        .includes('road')) hasStrictCommonRoad = true;
+                    if (bPrimary[d]?.toString().toLowerCase().includes('road') && bNew[d]?.toString().toLowerCase().includes('road')) hasStrictCommonRoad = true;
                 });
-                if (!hasStrictCommonRoad) return {
-                    valid: false,
-                    msg: "Two separate corner plots cannot be sliced together."
-                };
+                if (!hasStrictCommonRoad) return { valid: false, msg: "Two separate corner plots cannot be sliced together." };
             }
 
             if (!isMultiMode) {
-                let isAdjacentToChain = false;
+             let isAdjacentToChain = false;
                 for (let chainPlot of selectedChain) {
-                    let bChain = typeof chainPlot.boundaries === 'string' ? JSON.parse(chainPlot.boundaries) : (chainPlot
-                        .boundaries || {});
+                    let bChain = typeof chainPlot.boundaries === 'string' ? JSON.parse(chainPlot.boundaries) : (chainPlot.boundaries || {});
                     let cName = chainPlot.unit_number.toString().toLowerCase();
+                    // Smart Matching: 153A se 153 nikalega taaki boundary match fail na ho
+                    let baseCName = cName.replace(/[a-z]/gi, ''); 
+                    let baseNName = nName.replace(/[a-z]/gi, ''); 
+
                     Object.values(bChain).forEach(val => {
-                        if (val && val.toString().toLowerCase().includes(nName)) isAdjacentToChain = true;
+                        if (val) {
+                            let vStr = val.toString().toLowerCase();
+                            if (vStr.includes(nName) || (baseNName !== '' && vStr.includes(baseNName))) isAdjacentToChain = true;
+                        }
                     });
                     Object.values(bNew).forEach(val => {
-                        if (val && val.toString().toLowerCase().includes(cName)) isAdjacentToChain = true;
+                        if (val) {
+                            let vStr = val.toString().toLowerCase();
+                            if (vStr.includes(cName) || (baseCName !== '' && vStr.includes(baseCName))) isAdjacentToChain = true;
+                        }
                     });
                     if (isAdjacentToChain) break;
                 }
-                if (!isAdjacentToChain) return {
-                    valid: false,
-                    msg: `Plot ${newPlot.unit_number} is not adjacent to any of the currently selected plots in the chain.`
-                };
+                if (!isAdjacentToChain) return { valid: false, msg: `Plot ${newPlot.unit_number} is not adjacent to any of the currently selected plots in the chain.` };
 
-                function hasRoad(b, dir) {
-                    return b[dir] && b[dir].toString().toLowerCase().includes('road');
-                }
-                let oppClash = false;
-                let oppMsg = "";
-                if ((hasRoad(bPrimary, 'east') && hasRoad(bNew, 'west')) || (hasRoad(bPrimary, 'west') && hasRoad(bNew,
-                        'east'))) {
-                    oppClash = true;
-                    oppMsg = "Opposite road clashing (East vs West). Slicing is not allowed.";
-                }
-                if ((hasRoad(bPrimary, 'north') && hasRoad(bNew, 'south')) || (hasRoad(bPrimary, 'south') && hasRoad(bNew,
-                        'north'))) {
-                    oppClash = true;
-                    oppMsg = "Opposite road clashing (North vs South). Slicing is not allowed.";
-                }
-                if (oppClash) return {
-                    valid: false,
-                    block_slicing: true,
-                    msg: oppMsg
-                };
+                function hasRoad(b, dir) { return b[dir] && b[dir].toString().toLowerCase().includes('road'); }
+                let oppClash = false; let oppMsg = "";
+                if ((hasRoad(bPrimary, 'east') && hasRoad(bNew, 'west')) || (hasRoad(bPrimary, 'west') && hasRoad(bNew, 'east'))) { oppClash = true; oppMsg = "Opposite road clashing (East vs West). Slicing is not allowed."; }
+                if ((hasRoad(bPrimary, 'north') && hasRoad(bNew, 'south')) || (hasRoad(bPrimary, 'south') && hasRoad(bNew, 'north'))) { oppClash = true; oppMsg = "Opposite road clashing (North vs South). Slicing is not allowed."; }
+                if (oppClash) return { valid: false, block_slicing: true, msg: oppMsg };
             }
-            return {
-                valid: true
-            };
+            return { valid: true };
         }
 
-      // 🔥 THE FIX: Slicing logic now respects the push direction 🔥
         function calculateSplitCoordinates(coords, boundaries, takeRatio, splitAxis, pushDirection) {
             let pts = typeof coords === 'string' ? JSON.parse(coords) : coords;
             let minX = Math.min(...pts.map(p => p.x)), maxX = Math.max(...pts.map(p => p.x));
             let minY = Math.min(...pts.map(p => p.y)), maxY = Math.max(...pts.map(p => p.y));
-            let bCoords = [];
-            let rCoords = [];
+            let bCoords = []; let rCoords = [];
 
             if (splitAxis === 'Y') {
                 if (pushDirection === 'north') {
-                    // Moving North: Anchor is South. Booked should be Bottom.
                     let cutY = maxY - ((maxY - minY) * takeRatio);
-                    bCoords = [{ x: minX, y: cutY }, { x: maxX, y: cutY }, { x: maxX, y: maxY }, { x: minX, y: maxY }]; // Bottom (touches Anchor)
-                    rCoords = [{ x: minX, y: minY }, { x: maxX, y: minY }, { x: maxX, y: cutY }, { x: minX, y: cutY }]; // Top
+                    bCoords = [{ x: minX, y: cutY }, { x: maxX, y: cutY }, { x: maxX, y: maxY }, { x: minX, y: maxY }];
+                    rCoords = [{ x: minX, y: minY }, { x: maxX, y: minY }, { x: maxX, y: cutY }, { x: minX, y: cutY }];
                 } else {
-                    // Moving South (Default): Anchor is North. Booked should be Top.
                     let cutY = minY + ((maxY - minY) * takeRatio);
-                    bCoords = [{ x: minX, y: minY }, { x: maxX, y: minY }, { x: maxX, y: cutY }, { x: minX, y: cutY }]; // Top (touches Anchor)
-                    rCoords = [{ x: minX, y: cutY }, { x: maxX, y: cutY }, { x: maxX, y: maxY }, { x: minX, y: maxY }]; // Bottom
+                    bCoords = [{ x: minX, y: minY }, { x: maxX, y: minY }, { x: maxX, y: cutY }, { x: minX, y: cutY }];
+                    rCoords = [{ x: minX, y: cutY }, { x: maxX, y: cutY }, { x: maxX, y: maxY }, { x: minX, y: maxY }];
                 }
             } else { 
                 if (pushDirection === 'west') {
-                    // Moving West: Anchor is East. Booked should be Right.
                     let cutX = maxX - ((maxX - minX) * takeRatio);
-                    bCoords = [{ x: cutX, y: minY }, { x: maxX, y: minY }, { x: maxX, y: maxY }, { x: cutX, y: maxY }]; // Right (touches Anchor)
-                    rCoords = [{ x: minX, y: minY }, { x: cutX, y: minY }, { x: cutX, y: maxY }, { x: minX, y: maxY }]; // Left
+                    bCoords = [{ x: cutX, y: minY }, { x: maxX, y: minY }, { x: maxX, y: maxY }, { x: cutX, y: maxY }];
+                    rCoords = [{ x: minX, y: minY }, { x: cutX, y: minY }, { x: cutX, y: maxY }, { x: minX, y: maxY }];
                 } else {
-                    // Moving East (Default): Anchor is West. Booked should be Left.
                     let cutX = minX + ((maxX - minX) * takeRatio);
-                    bCoords = [{ x: minX, y: minY }, { x: cutX, y: minY }, { x: cutX, y: maxY }, { x: minX, y: maxY }]; // Left (touches Anchor)
-                    rCoords = [{ x: cutX, y: minY }, { x: maxX, y: minY }, { x: maxX, y: maxY }, { x: cutX, y: maxY }]; // Right
+                    bCoords = [{ x: minX, y: minY }, { x: cutX, y: minY }, { x: cutX, y: maxY }, { x: minX, y: maxY }];
+                    rCoords = [{ x: cutX, y: minY }, { x: maxX, y: minY }, { x: maxX, y: maxY }, { x: cutX, y: maxY }];
                 }
             }
             return { booked_coords: bCoords, rem_coords: rCoords };
         }
 
         function createInteractivePlot(unit, targetCanvas) {
-            let rawCoords = (unit.is_sliced && unit.virtual_map_coordinates) ? unit.virtual_map_coordinates : unit
-                .map_coordinates;
+            let rawCoords = (unit.is_sliced && unit.virtual_map_coordinates) ? unit.virtual_map_coordinates : unit.map_coordinates;
             if (!rawCoords) return;
             let points = typeof rawCoords === 'string' ? JSON.parse(rawCoords) : rawCoords;
             if (!points || points.length === 0) return;
             let rawBounds = (unit.is_sliced && unit.virtual_boundaries) ? unit.virtual_boundaries : unit.boundaries;
             let bData = typeof rawBounds === 'string' ? JSON.parse(rawBounds) : (rawBounds || {});
 
+            if (unit.entity_type && unit.entity_type.toLowerCase() === 'compass') {
+                let svgString = `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100"><circle cx="50" cy="50" r="45" fill="#ffffff" stroke="#333333" stroke-width="3"/><polygon points="50,10 60,50 50,45 40,50" fill="#e74c3c"/><polygon points="50,90 60,50 50,55 40,50" fill="#95a5a6"/><text x="50" y="28" font-family="Arial" font-size="16" font-weight="bold" fill="#000000" text-anchor="middle">N</text></svg>`;
+                fabric.loadSVGFromString(svgString, function(objects, options) {
+                    let compass = fabric.util.groupSVGElements(objects, options);
+                    let minX = Math.min(...points.map(p => p.x)), minY = Math.min(...points.map(p => p.y));
+                    let maxX = Math.max(...points.map(p => p.x)), maxY = Math.max(...points.map(p => p.y));
+                   let cx = minX + (maxX - minX) / 2, cy = minY + (maxY - minY) / 2;
+                    let scaleFactor = Math.min((maxX - minX) / 100, (maxY - minY) / 100);
+                    let compassAngle = bData.angle ? parseFloat(bData.angle) : 0;
+
+                    compass.set({
+                        left: cx, top: cy, originX: 'center', originY: 'center',
+                        angle: compassAngle,
+                        scaleX: scaleFactor, scaleY: scaleFactor,
+                        selectable: false, evented: false
+                    });
+                    targetCanvas.add(compass);
+                    compass.bringToFront();
+                    targetCanvas.renderAll();
+                });
+                return;
+            }
+
             let isBooked = (unit.availability_status === 'booked');
             let isHold = (unit.availability_status === 'hold');
             let isLocked = (unit.availability_status === 'locked');
             let entityType = unit.entity_type.toLowerCase();
-            let isBookableEntity = (entityType.includes('plot') || entityType.includes('commercial') || entityType.includes(
-                'villa') || entityType.includes('simplex') || entityType.includes('duplex'));
+            let isBookableEntity = (entityType.includes('plot') || entityType.includes('commercial') || entityType.includes('villa') || entityType.includes('simplex') || entityType.includes('duplex'));
             let bgColor = bData.color || 'transparent';
             let txtColor = bData.text_color || '#000000';
             let fillCol = bgColor !== 'transparent' ? hexToRgba(bgColor, 1) : bgColor;
@@ -2776,12 +2515,7 @@
                 isMyHold = true;
                 if (!finalSelectedPlots.find(p => p.id === unit.id)) {
                     finalSelectedPlots.push({
-                        id: unit.id,
-                        unit_number: unit.unit_number,
-                        area_taken: unit.virtual_area || unit.area?.area_name,
-                        is_sliced: unit.is_sliced,
-                        db_record: unit,
-                        added_at: Date.now()
+                        id: unit.id, unit_number: unit.unit_number, area_taken: unit.virtual_area || unit.area?.area_name, is_sliced: unit.is_sliced, db_record: unit, added_at: Date.now()
                     });
                 }
             } else if (finalSelectedPlots.find(p => p.id === unit.id)) {
@@ -2791,55 +2525,29 @@
             if (isBookableEntity) {
                 if (fillCol === 'transparent') fillCol = 'rgba(255,255,255,0.7)';
                 if (isMyHold) {
-                    fillCol = 'rgba(0,123,255,0.6)';
-                    strokeCol = '#0056b3';
-                    isBooked = false;
-                    isHold = false;
-                    isLocked = false;
+                    fillCol = 'rgba(0,123,255,0.6)'; strokeCol = '#0056b3'; isBooked = false; isHold = false; isLocked = false;
                 } else if (isBooked) {
-                    fillCol = 'rgba(220,53,69,1)';
-                    strokeCol = '#bd2130';
+                    fillCol = 'rgba(128, 0, 0, 1)'; strokeCol = '#4d0000'; txtColor = '#ffffff';
                 } else if (isHold) {
-                    fillCol = 'rgba(255,193,7,1)';
-                    strokeCol = '#d39e00';
+                    fillCol = 'rgba(255,193,7,1)'; strokeCol = '#d39e00';
                 } else if (isLocked) {
-                    fillCol = 'rgba(255,193,7,0.85)';
-                    strokeCol = '#d39e00';
+                    fillCol = 'rgba(255,193,7,0.85)'; strokeCol = '#d39e00';
                 }
             } else {
-                strokeCol = 'transparent';
-                sWidth = 0;
+                strokeCol = 'transparent'; sWidth = 0;
             }
 
-            let minX = Math.min(...points.map(p => p.x)),
-                minY = Math.min(...points.map(p => p.y));
-            let maxX = Math.max(...points.map(p => p.x)),
-                maxY = Math.max(...points.map(p => p.y));
-            let cx = minX + (maxX - minX) / 2,
-                cy = minY + (maxY - minY) / 2;
-            let polyW = maxX - minX,
-                polyH = maxY - minY;
+            let minX = Math.min(...points.map(p => p.x)), minY = Math.min(...points.map(p => p.y));
+            let maxX = Math.max(...points.map(p => p.x)), maxY = Math.max(...points.map(p => p.y));
+            let cx = minX + (maxX - minX) / 2, cy = minY + (maxY - minY) / 2;
+            let polyW = maxX - minX, polyH = maxY - minY;
             let unitNumStr = unit.unit_number.toString();
             let dispNameStr = dispName.toString();
             let textToDraw = (unitNumStr === dispNameStr) ? dispNameStr : "";
-            if (unitNumStr !== dispNameStr) {
-                strokeCol = fillCol;
-                sWidth = 2.5;
-            }
+            if (unitNumStr !== dispNameStr) { strokeCol = fillCol; sWidth = 2.5; }
 
-            let relativePoints = points.map(p => ({
-                x: p.x - cx,
-                y: p.y - cy
-            }));
-            let poly = new fabric.Polygon(relativePoints, {
-                fill: fillCol,
-                stroke: strokeCol,
-                strokeWidth: sWidth,
-                originX: 'center',
-                originY: 'center',
-                left: 0,
-                top: 0
-            });
+            let relativePoints = points.map(p => ({ x: p.x - cx, y: p.y - cy }));
+            let poly = new fabric.Polygon(relativePoints, { fill: fillCol, stroke: strokeCol, strokeWidth: sWidth, originX: 'center', originY: 'center', left: 0, top: 0 });
 
             let textAngle = bData.text_angle ? parseFloat(bData.text_angle) : 0;
             let dbTextSize = bData.text_size ? parseFloat(bData.text_size) : 50;
@@ -2850,32 +2558,16 @@
             let textSize = Math.min(dbTextSize, maxAllowedHeight, maxAllowedWidth);
             if (textSize < 8) textSize = 8;
 
-            let text = new fabric.Text(textToDraw, {
-                left: 0,
-                top: 0,
-                fontSize: textSize,
-                fill: txtColor,
-                originX: 'center',
-                originY: 'center',
-                fontWeight: 'bold',
-                angle: textAngle
-            });
+            let text = new fabric.Text(textToDraw, { left: 0, top: 0, fontSize: textSize, fill: txtColor, originX: 'center', originY: 'center', fontWeight: 'bold', angle: textAngle });
 
             let group = new fabric.Group([poly, text], {
-                left: cx,
-                top: cy,
-                originX: 'center',
-                originY: 'center',
-                selectable: false,
-                evented: true,
-                hoverCursor: (isBooked || (isHold && !isMyHold) || isLocked || !isBookableEntity) ? 'not-allowed' :
-                    'pointer',
-                db_data: unit
+                left: cx, top: cy, originX: 'center', originY: 'center', selectable: false, evented: true,
+                hoverCursor: (isBooked || (isHold && !isMyHold) || isLocked || !isBookableEntity) ? 'not-allowed' : 'pointer', db_data: unit
             });
 
-            group.on('mousedown', function() {
+          group.on('mousedown', function() {
                 let data = this.db_data;
-                let isBookableEntity = (data.property_area_id != null);
+              let isBookableEntity = (data.virtual_area != null || data.property_area_id != null);
                 if (!isBookableEntity) return;
 
                 if (isMyHold) {
@@ -2917,36 +2609,30 @@
                     return;
                 }
 
-                if (data.availability_status !== 'available' && !isMyHold) return Swal.fire('Oops',
-                    'This entity is not available!', 'warning');
+                let statusLower = (data.availability_status || '').toString().toLowerCase().trim();
+                if (statusLower !== 'available' && !isMyHold) {
+                    return Swal.fire('Not Available!', `Plot ${data.unit_number} is already ${statusLower.toUpperCase()}.`, 'warning');
+                }
 
                 let selectedTypeText = $('#property_type_id option:selected').text().toLowerCase();
+                let selectedCatText = $('#property_category_id option:selected').text().toLowerCase();
                 let isSelectingMixed = selectedTypeText.includes('mixed');
-                let isEntityVilla = data.entity_type.toLowerCase().includes('villa') || data.entity_type
-                    .toLowerCase().includes('simplex') || data.entity_type.toLowerCase().includes('duplex');
-                let isEntityPlot = data.entity_type.toLowerCase().includes('plot') || data.entity_type.toLowerCase()
-                    .includes('commercial');
-                let clickedCatId = (data.area && data.area.property_category_id) ? data.area.property_category_id
-                    .toString() : null;
+                let isSelectingCommercial = selectedTypeText.includes('commercial') || selectedCatText.includes('commercial');
+                let isSelectingVilla = selectedTypeText.includes('villa') || selectedTypeText.includes('house') || selectedTypeText.includes('duplex') || selectedTypeText.includes('simplex');
+
+                let eTypeLower = (data.entity_type || '').toLowerCase();
+                let eCatLower = (data.category && data.category.category_name) ? data.category.category_name.toLowerCase() : '';
+                let isEntityCommercial = eTypeLower.includes('commercial') || eCatLower.includes('commercial');
+                let isEntityVilla = eTypeLower.includes('villa') || eTypeLower.includes('simplex') || eTypeLower.includes('duplex') || eTypeLower.includes('house');
+                let isEntityPlot = eTypeLower.includes('plot') || isEntityCommercial;
 
                 if (isSelectingMixed) {
-                    let reqPlotCatId = $('#property_category_id').val();
-                    let reqVillaCatId = $('#villa_category_id').val();
-                    if (isEntityPlot && clickedCatId !== reqPlotCatId) return Swal.fire('Category Mismatch!',
-                        'You clicked a Plot that does not belong to your selected Plot Category.', 'error');
-                    if (isEntityVilla && clickedCatId !== reqVillaCatId) return Swal.fire('Category Mismatch!',
-                        'You clicked a Villa that does not belong to your selected Villa Category.', 'error'
-                        );
+                    if (!isEntityPlot && !isEntityVilla) return Swal.fire('Error', 'Invalid entity clicked.', 'error');
                 } else {
-                    let isSelectingVilla = selectedTypeText.includes('villa') || selectedTypeText.includes(
-                        'house') || selectedTypeText.includes('duplex') || selectedTypeText.includes('simplex');
-                    if (isSelectingVilla && !isEntityVilla) return Swal.fire('Hold On!',
-                        'Selected Villa booking, but clicked a Plot.', 'error');
-                    if (!isSelectingVilla && isEntityVilla) return Swal.fire('Hold On!',
-                        'Selected Plot booking, but clicked a Villa.', 'error');
-                    let reqCatId = $('#property_category_id').val();
-                    if (clickedCatId && clickedCatId !== reqCatId) return Swal.fire('Category Mismatch!',
-                        'This entity does not match the selected Category.', 'error');
+                    if (isSelectingVilla && !isEntityVilla) return Swal.fire('Hold On!', 'Aapne form mein Villa/House chuna hai, par map par Plot select kar rahe hain.', 'error');
+                    if (!isSelectingVilla && isEntityVilla) return Swal.fire('Hold On!', 'Aapne form mein Plot chuna hai, par map par bani banayi Villa select kar rahe hain.', 'error');
+                    if (isSelectingCommercial && !isEntityCommercial) return Swal.fire('Hold On!', 'Aapne Commercial select kiya hai, Residential plot select nahi kar sakte!', 'error');
+                    if (!isSelectingCommercial && isEntityCommercial) return Swal.fire('Hold On!', 'Aapne Residential select kiya hai, Commercial plot select nahi kar sakte!', 'error');
                 }
 
                 let mBData = (data.is_sliced && data.virtual_boundaries) ? (typeof data.virtual_boundaries ===
@@ -3001,113 +2687,110 @@
                 }).then((result) => {
                     if (result.isConfirmed) {
                         let takeArea = parseFloat(result.value);
-                        Swal.fire({
-                            title: 'Locking Plot...',
-                            allowOutsideClick: false,
-                            didOpen: () => {
-                                Swal.showLoading();
-                            }
-                        });
-                        $.post('/api/v1/bookings/toggle-hold', {
-                            unit_id: data.id,
-                            action: 'hold',
-                            _token: $('meta[name="csrf-token"]').attr('content')
-                        }).done(function(res) {
-                            if (!res.success) return Swal.fire('Too Late!', res.message ||
-                                'Someone else just selected this plot. Please refresh the map.',
-                                'error');
+                        Swal.fire({ title: 'Locking Plot...', allowOutsideClick: false, didOpen: () => { Swal.showLoading(); } });
+                        $.post('/api/v1/bookings/toggle-hold', { unit_id: data.id, action: 'hold', _token: $('meta[name="csrf-token"]').attr('content') }).done(function(res) {
+                            if (!res.success) return Swal.fire('Too Late!', res.message || 'Someone else just selected this plot. Please refresh the map.', 'error');
 
                             let addTime = Date.now();
                             if (plotArea === takeArea) {
                                 currentSelectedArea += plotArea;
                                 finalSelectedPlots.push({
-                                    id: data.id,
-                                    unit_number: data.unit_number,
-                                    area_taken: plotArea,
-                                    is_sliced: false,
-                                    db_record: data,
-                                    added_at: addTime
+                                    id: data.id, unit_number: data.unit_number, area_taken: plotArea, is_sliced: false, db_record: data, added_at: addTime
                                 });
                                 targetCanvas.remove(group);
                                 let tempFull = JSON.parse(JSON.stringify(data));
                                 tempFull.availability_status = 'hold';
-                                let anchorName = (finalSelectedPlots.length > 0) ?
-                                    finalSelectedPlots[0].unit_number : tempFull.unit_number;
+                                let anchorName = (finalSelectedPlots.length > 0) ? finalSelectedPlots[0].unit_number : tempFull.unit_number;
                                 tempFull.display_unit_number = anchorName;
                                 createInteractivePlot(tempFull, targetCanvas);
-                                if (currentSelectedArea >= targetArea) Swal.fire({
-                                    toast: true,
-                                    position: 'top-end',
-                                    icon: 'success',
-                                    title: 'Target Area Reached!'
-                                });
+                                if (currentSelectedArea >= targetArea) Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: 'Target Area Reached!' });
                                 else Swal.close();
                             } else {
                                 let remainingArea = plotArea - takeArea;
                                 let takeRatio = takeArea / plotArea;
-                                let anchorPlot = (finalSelectedPlots.length > 0) ? (
-                                        finalSelectedPlots[0].db_record || finalSelectedPlots[0]) :
-                                    data;
-                                let bAnchor = (anchorPlot.is_sliced && anchorPlot
-                                        .virtual_boundaries) ? (typeof anchorPlot
-                                        .virtual_boundaries === 'string' ? JSON.parse(anchorPlot
-                                            .virtual_boundaries) : anchorPlot.virtual_boundaries) :
-                                    (typeof anchorPlot.boundaries === 'string' ? JSON.parse(
-                                        anchorPlot.boundaries) : (anchorPlot.boundaries || {}));
+                                let anchorPlot = (finalSelectedPlots.length > 0) ? (finalSelectedPlots[0].db_record || finalSelectedPlots[0]) : data;
+                                let bAnchor = (anchorPlot.is_sliced && anchorPlot.virtual_boundaries) ? (typeof anchorPlot.virtual_boundaries === 'string' ? JSON.parse(anchorPlot.virtual_boundaries) : anchorPlot.virtual_boundaries) : (typeof anchorPlot.boundaries === 'string' ? JSON.parse(anchorPlot.boundaries) : (anchorPlot.boundaries || {}));
                                 let bCurrent = mBData;
                                 let anchorNameStr = anchorPlot.unit_number.toString();
                                 let slicedNameStr = data.unit_number.toString();
-                                let commonRoad = null;
-                                ['east', 'west', 'north', 'south'].forEach(d => {
-                                    if (bCurrent[d] && bCurrent[d].toString().toLowerCase()
-                                        .includes('road')) commonRoad = d;
-                                });
-                                let pushDirection = '';
-                                if (bAnchor.south === slicedNameStr) pushDirection = 'south';
-                                else if (bAnchor.north === slicedNameStr) pushDirection = 'north';
-                                else if (bAnchor.east === slicedNameStr) pushDirection = 'east';
-                                else if (bAnchor.west === slicedNameStr) pushDirection = 'west';
-                                else pushDirection = (commonRoad === 'east' || commonRoad ===
-                                    'west') ? 'south' : 'east';
+                               let baseCoords = (data.is_sliced && data.virtual_map_coordinates) ? data.virtual_map_coordinates : data.map_coordinates;
+                                let currPts = typeof baseCoords === 'string' ? JSON.parse(baseCoords) : baseCoords;
+                                let currCx = (Math.min(...currPts.map(p => p.x)) + Math.max(...currPts.map(p => p.x))) / 2;
+                                let currCy = (Math.min(...currPts.map(p => p.y)) + Math.max(...currPts.map(p => p.y))) / 2;
+
+                                let splitAxis = 'X';
+                                let pushDirection = 'east';
+
+                                if (finalSelectedPlots.length > 0 && anchorPlot.id !== data.id) {
+                                    let anchorRaw = (anchorPlot.is_sliced && anchorPlot.virtual_map_coordinates) ? anchorPlot.virtual_map_coordinates : anchorPlot.map_coordinates;
+                                    let anchorPts = typeof anchorRaw === 'string' ? JSON.parse(anchorRaw) : anchorRaw;
+                                    let anchorCx = (Math.min(...anchorPts.map(p => p.x)) + Math.max(...anchorPts.map(p => p.x))) / 2;
+                                    let anchorCy = (Math.min(...anchorPts.map(p => p.y)) + Math.max(...anchorPts.map(p => p.y))) / 2;
+
+                                    let dx = currCx - anchorCx;
+                                    let dy = currCy - anchorCy;
+
+                                    if (Math.abs(dx) >= Math.abs(dy)) {
+                                        splitAxis = 'X';
+                                        pushDirection = (dx >= 0) ? 'east' : 'west';
+                                    } else {
+                                        splitAxis = 'Y';
+                                        pushDirection = (dy >= 0) ? 'south' : 'north';
+                                    }
+                                } else {
+                                    let pMinX = Math.min(...currPts.map(p => p.x)), pMaxX = Math.max(...currPts.map(p => p.x));
+                                    let pMinY = Math.min(...currPts.map(p => p.y)), pMaxY = Math.max(...currPts.map(p => p.y));
+                                    let roadOnTopBottom = false, roadOnLeftRight = false;
+                                    let tol = 30;
+
+                                    (window.currentMapUnits || []).forEach(u => {
+                                        if ((u.entity_type || '').toLowerCase().includes('road') && u.map_coordinates) {
+                                            let rPts = typeof u.map_coordinates === 'string' ? JSON.parse(u.map_coordinates) : u.map_coordinates;
+                                            if (!Array.isArray(rPts) || rPts.length === 0) return;
+                                            let rMinX = Math.min(...rPts.map(p => p.x)), rMaxX = Math.max(...rPts.map(p => p.x));
+                                            let rMinY = Math.min(...rPts.map(p => p.y)), rMaxY = Math.max(...rPts.map(p => p.y));
+
+                                            let overlapX = Math.min(pMaxX, rMaxX) - Math.max(pMinX, rMinX);
+                                            let overlapY = Math.min(pMaxY, rMaxY) - Math.max(pMinY, rMinY);
+
+                                            if (overlapX > 5 && (Math.abs(rMaxY - pMinY) <= tol || Math.abs(rMinY - pMaxY) <= tol)) {
+                                                roadOnTopBottom = true;
+                                            }
+                                            if (overlapY > 5 && (Math.abs(rMaxX - pMinX) <= tol || Math.abs(rMinX - pMaxX) <= tol)) {
+                                                roadOnLeftRight = true;
+                                            }
+                                        }
+                                    });
+
+                                    if (roadOnTopBottom && !roadOnLeftRight) {
+                                        splitAxis = 'X';
+                                        pushDirection = 'east';
+                                    } else if (roadOnLeftRight && !roadOnTopBottom) {
+                                        splitAxis = 'Y';
+                                        pushDirection = 'south';
+                                    } else {
+                                        let pW = pMaxX - pMinX, pH = pMaxY - pMinY;
+                                        splitAxis = (pH >= pW) ? 'X' : 'Y';
+                                        pushDirection = (splitAxis === 'X') ? 'east' : 'south';
+                                    }
+                                }
 
                                 let remName = data.unit_number.toString();
                                 let lastChar = remName.slice(-1);
                                 remName = (!isNaN(lastChar)) ? remName + 'A' : remName + '1';
                                 let bBooked = JSON.parse(JSON.stringify(bCurrent));
                                 let bRem = JSON.parse(JSON.stringify(bCurrent));
-                                if (pushDirection === 'south') {
-                                    bBooked.south = remName;
-                                    bRem.north = anchorNameStr;
-                                } else if (pushDirection === 'north') {
-                                    bBooked.north = remName;
-                                    bRem.south = anchorNameStr;
-                                } else if (pushDirection === 'east') {
-                                    bBooked.east = remName;
-                                    bRem.west = anchorNameStr;
-                                } else if (pushDirection === 'west') {
-                                    bBooked.west = remName;
-                                    bRem.east = anchorNameStr;
-                                }
-                               let splitAxis = (commonRoad === 'east' || commonRoad === 'west') ? 'Y' : 'X';
-                                let baseCoords = (data.is_sliced && data.virtual_map_coordinates) ? data.virtual_map_coordinates : data.map_coordinates;
-                                
-                                // 🔥 YAHAN PARAMETER PASS HUA 🔥
+
+                                if (pushDirection === 'south') { bBooked.south = remName; bRem.north = anchorNameStr; }
+                                else if (pushDirection === 'north') { bBooked.north = remName; bRem.south = anchorNameStr; }
+                                else if (pushDirection === 'east') { bBooked.east = remName; bRem.west = anchorNameStr; }
+                                else if (pushDirection === 'west') { bBooked.west = remName; bRem.east = anchorNameStr; }
+
                                 let splitCoords = calculateSplitCoordinates(baseCoords, bCurrent, takeRatio, splitAxis, pushDirection);
                                 
                                 currentSelectedArea += takeArea;
                                 finalSelectedPlots.push({
-                                    id: data.id,
-                                    unit_number: data.unit_number,
-                                    area_taken: takeArea,
-                                    is_sliced: true,
-                                    original_area: plotArea,
-                                    remaining_area: remainingArea,
-                                    booked_coords: splitCoords.booked_coords,
-                                    rem_coords: splitCoords.rem_coords,
-                                    booked_boundaries: bBooked,
-                                    rem_boundaries: bRem,
-                                    db_record: data,
-                                    added_at: addTime
+                                    id: data.id, unit_number: data.unit_number, area_taken: takeArea, is_sliced: true, original_area: plotArea, remaining_area: remainingArea, booked_coords: splitCoords.booked_coords, rem_coords: splitCoords.rem_coords, booked_boundaries: bBooked, rem_boundaries: bRem, db_record: data, added_at: addTime
                                 });
                                 targetCanvas.remove(group);
                                 let tempBooked = JSON.parse(JSON.stringify(data));
@@ -3123,20 +2806,9 @@
                                 tempRem.boundaries = bRem;
                                 tempRem.display_unit_number = tempRem.unit_number;
                                 tempRem.map_coordinates = splitCoords.rem_coords;
-                                tempRem.area = {
-                                    area_name: remainingArea,
-                                    measurement_unit: 'Sq Ft'
-                                };
+                                tempRem.area = { area_name: remainingArea, measurement_unit: 'Sq Ft' };
                                 createInteractivePlot(tempRem, targetCanvas);
-                                Swal.fire({
-                                    toast: true,
-                                    position: 'top-end',
-                                    icon: 'success',
-                                    title: 'Added to Cart! 🛒',
-                                    html: `Took <b>${takeArea} SqFt</b> from ${data.unit_number}.`,
-                                    showConfirmButton: false,
-                                    timer: 3000
-                                });
+                                Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: 'Added to Cart! 🛒', html: `Took <b>${takeArea} SqFt</b> from ${data.unit_number}.`, showConfirmButton: false, timer: 3000 });
                             }
                             updateMapUI();
                             targetCanvas.renderAll();
@@ -3172,17 +2844,14 @@
         function fetchLivePrice(showLoader = true) {
             if (!finalSelectedPlots || finalSelectedPlots.length === 0) return;
             if (showLoader) {
-                Swal.fire({
-                    title: 'Calculating Price...',
-                    allowOutsideClick: false,
-                    didOpen: () => {
-                        Swal.showLoading();
-                    }
-                });
+                Swal.fire({ title: 'Calculating Price...', allowOutsideClick: false, didOpen: () => { Swal.showLoading(); } });
             }
 
-            $.post('/api/v1/bookings/calculate-live-price', {
+           $.post('/api/v1/bookings/calculate-live-price', {
                 plots: JSON.stringify(finalSelectedPlots),
+                property_type_id: $('#property_type_id').val(), // 👈 NAYA ADD KIYA
+                property_category_id: $('#property_category_id').val(), // 👈 NAYA ADD KIYA
+                villa_category_id: $('#villa_category_id').val(), // 👈 NAYA ADD KIYA
                 property_sub_type_id: $('#property_sub_type_id').val(),
                 emi_plan_id: $('#emi_plan_id').val(),
                 _token: $('meta[name="csrf-token"]').attr('content')
@@ -3194,31 +2863,19 @@
 
                     let breakdownHtml = '<ul class="mb-0 ps-3">';
                     res.details.forEach(d => {
-                        let emiText = d.emi_discount_per_sqft > 0 ?
-                            `<span class="text-danger fw-bold">(EMI Discount: ₹${d.emi_discount_per_sqft}/SqFt)</span>` :
-                            '';
-                        breakdownHtml +=
-                            `<li class="mb-1"><b>${d.unit}:</b> Orig. Rate: ₹${d.original_rate}/SqFt ${emiText}. <br> <span class="ms-3 text-muted">Plot Value: ₹${d.plot_cost.toFixed(2)} + Additional Charges: ₹${d.charges_amount.toFixed(2)} = <b>Total Original: ₹${d.total_original_value.toFixed(2)}</b></span></li>`;
+                        let emiText = d.emi_discount_per_sqft > 0 ? `<span class="text-danger fw-bold">(EMI Discount: ₹${d.emi_discount_per_sqft}/SqFt)</span>` : '';
+                        breakdownHtml += `<li class="mb-1"><b>${d.unit}:</b> Orig. Rate: ₹${d.original_rate}/SqFt ${emiText}. <br> <span class="ms-3 text-muted">Plot Value: ₹${d.plot_cost.toFixed(2)} + Additional Charges: ₹${d.charges_amount.toFixed(2)} = <b>Total Original: ₹${d.total_original_value.toFixed(2)}</b></span></li>`;
                     });
                     breakdownHtml += '</ul>';
                     let emiTextVal = $('#emi_plan_id option:selected').text();
-                    if (emiTextVal && emiTextVal !== 'Select EMI Plan (Optional)' && emiTextVal !==
-                        'Select Option') {
-                        breakdownHtml +=
-                            `<div class="mt-2 text-success fw-bold"><i class="fas fa-check"></i> Applied EMI Plan: ${emiTextVal} <br> Total EMI Savings: ₹${res.total_emi_discount.toFixed(2)}</div>`;
+                    if (emiTextVal && emiTextVal !== 'Select EMI Plan (Optional)' && emiTextVal !== 'Select Option') {
+                        breakdownHtml += `<div class="mt-2 text-success fw-bold"><i class="fas fa-check"></i> Applied EMI Plan: ${emiTextVal} <br> Total EMI Savings: ₹${res.total_emi_discount.toFixed(2)}</div>`;
                     }
                     $('#priceBreakdownContent').html(breakdownHtml);
                     $('#priceBreakdownBox').slideDown();
                     calculateFinalMath();
                     if (showLoader) {
-                        Swal.fire({
-                            toast: true,
-                            position: 'top-end',
-                            icon: 'success',
-                            title: 'Live Price Updated!',
-                            showConfirmButton: false,
-                            timer: 3000
-                        });
+                        Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: 'Live Price Updated!', showConfirmButton: false, timer: 3000 });
                     }
                 } else {
                     if (showLoader) Swal.fire('Pricing Error', res.message, 'error');
@@ -3234,37 +2891,26 @@
                 let zoom = canvas.getZoom() * (0.999 ** delta);
                 if (zoom > 20) zoom = 20;
                 if (zoom < 0.1) zoom = 0.1;
-                canvas.zoomToPoint({
-                    x: opt.e.offsetX,
-                    y: opt.e.offsetY
-                }, zoom);
+                canvas.zoomToPoint({ x: opt.e.offsetX, y: opt.e.offsetY }, zoom);
                 opt.e.preventDefault();
                 opt.e.stopPropagation();
             });
             canvas.on('mouse:down', function(opt) {
                 let evt = opt.e;
                 if (evt.altKey === true) {
-                    this.isDragging = true;
-                    this.selection = false;
-                    this.lastPosX = evt.clientX;
-                    this.lastPosY = evt.clientY;
+                    this.isDragging = true; this.selection = false; this.lastPosX = evt.clientX; this.lastPosY = evt.clientY;
                 }
             });
             canvas.on('mouse:move', function(opt) {
                 if (this.isDragging) {
-                    let e = opt.e;
-                    let vpt = this.viewportTransform;
-                    vpt[4] += e.clientX - this.lastPosX;
-                    vpt[5] += e.clientY - this.lastPosY;
-                    this.requestRenderAll();
-                    this.lastPosX = e.clientX;
-                    this.lastPosY = e.clientY;
+                    let e = opt.e; let vpt = this.viewportTransform;
+                    vpt[4] += e.clientX - this.lastPosX; vpt[5] += e.clientY - this.lastPosY;
+                    this.requestRenderAll(); this.lastPosX = e.clientX; this.lastPosY = e.clientY;
                 }
             });
             canvas.on('mouse:up', function(opt) {
                 this.setViewportTransform(this.viewportTransform);
-                this.isDragging = false;
-                this.selection = false;
+                this.isDragging = false; this.selection = false;
             });
         }
     </script>

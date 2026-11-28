@@ -7,18 +7,20 @@ use Spatie\Permission\Traits\HasRoles;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens; // 1. Ye add karo
 use Illuminate\Foundation\Auth\User as Authenticatable; // 2. Ye class add karo
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 // 3. 'Model' ki jagah 'Authenticatable' ko extend karo
 class Member extends Authenticatable
 {
     // 4. HasApiTokens trait use karo
-    use HasApiTokens, HasFactory, HasRoles, Notifiable;
+   use HasApiTokens, HasFactory, HasRoles, Notifiable, SoftDeletes;
     protected $guard_name = 'web';
 
     protected $guarded = [];
 
     protected $casts = [
         'transferred_to' => 'array',
+        'nominee_address_json' => 'array',
     ];
 
     public function serviceRecords()

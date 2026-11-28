@@ -23,7 +23,7 @@
         .mobile-item {
             background: #fff;
             border-radius: 12px;
-            border: 1px solid var(--border-color);
+            border: 1px solid var(--border-color); 
             padding: 15px;
             margin-bottom: 15px;
             box-shadow: 0 4px 6px var(--shadow-color);
@@ -283,179 +283,113 @@
 
                             <div class="tab-pane fade show active" id="tab-personal">
 
-                                <!-- ALREADY REGISTERED TOGGLE -->
-                                <div class="form-check form-switch mb-3 p-3 bg-light border rounded">
-                                    <input class="form-check-input" type="checkbox" id="alreadyRegisteredToggle"
-                                        style="margin-left: 0; width: 2.5em; height: 1.25em; cursor: pointer;">
-                                    <label class="form-check-label ms-3 fw-bold text-primary"
-                                        for="alreadyRegisteredToggle" style="cursor: pointer; margin-top: 2px;">
-                                        Already Registered? (Auto-fill Data)
-                                    </label>
-                                </div>
+    <!-- 🔥 NAYA: AADHAR QUICK VERIFY SECTION 🔥 -->
+    <div class="row mb-4 p-3 bg-white border border-primary rounded shadow-sm align-items-end" id="aadharCheckSection">
+        <div class="col-md-5">
+            <label class="form-label text-primary fw-bold"><i class="fas fa-id-card me-1"></i> Quick Autofill (Search Existing Landowner)</label>
+            <input type="text" id="check_aadhar_no" class="form-control fw-bold" maxlength="12" placeholder="Enter 12 Digit Aadhar Number">
+        </div>
+        <div class="col-md-3">
+            <button type="button" class="btn btn-primary w-100 fw-bold shadow-sm" id="btnCheckAadhar">
+                <i class="fas fa-search me-1"></i> Find & Autofill
+            </button>
+        </div>
+        <div class="col-md-4" id="aadharCheckMsg"></div>
+    </div>
 
-                                <!-- AUTO-FILL SEARCH SECTION (Hidden by default) -->
-                                <div id="alreadyRegisteredSection"
-                                    class="row g-3 mb-4 p-3 bg-white border border-primary rounded shadow-sm"
-                                    style="display: none;">
-                                    <h6 class="text-primary fw-bold mb-1"><i class="fas fa-search me-1"></i> Search
-                                        Existing Record</h6>
+    <!-- 🔥 NAYA: STANDARD DROPDOWNS 🔥 -->
+    <div class="row g-3 mb-4 pb-3 border-bottom" id="standardFormFields">
+        <div class="col-md-3">
+            <label class="form-label text-secondary small">Select Company <span class="text-danger">*</span></label>
+            <select name="company_id" id="f_company" class="form-select" required>
+                <option value="">-- Select Company --</option>
+            </select>
+        </div>
+        <div class="col-md-3">
+            <label class="form-label text-secondary small">Select Branch <span class="text-danger">*</span></label>
+            <select name="branch_id" id="f_branch" class="form-select" disabled>
+                <option value="">-- Select Branch --</option>
+            </select>
+        </div>
+        <div class="col-md-3">
+            <label class="form-label text-secondary small">Select Phase <span class="text-danger">*</span></label>
+            <select name="phase_id" id="f_phase" class="form-select" disabled required>
+                <option value="">-- Select Phase --</option>
+            </select>
+        </div>
+        <div class="col-md-3">
+            <label class="form-label text-secondary small">Select Agent (Optional)</label>
+            <select name="agent_id" id="f_agent" class="form-select" disabled>
+                <option value="">-- Select Agent --</option>
+            </select>
+        </div>
+    </div>
 
-                                    <div class="col-md-3 position-relative">
-                                        <label class="form-label text-secondary small">Search Company</label>
-                                        <input type="text" class="form-control" id="search_reg_company"
-                                            placeholder="Type 3 letters...">
-                                        <input type="hidden" id="search_reg_company_id">
-                                        <ul class="list-group position-absolute w-100 shadow-sm" id="s_reg_company_list"
-                                            style="z-index: 1000; display: none;"></ul>
-                                    </div>
+    <div class="row g-3">
+        <div class="col-md-4"><label class="form-label text-secondary small">Land Owner Name <span class="text-danger">*</span></label><input type="text" name="land_owner_name" class="form-control" id="f_name" required></div>
+        <div class="col-md-4"><label class="form-label text-secondary small">S/o, D/o, W/o</label><input type="text" name="relation_name" class="form-control" id="f_rel"></div>
+        <div class="col-md-4"><label class="form-label text-secondary small">Date of Birth</label><input type="date" name="lo_dob" class="form-control" id="f_dob"></div>
+        <div class="col-md-4"><label class="form-label text-secondary small">Aadhar Number</label><input type="text" name="lo_aadhar" class="form-control" id="f_aadhar" maxlength="12"></div>
+        <div class="col-md-4"><label class="form-label text-secondary small">PAN Number</label><input type="text" name="lo_pan" class="form-control text-uppercase" id="f_pan" maxlength="10"></div>
+        <div class="col-md-4"><label class="form-label text-secondary small">Mobile No. 1 <span class="text-danger">*</span></label><input type="text" name="mobile1" class="form-control" id="f_mob1" required maxlength="10"></div>
+        <div class="col-md-4"><label class="form-label text-secondary small">Mobile No. 2</label><input type="text" name="mobile2" class="form-control" id="f_mob2" maxlength="10"></div>
+    </div>
 
-                                    <div class="col-md-3 position-relative">
-                                        <label class="form-label text-secondary small">Search Branch</label>
-                                        <input type="text" class="form-control" id="search_reg_branch"
-                                            placeholder="Type 3 letters..." disabled>
-                                        <input type="hidden" id="search_reg_branch_id">
-                                        <ul class="list-group position-absolute w-100 shadow-sm" id="s_reg_branch_list"
-                                            style="z-index: 1000; display: none;"></ul>
-                                    </div>
+    <!-- 🔥 NAYA: COMMUNICATION ADDRESS 🔥 -->
+    <h6 class="text-primary fw-bold border-bottom pb-2 mt-4 mb-3"><i class="fas fa-map-marker-alt me-1"></i> Communication Address</h6>
+    <div class="row g-3 mb-4">
+        <div class="col-md-2"><label class="form-label text-secondary small">Ward No.</label><input type="text" name="comm_ward_no" class="form-control comm-field"></div>
+        <div class="col-md-3"><label class="form-label text-secondary small">Mohalla/Village</label><input type="text" name="comm_mohalla" class="form-control comm-field"></div>
+        <div class="col-md-3"><label class="form-label text-secondary small">Panchayat/Circle</label><input type="text" name="comm_panchayat" class="form-control comm-field"></div>
+        <div class="col-md-2"><label class="form-label text-secondary small">Post Office (P.O)</label><input type="text" name="comm_po" class="form-control comm-field"></div>
+        <div class="col-md-2"><label class="form-label text-secondary small">Police Station</label><input type="text" name="comm_ps" class="form-control comm-field"></div>
+        <div class="col-md-2"><label class="form-label text-secondary small">Block</label><input type="text" name="comm_block" class="form-control comm-field"></div>
+        <div class="col-md-3"><label class="form-label text-secondary small">District</label><input type="text" name="comm_district" class="form-control comm-field"></div>
+        <div class="col-md-2"><label class="form-label text-secondary small">State</label><input type="text" name="comm_state" class="form-control comm-field"></div>
+        <div class="col-md-2"><label class="form-label text-secondary small">Pincode</label><input type="text" name="comm_pincode" class="form-control comm-field" maxlength="6"></div>
+        <div class="col-md-3"><label class="form-label text-secondary small">Landmark</label><input type="text" name="comm_landmark" class="form-control comm-field"></div>
+    </div>
 
-                                    <div class="col-md-3 position-relative">
-                                        <label class="form-label text-secondary small">Search Phase</label>
-                                        <input type="text" class="form-control" id="search_reg_phase"
-                                            placeholder="Type 2 letters..." disabled>
-                                        <input type="hidden" id="search_reg_phase_id">
-                                        <ul class="list-group position-absolute w-100 shadow-sm" id="s_reg_phase_list"
-                                            style="z-index: 1000; display: none;"></ul>
-                                    </div>
+    <!-- 🔥 NAYA: CORRESPONDENCE ADDRESS 🔥 -->
+    <div class="d-flex justify-content-between align-items-end border-bottom pb-2 mt-4 mb-3">
+        <h6 class="text-primary fw-bold mb-0"><i class="fas fa-home me-1"></i> Correspondence Address</h6>
+        <div class="form-check">
+            <input class="form-check-input shadow-sm" type="checkbox" id="sameAsComm" style="cursor: pointer;">
+            <label class="form-check-label fw-bold text-dark" for="sameAsComm" style="cursor: pointer; font-size: 13px;">Same as Communication Address</label>
+        </div>
+    </div>
+    <div class="row g-3 mb-4">
+        <div class="col-md-2"><label class="form-label text-secondary small">Ward No.</label><input type="text" name="corr_ward_no" class="form-control corr-field"></div>
+        <div class="col-md-3"><label class="form-label text-secondary small">Mohalla/Village</label><input type="text" name="corr_mohalla" class="form-control corr-field"></div>
+        <div class="col-md-3"><label class="form-label text-secondary small">Panchayat/Circle</label><input type="text" name="corr_panchayat" class="form-control corr-field"></div>
+        <div class="col-md-2"><label class="form-label text-secondary small">Post Office (P.O)</label><input type="text" name="corr_po" class="form-control corr-field"></div>
+        <div class="col-md-2"><label class="form-label text-secondary small">Police Station</label><input type="text" name="corr_ps" class="form-control corr-field"></div>
+        <div class="col-md-2"><label class="form-label text-secondary small">Block</label><input type="text" name="corr_block" class="form-control corr-field"></div>
+        <div class="col-md-3"><label class="form-label text-secondary small">District</label><input type="text" name="corr_district" class="form-control corr-field"></div>
+        <div class="col-md-2"><label class="form-label text-secondary small">State</label><input type="text" name="corr_state" class="form-control corr-field"></div>
+        <div class="col-md-2"><label class="form-label text-secondary small">Pincode</label><input type="text" name="corr_pincode" class="form-control corr-field" maxlength="6"></div>
+        <div class="col-md-3"><label class="form-label text-secondary small">Landmark</label><input type="text" name="corr_landmark" class="form-control corr-field"></div>
+    </div>
 
-                                    <div class="col-md-3 position-relative">
-                                        <label class="form-label text-secondary small">Search Landowner</label>
-                                        <input type="text" class="form-control" id="search_reg_landowner"
-                                            placeholder="Type name..." disabled>
-                                        <input type="hidden" id="search_reg_landowner_id">
-                                        <ul class="list-group position-absolute w-100 shadow-sm" id="s_reg_landowner_list"
-                                            style="z-index: 1000; display: none;"></ul>
-                                    </div>
-                                </div>
-
-                                <!-- STANDARD FORM FIELDS -->
-                                <div class="row g-3 mb-4 pb-3 border-bottom" id="standardFormFields">
-                                    <div class="col-md-3 position-relative">
-                                        <label class="form-label text-secondary small">Select Company <span
-                                                class="text-danger">*</span></label>
-                                        <input type="text" class="form-control" id="f_company"
-                                            placeholder="Type 3 letters..." required autocomplete="off">
-                                        <input type="hidden" name="company_id" id="company_id_hidden" required>
-                                        <ul class="list-group position-absolute w-100 shadow-sm" id="f_company_list"
-                                            style="z-index: 1000; display: none; max-height: 200px; overflow-y: auto;">
-                                        </ul>
-                                    </div>
-
-                                    <div class="col-md-3 position-relative">
-                                        <label class="form-label text-secondary small">Select Branch <span
-                                                class="text-danger">*</span></label>
-                                        <input type="text" class="form-control" id="f_branch"
-                                            placeholder="Type 3 letters..." required autocomplete="off" disabled>
-                                        <input type="hidden" name="branch_id" id="branch_id_hidden">
-                                        <ul class="list-group position-absolute w-100 shadow-sm" id="f_branch_list"
-                                            style="z-index: 1000; display: none; max-height: 200px; overflow-y: auto;">
-                                        </ul>
-                                    </div>
-
-                                    <div class="col-md-3 position-relative">
-                                        <label class="form-label text-secondary small">Select Phase <span
-                                                class="text-danger">*</span></label>
-                                        <input type="text" class="form-control" id="f_phase"
-                                            placeholder="Type 2 letters..." required autocomplete="off" disabled>
-                                        <input type="hidden" name="phase_id" id="phase_id_hidden" required>
-                                        <ul class="list-group position-absolute w-100 shadow-sm" id="f_phase_list"
-                                            style="z-index: 1000; display: none; max-height: 200px; overflow-y: auto;">
-                                        </ul>
-                                    </div>
-
-                                    <div class="col-md-3 position-relative">
-                                        <label class="form-label text-secondary small">Select Agent (Optional)</label>
-                                        <input type="text" name="agent_id" class="form-control" id="f_agent"
-                                            list="agentList" placeholder="Search Agent ID..." autocomplete="off">
-                                        <datalist id="agentList"></datalist>
-                                    </div>
-                                </div>
-
-                                <div class="row g-3">
-                                    <div class="col-md-4"><label class="form-label text-secondary small">Land Owner Name
-                                            <span class="text-danger">*</span></label><input type="text"
-                                            name="land_owner_name" class="form-control" id="f_name" required></div>
-                                    <div class="col-md-4"><label class="form-label text-secondary small">S/o, D/o,
-                                            W/o</label><input type="text" name="relation_name" class="form-control"
-                                            id="f_rel"></div>
-                                    <div class="col-md-4"><label class="form-label text-secondary small">Date of
-                                            Birth</label><input type="date" name="lo_dob" class="form-control"
-                                            id="f_dob"></div>
-                                    <div class="col-md-4"><label class="form-label text-secondary small">Aadhar
-                                            Number</label><input type="text" name="lo_aadhar" class="form-control"
-                                            id="f_aadhar" maxlength="12"></div>
-                                    <div class="col-md-4"><label class="form-label text-secondary small">PAN
-                                            Number</label><input type="text" name="lo_pan"
-                                            class="form-control text-uppercase" id="f_pan" maxlength="10"></div>
-                                    <div class="col-md-4"><label class="form-label text-secondary small">Mobile No. 1
-                                            <span class="text-danger">*</span></label><input type="text"
-                                            name="mobile1" class="form-control" id="f_mob1" required maxlength="10">
-                                    </div>
-                                    <div class="col-md-4"><label class="form-label text-secondary small">Mobile No.
-                                            2</label><input type="text" name="mobile2" class="form-control"
-                                            id="f_mob2" maxlength="10"></div>
-                                    <div class="col-md-8"><label
-                                            class="form-label text-secondary small">Address</label><input type="text"
-                                            name="address" class="form-control" id="f_addr"></div>
-                                    <div class="col-md-3"><label
-                                            class="form-label text-secondary small">State</label><input type="text"
-                                            name="lo_state" class="form-control" id="f_state"></div>
-                                    <div class="col-md-3"><label
-                                            class="form-label text-secondary small">District</label><input type="text"
-                                            name="lo_district" class="form-control" id="f_dist"></div>
-                                    <div class="col-md-3"><label
-                                            class="form-label text-secondary small">Block</label><input type="text"
-                                            name="lo_block" class="form-control" id="f_block"></div>
-                                    <div class="col-md-3"><label
-                                            class="form-label text-secondary small">Village</label><input type="text"
-                                            name="lo_village" class="form-control" id="f_vill"></div>
-                                </div>
-
-                                <h6 class="text-primary fw-bold border-bottom pb-2 mt-4 mb-3"><i
-                                        class="fas fa-university me-1"></i> Bank Details</h6>
-                                <div class="row g-3">
-                                    <div class="col-md-4">
-                                        <label class="form-label text-secondary small">Account Name</label>
-                                        <input type="text" name="account_name" class="form-control" id="f_b_name">
-                                    </div>
-                                    <div class="col-md-4">
-                                        <label class="form-label text-secondary small">Account No.</label>
-                                        <input type="text" name="account_no" class="form-control" id="f_b_acc">
-                                    </div>
-                                    <div class="col-md-4">
-                                        <label class="form-label text-secondary small">Account Type</label>
-                                        <select class="form-select" name="account_type" id="f_b_type">
-                                            <option value="">-- Select Type --</option>
-                                            <option value="saving">Saving Account</option>
-                                            <option value="current">Current Account</option>
-                                            <option value="cc">Cash Credit Account</option>
-                                            <option value="od">Over Draft Account</option>
-                                        </select>
-                                    </div>
-                                    <div class="col-md-4">
-                                        <label class="form-label text-secondary small">Bank Name</label>
-                                        <input type="text" name="bank_name" class="form-control" id="f_b_bank">
-                                    </div>
-                                    <div class="col-md-4">
-                                        <label class="form-label text-secondary small">Branch Name</label>
-                                        <input type="text" name="branch" class="form-control" id="f_b_branch">
-                                    </div>
-                                    <div class="col-md-4">
-                                        <label class="form-label text-secondary small">IFSC Code</label>
-                                        <input type="text" name="ifsc_code" class="form-control text-uppercase"
-                                            id="f_b_ifsc">
-                                    </div>
-                                </div>
-                            </div>
+    <!-- BANK DETAILS -->
+    <h6 class="text-primary fw-bold border-bottom pb-2 mt-4 mb-3"><i class="fas fa-university me-1"></i> Bank Details</h6>
+    <div class="row g-3">
+        <div class="col-md-4"><label class="form-label text-secondary small">Account Name</label><input type="text" name="account_name" class="form-control" id="f_b_name"></div>
+        <div class="col-md-4"><label class="form-label text-secondary small">Account No.</label><input type="text" name="account_no" class="form-control" id="f_b_acc"></div>
+        <div class="col-md-4"><label class="form-label text-secondary small">Account Type</label>
+            <select class="form-select" name="account_type" id="f_b_type">
+                <option value="">-- Select Type --</option>
+                <option value="saving">Saving Account</option>
+                <option value="current">Current Account</option>
+                <option value="cc">Cash Credit Account</option>
+                <option value="od">Over Draft Account</option>
+            </select>
+        </div>
+        <div class="col-md-4"><label class="form-label text-secondary small">Bank Name</label><input type="text" name="bank_name" class="form-control" id="f_b_bank"></div>
+        <div class="col-md-4"><label class="form-label text-secondary small">Branch Name</label><input type="text" name="branch" class="form-control" id="f_b_branch"></div>
+        <div class="col-md-4"><label class="form-label text-secondary small">IFSC Code</label><input type="text" name="ifsc_code" class="form-control text-uppercase" id="f_b_ifsc"></div>
+    </div>
+</div>
 
                             <div class="tab-pane fade" id="tab-land">
                                 <div class="row g-3 mb-4 pb-3 border-bottom">
@@ -734,8 +668,8 @@
 @push('scripts')
     <script src="https://cdn.datatables.net/1.13.6/js/jquery.dataTables.min.js"></script>
     <script src="https://cdn.datatables.net/1.13.6/js/dataTables.bootstrap5.min.js"></script>
-
-    <!-- 🔥 YAHAN MISSING JS LIBRARIES ADD KI GAYI HAIN 🔥 -->
+    
+    <!-- 🔥 DATA TABLES EXPORT/PRINT LIBRARIES 🔥 -->
     <script src="https://cdn.datatables.net/buttons/2.4.1/js/dataTables.buttons.min.js"></script>
     <script src="https://cdn.datatables.net/buttons/2.4.1/js/buttons.bootstrap5.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
@@ -755,19 +689,14 @@
 
             $.get('/api/v1/context', function(res) {
                 globalContext = res;
-                // Agar god mode nahi hai aur company_id mapped hai, to Company ka naam API se nikalenge
                 if (!globalContext.is_god && globalContext.company_id) {
                     $.get(`/api/v1/companies/${globalContext.company_id}`, function(cRes) {
                         if (cRes.status === 'success') {
                             prefilledCompanyName = cRes.data.company_name;
-
-                            // Agar particular branch ka banda hai to branch bhi layenge
                             if (globalContext.branch_id) {
-                                $.get(`/api/v1/branches/${globalContext.branch_id}`, function(
-                                    bRes) {
+                                $.get(`/api/v1/branches/${globalContext.branch_id}`, function(bRes) {
                                     if (bRes.status === 'success') {
-                                        prefilledBranchName =
-                                            `${prefilledCompanyName} - ${bRes.data.branch_name} (${bRes.data.branch_id})`;
+                                        prefilledBranchName = `${prefilledCompanyName} - ${bRes.data.branch_name} (${bRes.data.branch_id})`;
                                     }
                                 });
                             }
@@ -776,13 +705,11 @@
                 }
             });
 
-            // Set dynamic permission prefix to elements
             $('[data-permission-dynamic]').each(function() {
                 let suffix = $(this).data('permission-dynamic');
                 $(this).attr('data-permission', window.rbacPrefix + '_' + suffix);
             });
 
-            // Debounce Function
             function debounce(func, delay) {
                 let timer;
                 return function(...args) {
@@ -792,306 +719,570 @@
             }
 
             // ========================================================
-            // 🔥 STANDARD FORM 3-LETTER SEARCH (COMPANY -> BRANCH -> PHASE) 🔥
+            // 🔥 NAYA: DROPDOWNS & AADHAR CHECK LOGIC 🔥
             // ========================================================
 
-            // 1. Company Search
-            $('#f_company').on('input', debounce(function() {
-                let q = $(this).val();
-                let list = $('#f_company_list');
-                if (q.length >= 3) {
-                    $.get(`/api/v1/companies/search-dynamic?q=${q}`, function(res) {
-                        list.empty().show();
-                        if (!res.data || res.data.length === 0) list.append(
-                            '<li class="list-group-item text-muted">No company found</li>');
-                        res.data.forEach(item => {
-                            list.append(
-                                `<li class="list-group-item list-group-item-action c-pointer" data-id="${item.id}" data-name="${item.company_name}">${item.company_name}</li>`
-                            );
-                        });
-                    });
-                } else {
-                    list.hide();
-                }
-            }, 400));
+            // 1. Fetch Companies (With Callback Support)
+            function loadCompanies(callback = null) {
+                $.get('/api/v1/landowners/dropdown/companies', function(res) {
+                    let opts = '<option value="">-- Select Company --</option>';
+                    if (res.data) res.data.forEach(c => opts += `<option value="${c.id}">${c.company_name}</option>`);
+                    $('#f_company').html(opts);
+                    
+                    if (typeof callback === 'function') {
+                        callback();
+                    }
+                });
+            }
 
-            $(document).on('click', '#f_company_list li[data-id]', function() {
-                $('#f_company').val($(this).data('name'));
-                $('#company_id_hidden').val($(this).data('id'));
-                $('#f_company_list').hide();
-                $('#f_branch').prop('disabled', false).val('').focus();
-                $('#branch_id_hidden').val('');
-                $('#f_phase').prop('disabled', true).val('');
-                $('#phase_id_hidden').val('');
+            // 2. Fetch Branches
+            function loadBranches(companyId) {
+                if (!companyId) {
+                    $('#f_branch').html('<option value="">-- Select Branch --</option>').prop('disabled', true);
+                    return;
+                }
+                $.get(`/api/v1/landowners/dropdown/branches?company_id=${companyId}`, function(res) {
+                    let opts = '<option value="">Head Office</option>';
+                    if (res.data) res.data.forEach(b => opts += `<option value="${b.id}">${b.branch_name}</option>`);
+                    $('#f_branch').html(opts).prop('disabled', false);
+                    loadPhases(companyId, '');
+                    loadDependentAgents(companyId, '');
+                });
+            }
+
+            // 3. Fetch Phases
+            function loadPhases(companyId, branchId) {
+                let url = `/api/v1/landowners/dropdown/phases?company_id=${companyId}`;
+                if (branchId) url += `&branch_id=${branchId}`;
+                $.get(url, function(res) {
+                    let opts = '<option value="">-- Select Phase --</option>';
+                    if (res.data) res.data.forEach(p => opts += `<option value="${p.id}">${p.phase_name}</option>`);
+                    $('#f_phase').html(opts).prop('disabled', false);
+                });
+            }
+
+            // 4. Fetch Agents
+            function loadDependentAgents(companyId, branchId) {
+                let url = `/api/v1/landowners/dropdown/agents?company_id=${companyId}`;
+                if (branchId) url += `&branch_id=${branchId}`;
+                $.get(url, function(res) {
+                    let opts = '<option value="">-- Select Agent --</option>';
+                    if (res.data) res.data.forEach(a => opts += `<option value="${a.agent_id}">${a.display_name}</option>`);
+                    $('#f_agent').html(opts).prop('disabled', false);
+                });
+            }
+
+            $('#f_company').change(function() {
+                loadBranches($(this).val());
+            });
+            $('#f_branch').change(function() {
+                loadPhases($('#f_company').val(), $(this).val());
+                loadDependentAgents($('#f_company').val(), $(this).val());
             });
 
-            // 2. Branch Search (WITH DEFAULT HEAD OFFICE)
-            $('#f_branch').on('input', debounce(function() {
-                let q = $(this).val();
-                let c_id = $('#company_id_hidden').val();
-                let c_name = $('#f_company').val();
-                let list = $('#f_branch_list');
+            // Address Parsing Function
+            function fillAddressFields(addressString, prefix) {
+                if(!addressString) return;
+                let mappings = {
+                    'Ward No': 'ward_no', 'Mohalla/Village': 'mohalla', 'Panchayat/Circle': 'panchayat',
+                    'P.O': 'po', 'P.S.': 'ps', 'Block': 'block', 'District': 'district',
+                    'State': 'state', 'Pincode': 'pincode', 'Landmark': 'landmark'
+                };
+                let parts = addressString.split(', ');
+                let currentKey = null; let currentValue = "";
+                parts.forEach(part => {
+                    let kv = part.split(' :- ');
+                    if(kv.length >= 2 && mappings[kv[0].trim()]) {
+                        if(currentKey) $(`input[name="${prefix}_${mappings[currentKey]}"]`).val(currentValue.trim());
+                        currentKey = kv[0].trim();
+                        currentValue = kv.slice(1).join(' :- ');
+                    } else if (currentKey) { currentValue += ', ' + part; }
+                });
+                if(currentKey) $(`input[name="${prefix}_${mappings[currentKey]}"]`).val(currentValue.trim());
+            }
 
-                if (q.length >= 3) {
-                    $.get(`/api/v1/branches/search-dynamic?q=${q}&company_id=${c_id}`, function(res) {
-                        list.empty().show();
-
-                        // Default Head Office Appended At Top
-                        list.append(
-                            `<li class="list-group-item list-group-item-action c-pointer text-primary fw-bold bg-light" data-id="" data-name="Head Office (${c_name})"><i class="fas fa-building me-2"></i>Head Office (${c_name})</li>`
-                        );
-
-                        if (res.data) {
-                            res.data.forEach(item => {
-                                list.append(
-                                    `<li class="list-group-item list-group-item-action c-pointer" data-id="${item.id}" data-name="${item.branch_name}">${item.branch_name}</li>`
-                                );
-                            });
-                        }
-                    });
-                } else {
-                    list.hide();
+            $('.comm-field').on('input', function() {
+                if ($('#sameAsComm').is(':checked')) {
+                    let name = $(this).attr('name').replace('comm_', 'corr_');
+                    $(`input[name="${name}"]`).val($(this).val());
                 }
-            }, 400));
-
-            $(document).on('click', '#f_branch_list li', function() {
-                if ($(this).hasClass('text-muted')) return;
-
-                $('#f_branch').val($(this).data('name'));
-                $('#branch_id_hidden').val($(this).data('id')); // Head office me empty/null jayega
-                $('#f_branch_list').hide();
-                $('#f_phase').prop('disabled', false).val('').focus();
-                $('#phase_id_hidden').val('');
-                // NAYA: Load agents dynamically based on selected company and branch
-loadDependentAgents($('#company_id_hidden').val(), $(this).data('id'));
             });
 
-            // 3. Phase Search
-            $('#f_phase').on('input', debounce(function() {
-                let q = $(this).val();
-                let c_id = $('#company_id_hidden').val();
-                let b_id = $('#branch_id_hidden').val();
-                let list = $('#f_phase_list');
-
-                if (q.length >= 2) {
-                    $.get(`/api/v1/search-phase?q=${q}&company_id=${c_id}&branch_id=${b_id}`, function(
-                        res) {
-                        list.empty().show();
-                        if (res.length === 0) list.append(
-                            '<li class="list-group-item text-muted">No phase found</li>');
-                        res.forEach(item => {
-                            list.append(
-                                `<li class="list-group-item list-group-item-action c-pointer" data-id="${item.id}" data-name="${item.phase_name}">${item.phase_name}</li>`
-                            );
-                        });
-                    });
-                } else {
-                    list.hide();
-                }
-            }, 400));
-
-            $(document).on('click', '#f_phase_list li[data-id]', function() {
-                $('#f_phase').val($(this).data('name'));
-                $('#phase_id_hidden').val($(this).data('id'));
-                $('#f_phase_list').hide();
-            });
-
-            // ========================================================
-            // 🔥 ALREADY REGISTERED (OLD) SEARCH LOGIC 🔥
-            // ========================================================
-            $('#alreadyRegisteredToggle').change(function() {
+            $('#sameAsComm').change(function() {
                 if ($(this).is(':checked')) {
-                    $('#alreadyRegisteredSection').slideDown();
-                    $('#standardFormFields').slideUp();
-                } else {
-                    $('#alreadyRegisteredSection').slideUp();
-                    $('#standardFormFields').slideDown();
-                    $('#search_reg_company, #search_reg_branch, #search_reg_phase, #search_reg_landowner')
-                        .val('');
-                    $('#search_reg_company_id, #search_reg_branch_id, #search_reg_phase_id, #search_reg_landowner_id')
-                        .val('');
-                    $('#search_reg_branch, #search_reg_phase, #search_reg_landowner').prop('disabled',
-                        true);
-                }
-            });
-
-            $('#search_reg_company').on('input', debounce(function() {
-                let q = $(this).val();
-                let list = $('#s_reg_company_list');
-                if (q.length >= 3) {
-                    $.get(`/api/v1/search-company?q=${q}`, function(data) {
-                        list.empty().show();
-                        if (data.length === 0) list.append(
-                            '<li class="list-group-item text-muted">No company found</li>');
-                        data.forEach(item => {
-                            list.append(
-                                `<li class="list-group-item list-group-item-action c-pointer" data-id="${item.id}">${item.company_name}</li>`
-                            );
-                        });
+                    $('.comm-field').each(function() {
+                        let name = $(this).attr('name').replace('comm_', 'corr_');
+                        $(`input[name="${name}"]`).val($(this).val());
                     });
+                    $('.corr-field').prop('readonly', true).addClass('bg-light');
                 } else {
-                    list.hide();
+                    $('.corr-field').prop('readonly', false).removeClass('bg-light').val('');
                 }
-            }, 400));
-
-            $(document).on('click', '#s_reg_company_list li[data-id]', function() {
-                $('#search_reg_company').val($(this).text());
-                $('#search_reg_company_id').val($(this).data('id'));
-                $('#s_reg_company_list').hide();
-                $('#search_reg_branch').prop('disabled', false).focus();
             });
 
-            // 4. Search Branch (Already Registered) - WITH HEAD OFFICE FIX
-            $('#search_reg_branch').on('input', debounce(function() {
-                let q = $(this).val();
-                let c_id = $('#search_reg_company_id').val();
-                let c_name = $('#search_reg_company').val(); // Head Office label ke liye company name
-                let list = $('#s_reg_branch_list');
+            // AADHAR CHECK EVENT
+            $('#btnCheckAadhar').click(function() {
+                let aadhar = $('#check_aadhar_no').val();
+                let msgBox = $('#aadharCheckMsg');
+                if(aadhar.length !== 12) {
+                    msgBox.html('<span class="text-danger fw-bold">Please enter a valid 12-digit Aadhar.</span>');
+                    return;
+                }
 
-                if (q.length >= 3) {
-                    // API endpoint ko standard search wale se match kar diya hai
-                    $.get(`/api/v1/branches/search-dynamic?q=${q}&company_id=${c_id}`, function(res) {
-                        list.empty().show();
+                msgBox.html('<span class="text-info"><i class="fas fa-spinner fa-spin"></i> Checking Database...</span>');
 
-                        // 🔥 Default Head Office Appended At Top 🔥
-                        list.append(
-                            `<li class="list-group-item list-group-item-action c-pointer text-primary fw-bold bg-light" data-id="" data-name="Head Office (${c_name})"><i class="fas fa-building me-2"></i>Head Office (${c_name})</li>`
-                            );
+                $.ajax({
+                    url: '/api/v1/landowners/check-aadhar',
+                    type: 'POST',
+                    data: { aadhar: aadhar },
+                    headers: { 'Authorization': 'Bearer ' + (localStorage.getItem('emp_token') || localStorage.getItem('admin_token')) },
+                    success: function(res) {
+                        if (res.status === 'success' && res.data) {
+                            msgBox.html('<span class="text-success fw-bold"><i class="fas fa-check-circle"></i> Data Found! Generating New Copy.</span>');
+                            let d = res.data;
 
-                        if (res.data) {
-                            res.data.forEach(item => {
-                                list.append(
-                                    `<li class="list-group-item list-group-item-action c-pointer" data-id="${item.id}" data-name="${item.branch_name}">${item.branch_name}</li>`
-                                    );
+                            Object.keys(d).forEach(key => {
+                                if (['id', 'land_owner_id', 'land_id', 'company_id', 'branch_id', 'phase_id', 'agent_id', 'communication_address', 'correspondence_address'].includes(key)) return;
+                                let input = $(`#loForm [name="${key}"]`);
+                                if (input.length && input.attr('type') !== 'file' && input.attr('type') !== 'radio') {
+                                    if (typeof d[key] !== 'object' && d[key] !== null) input.val(d[key]);
+                                }
                             });
-                        }
-                    });
-                } else {
-                    list.hide();
-                }
-            }, 400));
 
-            // Select Branch for Already Registered
-            $(document).on('click', '#s_reg_branch_list li', function() {
-                if ($(this).hasClass('text-muted')) return;
-
-                $('#search_reg_branch').val($(this).data('name'));
-                $('#search_reg_branch_id').val($(this).data('id')); // Head office hone par null jayega
-                $('#s_reg_branch_list').hide();
-                $('#search_reg_phase').prop('disabled', false).focus();
-            });
-
-            $('#search_reg_phase').on('input', debounce(function() {
-                let q = $(this).val();
-                let c_id = $('#search_reg_company_id').val();
-                let b_id = $('#search_reg_branch_id').val();
-                let list = $('#s_reg_phase_list');
-                if (q.length >= 2) {
-                    $.get(`/api/v1/search-phase?q=${q}&company_id=${c_id}&branch_id=${b_id}`, function(
-                        data) {
-                        list.empty().show();
-                        if (data.length === 0) list.append(
-                            '<li class="list-group-item text-muted">No phase found</li>');
-                        data.forEach(item => {
-                            let c_name = item.company ? item.company.company_name :
-                                'N/A';
-                            list.append(
-                                `<li class="list-group-item list-group-item-action c-pointer" data-id="${item.id}">${item.phase_name} <small class="text-info fw-bold">(${c_name})</small></li>`
-                            );
-                        });
-                    });
-                } else {
-                    list.hide();
-                }
-            }, 400));
-
-            $(document).on('click', '#s_reg_phase_list li[data-id]', function() {
-                $('#search_reg_phase').val($(this).text());
-                $('#search_reg_phase_id').val($(this).data('id'));
-                $('#s_reg_phase_list').hide();
-                $('#search_reg_landowner').prop('disabled', false).focus();
-            });
-
-            $('#search_reg_landowner').on('input', debounce(function() {
-                let q = $(this).val();
-                let c_id = $('#search_reg_company_id').val();
-                let b_id = $('#search_reg_branch_id').val();
-                let p_id = $('#search_reg_phase_id').val();
-                let list = $('#s_reg_landowner_list');
-                if (q.length >= 3) {
-                    $.get(`/api/v1/search-landowners-list?q=${q}&company_id=${c_id}&branch_id=${b_id}&phase_id=${p_id}`,
-                        function(data) {
-                            list.empty().show();
-                            if (data.length === 0) list.append(
-                                '<li class="list-group-item text-muted">No landowner found</li>'
-                            );
-                            data.forEach(item => {
-                                list.append(
-                                    `<li class="list-group-item list-group-item-action c-pointer" data-id="${item.id}">${item.land_owner_name} <small class="text-danger">(${item.mobile1})</small></li>`
-                                );
-                            });
-                        });
-                } else {
-                    list.hide();
-                }
-            }, 400));
-
-            $(document).on('click', '#s_reg_landowner_list li[data-id]', function() {
-                let id = $(this).data('id');
-                $('#search_reg_landowner').val($(this).text());
-                $('#s_reg_landowner_list').hide();
-
-                $.get(`/api/v1/landowners/${id}`, function(res) {
-                    let d = res.data;
-                    Object.keys(d).forEach(key => {
-                        let input = $(`#loForm [name="${key}"]`);
-                        if (input.length && input.attr('type') !== 'file' && input.attr(
-                                'type') !== 'radio') {
-                            if (typeof d[key] !== 'object') input.val(d[key]);
-                        }
-                    });
-
-                    $('#f_b_branch').val(d.bank_branch_text);
-                    $('#company_id_hidden').val(d.company_id);
-                    $('#branch_id_hidden').val(d.branch_id);
-                    $('#phase_id_hidden').val(d.phase_id);
-
-                    const autoFillDocs = ['aadhar_pdf', 'pan_pdf', 'bank_passbook_pdf',
-                        'passport_photo', 'sign', 'nom_aadhar_pdf', 'nom_pan_pdf',
-                        'nom_bank_passbook_pdf', 'nom_passport_pdf', 'nom_passport_photo'
-                    ];
-                    autoFillDocs.forEach(field => {
-                        let filePath = d[field];
-                        let input = $(`#loForm [name="${field}"]`);
-                        if (input.length && filePath) {
-                            let wrapper = input.next('.file-preview-wrapper');
-                            let content = wrapper.find('.preview-content');
-                            let fullUrl = filePath.startsWith('/') ? filePath : '/' +
-                                filePath;
-                            let ext = filePath.split('.').pop().toLowerCase();
-                            let imageExts = ['jpg', 'jpeg', 'png', 'webp', 'bmp'];
-                            if (imageExts.includes(ext)) {
-                                content.html(
-                                    `<img src="${fullUrl}" style="max-height:80px; border-radius:6px;">`
-                                );
-                            } else {
-                                content.html(
-                                    `<div class="p-2 small"><i class="fas fa-file-pdf text-danger me-2"></i><a href="${fullUrl}" target="_blank">View File</a></div>`
-                                );
+                            if (d.company_id) {
+                                $('#f_company').val(d.company_id);
+                                loadBranches(d.company_id);
+                                setTimeout(() => {
+                                    if (d.branch_id) $('#f_branch').val(d.branch_id);
+                                    loadPhases(d.company_id, d.branch_id);
+                                    loadDependentAgents(d.company_id, d.branch_id);
+                                    setTimeout(() => {
+                                        if (d.phase_id) $('#f_phase').val(d.phase_id);
+                                        if (d.agent_id) $('#f_agent').val(d.agent_id);
+                                    }, 500);
+                                }, 500);
                             }
-                            wrapper.show();
+
+                            fillAddressFields(d.communication_address, 'comm');
+                            fillAddressFields(d.correspondence_address, 'corr');
+                            if(d.communication_address && d.communication_address === d.correspondence_address) {
+                                $('#sameAsComm').prop('checked', true).trigger('change');
+                            }
+
+                            $('#f_b_branch').val(d.bank_branch_text); 
+                            
+                            if (d.khesra_no) {
+                                $('#f_kh_old').val(d.khesra_no.old_khesra_no);
+                                $('#f_kh_new').val(d.khesra_no.new_khesra_no);
+                            }
+                            if (d.khata) {
+                                $('#f_kha_old').val(d.khata.old_khata);
+                                $('#f_kha_new').val(d.khata.new_khata);
+                            }
+                            if (d.rakuwa) {
+                                $('#f_r_big').val(d.rakuwa.bigha);
+                                $('#f_r_kat').val(d.rakuwa.kattha);
+                                $('#f_r_dho').val(d.rakuwa.dhoor);
+                                $('#f_r_kan').val(d.rakuwa.kanma);
+                                $('#f_r_dis').val(d.rakuwa.dismil);
+                                $('#f_r_sqf').val(d.rakuwa.squarefeet);
+                            }
+                            if (d.chauhaddi) {
+                                $('#f_c_n').val(d.chauhaddi.north);
+                                $('#f_c_s').val(d.chauhaddi.south);
+                                $('#f_c_e').val(d.chauhaddi.east);
+                                $('#f_c_w').val(d.chauhaddi.west);
+                            }
+
+                            $('.old-doc-hidden').remove();
+                            const docFields = ['aadhar_pdf', 'pan_pdf', 'bank_passbook_pdf', 'passport_photo', 'sign', 'khatiyaan_pdf', 'jamabandi_pdf', 'lo_agreement_pdf', 'registry_deed_pdf', 'link_deed_pdf', 'final_deed_pdf', 'other_pdf', 'nom_aadhar_pdf', 'nom_pan_pdf', 'nom_bank_passbook_pdf', 'nom_passport_pdf', 'nom_passport_photo', 'nom_other_pdf'];
+                            docFields.forEach(field => {
+                                let filePath = d[field];
+                                let input = $(`#loForm [name="${field}"]`);
+                                if (input.length && filePath) {
+                                    $('#loForm').append(`<input type="hidden" name="old_${field}" class="old-doc-hidden" value="${filePath}">`);
+                                    let wrapper = input.next('.file-preview-wrapper');
+                                    let content = wrapper.find('.preview-content');
+                                    let fullUrl = filePath.startsWith('/') ? filePath : '/' + filePath;
+                                    let ext = filePath.split('.').pop().toLowerCase();
+                                    
+                                    if (['jpg', 'jpeg', 'png', 'webp', 'bmp'].includes(ext)) {
+                                        content.html(`<img src="${fullUrl}" style="max-height:80px; border-radius:6px;">`);
+                                    } else {
+                                        content.html(`<div class="p-2 small"><i class="fas fa-file-pdf text-danger me-2"></i><a href="${fullUrl}" target="_blank">View File</a></div>`);
+                                    }
+                                    wrapper.show();
+                                }
+                            });
+
+                            $('#edit_id').val(''); 
+                        } else {
+                            msgBox.html('<span class="text-danger fw-bold">No previous record found!</span>');
                         }
-                    });
-                    showMessage("Landowner Data Auto-Filled Successfully!", "success");
+                    }
                 });
             });
 
-            // Dropdown hide logic
-            $(document).click(function(e) {
-                if (!$(e.target).closest('.position-relative').length) $('.list-group').hide();
+
+            // ========================================================
+            // 🔥 MODAL & FORM OPERATIONS 🔥
+            // ========================================================
+            window.openModal = function(type, id = null) {
+                mode = type;
+                $('#loForm')[0].reset();
+                $('#branch_id_hidden').val('');
+                $('#modalTitle').text(type === 'add' ? 'Register Landowner' : 'Edit Landowner');
+                $('.nav-tabs button:first').tab('show');
+                $('.file-preview-wrapper').hide().find('.preview-content').empty();
+                $('#aadharCheckMsg').empty();
+
+                $('#f_company').prop('disabled', false).html('<option value="">Loading...</option>');
+                $('#f_branch').prop('disabled', true).val('');
+                $('#f_phase').prop('disabled', true).val('');
+                $('#f_agent').prop('disabled', true).val('');
+                $('.old-doc-hidden').remove();
+
+                loadCompanies(function() {
+                    
+                    $('#landownerModal').modal('show'); // 🔥 FIX: Ye line miss ho gayi thi! Ab form popup open hoga.
+
+                    if (type === 'edit') {
+                        $.get({
+                            url: `/api/v1/landowners/${id}`,
+                            success: function(r) {
+                                let d = r.data;
+                                $('#edit_id').val(d.id);
+
+                                if (d.company_id) {
+                                    $('#f_company').val(d.company_id);
+                                    loadBranches(d.company_id);
+                                    setTimeout(() => {
+                                        if (d.branch_id) $('#f_branch').val(d.branch_id);
+                                        loadPhases(d.company_id, d.branch_id);
+                                        loadDependentAgents(d.company_id, d.branch_id);
+                                        setTimeout(() => {
+                                            if (d.phase_id) $('#f_phase').val(d.phase_id);
+                                            if (d.agent_id) $('#f_agent').val(d.agent_id);
+                                        }, 500);
+                                    }, 500);
+                                }
+
+                                Object.keys(d).forEach(key => {
+                                    let input = $(`#loForm [name="${key}"]`);
+                                    if (input.length && input.attr('type') !== 'file' && input.attr('type') !== 'radio') {
+                                        if (typeof d[key] === 'object' && d[key] !== null) return;
+                                        if (key !== 'branch_id' && key !== 'company_id' && key !== 'phase_id' && key !== 'agent_id') {
+                                            input.val(d[key]);
+                                        }
+                                    }
+                                });
+                                $('#f_b_branch').val(d.bank_branch_text);
+                                
+                                fillAddressFields(d.communication_address, 'comm');
+                                fillAddressFields(d.correspondence_address, 'corr');
+                                if(d.communication_address && d.communication_address === d.correspondence_address) {
+                                    $('#sameAsComm').prop('checked', true).trigger('change');
+                                }
+
+                                if (d.khesra_no) {
+                                    $('#f_kh_old').val(d.khesra_no.old_khesra_no);
+                                    $('#f_kh_new').val(d.khesra_no.new_khesra_no);
+                                }
+                                if (d.khata) {
+                                    $('#f_kha_old').val(d.khata.old_khata);
+                                    $('#f_kha_new').val(d.khata.new_khata);
+                                }
+                                if (d.rakuwa) {
+                                    $('#f_r_big').val(d.rakuwa.bigha);
+                                    $('#f_r_kat').val(d.rakuwa.kattha);
+                                    $('#f_r_dho').val(d.rakuwa.dhoor);
+                                    $('#f_r_kan').val(d.rakuwa.kanma);
+                                    $('#f_r_dis').val(d.rakuwa.dismil);
+                                    $('#f_r_sqf').val(d.rakuwa.squarefeet);
+                                }
+                                if (d.chauhaddi) {
+                                    $('#f_c_n').val(d.chauhaddi.north);
+                                    $('#f_c_s').val(d.chauhaddi.south);
+                                    $('#f_c_e').val(d.chauhaddi.east);
+                                    $('#f_c_w').val(d.chauhaddi.west);
+                                }
+
+                                const loDocFields = ['aadhar_pdf', 'pan_pdf', 'bank_passbook_pdf', 'passport_photo', 'sign', 'khatiyaan_pdf', 'jamabandi_pdf', 'lo_agreement_pdf', 'registry_deed_pdf', 'link_deed_pdf', 'final_deed_pdf', 'other_pdf', 'nom_aadhar_pdf', 'nom_pan_pdf', 'nom_bank_passbook_pdf', 'nom_passport_pdf', 'nom_passport_photo', 'nom_other_pdf'];
+                                loDocFields.forEach(field => {
+                                    let filePath = d[field];
+                                    let input = $(`#loForm [name="${field}"]`);
+                                    if (input.length && filePath) {
+                                        let wrapper = input.next('.file-preview-wrapper');
+                                        let content = wrapper.find('.preview-content');
+                                        let fullUrl = filePath.startsWith('/') ? filePath : '/' + filePath;
+                                        let ext = filePath.split('.').pop().toLowerCase();
+                                        let imageExts = ['jpg', 'jpeg', 'png', 'webp', 'bmp'];
+                                        if (imageExts.includes(ext)) {
+                                            content.html(`<img src="${fullUrl}" style="max-height:80px; border-radius:6px;">`);
+                                        } else {
+                                            content.html(`<div class="p-2 small"><i class="fas fa-file-pdf text-danger me-2"></i><a href="${fullUrl}" target="_blank">View File</a></div>`);
+                                        }
+                                        wrapper.show();
+                                    }
+                                });
+                            }
+                        });
+
+                    } else {
+                        // ADD MODE
+                        if (globalContext) {
+                            if (globalContext.is_god) {
+                                $('#f_company').prop('disabled', false);
+                            } else {
+                                if (globalContext.company_id) {
+                                    setTimeout(() => {
+                                        $('#f_company').val(globalContext.company_id).prop('disabled', true).trigger('change');
+                                        if (globalContext.branch_id) {
+                                            setTimeout(() => {
+                                                $('#f_branch').val(globalContext.branch_id).prop('disabled', true).trigger('change');
+                                            }, 500);
+                                        }
+                                    }, 500);
+                                }
+                            }
+                        }
+                    }
+
+                }); 
+            };
+
+            $(document).on('click', '.edit-btn', function() {
+                openModal('edit', $(this).data('id'));
             });
 
-            // Modal Utilities
+            $('#loForm').submit(function(e) {
+                e.preventDefault();
+                let formData = new FormData(this);
+
+                formData.append('view_type', window.currentViewType);
+                
+                if($('#f_company').is(':disabled')) formData.append('company_id', $('#f_company').val());
+                if($('#f_branch').is(':disabled') && $('#f_branch').val()) formData.append('branch_id', $('#f_branch').val());
+                if($('#f_phase').is(':disabled') && $('#f_phase').val()) formData.append('phase_id', $('#f_phase').val());
+
+                let id = $('#edit_id').val();
+                let url = mode === 'add' ? '/api/v1/landowners' : `/api/v1/landowners/${id}`;
+                if (mode === 'edit') formData.append('_method', 'PUT');
+
+                let btn = $('#saveBtn');
+                btn.prop('disabled', true).text('Saving...');
+
+                $.ajax({
+                    url: url,
+                    type: 'POST',
+                    data: formData,
+                    processData: false,
+                    contentType: false,
+                    success: function(res) {
+                        $('#landownerModal').modal('hide');
+                        if (typeof table !== 'undefined') table.ajax.reload(null, false);
+                        showMessage(res.message, 'success');
+                    },
+                    error: function(err) {
+                        let errMsg = 'Something went wrong!';
+                        if (err.responseJSON && err.responseJSON.message) errMsg = err
+                            .responseJSON.message;
+                        showMessage(errMsg, 'error');
+                    },
+                    complete: function() {
+                        btn.prop('disabled', false).text('Save Landowner');
+                    }
+                });
+            });
+
+            $(document).on('click', '.view-btn', function() {
+                $.get({
+                    url: `/api/v1/landowners/${$(this).data('id')}`,
+                    success: function(res) {
+                        let d = res.data;
+                        $('#v_lo_id').text(d.land_owner_id || 'N/A');
+                        $('#v_land_id').text(d.land_id || 'N/A');
+                        $('#v_branch').text(d.branch ? d.branch.branch_name : 'N/A');
+                        $('#v_agent').text(d.agent_id || 'N/A');
+                        $('#v_name').text(d.land_owner_name);
+                        $('#v_mobile').text(d.mobile1);
+                        $('#v_docs').text(`Aadhar: ${d.lo_aadhar||'N/A'} / PAN: ${d.lo_pan||'N/A'}`);
+                        $('#v_khesra').text(`Old: ${d.khesra_no?.old_khesra_no||'-'} / New: ${d.khesra_no?.new_khesra_no||'-'}`);
+                        $('#v_khata').text(`Old: ${d.khata?.old_khata||'-'} / New: ${d.khata?.new_khata||'-'}`);
+                        $('#v_rakwa').text(formatRakwa(d.rakuwa));
+                        $('#v_chauhaddi').html(formatChauhaddi(d.chauhaddi));
+                        $('#v_land_value').text(`₹ ${d.total_land_value}`);
+                        $('#v_agent_comm').text(`₹ ${d.agent_total_land_value}`);
+                        $('#viewModal').modal('show');
+                    }
+                });
+            });
+
+            $(document).on('click', '.delete-btn', function() {
+                if (confirm("Delete Landowner?")) {
+                    $.ajax({
+                        url: `/api/v1/landowners/${$(this).data('id')}`,
+                        type: 'DELETE',
+                        success: function() {
+                            table.ajax.reload(null, false);
+                        }
+                    });
+                }
+            });
+
+            $('input[type="file"]').each(function() {
+                if ($(this).next('.file-preview-wrapper').length === 0) {
+                    $(this).after(`
+                <div class="file-preview-wrapper">
+                    <button type="button" class="btn btn-danger remove-preview-btn" title="Remove File"><i class="fas fa-times"></i></button>
+                    <div class="preview-content text-center"></div>
+                </div>
+            `);
+                }
+            });
+
+            $(document).on('change', 'input[type="file"]', function() {
+                let file = this.files[0];
+                let wrapper = $(this).next('.file-preview-wrapper');
+                let content = wrapper.find('.preview-content');
+
+                if (file) {
+                    if (file.type.startsWith('image/')) {
+                        let reader = new FileReader();
+                        reader.onload = e => {
+                            content.html(`<img src="${e.target.result}" style="max-height:80px; border-radius:6px;">`);
+                            wrapper.slideDown();
+                        }
+                        reader.readAsDataURL(file);
+                    } else {
+                        content.html(`<div class="p-2 small fw-bold text-dark"><i class="fas fa-file-alt text-primary me-2"></i>${file.name}</div>`);
+                        wrapper.slideDown();
+                    }
+                }
+            });
+
+            $(document).on('click', '.remove-preview-btn', function() {
+                let wrapper = $(this).closest('.file-preview-wrapper');
+                wrapper.prev('input[type="file"]').val('');
+                wrapper.slideUp();
+            });
+
+            // BULK DELETE & SELECTION
+            let isBulkAll = false;
+            let selectedIds = new Set();
+
+            function updateFloatingBar() {
+                let count = selectedIds.size;
+                $('#selectedCount').text(isBulkAll ? 'All Database' : count);
+
+                if (count > 0 || isBulkAll) {
+                    $('#floatingBulkAction').removeClass('d-none');
+                } else {
+                    $('#floatingBulkAction').addClass('d-none');
+                }
+            }
+
+            $(document).on('change', '.row-checkbox', function() {
+                if (isBulkAll) isBulkAll = false; 
+                let val = $(this).val();
+                if ($(this).is(':checked')) {
+                    selectedIds.add(val);
+                } else {
+                    selectedIds.delete(val);
+                    $('#selectAllVisible').prop('checked', false);
+                }
+                updateFloatingBar();
+            });
+
+            $(document).on('change', '#selectAllVisible', function() {
+                isBulkAll = false;
+                let isChecked = $(this).is(':checked');
+
+                $('.row-checkbox').each(function() {
+                    $(this).prop('checked', isChecked);
+                    if (isChecked) {
+                        selectedIds.add($(this).val());
+                    } else {
+                        selectedIds.delete($(this).val());
+                    }
+                });
+                updateFloatingBar();
+            });
+
+            $('#selectAllDbBtn').click(function() {
+                Swal.fire({
+                    title: 'Select Entire Database?',
+                    text: "Kya aap is table ka pura data select karna chahte hain?",
+                    icon: 'warning',
+                    showCancelButton: true,
+                    confirmButtonColor: '#3085d6',
+                    cancelButtonColor: '#d33',
+                    confirmButtonText: 'Yes, Select All!'
+                }).then((result) => {
+                    if (result.isConfirmed) {
+                        isBulkAll = true;
+                        $('.row-checkbox').prop('checked', true);
+                        $('#selectAllVisible').prop('checked', true);
+                        updateFloatingBar();
+                    }
+                });
+            });
+
+            $('#closeFloatingBar').click(function() {
+                isBulkAll = false;
+                selectedIds.clear();
+                $('.row-checkbox, #selectAllVisible').prop('checked', false);
+                updateFloatingBar();
+            });
+
+            $('#bulkDeleteBtn').click(function() {
+                Swal.fire({
+                    title: 'Are you sure?',
+                    text: isBulkAll ? "Aap table ka SAARA data delete karne wale hain!" :
+                        `Aap ${selectedIds.size} records delete karne wale hain!`,
+                    icon: 'error',
+                    showCancelButton: true,
+                    confirmButtonColor: '#d33',
+                    cancelButtonColor: '#3085d6',
+                    confirmButtonText: 'Yes, Delete!'
+                }).then((result) => {
+                    if (result.isConfirmed) {
+                        $.ajax({
+                            url: '/api/v1/landowners/bulk-delete',
+                            type: 'POST',
+                            data: {
+                                is_bulk_all: isBulkAll,
+                                ids: Array.from(selectedIds),
+                                view_type: window.currentViewType
+                            },
+                            success: function(res) {
+                                $('#closeFloatingBar').trigger('click');
+                                table.ajax.reload(null, false);
+                                showMessage(res.message, 'success');
+                            }
+                        });
+                    }
+                });
+            });
+
+            // PRINT BUTTONS
+            $(document).on('click', '.print-list-btn', function(e) {
+                e.preventDefault();
+                let portalPrefix = window.location.pathname.split('/')[1]; 
+                let token = localStorage.getItem('emp_token') || localStorage.getItem('admin_token');
+                let printUrl = `/${portalPrefix}/landowners/print-list?view_type=${window.currentViewType}&token=${token}`;
+                window.open(printUrl, '_blank');
+            });
+
+            $(document).on('click', '.print-btn', function(e) {
+                e.preventDefault();
+                let id = $(this).data('id');
+                let portalPrefix = window.location.pathname.split('/')[1]; 
+                let token = localStorage.getItem('emp_token') || localStorage.getItem('admin_token');
+                let printUrl = `/${portalPrefix}/landowners/print/${id}?token=${token}`;
+                window.open(printUrl, '_blank');
+            });
+
             window.showMessage = function(message, type = 'success') {
                 let modal = $('#responseModal');
                 let header = modal.find('.modal-header');
@@ -1136,13 +1327,11 @@ loadDependentAgents($('#company_id_hidden').val(), $(this).data('id'));
                 return `<b>N:</b> ${json.north||'-'}, <b>S:</b> ${json.south||'-'}, <b>E:</b> ${json.east||'-'}, <b>W:</b> ${json.west||'-'}`;
             };
 
-            // ========================================================
-            // 🔥 DATATABLE INITIALIZATION 🔥
-            // ========================================================
+            // DATATABLE INITIALIZATION
             let table = $('#landownerTable').DataTable({
                  language: {
-        infoFiltered: ""
-    },
+                    infoFiltered: ""
+                },
                 processing: true,
                 serverSide: true,
                 ajax: {
@@ -1152,84 +1341,56 @@ loadDependentAgents($('#company_id_hidden').val(), $(this).data('id'));
                     }
                 },
                 dom: '<"row mb-3"<"col-md-6"B><"col-md-6"f>>rt<"row mt-3"<"col-md-6"i><"col-md-6"p>>',
-             buttons: [
-                    // EXCEL BUTTON - FIXED
+                buttons: [
                     {
                         extend: 'excelHtml5',
                         text: '<i class="fas fa-file-excel me-1"></i> Export All',
                         className: 'btn btn-success btn-sm shadow-sm rounded-3 secured-item',
                         attr: { 'data-permission-dynamic': 'export' },
                         action: function(e, dt, button, config) {
-                            let self = this; // 🔥 FIX: 'this' ko 'self' variable me store kar liya
+                            let self = this; 
                             let oldLength = dt.page.len(); 
                             dt.page.len(-1).draw(); 
                             dt.one('draw', function() {
-                                // 🔥 FIX: 'this' ki jagah 'self' pass kiya
                                 $.fn.dataTable.ext.buttons.excelHtml5.action.call(self, e, dt, button, config);
                                 dt.page.len(oldLength).draw(); 
                             });
                         }
                     },
-                    // PRINT TABLE (List/Grid Print)
-                   
                 ],
                 columns: [
-                    // NAYA: Checkbox Column
+                    { data: 'id', orderable: false, render: d => `<input type="checkbox" class="form-check-input row-checkbox" value="${d}">` },
+                    { data: 'land_owner_id', render: d => `<span class="fw-bold text-primary">${d}</span>` },
+                    { data: 'land_id', render: d => `<span class="fw-bold text-danger">${d}</span>` },
+                    { data: 'land_owner_name' },
+                    { data: 'agent_id', render: d => d ? d : 'N/A' },
+                    { data: 'mobile1' },
                     {
                         data: 'id',
                         orderable: false,
-                        render: d =>
-                            `<input type="checkbox" class="form-check-input row-checkbox" value="${d}">`
-                    },
-                    {
-                        data: 'land_owner_id',
-                        render: d => `<span class="fw-bold text-primary">${d}</span>`
-                    },
-                    {
-                        data: 'land_id',
-                        render: d => `<span class="fw-bold text-danger">${d}</span>`
-                    },
-                    {
-                        data: 'land_owner_name'
-                    },
-                    {
-                        data: 'agent_id',
-                        render: d => d ? d : 'N/A'
-                    },
-                    {
-                        data: 'mobile1'
-                    },
-                    {
-                        data: 'id',
-                        orderable: false,
-                       render: d => `
-<div class="text-end text-nowrap">
-    <button type="button" class="btn btn-sm btn-light text-info view-btn secured-item" data-permission="${window.rbacPrefix}_view" data-id="${d}"><i class="fas fa-eye"></i></button>
-    <button type="button" class="btn btn-sm btn-light text-primary edit-btn secured-item" data-permission="${window.rbacPrefix}_edit" data-id="${d}"><i class="fas fa-edit"></i></button>
-    
-    <!-- 🔥 YAHAN HAI WO BUTTON JO NAYE PAGE PAR LE JAYEGA 🔥 -->
-    <button type="button" class="btn btn-sm btn-light text-secondary print-btn secured-item" data-permission="${window.rbacPrefix}_print" data-id="${d}"><i class="fas fa-print"></i></button>
-    
-    <button type="button" class="btn btn-sm btn-light text-danger delete-btn secured-item" data-permission="${window.rbacPrefix}_delete" data-id="${d}"><i class="fas fa-trash-alt"></i></button>
-</div>`
+                        render: d => `
+                        <div class="text-end text-nowrap">
+                            <button type="button" class="btn btn-sm btn-light text-info view-btn secured-item" data-permission="${window.rbacPrefix}_view" data-id="${d}"><i class="fas fa-eye"></i></button>
+                            <button type="button" class="btn btn-sm btn-light text-primary edit-btn secured-item" data-permission="${window.rbacPrefix}_edit" data-id="${d}"><i class="fas fa-edit"></i></button>
+                            <button type="button" class="btn btn-sm btn-light text-secondary print-btn secured-item" data-permission="${window.rbacPrefix}_print" data-id="${d}"><i class="fas fa-print"></i></button>
+                            <button type="button" class="btn btn-sm btn-light text-danger delete-btn secured-item" data-permission="${window.rbacPrefix}_delete" data-id="${d}"><i class="fas fa-trash-alt"></i></button>
+                        </div>`
                     }
                 ],
                 drawCallback: function(settings) {
                     renderMobileCards(settings.json.data);
 
-                    // Force apply permissions to dynamic buttons inside DataTable
                     $('[data-permission-dynamic]').each(function() {
                         let suffix = $(this).attr('data-permission-dynamic');
                         $(this).attr('data-permission', window.rbacPrefix + '_' + suffix);
                     });
 
                     if (typeof window.applyPermissions === 'function') {
-                        window.applyPermissions(); // Run permission checker again
+                        window.applyPermissions(); 
                     }
                 }
             });
 
-            // Mobile Cards View Update
             function renderMobileCards(data) {
                 let html = '';
                 if (!data || data.length === 0) {
@@ -1237,7 +1398,6 @@ loadDependentAgents($('#company_id_hidden').val(), $(this).data('id'));
                 } else {
                     data.forEach(d => {
                         html += `<div class="mobile-item position-relative">
-                        <!-- NAYA: Mobile Checkbox -->
                         <div class="position-absolute top-0 end-0 mt-3 me-3">
                             <input type="checkbox" class="form-check-input row-checkbox" value="${d.id}" style="transform: scale(1.3);">
                         </div>
@@ -1261,7 +1421,6 @@ loadDependentAgents($('#company_id_hidden').val(), $(this).data('id'));
                 }
                 $('#mobileCardsContainer').html(html);
 
-                // Force apply permissions to dynamic buttons inside mobile view
                 $('[data-permission-dynamic]').each(function() {
                     let suffix = $(this).attr('data-permission-dynamic');
                     $(this).attr('data-permission', window.rbacPrefix + '_' + suffix);
@@ -1270,447 +1429,6 @@ loadDependentAgents($('#company_id_hidden').val(), $(this).data('id'));
                 if (typeof window.applyPermissions === 'function') window.applyPermissions();
             }
 
-            // Dynamic Agents fetch karne ka function
-function loadDependentAgents(companyId, branchId) {
-    $('#f_agent').val('');
-    $('#agentList').empty();
-    if (!companyId) return;
-    
-    let url = `/api/v1/agents/search-dynamic?company_id=${companyId}&branch_id=${branchId || ''}`;
-    
-    $.get({
-        url: url,
-        headers: {
-            'Authorization': 'Bearer ' + (localStorage.getItem('emp_token') || localStorage.getItem('admin_token'))
-        },
-        success: function(res) {
-            let aOpt = '';
-            if(res.data) {
-                res.data.forEach(a => {
-                    aOpt += `<option value="${a.agent_id}">${a.full_name}</option>`;
-                });
-            }
-            $('#agentList').html(aOpt);
-        }
-    });
-}
-
-            // ========================================================
-            // 🔥 MODAL & FORM OPERATIONS 🔥
-            // ========================================================
-            window.openModal = function(type, id = null) {
-                mode = type;
-                $('#loForm')[0].reset();
-                $('#branch_id_hidden').val('');
-                $('#modalTitle').text(type === 'add' ? 'Register Landowner' : 'Edit Landowner');
-                $('.nav-tabs button:first').tab('show');
-                $('.file-preview-wrapper').hide().find('.preview-content').empty();
-
-                // Basic UI Reset for Auto-fill mechanism
-                $('#f_company').prop('disabled', false).val('');
-                $('#company_id_hidden').val('');
-                $('#f_branch').prop('disabled', true).val('');
-                $('#f_phase').prop('disabled', true).val('');
-
-//                 // API for Agents (Static Datalist load)
-// $.get({
-//     url: '/api/v1/agents-list', // Updated URL
-//     success: function(aRes) {
-//         let aOpt = '';
-//         aRes.data.forEach(a => aOpt +=
-//             `<option value="${a.agent_id}">${a.full_name}</option>`);
-//         $('#agentList').html(aOpt);
-//     }
-// });
-
-                if (type === 'edit') {
-                                $.get({
-                                    url: `/api/v1/landowners/${id}`,
-                                    success: function(r) {
-                                        let d = r.data;
-                                        $('#edit_id').val(d.id);
-
-                                        // 1. Load Company and Branch
-                                        if (d.branch && d.branch.company) {
-                                            $('#f_company').val(d.branch.company.company_name).prop('disabled', true);
-                                            $('#company_id_hidden').val(d.company_id);
-                                            let dispBranch = `${d.branch.company.company_name} - ${d.branch.branch_name} (${d.branch.branch_id})`;
-                                            $('#f_branch').val(dispBranch).prop('disabled', true);
-                                            $('#branch_id_hidden').val(d.branch_id);
-                                        } 
-                                        // NAYA: Head Office Case (Jab Branch null ho)
-                                        else if (d.company) {
-                                            $('#f_company').val(d.company.company_name).prop('disabled', true);
-                                            $('#company_id_hidden').val(d.company_id);
-                                            $('#f_branch').val('Head Office (' + d.company.company_name + ')').prop('disabled', true);
-                                            $('#branch_id_hidden').val('');
-                                        }
-
-                                        // 2. Load Phase details
-                                        if (d.phase) {
-                                            $('#f_phase').val(d.phase.phase_name).prop('disabled', true);
-                                            $('#phase_id_hidden').val(d.phase_id);
-                                        }
-                                        
-                                        // 3. Agent details manually bind
-                                        if (d.agent_id) {
-                                            $('#f_agent').val(d.agent_id);
-                                        }
-
-                            Object.keys(d).forEach(key => {
-                 let input = $(`#loForm [name="${key}"]`);
-                 if (input.length && input.attr('type') !== 'file' && input.attr('type') !== 'radio') {
-                     if (typeof d[key] === 'object' && d[key] !== null) return;
-                     if (key !== 'branch_id') input.val(d[key]);
-                 }
-            });
-                            $('#f_b_branch').val(d.bank_branch_text);
-
-                            // JSON Binding
-                            if (d.khesra_no) {
-                                $('#f_kh_old').val(d.khesra_no.old_khesra_no);
-                                $('#f_kh_new').val(d.khesra_no.new_khesra_no);
-                            }
-                            if (d.khata) {
-                                $('#f_kha_old').val(d.khata.old_khata);
-                                $('#f_kha_new').val(d.khata.new_khata);
-                            }
-                            if (d.rakuwa) {
-                                $('#f_r_big').val(d.rakuwa.bigha);
-                                $('#f_r_kat').val(d.rakuwa.kattha);
-                                $('#f_r_dho').val(d.rakuwa.dhoor);
-                                $('#f_r_kan').val(d.rakuwa.kanma);
-                                $('#f_r_dis').val(d.rakuwa.dismil);
-                                $('#f_r_sqf').val(d.rakuwa.squarefeet);
-                            }
-                            if (d.chauhaddi) {
-                                $('#f_c_n').val(d.chauhaddi.north);
-                                $('#f_c_s').val(d.chauhaddi.south);
-                                $('#f_c_e').val(d.chauhaddi.east);
-                                $('#f_c_w').val(d.chauhaddi.west);
-                            }
-
-                            // Files Preview Setup
-                            const loDocFields = ['aadhar_pdf', 'pan_pdf', 'bank_passbook_pdf',
-                                'passport_photo', 'sign', 'khatiyaan_pdf', 'jamabandi_pdf',
-                                'lo_agreement_pdf', 'registry_deed_pdf', 'link_deed_pdf',
-                                'final_deed_pdf', 'other_pdf', 'nom_aadhar_pdf', 'nom_pan_pdf',
-                                'nom_bank_passbook_pdf', 'nom_passport_pdf',
-                                'nom_passport_photo', 'nom_other_pdf'
-                            ];
-                            loDocFields.forEach(field => {
-                                let filePath = d[field];
-                                let input = $(`#loForm [name="${field}"]`);
-                                if (input.length && filePath) {
-                                    let wrapper = input.next('.file-preview-wrapper');
-                                    let content = wrapper.find('.preview-content');
-                                    let fullUrl = filePath.startsWith('/') ? filePath :
-                                        '/' + filePath;
-                                    let ext = filePath.split('.').pop().toLowerCase();
-                                    let imageExts = ['jpg', 'jpeg', 'png', 'webp', 'bmp'];
-
-                                    if (imageExts.includes(ext)) {
-                                        content.html(
-                                            `<img src="${fullUrl}" style="max-height:80px; border-radius:6px;">`
-                                        );
-                                    } else {
-                                        content.html(
-                                            `<div class="p-2 small"><i class="fas fa-file-pdf text-danger me-2"></i><a href="${fullUrl}" target="_blank">View File</a></div>`
-                                        );
-                                    }
-                                    wrapper.show();
-                                }
-                            });
-                        }
-                    });
-                } else {
-                    // 🔥 ADD MODE: AUTO-LOCK LOGIC IMPLEMENTATION 🔥
-                    if (globalContext) {
-                        if (globalContext.is_god) {
-                            // God Mode: Sab open rakho
-                            $('#f_company').prop('disabled', false);
-                        } else {
-                            // Employee ya Director
-                            if (globalContext.company_id) {
-                                $('#f_company').val(prefilledCompanyName || 'Allocated Company').prop(
-                                    'disabled', true);
-                                $('#company_id_hidden').val(globalContext.company_id);
-                                $('#f_branch').prop('disabled', false);
-
-                                // Agar uski specific branch bhi hai (yani master HO nahi hai)
-                                if (globalContext.branch_id) {
-                                    $('#f_branch').val(prefilledBranchName || 'Allocated Branch').prop(
-                                        'disabled', true);
-                                    $('#branch_id_hidden').val(globalContext.branch_id);
-                                    $('#f_phase').prop('disabled', false);
-                                }
-                            }
-                        }
-                    }
-                }
-
-                $('#landownerModal').modal('show');
-            };
-
-            $(document).on('click', '.edit-btn', function() {
-                openModal('edit', $(this).data('id'));
-            });
-
-            $('#loForm').submit(function(e) {
-                e.preventDefault();
-                let formData = new FormData(this);
-
-                // Add view type manually for backend check (add_direct vs add_request status control)
-                formData.append('view_type', window.currentViewType);
-
-                let id = $('#edit_id').val();
-                let url = mode === 'add' ? '/api/v1/landowners' : `/api/v1/landowners/${id}`;
-                if (mode === 'edit') formData.append('_method', 'PUT');
-
-                let btn = $('#saveBtn');
-                btn.prop('disabled', true).text('Saving...');
-
-                $.ajax({
-                    url: url,
-                    type: 'POST',
-                    data: formData,
-                    processData: false,
-                    contentType: false,
-                    success: function(res) {
-                        $('#landownerModal').modal('hide');
-                        if (typeof table !== 'undefined') table.ajax.reload(null, false);
-                        showMessage(res.message, 'success');
-                    },
-                    error: function(err) {
-                        let errMsg = 'Something went wrong!';
-                        if (err.responseJSON && err.responseJSON.message) errMsg = err
-                            .responseJSON.message;
-                        showMessage(errMsg, 'error');
-                    },
-                    complete: function() {
-                        btn.prop('disabled', false).text('Save Landowner');
-                    }
-                });
-            });
-
-            $(document).on('click', '.view-btn', function() {
-                $.get({
-                    url: `/api/v1/landowners/${$(this).data('id')}`,
-                    success: function(res) {
-                        let d = res.data;
-                        $('#v_lo_id').text(d.land_owner_id || 'N/A');
-                        $('#v_land_id').text(d.land_id || 'N/A');
-                        $('#v_branch').text(d.branch ? d.branch.branch_name : 'N/A');
-                        $('#v_agent').text(d.agent_id || 'N/A');
-                        $('#v_name').text(d.land_owner_name);
-                        $('#v_mobile').text(d.mobile1);
-                        $('#v_docs').text(
-                            `Aadhar: ${d.lo_aadhar||'N/A'} / PAN: ${d.lo_pan||'N/A'}`);
-                        $('#v_khesra').text(
-                            `Old: ${d.khesra_no?.old_khesra_no||'-'} / New: ${d.khesra_no?.new_khesra_no||'-'}`
-                        );
-                        $('#v_khata').text(
-                            `Old: ${d.khata?.old_khata||'-'} / New: ${d.khata?.new_khata||'-'}`
-                        );
-                        $('#v_rakwa').text(formatRakwa(d.rakuwa));
-                        $('#v_chauhaddi').html(formatChauhaddi(d.chauhaddi));
-                        $('#v_land_value').text(`₹ ${d.total_land_value}`);
-                        $('#v_agent_comm').text(`₹ ${d.agent_total_land_value}`);
-                        $('#viewModal').modal('show');
-                    }
-                });
-            });
-
-            $(document).on('click', '.delete-btn', function() {
-                if (confirm("Delete Landowner?")) {
-                    $.ajax({
-                        url: `/api/v1/landowners/${$(this).data('id')}`,
-                        type: 'DELETE',
-                        success: function() {
-                            table.ajax.reload(null, false);
-                        }
-                    });
-                }
-            });
-
-            $('input[type="file"]').each(function() {
-                if ($(this).next('.file-preview-wrapper').length === 0) {
-                    $(this).after(`
-                <div class="file-preview-wrapper">
-                    <button type="button" class="btn btn-danger remove-preview-btn" title="Remove File"><i class="fas fa-times"></i></button>
-                    <div class="preview-content text-center"></div>
-                </div>
-            `);
-                }
-            });
-
-            $(document).on('change', 'input[type="file"]', function() {
-                let file = this.files[0];
-                let wrapper = $(this).next('.file-preview-wrapper');
-                let content = wrapper.find('.preview-content');
-
-                if (file) {
-                    if (file.type.startsWith('image/')) {
-                        let reader = new FileReader();
-                        reader.onload = e => {
-                            content.html(
-                                `<img src="${e.target.result}" style="max-height:80px; border-radius:6px;">`
-                            );
-                            wrapper.slideDown();
-                        }
-                        reader.readAsDataURL(file);
-                    } else {
-                        content.html(
-                            `<div class="p-2 small fw-bold text-dark"><i class="fas fa-file-alt text-primary me-2"></i>${file.name}</div>`
-                        );
-                        wrapper.slideDown();
-                    }
-                }
-            });
-
-            $(document).on('click', '.remove-preview-btn', function() {
-                let wrapper = $(this).closest('.file-preview-wrapper');
-                wrapper.prev('input[type="file"]').val('');
-                wrapper.slideUp();
-            });
-
-
-            // ========================================================
-            // 🔥 BULK DELETE & SELECTION LOGIC 🔥
-            // ========================================================
-            let isBulkAll = false;
-            let selectedIds = new Set();
-
-            function updateFloatingBar() {
-                let count = selectedIds.size;
-                $('#selectedCount').text(isBulkAll ? 'All Database' : count);
-
-                if (count > 0 || isBulkAll) {
-                    $('#floatingBulkAction').removeClass('d-none');
-                } else {
-                    $('#floatingBulkAction').addClass('d-none');
-                }
-            }
-
-            // Single Row Checkbox Click
-            $(document).on('change', '.row-checkbox', function() {
-                if (isBulkAll) isBulkAll = false; // Agar user ne manual edit kiya, to 'All DB' hat jayega
-
-                let val = $(this).val();
-                if ($(this).is(':checked')) {
-                    selectedIds.add(val);
-                } else {
-                    selectedIds.delete(val);
-                    $('#selectAllVisible').prop('checked', false);
-                }
-                updateFloatingBar();
-            });
-
-            // Master Checkbox Click (Select Visible 10 Data)
-            $(document).on('change', '#selectAllVisible', function() {
-                isBulkAll = false;
-                let isChecked = $(this).is(':checked');
-
-                $('.row-checkbox').each(function() {
-                    $(this).prop('checked', isChecked);
-                    if (isChecked) {
-                        selectedIds.add($(this).val());
-                    } else {
-                        selectedIds.delete($(this).val());
-                    }
-                });
-                updateFloatingBar();
-            });
-
-            // "Select All (Database)" Floating Button Click
-            $('#selectAllDbBtn').click(function() {
-                Swal.fire({
-                    title: 'Select Entire Database?',
-                    text: "Kya aap is table ka pura data select karna chahte hain?",
-                    icon: 'warning',
-                    showCancelButton: true,
-                    confirmButtonColor: '#3085d6',
-                    cancelButtonColor: '#d33',
-                    confirmButtonText: 'Yes, Select All!'
-                }).then((result) => {
-                    if (result.isConfirmed) {
-                        isBulkAll = true;
-                        $('.row-checkbox').prop('checked', true);
-                        $('#selectAllVisible').prop('checked', true);
-                        updateFloatingBar();
-                    }
-                });
-            });
-
-            // Close Floating Bar
-            $('#closeFloatingBar').click(function() {
-                isBulkAll = false;
-                selectedIds.clear();
-                $('.row-checkbox, #selectAllVisible').prop('checked', false);
-                updateFloatingBar();
-            });
-
-            // Bulk Delete Request
-            $('#bulkDeleteBtn').click(function() {
-                Swal.fire({
-                    title: 'Are you sure?',
-                    text: isBulkAll ? "Aap table ka SAARA data delete karne wale hain!" :
-                        `Aap ${selectedIds.size} records delete karne wale hain!`,
-                    icon: 'error',
-                    showCancelButton: true,
-                    confirmButtonColor: '#d33',
-                    cancelButtonColor: '#3085d6',
-                    confirmButtonText: 'Yes, Delete!'
-                }).then((result) => {
-                    if (result.isConfirmed) {
-                        $.ajax({
-                            url: '/api/v1/landowners/bulk-delete',
-                            type: 'POST',
-                            data: {
-                                is_bulk_all: isBulkAll,
-                                ids: Array.from(selectedIds),
-                                view_type: window.currentViewType // Daily ya Directory mode
-                            },
-                            success: function(res) {
-                                $('#closeFloatingBar').trigger('click');
-                                table.ajax.reload(null, false);
-                                showMessage(res.message, 'success');
-                            }
-                        });
-                    }
-                });
-            });
-
-         
-          // ========================================================
-            // 🔥 PRINT LIST EVENT (Puri Table Print Karne Ke Liye) 🔥
-            // ========================================================
-            $(document).on('click', '.print-list-btn', function(e) {
-                e.preventDefault();
-                let portalPrefix = window.location.pathname.split('/')[1]; 
-                
-                // Token fetch karna (Employee ya Admin jo bhi available ho)
-                let token = localStorage.getItem('emp_token') || localStorage.getItem('admin_token');
-                
-                // URL me view_type aur token dono pass karna
-                let printUrl = `/${portalPrefix}/landowners/print-list?view_type=${window.currentViewType}&token=${token}`;
-                window.open(printUrl, '_blank');
-            });
-
-            // ========================================================
-            // 🔥 ROW PRINT EVENT (Single Record Print Karne Ke Liye) 🔥
-            // ========================================================
-            $(document).on('click', '.print-btn', function(e) {
-                e.preventDefault();
-                let id = $(this).data('id');
-                let portalPrefix = window.location.pathname.split('/')[1]; 
-                
-                let token = localStorage.getItem('emp_token') || localStorage.getItem('admin_token');
-                
-                // URL me token pass karna
-                let printUrl = `/${portalPrefix}/landowners/print/${id}?token=${token}`;
-                window.open(printUrl, '_blank');
-            });
         });
     </script>
 @endpush

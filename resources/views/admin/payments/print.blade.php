@@ -4,542 +4,650 @@
 <head>
     <meta charset="UTF-8">
     <title>Receipt #{{ $receipt->receipt_no ?? $receipt->admission_no }}</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <style>
-        body {
+        /* 🟢 STRICT A4 HEIGHTS 🟢 */
+        body,
+        html {
             font-family: Arial, sans-serif;
             color: #000;
             background: #fff;
-            font-size: 12px; /* Base font size reduced to fit perfectly */
+            font-size: 11px;
+            margin: 0;
+            padding: 0;
+            height: 100%;
+        }
+
+        .page-container {
+            padding: 5mm;
+            height: 100%;
+            box-sizing: border-box;
         }
 
         .receipt-wrapper {
             width: 100%;
-            margin: 12px auto 0 auto; 
-            padding: 8px 12px; /* Padding reduced */
-            border: 2px solid #000 !important;
+            height: 130mm;
+            border: 1.5px solid #000;
+            padding: 12px 14px;
             position: relative;
             box-sizing: border-box;
-            background: #fff;
+            z-index: 1;
+        }
+
+        .cut-separator {
+            text-align: center;
+            margin: 6mm 0;
+            position: relative;
         }
 
         .copy-badge {
             position: absolute;
             top: -10px;
-            right: 20px;
+            right: 30px;
             background: #fff;
             padding: 0 10px;
             font-weight: 900;
             border: 1.5px solid #000;
             border-radius: 4px;
-            font-size: 11px;
+            font-size: 10px;
+            letter-spacing: 0.5px;
             z-index: 10;
+        }
+
+        .pill-dark {
+            background-color: rgb(100, 77, 226);
+            color: #fff;
+            border-radius: 20px;
+            padding: 3px 18px;
+            font-size: 16px;
+            font-weight: 900;
+            display: inline-block;
             letter-spacing: 1px;
         }
 
-        .cut-line {
+        .pill-sub {
+            background-color: rgb(100, 77, 226);
+            color: #fff;
+            font-size: 10px;
+            font-weight: bold;
+            padding: 2px 12px;
+            border-radius: 8px;
+            display: inline-block;
+            margin-top: 2px;
+        }
+
+        .capsule-sq {
+            border: 1.5px solid #000;
+            border-radius: 12px;
+            padding: 4px 8px;
+            display: inline-block;
+            font-weight: bold;
+            font-size: 11px;
+        }
+
+        .date-grid {
+            border: 1.5px solid #000;
+            border-radius: 4px;
+            border-collapse: separate;
+            border-spacing: 0;
+            display: inline-table;
+            background: #fff;
+        }
+
+        .date-grid td {
+            border-right: 1px solid #000;
+            padding: 3px 6px;
             text-align: center;
-            border-top: 1.5px dashed #aaa;
-            margin: 12px 0; /* Cut line gap reduced */
-            color: #666;
             font-size: 12px;
-            line-height: 0.1;
+            font-weight: bold;
+        }
+
+        .date-grid td:last-child {
+            border-right: none;
+        }
+
+        table {
+            position: relative;
+            z-index: 2;
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        .amount-tbl {
+            border: 2px solid #000;
+            border-collapse: collapse;
+            width: 100%;
+        }
+
+        .amt-left {
+            background-color: rgb(100, 77, 226);
+            color: #fff;
+            padding: 5px 5px;
+            text-align: right;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+        }
+
+        .amt-right {
+            padding: 5px 15px;
+            font-size: 20px;
+            font-weight: bold;
+            background-color: #fff;
+            color: #000;
+            text-align: center;
+        }
+
+        table.content-table {
+            margin-top: 15px;
+        }
+
+        table.content-table td {
+            vertical-align: bottom;
+            font-size: 11px;
+        }
+
+        .line-val {
+            border-bottom: 1.5px solid #000;
+            font-weight: bold;
+            padding-left: 6px;
+            font-size: 12px;
+        }
+
+        .line-val-center {
+            border-bottom: 1.5px solid #000;
+            font-weight: bold;
+            text-align: center;
+            padding: 0 10px;
+            font-size: 12px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
         }
 
         .watermark {
             position: absolute;
-            top: 50%;
-            left: 50%;
-            transform: translate(-50%, -50%);
-            width: 45%;
-            opacity: 0.08;
-            z-index: 1;
+            top: 25%;
+            left: 15%;
+            width: 70%;
+            opacity: 0.25;
+            z-index: 0;
             pointer-events: none;
         }
 
-        .cancelled-stamp {
-            position: absolute;
-            top: 50%;
-            left: 50%;
-            transform: translate(-50%, -50%) rotate(-45deg);
-            color: #dc3545;
-            font-size: 50px;
-            font-weight: 900;
-            opacity: 0.3;
-            z-index: 2;
-            border: 6px solid #dc3545;
-            padding: 5px 15px;
-            border-radius: 10px;
-        }
-
-        .black-pill {
-            background-color: #000 !important;
-            color: #fff !important;
-            border-radius: 50px;
-            padding: 3px 20px;
-            font-weight: 900;
-            font-size: 20px;
+        /* 🔥 FIX: Tick mark style for digital payments 🔥 */
+        .pay-opts span {
             display: inline-block;
+            text-align: center;
+            width: 45px;
         }
 
-        .receipt-sub-text {
-            color: #fff;
-            font-size: 11px;
-            font-weight: bold;
-            position: relative;
-            top: -5px;
-            padding: 2px 10px;
-            background: #000;
+        .pay-opts small {
+            display: block;
+            font-size: 10px;
+            line-height: 0.8;
         }
 
-        .capsule-border {
-            border: 1.5px solid #000 !important;
-            border-radius: 20px;
-            padding: 2px 10px;
-            display: inline-block;
-            font-weight: bold;
-        }
-
-        .capsule-border-left-flat {
-            border: 1.5px solid #000 !important;
-            border-top-right-radius: 20px;
-            border-bottom-right-radius: 20px;
-            padding: 2px 10px;
-            display: inline-block;
-            font-weight: bold;
-            border-left: none;
-        }
-
-        .date-grid {
-            display: flex;
-            border: 1.5px solid #000 !important;
-            border-radius: 4px;
-            overflow: hidden;
-            background: #fff;
-        }
-
-        .d-col {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            border-right: 1px solid #000 !important;
-            width: 20px;
-            padding: 1px 0;
-        }
-
-        .d-col:last-child {
-            border-right: none !important;
-        }
-
-        .d-label {
-            font-size: 7px;
-            color: #888;
-            line-height: 1;
-        }
-
-        .d-val {
+        .pay-opts .checked-tick {
             font-size: 12px;
             font-weight: bold;
-            line-height: 1;
-            color: #000;
-            margin-top: 1px;
-        }
-
-        .line-input {
-            border-bottom: 1.5px solid #000 !important;
-            display: inline-block;
-            font-weight: bold;
-            padding: 0 5px;
-            vertical-align: bottom;
-        }
-
-        .line-row {
-            display: flex;
-            align-items: flex-end;
-            margin-bottom: 10px; /* Reduced space between lines */
-        }
-
-        .line-row label {
-            white-space: nowrap;
-            margin-right: 5px;
-            font-weight: normal;
-        }
-
-        .amount-box-wrapper {
-            display: flex;
-            border: 2px solid #000 !important;
-            width: fit-content;
-            align-items: stretch;
-            margin-top: 2px;
-        }
-
-        .amount-left {
-            background: #000 !important;
-            color: #fff !important;
-            font-size: 22px;
-            font-weight: bold;
-            padding: 2px 12px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 5px;
-        }
-
-        .amount-right {
-            font-size: 22px;
-            font-weight: bold;
-            padding: 2px 15px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            min-width: 130px;
-        }
-
-        .check-box {
-            width: 12px;
-            height: 12px;
-            border: 1.5px solid #000 !important;
-            display: inline-block;
-            margin-left: 3px;
-            position: relative;
-            top: 2px;
-        }
-
-        .checked::after {
-            content: '✔';
-            font-size: 12px;
-            position: absolute;
-            top: -4px;
-            left: 0;
-        }
-
-        .z-content {
-            position: relative;
-            z-index: 5;
         }
 
         @media print {
-            body {
-                -webkit-print-color-adjust: exact !important;
-                print-color-adjust: exact !important;
-            }
-
             @page {
                 size: A4 portrait;
-                margin: 5mm; /* Very tight margins to fit 2 copies securely */
+                margin: 5mm;
             }
 
-            .receipt-wrapper {
-                border: 2px solid #000 !important;
-                page-break-inside: avoid;
+            body {
+                height: 100vh;
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
             }
         }
     </style>
 </head>
 
 <body>
+    <div class="page-container">
+        @php
+            // Currency Function
+            $amountToWords = function ($number) {
+                $no = floor($number);
+                $point = round($number - $no, 2) * 100;
+                $hundred = null;
+                $digits_1 = strlen($no);
+                $i = 0;
+                $str = [];
+                $words = [
+                    '0' => '',
+                    '1' => 'One',
+                    '2' => 'Two',
+                    '3' => 'Three',
+                    '4' => 'Four',
+                    '5' => 'Five',
+                    '6' => 'Six',
+                    '7' => 'Seven',
+                    '8' => 'Eight',
+                    '9' => 'Nine',
+                    '10' => 'Ten',
+                    '11' => 'Eleven',
+                    '12' => 'Twelve',
+                    '13' => 'Thirteen',
+                    '14' => 'Fourteen',
+                    '15' => 'Fifteen',
+                    '16' => 'Sixteen',
+                    '17' => 'Seventeen',
+                    '18' => 'Eighteen',
+                    '19' => 'Nineteen',
+                    '20' => 'Twenty',
+                    '30' => 'Thirty',
+                    '40' => 'Forty',
+                    '50' => 'Fifty',
+                    '60' => 'Sixty',
+                    '70' => 'Seventy',
+                    '80' => 'Eighty',
+                    '90' => 'Ninety',
+                ];
+                $digits = ['', 'Hundred', 'Thousand', 'Lakh', 'Crore'];
+                while ($i < $digits_1) {
+                    $divider = $i == 2 ? 10 : 100;
+                    $number = floor($no % $divider);
+                    $no = floor($no / $divider);
+                    $i += $divider == 10 ? 1 : 2;
+                    if ($number) {
+                        $str[] =
+                            $number < 21
+                                ? $words[$number] . ' ' . $digits[$i / 2]
+                                : $words[floor($number / 10) * 10] . ' ' . $words[$number % 10] . ' ' . $digits[$i / 2];
+                    } else {
+                        $str[] = null;
+                    }
+                }
+                $str = array_reverse($str);
+                $result = implode(' ', array_filter($str));
+                $points = $point ? ' And ' . $words[$point / 10] . ' ' . $words[($point = $point % 10)] . ' Paise' : '';
+                return ucwords(strtolower(trim($result . $points))) . ' Only';
+            };
 
-    @php
-        $rDate = \Carbon\Carbon::parse($receipt->receipt_date);
-        $d1 = substr($rDate->format('d'), 0, 1);
-        $d2 = substr($rDate->format('d'), 1, 1);
-        $m1 = substr($rDate->format('m'), 0, 1);
-        $m2 = substr($rDate->format('m'), 1, 1);
-        $y1 = substr($rDate->format('Y'), 0, 1);
-        $y2 = substr($rDate->format('Y'), 1, 1);
-        $y3 = substr($rDate->format('Y'), 2, 1);
-        $y4 = substr($rDate->format('Y'), 3, 1);
+            $amountInWords = $amountToWords($receipt->amount);
 
-        $f = new \NumberFormatter('en', \NumberFormatter::SPELLOUT);
-        $amountInWords = strtoupper($f->format($receipt->amount)) . ' ONLY';
+            $rDate = \Carbon\Carbon::parse($receipt->receipt_date);
+            $d1 = substr($rDate->format('d'), 0, 1);
+            $d2 = substr($rDate->format('d'), 1, 1);
+            $m1 = substr($rDate->format('m'), 0, 1);
+            $m2 = substr($rDate->format('m'), 1, 1);
+            $y1 = substr($rDate->format('Y'), 0, 1);
+            $y2 = substr($rDate->format('Y'), 1, 1);
+            $y3 = substr($rDate->format('Y'), 2, 1);
+            $y4 = substr($rDate->format('Y'), 3, 1);
 
-        $bottomDate =
-            $receipt->payment_mode === 'Cheque' && $receipt->chq_date
+            $custObj = $receipt->booking->customer ?? $receipt->customer;
+$customerName = strtoupper($custObj->customer_name ?? 'XXXX');
+$customerCode = $custObj->customer_code ?? 'XXXX';
+           // 🔥 NAYA PASSBOOK DISPLAY LOGIC 🔥
+      // 🔥 Direct vs Booked Project & Phase Logic 🔥
+            $isDirectReceipt = ($receipt->is_direct == 1 || empty($receipt->booking_id));
+
+            $projectObj = $isDirectReceipt
+                ? $receipt->project
+                : ($receipt->booking->project ?? $receipt->project);
+
+            $phaseObj = $isDirectReceipt
+                ? $receipt->phase
+                : ($receipt->booking->phase ?? $receipt->phase);
+
+            // 🔥 PASSBOOK DISPLAY LOGIC 🔥
+            $rawPassbook = $receipt->passbook_no ?? '';
+            $projCode = $projectObj->project_code ?? '';
+            $passbookDisplay = !empty($rawPassbook)
+                ? (!empty($projCode) ? strtoupper($projCode) . '/' . $rawPassbook : $rawPassbook)
+                : '';
+
+            // 🔥 Phase null rahega toh hide hoga, Project by default Janki Villa 🔥
+            $phaseName = $phaseObj->phase_name ?? '';
+            $projectName = $projectObj->project_name ?? 'JANKI VILLA';
+            // Base values
+            $rawMode = strtoupper($receipt->payment_mode);
+            $chqNoValue = !empty($receipt->chq_no) ? $receipt->chq_no : 'XXXX';
+            $bottomDate = !empty($receipt->chq_date)
                 ? \Carbon\Carbon::parse($receipt->chq_date)->format('d/m/Y')
-                : $rDate->format('d/m/Y');
+                : 'XXXX';
 
-        $customerName = $receipt->booking->customer->customer_name;
-        $customerId = $receipt->booking->customer->customer_id;
-        $passbook = $receipt->passbook_no ?? '';
-        $phaseName = $receipt->booking->phase->phase_name ?? '';
+            // Banks
+            $senderBankDisplay = !empty($receipt->sender_bank) ? strtoupper($receipt->sender_bank) : 'XXXX';
+            // 🔥 FIX: Defined $receiverBankDisplay here to solve the "Undefined variable" error
+            $receiverBankDisplay = !empty($receipt->bank_name) ? strtoupper($receipt->bank_name) : 'XXXX';
+            $bankDisplay = !empty($receipt->bank_name) ? strtoupper($receipt->bank_name) : 'XXXX'; // Added back $bankDisplay if needed in fallback logic.
 
-        $unitType = 'Plot';
-        $unitNumber = '';
-        if ($receipt->booking->bookingUnits->count() > 0) {
-            $u = $receipt->booking->bookingUnits->first()->propertyUnit;
-            if ($u) {
-                $unitNumber = $u->unit_number;
-                if (stripos($u->entity_type, 'villa') !== false) {
-                    $unitType = 'Villa';
-                } elseif (stripos($u->entity_type, 'flat') !== false) {
-                    $unitType = 'Flat';
+            // Display Labels
+            $isUpiFam = in_array($rawMode, ['NEFT', 'RTGS', 'IMPS', 'UPI']);
+
+            if ($rawMode === 'CASH') {
+                $paymentModeLabel = 'By Cash';
+                $modeDisplay = 'XXXX';
+            } elseif ($rawMode === 'CHEQUE') {
+                $paymentModeLabel = 'By Cheque No.:';
+                $modeDisplay = strtoupper($chqNoValue);
+            } else {
+                $paymentModeLabel = 'By Cash/Chq. No.:';
+                $modeDisplay = 'XXXX';
+            }
+
+            $unitType = 'Plot';
+            $unitNumber = '';
+            if ($receipt->booking && $receipt->booking->bookingUnits->count() > 0) {
+                $u = $receipt->booking->bookingUnits->first()->propertyUnit;
+                if ($u) {
+                    $unitNumber = $u->unit_number;
+                    if (stripos($u->entity_type, 'villa') !== false) {
+                        $unitType = 'Villa';
+                    } elseif (stripos($u->entity_type, 'flat') !== false) {
+                        $unitType = 'Flat';
+                    }
                 }
             }
-        }
 
-        $previousPaid = \App\Models\ReceiptVoucher::where('booking_id', $receipt->booking_id)
-            ->where('id', '<', $receipt->id)
-            ->whereNull('deleted_at')
-            ->where('status', '!=', 'cancelled')
-            ->sum('amount');
+            $copiesToPrint = isset($copyTypes) ? $copyTypes : ['OFFICE COPY', 'CUSTOMER COPY'];
 
-        $currentAmount = $receipt->amount;
-        $totalAfter = $previousPaid + $currentAmount;
-        $netPayable = $receipt->booking->net_payable ?? 0;
+            $logoSrc = '';
+            if (!empty($receipt->company->company_logo)) {
+                $logoPath = public_path($receipt->company->company_logo);
+                if (file_exists($logoPath)) {
+                    $type = pathinfo($logoPath, PATHINFO_EXTENSION);
+                    $logoSrc = 'data:image/' . $type . ';base64,' . base64_encode(file_get_contents($logoPath));
+                } else {
+                    $logoSrc = asset($receipt->company->company_logo);
+                }
+            }
 
-        $t1 = 16100;
-        $t2 = max($t1, $netPayable * 0.25);
+            $compCode = $receipt->company->company_code ?? 'CMP';
+            $branchCode = $receipt->branch ? $receipt->branch->branch_code : 'H';
+            $rawSerial = $receipt->receipt_type === 'Admission' ? $receipt->admission_no : $receipt->receipt_no;
+            $formattedSrNo = $compCode . '-' . $branchCode . '/' . $rawSerial;
 
-        $labels = [];
+            $rawType = $receipt->receipt_type ?? '';
+            if (strtoupper($rawType) === 'ADMISSION') {
+                $rawLabel = 'ADMISSION AMOUNT';
+            } else {
+                $typesArray = array_filter(array_map('trim', explode('+', $rawType)));
+                if (count($typesArray) > 1) {
+                    $formattedTypes = array_map(function ($t) {
+                        return strtoupper($t) . ' AMT.';
+                    }, $typesArray);
+                    $rawLabel = implode(' + ', $formattedTypes);
+                } else {
+                    $rawLabel = strtoupper($rawType) . ' AMOUNT';
+                }
+            }
+        @endphp
 
-        if ($previousPaid < $t1) {
-            $labels[] = 'Enrollment';
-        }
-        if ($totalAfter > $t1 && $previousPaid < $t2) {
-            $labels[] = 'Allotment';
-        }
-        if ($totalAfter > $t2) {
-            $labels[] = 'Premium';
-        }
+        @foreach ($copiesToPrint as $index => $copyType)
+            <div class="receipt-wrapper">
+                <div class="copy-badge">{{ $copyType }}</div>
 
-        $rawLabel = count($labels) > 0 ? implode(' + ', $labels) . ' Amount' : 'Amount';
-        $installmentLabel = str_replace('+ Premium', '<br>+ Premium', $rawLabel);
-    @endphp
+                @if ($logoSrc)
+                    <img src="{{ $logoSrc }}" class="watermark">
+                @endif
 
-    @foreach(['CUSTOMER COPY', 'OFFICE COPY'] as $index => $copyType)
+                <div style="text-align: center; margin-bottom: 14px;">
+                    <x-print-header :company="$receipt->company" :branch="$receipt->branch" />
+                </div>
 
-    <div class="receipt-wrapper">
-        <div class="copy-badge">{{ $copyType }}</div>
+                <table width="100%">
+                    <tr>
+                        <td width="30%" valign="top">
+                            <div
+                                style="background-color: rgb(100, 77, 226); color: #fff; font-size: 10px; padding: 3px 10px; border-radius: 10px; display: inline-block; font-weight: bold; -webkit-print-color-adjust: exact; print-color-adjust: exact;">
+                                Customer Code</div>
+                            <div style="margin-top: 5px;">
+                                <div class="capsule-sq" style="min-width: 130px;">ABDPL -
+                                    {{ str_replace('ABDPL-', '', $customerCode) }}</div>
+                            </div>
+                        </td>
+                        <td width="40%" align="center" valign="top">
+                            <div class="pill-dark">
+                                {{ $receipt->receipt_type === 'Admission' ? 'ADMISSION FEE' : 'RECEIPT' }}</div><br>
+                            @if ($receipt->receipt_type !== 'Admission')
+                                <div class="pill-sub">
+                                    ✦ Payment Acknowledgement ✦
+                                  
+                                </div>
+                            @endif
+                        </td>
+                        <td width="30%" align="right" valign="top">
+                            <table cellpadding="0" cellspacing="0" style="display: inline-table; width: auto;">
+                                <tr>
+                                    <td valign="middle" style="padding-right: 8px; font-weight: bold; font-size: 12px;">
+                                        Date</td>
+                                    <td>
+                                        <table class="date-grid" cellpadding="0" cellspacing="0">
+                                            <tr>
+                                                <td>{{ $d1 }}</td>
+                                                <td>{{ $d2 }}</td>
+                                                <td>{{ $m1 }}</td>
+                                                <td>{{ $m2 }}</td>
+                                                <td>{{ $y1 }}</td>
+                                                <td>{{ $y2 }}</td>
+                                                <td>{{ $y3 }}</td>
+                                                <td>{{ $y4 }}</td>
+                                            </tr>
+                                        </table>
+                                    </td>
+                                </tr>
+                            </table>
+                        </td>
+                    </tr>
+                </table>
+            <table width="100%" style="margin-top: 18px;" cellpadding="0" cellspacing="0">
+                <tr>
+                    <td width="26%" valign="bottom" style="font-size: 12px; white-space: nowrap;">
+                        Sr.No. &nbsp; <span style="border-bottom: 1.5px solid #000; font-weight: bold; display: inline-block; width: 68%; text-align: center; font-size: 13px;">{{ $formattedSrNo }}</span>
+                    </td>
+                    <td width="22%" align="center">
+                        <!-- 🔥 Passbook display variable updated 🔥 -->
+                        @if (!empty($passbookDisplay)) 
+                            <div class="capsule-sq" style="border-radius: 20px;">Passbook No. -&nbsp; {{ $passbookDisplay }}</div> 
+                        @endif
+                    </td>
+                    <td width="24%" align="center">
+                        <!-- 🔥 Plot abhi bhi 10% payment threshold par hi dikhega 🔥 -->
+                        @if ($showPlotPassbook) 
+                            <div class="capsule-sq" style="border-radius: 20px;">Plot No. -&nbsp; {{ $unitNumber }}</div> 
+                        @endif
+                    </td>
+                   <td width="28%" align="right">
+    @if (!empty($phaseName))
+        <div class="capsule-sq" style="border-radius: 20px;">Phase -&nbsp; {{ strtoupper($phaseName) }}</div>
+    @endif
+</td>
+                </tr>
+            </table>
 
-        @if ($receipt->company && $receipt->company->company_logo)
-            <img src="{{ asset($receipt->company->company_logo) }}" class="watermark">
-        @endif
-        @if ($receipt->status === 'cancelled')
-            <div class="cancelled-stamp">CANCELLED</div>
-        @endif
+                <table width="100%" style="margin-top: 18px;" cellpadding="0" cellspacing="0">
+                    <tr>
+                        <td width="55%">
+                            <div class="capsule-sq"
+                                style="width: 90%; padding: 5px 12px; font-size: 12px; border-radius: 20px;">Project
+                                Name- <b>{{ strtoupper($projectName) }}</b></div>
+                        </td>
+                        <td width="45%" align="right">
+                            <div class="capsule-sq" style="font-size: 10px; padding: 5px 12px; border-radius: 20px;">
+                                Unit type ☑ &nbsp;&nbsp;
+                                Plot {!! $unitType == 'Plot' ? '☑' : '☐' !!} &nbsp;&nbsp;
+                                Villa {!! $unitType == 'Villa' ? '☑' : '☐' !!} &nbsp;&nbsp;
+                                Flat {!! $unitType == 'Flat' ? '☑' : '☐' !!}
+                            </div>
+                        </td>
+                    </tr>
+                </table>
 
-        <div class="z-content">
-            <div style="white-space: nowrap; overflow: hidden; text-align: center;">
-                <x-print-header :company="$receipt->company" :branch="$receipt->branch" />
+                <table class="content-table" style="margin-top: 18px;" cellpadding="0" cellspacing="0">
+                    <tr>
+                        <td style="width: 200px;">Received with thanks from Shri/Smt.</td>
+                        <td class="line-val-center">{{ $customerName }}</td>
+                    </tr>
+                </table>
+
+                <table class="content-table" style="margin-top: 18px;" cellpadding="0" cellspacing="0">
+                    <tr>
+                        <td style="width: 160px;">the Sum of Rupees (in words)</td>
+                        <td class="line-val-center" style="font-size: 11px;">{{ $amountInWords }}</td>
+                    </tr>
+                </table>
+
+                <table class="content-table" style="margin-top: 18px;" cellpadding="0" cellspacing="0">
+                    <tr>
+                        <td style="width: 75px;">Installment of</td>
+                        <td class="line-val"
+                            style="text-align: center; font-size: 9.5px; line-height: 1.25; padding-bottom: 2px; white-space: normal; word-wrap: break-word;">
+                            {{ $rawLabel }}</td>
+                        <td style="width: 115px; text-align: right; padding-right: 6px;">{{ $paymentModeLabel }}</td>
+                        <td class="line-val" style="text-align: center; width: 110px;">{{ $modeDisplay }}</td>
+                        <td style="width: 35px; text-align: right; padding-right: 6px;">Date</td>
+                        <td class="line-val" style="text-align: center; width: 90px;">{{ $bottomDate }}</td>
+                    </tr>
+                </table>
+
+                <!-- 🔥 BANK DETAILS LOGIC (FIXED WIDTHS & INLINE TICK MARK) 🔥 -->
+                @if ($rawMode === 'CASH')
+                    <table class="content-table" style="margin-top: 18px;" cellpadding="0" cellspacing="0">
+                        <tr>
+                            <td style="width: 20px; ">Bank</td>
+                           <td class="line-val" style="text-align: center; width: 160px;">XXXX</td>
+                        </tr>
+                    </table>
+                @else
+                    <table class="content-table" style="margin-top: 18px; width: 100%;" cellpadding="0" cellspacing="0">
+                        <tr>
+                            <td style="width: 75px;">{{ $rawMode === 'CHEQUE' ? "Cheque's Bank" : "Sender's Bank" }}
+                            </td>
+                            <td class="line-val" style="text-align: center; width: 130px;">{{ $senderBankDisplay }}
+                            </td>
+
+                            @if ($rawMode === 'CHEQUE')
+                                @if ($copyType === 'OFFICE COPY')
+                                    <td style="width: 100px; text-align: right; padding-right: 6px;">Receiver's Bank
+                                    </td>
+                                    <td class="line-val" style="text-align: center; width: 180px;">
+                                        {{ $receiverBankDisplay }}</td>
+                                @else
+                                    <td style="width: 140px; text-align: right; padding-right: 6px;">UPI/NEFT/RTGS/IMPS
+                                        No.:</td>
+                                    <td class="line-val" style="text-align: center; width: 140px;">XXXX</td>
+                                @endif
+                                <td style="width: auto;"></td> <!-- remaining space filler -->
+                            @else
+                                @if ($copyType === 'OFFICE COPY')
+                                    <td style="width: 95px; text-align: right; padding-right: 6px;">Receiver's Bank
+                                    </td>
+                                    <td class="line-val" style="text-align: center; width: 120px;">
+                                        {{ $receiverBankDisplay }}</td>
+                                @else
+                                    <td style="width: 95px; text-align: right; padding-right: 6px;"></td>
+                                    <td class="line-val"
+                                        style="text-align: center; width: 120px; border-bottom: none;"></td>
+                                @endif
+                                <td
+                                    style="width: 140px; text-align: right; padding-right: 6px; vertical-align: bottom;">
+                                    <!-- Simple Inline Table for Ticks -->
+                                    <table cellpadding="0" cellspacing="0"
+                                        style="display: inline-table; font-size: 9px; margin-bottom: 2px;">
+                                        <tr style="position: absolute; margin-top:-11px; ">
+                                            <td align="center" style="padding: 0 3px; line-height: 1;">UPI<br><span
+                                                    style="font-size: 12px; font-weight: bold;">{!! $rawMode == 'UPI' ? '✓' : '&nbsp;' !!}</span>
+                                            </td>
+                                            <td align="center" style="padding: 0 3px; line-height: 1;">NEFT<br><span
+                                                    style="font-size: 12px; font-weight: bold;">{!! $rawMode == 'NEFT' ? '✓' : '&nbsp;' !!}</span>
+                                            </td>
+                                            <td align="center" style="padding: 0 3px; line-height: 1;">RTGS<br><span
+                                                    style="font-size: 12px; font-weight: bold;">{!! $rawMode == 'RTGS' ? '✓' : '&nbsp;' !!}</span>
+                                            </td>
+                                            <td align="center" style="padding: 0 3px; line-height: 1;">IMPS<br><span
+                                                    style="font-size: 12px; font-weight: bold;">{!! $rawMode == 'IMPS' ? '✓' : '&nbsp;' !!}</span>
+                                            </td>
+                                        </tr>
+                                    </table>
+                                </td>
+                                <td class="line-val" style="text-align: center; width: 120px;">
+                                    {{ strtoupper($chqNoValue) }}</td>
+                            @endif
+                        </tr>
+                    </table>
+                @endif
+
+                <table width="100%" style="margin-top: 25px;" cellpadding="0" cellspacing="0">
+                    <tr>
+                        <td width="38%" valign="bottom">
+                            <table class="amount-tbl" cellpadding="0" cellspacing="0">
+                                <tr>
+                                    <td class="amt-left">
+                                        <div style="font-size: 12px; line-height: 1;">Amount <span
+                                                style="font-size: 9px; font-weight: normal; margin-top: 2px;">(In
+                                                Figures)</span></div>
+                                        <div style="font-size: 16px; margin-top: 4px; font-family: DejaVu Sans;">₹
+                                        </div>
+                                    </td>
+                                    <td class="amt-right">{{ number_format($receipt->amount, 0) }}/-</td>
+                                </tr>
+                            </table>
+                            <div style="font-size: 9px; font-weight: bold; margin-top: 6px; text-align: center;">ALL PAYMENTS ARE SUBJECT TO
+                                REALISATION</div>
+                        </td>
+
+                        <td width="62%" valign="bottom" align="right">
+                            <table width="100%" cellpadding="0" cellspacing="0">
+                                <tr>
+                                    <td width="50%" align="center" valign="bottom" style="padding-bottom: 5px;">
+                                        @php
+                                            $initiatorName = \Illuminate\Support\Facades\DB::table('adm_regist')
+                                                ->where('member_id', $receipt->created_by)
+                                                ->value('full_name');
+                                            $displayInitiator = $initiatorName
+                                                ? $initiatorName . ' (' . $receipt->created_by . ')'
+                                                : $receipt->created_by;
+                                        @endphp
+                                        <div
+                                            style="font-weight: bold; font-size: 11px; margin-bottom: 3px; color: #333; text-transform: uppercase;">
+                                            {{ $displayInitiator }}
+                                        </div>
+                                        <div
+                                            style="border-top: 1.5px solid #000; padding-top: 4px; font-weight: bold; font-size: 11px; width: 85%;">
+                                            PREPARED BY
+                                        </div>
+                                    </td>
+                                    <td width="50%" align="center" valign="bottom" style="padding-bottom: 5px;">
+                                        <div
+                                            style="font-weight: bold; font-size: 11px; margin-bottom: 3px; color: #333; text-transform: uppercase;">
+                                            &nbsp;
+                                        </div>
+                                        <div
+                                            style="border-top: 1.5px solid #000; padding-top: 4px; font-weight: bold; font-size: 11px; width: 85%;">
+                                            VERIFIED & AUTHORIZED BY
+                                        </div>
+                                    </td>
+                                </tr>
+                            </table>
+                        </td>
+                    </tr>
+                </table>
             </div>
-        </div>
 
-        <div class="z-content mt-2">
-            @if ($receipt->receipt_type === 'Admission')
-                <!-- ========================================== -->
-                <!-- ADMISSION FEE RECEIPT                      -->
-                <!-- ========================================== -->
-                <div class="row align-items-center mb-2">
-                    <div class="col-3">
-                        <div style="font-size: 11px; margin-left: 10px;">Sr.No. <b class="ms-1 fs-6">{{ $receipt->admission_no }}</b></div>
-                        <div class="bg-dark text-white px-2 py-1 mt-1" style="border-top-right-radius: 15px; border-bottom-right-radius: 15px; display: inline-block; font-size: 9px; font-weight: bold;">
-                            Customer ID
-                        </div>
-                        <div class="capsule-border-left-flat mt-1 w-100" style="font-size: 11px; padding: 2px 5px;">
-                            ABDPL - {{ str_replace('ABDPL-', '', $customerId) }}
-                        </div>
-                    </div>
-                    <div class="col-6 text-center">
-                        <div class="black-pill">ADMISSION FEE</div>
-                    </div>
-                    <div class="col-3 text-end">
-                        <div class="d-flex justify-content-end align-items-end">
-                            <span class="me-2 fw-bold" style="font-size: 11px;">Date</span>
-                            <div class="date-grid">
-                                <div class="d-col"><span class="d-label">D</span><span class="d-val">{{ $d1 }}</span></div>
-                                <div class="d-col"><span class="d-label">D</span><span class="d-val">{{ $d2 }}</span></div>
-                                <div class="d-col" style="border-left: 1.5px solid #000 !important;"><span class="d-label">M</span><span class="d-val">{{ $m1 }}</span></div>
-                                <div class="d-col"><span class="d-label">M</span><span class="d-val">{{ $m2 }}</span></div>
-                                <div class="d-col" style="border-left: 1.5px solid #000 !important;"><span class="d-label">Y</span><span class="d-val">{{ $y1 }}</span></div>
-                                <div class="d-col"><span class="d-label">Y</span><span class="d-val">{{ $y2 }}</span></div>
-                                <div class="d-col"><span class="d-label">Y</span><span class="d-val">{{ $y3 }}</span></div>
-                                <div class="d-col"><span class="d-label">Y</span><span class="d-val">{{ $y4 }}</span></div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="line-row mt-3">
-                    <label>Project Name</label>
-                    <div class="line-input text-center fs-6" style="width: 35%;">JANKI VILLA</div>
-                    <label class="ms-2">Phase</label>
-                    <div class="line-input flex-grow-1 text-center">{{ $phaseName }}</div>
-                    <label class="ms-2">Pass Book No.</label>
-                    <div class="capsule-border ms-1" style="min-width: 80px; text-align: center;">{{ $passbook }}</div>
-                </div>
-
-                <div class="line-row mt-2">
-                    <label>Received with thanks from Shri/Smt.</label>
-                    <div class="line-input flex-grow-1 text-uppercase">{{ $customerName }}</div>
-                </div>
-
-                <div class="line-row mt-2">
-                    <label>the Sum of Rupees</label>
-                    <div class="line-input text-uppercase" style="width: 55%; font-size: 12px; overflow: hidden; text-overflow: clip; white-space: nowrap;">{{ $amountInWords }}</div>
-                    <label class="ms-2">By Cash/Chq. No.</label>
-                    <div class="line-input flex-grow-1 text-center">
-                        {{ $receipt->payment_mode === 'Cash' ? 'CASH' : $receipt->chq_no }}
-                    </div>
-                </div>
-
-                <div class="line-row mt-2">
-                    <label>Date</label>
-                    <div class="line-input text-center" style="width: 20%;">{{ $bottomDate }}</div>
-                    <label class="ms-2">Bank</label>
-                    <div class="line-input text-center" style="width: 30%;">{{ $receipt->bank_name ?? '-' }}</div>
-                    <label class="ms-2">UPI/NEFT/RTGS No.:</label>
-                    <div class="line-input flex-grow-1 text-center">
-                        {{ !in_array($receipt->payment_mode, ['Cash', 'Cheque']) ? $receipt->chq_no : '-' }}
-                    </div>
-                </div>
-
-            @else
-                <!-- ========================================== -->
-                <!-- GENERAL RECEIPT (Payment Ack.)             -->
-                <!-- ========================================== -->
-                <div class="row align-items-center mb-2">
-                    <div class="col-4">
-                        <div class="bg-dark text-white px-2 py-1 mb-1" style="border-radius: 15px; display: inline-block; font-size: 10px; font-weight: bold;">
-                            Customer ID
-                        </div>
-                        <div class="capsule-border-left-flat w-75 d-block" style="font-size: 11px; padding: 2px 5px;">
-                            ABDPL - {{ str_replace('ABDPL-', '', $customerId) }}
-                        </div>
-                    </div>
-                    <div class="col-4 text-center" style="line-height: 1;">
-                        <div class="black-pill py-1">RECEIPT</div><br>
-                        <span class="receipt-sub-text rounded" style="font-size: 9px;">✦ Payment Acknowledgement ✦</span>
-                    </div>
-                    <div class="col-4 text-end">
-                        <div class="d-flex justify-content-end align-items-end mb-1 mt-1">
-                            <span class="me-2 fw-bold" style="font-size: 11px;">Date</span>
-                            <div class="date-grid">
-                                <div class="d-col"><span class="d-label">D</span><span class="d-val">{{ $d1 }}</span></div>
-                                <div class="d-col"><span class="d-label">D</span><span class="d-val">{{ $d2 }}</span></div>
-                                <div class="d-col" style="border-left: 1.5px solid #000 !important;"><span class="d-label">M</span><span class="d-val">{{ $m1 }}</span></div>
-                                <div class="d-col"><span class="d-label">M</span><span class="d-val">{{ $m2 }}</span></div>
-                                <div class="d-col" style="border-left: 1.5px solid #000 !important;"><span class="d-label">Y</span><span class="d-val">{{ $y1 }}</span></div>
-                                <div class="d-col"><span class="d-label">Y</span><span class="d-val">{{ $y2 }}</span></div>
-                                <div class="d-col"><span class="d-label">Y</span><span class="d-val">{{ $y3 }}</span></div>
-                                <div class="d-col"><span class="d-label">Y</span><span class="d-val">{{ $y4 }}</span></div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="row mt-2 mb-2 align-items-end">
-                    <div class="col-2"><label>Sr.No.</label> <span class="line-input w-50 text-center">{{ $receipt->receipt_no }}</span></div>
-                    <div class="col-4 text-center">
-                        <div class="capsule-border w-100 py-1 text-start ps-2">Passbook No.: <span class="ms-1 fs-6">{{ $passbook }}</span></div>
-                    </div>
-                    <div class="col-3 text-center">
-                        <div class="capsule-border w-100 py-1 text-start ps-2">Plot No. <span class="ms-1">{{ $unitNumber }}</span></div>
-                    </div>
-                    <div class="col-3 text-end">
-                        <div class="capsule-border w-100 py-1 text-start ps-2">Phase <span class="ms-1">{{ $phaseName }}</span></div>
-                    </div>
-                </div>
-
-                <div class="row mt-2 mb-2 align-items-center">
-                    <div class="col-5">
-                        <div class="capsule-border w-100 py-1 fs-6 text-start ps-3">Project Name: <b>JANKI VILLA</b></div>
-                    </div>
-                    <div class="col-7">
-                        <div class="capsule-border w-100 py-1 text-center d-flex justify-content-center align-items-center gap-2" style="font-size: 11px;">
-                            <span>Unit type ☑</span>
-                            <span>Plot <div class="check-box {{ $unitType == 'Plot' ? 'checked' : '' }}"></div></span>
-                            <span>Villa <div class="check-box {{ $unitType == 'Villa' ? 'checked' : '' }}"></div></span>
-                            <span>Flat <div class="check-box {{ $unitType == 'Flat' ? 'checked' : '' }}"></div></span>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="line-row mt-2">
-                    <label>Received with thanks from Shri/Smt.</label>
-                    <div class="line-input flex-grow-1 text-uppercase">{{ $customerName }}</div>
-                </div>
-
-                <div class="line-row mt-2">
-                    <label>the Sum of Rupees (in words)</label>
-                    <div class="line-input flex-grow-1 text-uppercase" style="font-size: 12px;">{{ $amountInWords }}</div>
-                </div>
-
-                <div class="line-row mt-2">
-                    <label>Installment of</label>
-                    <div class="line-input" style="width: 35%; white-space: normal; line-height: 1.1; font-size: 10px;">
-                        {!! $installmentLabel !!}
-                    </div>
-                    <label class="ms-2">By Cash/Chq. No.:</label>
-                    <div class="line-input text-center" style="width: 15%;">{{ $receipt->payment_mode === 'Cash' ? 'CASH' : $receipt->chq_no }}</div>
-                    <label class="ms-2">Date</label>
-                    <div class="line-input flex-grow-1 text-center">{{ $bottomDate }}</div>
-                </div>
-
-                <div class="line-row mt-2 mb-1">
-                    <label>Bank</label>
-                    <div class="line-input text-center" style="width: 45%;">{{ $receipt->bank_name ?? '-' }}</div>
-                    <label class="ms-2">UPI/NEFT/RTGS No.:</label>
-                    <div class="line-input flex-grow-1 text-center">{{ !in_array($receipt->payment_mode, ['Cash', 'Cheque']) ? $receipt->chq_no : '-' }}</div>
+            @if ($index === 0 && count($copiesToPrint) > 1)
+                <div class="cut-separator">
+                    <span
+                        style="background: #fff; padding: 0 10px; font-size: 14px; position: relative; top: 10px; color: #555;">✂</span>
+                    <hr style="border: 1px dashed #aaa; margin: 0 0 30px 0;">
                 </div>
             @endif
-
-            <!-- ========================================== -->
-            <!-- COMMON AMOUNT & SIGNATURES SECTION         -->
-            <!-- ========================================== -->
-            <div class="d-flex justify-content-between align-items-end mt-2">
-                <div style="width: 35%;">
-                    <div class="amount-box-wrapper">
-                        <div class="amount-left">
-                            @if ($receipt->receipt_type === 'Admission')
-                                <span class="text-white" style="font-family: Arial, sans-serif; font-size: 24px;">₹</span>
-                            @else
-                                <div style="line-height: 1; text-align: center;">
-                                    <div style="font-size: 11px;">Amount</div>
-                                    <div style="font-size: 8px; font-weight: normal;">(In Figures)</div>
-                                </div>
-                                <span class="text-white" style="font-family: Arial, sans-serif; font-size: 24px;">₹</span>
-                            @endif
-                        </div>
-                        <div class="amount-right text-dark">
-                            {{ number_format($receipt->amount, 0) }}/-
-                        </div>
-                    </div>
-                    <div style="font-size: 8px; font-weight: bold; margin-top: 2px; margin-left: 15px;">CHEQUES ARE SUBJECT TO REALISATION</div>
-                </div>
-
-                <div class="d-flex justify-content-end" style="width: 65%; gap: 30px; padding-right: 5mm;">
-                    <div class="text-center" style="width: 40%;">
-                        <div style="height: 40px;"></div> <!-- Reduced height for signatures -->
-                        <div style="font-size: 11px; font-weight: bold; padding-top: 4px; border-top: 1.5px solid #000 !important;">
-                            Authorised Signatory
-                        </div>
-                    </div>
-                    <div class="text-center" style="width: 60%;">
-                        <div style="font-size: 9px; font-weight: bold; margin-bottom: 25px; text-align: right; overflow: hidden; white-space: nowrap;">
-                            For :- {{ strtoupper($receipt->company->company_name ?? 'AMITABH BUILDERS & DEVELOPERS PVT. LTD.') }}
-                        </div>
-                        <div style="font-size: 11px; font-weight: bold; padding-top: 4px; border-top: 1.5px solid #000 !important;">
-                            Managing Director
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
+        @endforeach
     </div>
 
-    @if($index === 0)
-        <div class="cut-line">
-            ✂ - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
-        </div>
+    @if (!isset($isPdf))
+        <script>
+            window.onload = function() {
+                window.print();
+            }
+        </script>
     @endif
-
-    @endforeach
-
-    <script>
-        window.onload = function() {
-            window.print();
-        }
-    </script>
 </body>
+
 </html>

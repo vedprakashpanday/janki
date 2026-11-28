@@ -217,13 +217,40 @@ class NoticeAdminController extends Controller
             ]);
         });
 
+       // ==========================================
+        // 🔥 HOLIDAY SAVE LOGIC 🔥
+        // ==========================================
         if ($request->is_holiday == 1) {
-            \App\Models\Holiday::create([
-                'notice_id'  => $notice->id,
-                'total_days' => $request->holiday_total_days,
-                'start_date' => $request->holiday_start_date,
-                'end_date'   => $request->holiday_total_days > 1 ? $request->holiday_end_date : null,
-            ]);
+            \App\Models\Holiday::updateOrCreate(
+                ['notice_id' => $notice->id],
+                [
+                    'is_custom_date' => $request->is_holiday_custom ?? 0,
+                    'custom_dates'   => ($request->is_holiday_custom == 1 && $request->holiday_custom_dates) ? json_encode(explode(',', $request->holiday_custom_dates)) : null,
+                    'total_days'     => ($request->is_holiday_custom == 1 && $request->holiday_custom_dates) ? count(explode(',', $request->holiday_custom_dates)) : ($request->holiday_total_days ?? 1),
+                    'start_date'     => ($request->is_holiday_custom == 1) ? null : $request->holiday_start_date,
+                    'end_date'       => ($request->is_holiday_custom != 1 && $request->holiday_total_days > 1) ? $request->holiday_end_date : null,
+                ]
+            );
+        } else {
+            \App\Models\Holiday::where('notice_id', $notice->id)->delete();
+        }
+
+        // ==========================================
+        // 🔥 SPECIAL WORKING DAY SAVE LOGIC 🔥
+        // ==========================================
+        if ($request->is_working_day == 1) {
+            \App\Models\NoticeWorkingDay::updateOrCreate(
+                ['notice_id' => $notice->id],
+                [
+                    'is_custom_date' => $request->is_working_custom ?? 0,
+                    'custom_dates'   => ($request->is_working_custom == 1 && $request->working_custom_dates) ? json_encode(explode(',', $request->working_custom_dates)) : null,
+                    'total_days'     => ($request->is_working_custom == 1 && $request->working_custom_dates) ? count(explode(',', $request->working_custom_dates)) : ($request->working_total_days ?? 1),
+                    'start_date'     => ($request->is_working_custom == 1) ? null : $request->working_start_date,
+                    'end_date'       => ($request->is_working_custom != 1 && $request->working_total_days > 1) ? $request->working_end_date : null,
+                ]
+            );
+        } else {
+            \App\Models\NoticeWorkingDay::where('notice_id', $notice->id)->delete();
         }
 
         if ($status === 'active') {
@@ -236,10 +263,10 @@ class NoticeAdminController extends Controller
         ]);
     }
 
-   // 3. Fetch Single Notice for Edit & View
-    public function show($id)
+   public function show($id)
     {
-        $notice = Notice::with(['holiday', 'replies'])->findOrFail($id);
+        // 🔥 FIX: 'workingDay' relation add kiya 🔥
+        $notice = Notice::with(['holiday', 'workingDay', 'replies'])->findOrFail($id);
         return response()->json([
             'success' => true,
             'data' => $notice
@@ -292,17 +319,40 @@ class NoticeAdminController extends Controller
             'status'               => $request->status ?? $notice->status,
         ]);
 
+       // ==========================================
+        // 🔥 HOLIDAY SAVE LOGIC 🔥
+        // ==========================================
         if ($request->is_holiday == 1) {
             \App\Models\Holiday::updateOrCreate(
                 ['notice_id' => $notice->id],
                 [
-                    'total_days' => $request->holiday_total_days,
-                    'start_date' => $request->holiday_start_date,
-                    'end_date'   => $request->holiday_total_days > 1 ? $request->holiday_end_date : null,
+                    'is_custom_date' => $request->is_holiday_custom ?? 0,
+                    'custom_dates'   => ($request->is_holiday_custom == 1 && $request->holiday_custom_dates) ? json_encode(explode(',', $request->holiday_custom_dates)) : null,
+                    'total_days'     => ($request->is_holiday_custom == 1 && $request->holiday_custom_dates) ? count(explode(',', $request->holiday_custom_dates)) : ($request->holiday_total_days ?? 1),
+                    'start_date'     => ($request->is_holiday_custom == 1) ? null : $request->holiday_start_date,
+                    'end_date'       => ($request->is_holiday_custom != 1 && $request->holiday_total_days > 1) ? $request->holiday_end_date : null,
                 ]
             );
         } else {
             \App\Models\Holiday::where('notice_id', $notice->id)->delete();
+        }
+
+        // ==========================================
+        // 🔥 SPECIAL WORKING DAY SAVE LOGIC 🔥
+        // ==========================================
+        if ($request->is_working_day == 1) {
+            \App\Models\NoticeWorkingDay::updateOrCreate(
+                ['notice_id' => $notice->id],
+                [
+                    'is_custom_date' => $request->is_working_custom ?? 0,
+                    'custom_dates'   => ($request->is_working_custom == 1 && $request->working_custom_dates) ? json_encode(explode(',', $request->working_custom_dates)) : null,
+                    'total_days'     => ($request->is_working_custom == 1 && $request->working_custom_dates) ? count(explode(',', $request->working_custom_dates)) : ($request->working_total_days ?? 1),
+                    'start_date'     => ($request->is_working_custom == 1) ? null : $request->working_start_date,
+                    'end_date'       => ($request->is_working_custom != 1 && $request->working_total_days > 1) ? $request->working_end_date : null,
+                ]
+            );
+        } else {
+            \App\Models\NoticeWorkingDay::where('notice_id', $notice->id)->delete();
         }
 
         return response()->json(['success' => true, 'message' => 'Notice successfully updated!']);
@@ -367,7 +417,7 @@ class NoticeAdminController extends Controller
         ]);
     }
 
-    // FIRE NOTIFICATION DISPATCHER
+   // 🔥 FIRE NOTIFICATION DISPATCHER (With Duplicate Fix) 🔥
     protected function fireNoticeEvent($notice)
     {
         $title = 'Notice: ' . $notice->title;
@@ -375,6 +425,9 @@ class NoticeAdminController extends Controller
         $icon = 'fa-bullhorn';
         $color = 'text-warning';
 
+        $sentTo = []; // Duplicate track karne ke liye
+
+        // 1. Employees
         if (in_array($notice->target_audience, ['all', 'all_except_customers', 'all_except_management', 'employee'])) {
             $query = \App\Models\Employee::where('emp_status', 'active');
             if ($notice->target_company_id) $query->where('company_id', $notice->target_company_id);
@@ -382,61 +435,88 @@ class NoticeAdminController extends Controller
             if ($notice->target_department_id) $query->where('department_id', $notice->target_department_id);
 
             $employees = $query->get();
-            if ($employees->isNotEmpty()) {
-                Notification::send($employees, new SystemAlertNotification($title, $message, '/employee/my-notices', $icon, $color));
+            foreach ($employees as $emp) {
+                $key = 'emp_' . $emp->id;
+                if (!in_array($key, $sentTo)) {
+                    $emp->notify(new SystemAlertNotification($title, $message, '/employee/my-notices', $icon, $color));
+                    $sentTo[] = $key;
+                }
             }
         }
 
+        // 2. Members
         if (in_array($notice->target_audience, ['all', 'all_except_customers', 'all_except_management', 'member'])) {
             $query = \App\Models\Member::where('status', 'active');
             if ($notice->target_company_id) $query->where('company_id', $notice->target_company_id);
             if ($notice->target_branch_id) $query->where('branch_id', $notice->target_branch_id);
 
             $members = $query->get();
-            if ($members->isNotEmpty()) {
-                Notification::send($members, new SystemAlertNotification($title, $message, '/customer/my-notices', $icon, $color));
+            foreach ($members as $mem) {
+                $key = 'mem_' . $mem->id;
+                if (!in_array($key, $sentTo)) {
+                    $mem->notify(new SystemAlertNotification($title, $message, '/member/my-notices', $icon, $color));
+                    $sentTo[] = $key;
+                }
             }
         }
 
+        // 3. Customers
         if (in_array($notice->target_audience, ['all', 'customer'])) {
             $query = \App\Models\Customer::where('status', 'active');
             if ($notice->target_company_id) $query->where('company_id', $notice->target_company_id);
             if ($notice->target_branch_id) $query->where('branch_id', $notice->target_branch_id);
 
             $customers = $query->get();
-            if ($customers->isNotEmpty()) {
-                Notification::send($customers, new SystemAlertNotification($title, $message, '/customer/my-notices', $icon, $color));
-            }
-        }
-
-        if ($notice->target_audience === 'other' && $notice->entity_id) {
-            $modelClass = '\\App\\Models\\' . ucfirst(strtolower($notice->entity_type));
-            if ($notice->entity_type === 'ceo') {
-                $modelClass = '\\App\\Models\\SuperAdmin';
-            }
-
-            if (class_exists($modelClass)) {
-                $entity = $modelClass::find($notice->entity_id);
-                if ($entity) {
-                    $url = '/employee/my-notices';
-                    if (in_array($notice->entity_type, ['customer', 'member'])) $url = '/customer/my-notices';
-                    if (in_array($notice->entity_type, ['ceo', 'director'])) $url = '/admin/notices';
-
-                    $entity->notify(new SystemAlertNotification($title, $message, $url, $icon, $color));
+            foreach ($customers as $cust) {
+                $key = 'cust_' . $cust->id;
+                if (!in_array($key, $sentTo)) {
+                    $cust->notify(new SystemAlertNotification($title, $message, '/customer/my-notices', $icon, $color));
+                    $sentTo[] = $key;
                 }
             }
         }
 
+        // 4. Specific Entity
+        if ($notice->target_audience === 'other' && $notice->entity_id) {
+            $modelClass = '\\App\\Models\\' . ucfirst(strtolower($notice->entity_type));
+            if ($notice->entity_type === 'ceo') $modelClass = '\\App\\Models\\SuperAdmin';
+
+            if (class_exists($modelClass)) {
+                $entity = $modelClass::find($notice->entity_id);
+                if ($entity) {
+                    $key = $notice->entity_type . '_' . $entity->id;
+                    if (!in_array($key, $sentTo)) {
+                        $url = '/employee/my-notices';
+                        if (in_array($notice->entity_type, ['customer', 'member'])) $url = '/' . $notice->entity_type . '/my-notices';
+                        if (in_array($notice->entity_type, ['ceo', 'director'])) $url = '/admin/notices';
+
+                        $entity->notify(new SystemAlertNotification($title, $message, $url, $icon, $color));
+                        $sentTo[] = $key;
+                    }
+                }
+            }
+        }
+
+        // 5. Management Alert (Agar Notification pehle se nahi gayi hai toh)
         if ($notice->target_audience !== 'all_except_management') {
             $managementTargets = NotificationHelper::getTargets($notice->target_company_id, $notice->target_branch_id, 'notices_view');
             if ($managementTargets && $managementTargets->isNotEmpty()) {
-                Notification::send($managementTargets, new SystemAlertNotification(
-                    'Notice System Alert',
-                    'Notice "' . $notice->title . '" has been published.',
-                    '/admin/notices',
-                    'fa-info-circle',
-                    'text-info'
-                ));
+                foreach ($managementTargets as $mgr) {
+                    // Unique key banana dynamically
+                    $classType = (new \ReflectionClass($mgr))->getShortName();
+                    $key = strtolower($classType) . '_' . $mgr->id;
+                    
+                    if (!in_array($key, $sentTo)) {
+                        $mgr->notify(new SystemAlertNotification(
+                            'Notice System Alert',
+                            'Notice "' . $notice->title . '" has been published.',
+                            '/admin/notices',
+                            'fa-info-circle',
+                            'text-info'
+                        ));
+                        $sentTo[] = $key;
+                    }
+                }
             }
         }
     }

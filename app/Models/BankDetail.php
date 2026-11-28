@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 class BankDetail extends Model
 {
     use HasFactory;
-
+//
     // Table ka exact naam define karna zaroori hai
     protected $table = 'tbl_bank_details';
 

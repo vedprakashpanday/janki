@@ -196,6 +196,7 @@
         let targetArea = 0;
         let currentSelectedArea = 0;
         let finalSelectedPlots = [];
+        window.currentEmiDiscount = 0;
 
         $(document).ready(function() {
             $('.select2-init').select2({
@@ -222,8 +223,23 @@
                     '/admin/bookings');
             }
 
+            window.clearSelectedMapPlots = function() {
+                if (finalSelectedPlots.length > 0) {
+                    finalSelectedPlots = [];
+                    currentSelectedArea = 0;
+                    $('#selected_plots_text').val('');
+                    $('#booking_plot_data').val('');
+                    $('#base_amount').val('0.00');
+                    window.currentEmiDiscount = 0;
+                    $('#priceBreakdownBox').slideUp();
+                    updateMapUI();
+                    calculateFinalMath();
+                }
+            };
+
             // 3. Cascading Dropdowns (Same as create.blade.php)
             $('#company_id').on('change', function() {
+                clearSelectedMapPlots();
                 let id = $(this).val();
                 $('#branch_id, #project_id, #phase_id, #property_type_id, #property_category_id').html(
                     '<option value="">Select Option</option>').trigger('change');
@@ -231,6 +247,7 @@
             });
 
             $('#branch_id').on('change', function() {
+                clearSelectedMapPlots();
                 let bId = $(this).val();
                 let apiBranchId = (bId === 'HO') ? '' : (bId || '');
                 $('#project_id, #phase_id, #property_type_id, #property_category_id').html(
@@ -247,6 +264,7 @@
             });
 
             $('#project_id').on('change', function() {
+                clearSelectedMapPlots();
                 let pId = $(this).val();
                 let cId = $('#company_id').val();
                 let bId = $('#branch_id').val();
@@ -256,6 +274,7 @@
             });
 
             $('#phase_id').on('change', function() {
+                clearSelectedMapPlots();
                 let pId = $(this).val();
                 if (pId) {
                     loadEmiPlans(pId);
@@ -269,6 +288,7 @@
             });
 
             $('#property_type_id').on('change', function() {
+                clearSelectedMapPlots();
                 let tId = $(this).val();
                 let typeText = $(this).find('option:selected').text().toLowerCase();
                 if (typeText.includes('villa') || typeText.includes('house')) {
@@ -418,8 +438,9 @@
 
         function calculateFinalMath() {
             let base = parseFloat($('#base_amount').val()) || 0;
-            let discount = parseFloat($('#discount_amount').val()) || 0;
-            let net = base - discount;
+            let stdDiscount = parseFloat($('#discount_amount').val()) || 0;
+            let emiDiscount = window.currentEmiDiscount || 0;
+            let net = base - emiDiscount - stdDiscount;
             if (net < 0) net = 0;
 
             let advance = parseFloat($('#advance_token_amount').val()) || 0;
@@ -464,21 +485,13 @@
         });
 
         function getMapFocusZoom(containerW, containerH, units) {
-            let minX = Infinity,
-                minY = Infinity,
-                maxX = -Infinity,
-                maxY = -Infinity;
+            let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
             let hasShapes = false;
 
             if (units && units.length > 0) {
                 units.forEach(u => {
-                    let eType = (u.entity_type || '').toLowerCase();
-                    let isBookable = eType.includes('plot') || eType.includes('commercial') || eType.includes(
-                        'villa') || eType.includes('simplex') || eType.includes('duplex');
-                    if (!isBookable) return;
-
-                    let coords = typeof u.map_coordinates === 'string' ? JSON.parse(u.map_coordinates) : u
-                        .map_coordinates;
+                    let rawCoords = (u.is_sliced && u.virtual_map_coordinates) ? u.virtual_map_coordinates : u.map_coordinates;
+                    let coords = typeof rawCoords === 'string' ? JSON.parse(rawCoords) : rawCoords;
                     if (Array.isArray(coords)) {
                         coords.forEach(p => {
                             if (p.x < minX) minX = p.x;
@@ -490,24 +503,18 @@
                     }
                 });
             }
-            if (!hasShapes) return {
-                zoom: 1,
-                cx: containerW / 2,
-                cy: containerH / 2
-            };
+            if (!hasShapes) return { zoom: 1, cx: containerW / 2, cy: containerH / 2 };
 
-            let padding = 80;
+            let padding = 30;
             let focusW = (maxX - minX) + (padding * 2);
             let focusH = (maxY - minY) + (padding * 2);
-            let cx = minX + (focusW - padding * 2) / 2,
-                cy = minY + (focusH - padding * 2) / 2;
+            let cx = minX + (maxX - minX) / 2;
+            let cy = minY + (maxY - minY) / 2;
+
             let zoom = Math.min(containerW / focusW, containerH / focusH);
-            if (zoom > 2.5) zoom = 2.5;
-            return {
-                zoom: zoom,
-                cx: cx,
-                cy: cy
-            };
+            if (zoom > 2) zoom = 2;
+            if (zoom < 0.05) zoom = 0.05;
+            return { zoom: zoom, cx: cx, cy: cy };
         }
 
         function initBookingCanvas(imageUrl, units) {
@@ -543,6 +550,7 @@
             vpt[4] = (container.clientWidth / 2) - (focus.cx * focus.zoom);
             vpt[5] = (container.clientHeight / 2) - (focus.cy * focus.zoom);
 
+            window.currentMapUnits = units;
             if (units && units.length > 0) {
                 units.forEach(unit => {
                     let coords = typeof unit.map_coordinates === 'string' ? JSON.parse(unit.map_coordinates) : unit
@@ -557,76 +565,34 @@
             enablePanAndZoom(bookingCanvas);
         }
 
-        function calculateSplitCoordinates(coords, boundaries, takeRatio, splitAxis) {
+        function calculateSplitCoordinates(coords, boundaries, takeRatio, splitAxis, pushDirection) {
             let pts = typeof coords === 'string' ? JSON.parse(coords) : coords;
-            let minX = Math.min(...pts.map(p => p.x)),
-                maxX = Math.max(...pts.map(p => p.x));
-            let minY = Math.min(...pts.map(p => p.y)),
-                maxY = Math.max(...pts.map(p => p.y));
+            let minX = Math.min(...pts.map(p => p.x)), maxX = Math.max(...pts.map(p => p.x));
+            let minY = Math.min(...pts.map(p => p.y)), maxY = Math.max(...pts.map(p => p.y));
+            let bCoords = [], rCoords = [];
 
-            let bCoords = [];
-            let rCoords = [];
             if (splitAxis === 'Y') {
-                let cutY = minY + ((maxY - minY) * takeRatio);
-                bCoords = [{
-                    x: minX,
-                    y: minY
-                }, {
-                    x: maxX,
-                    y: minY
-                }, {
-                    x: maxX,
-                    y: cutY
-                }, {
-                    x: minX,
-                    y: cutY
-                }];
-                rCoords = [{
-                    x: minX,
-                    y: cutY
-                }, {
-                    x: maxX,
-                    y: cutY
-                }, {
-                    x: maxX,
-                    y: maxY
-                }, {
-                    x: minX,
-                    y: maxY
-                }];
+                if (pushDirection === 'north') {
+                    let cutY = maxY - ((maxY - minY) * takeRatio);
+                    bCoords = [{ x: minX, y: cutY }, { x: maxX, y: cutY }, { x: maxX, y: maxY }, { x: minX, y: maxY }];
+                    rCoords = [{ x: minX, y: minY }, { x: maxX, y: minY }, { x: maxX, y: cutY }, { x: minX, y: cutY }];
+                } else {
+                    let cutY = minY + ((maxY - minY) * takeRatio);
+                    bCoords = [{ x: minX, y: minY }, { x: maxX, y: minY }, { x: maxX, y: cutY }, { x: minX, y: cutY }];
+                    rCoords = [{ x: minX, y: cutY }, { x: maxX, y: cutY }, { x: maxX, y: maxY }, { x: minX, y: maxY }];
+                }
             } else {
-                let cutX = minX + ((maxX - minX) * takeRatio);
-                bCoords = [{
-                    x: minX,
-                    y: minY
-                }, {
-                    x: cutX,
-                    y: minY
-                }, {
-                    x: cutX,
-                    y: maxY
-                }, {
-                    x: minX,
-                    y: maxY
-                }];
-                rCoords = [{
-                    x: cutX,
-                    y: minY
-                }, {
-                    x: maxX,
-                    y: minY
-                }, {
-                    x: maxX,
-                    y: maxY
-                }, {
-                    x: cutX,
-                    y: maxY
-                }];
+                if (pushDirection === 'west') {
+                    let cutX = maxX - ((maxX - minX) * takeRatio);
+                    bCoords = [{ x: cutX, y: minY }, { x: maxX, y: minY }, { x: maxX, y: maxY }, { x: cutX, y: maxY }];
+                    rCoords = [{ x: minX, y: minY }, { x: cutX, y: minY }, { x: cutX, y: maxY }, { x: minX, y: maxY }];
+                } else {
+                    let cutX = minX + ((maxX - minX) * takeRatio);
+                    bCoords = [{ x: minX, y: minY }, { x: cutX, y: minY }, { x: cutX, y: maxY }, { x: minX, y: maxY }];
+                    rCoords = [{ x: cutX, y: minY }, { x: maxX, y: minY }, { x: maxX, y: maxY }, { x: cutX, y: maxY }];
+                }
             }
-            return {
-                booked_coords: bCoords,
-                rem_coords: rCoords
-            };
+            return { booked_coords: bCoords, rem_coords: rCoords };
         }
 
         function hexToRgba(hex, alpha) {
@@ -648,6 +614,28 @@
 
             let rawBounds = (unit.is_sliced && unit.virtual_boundaries) ? unit.virtual_boundaries : unit.boundaries;
             let bData = typeof rawBounds === 'string' ? JSON.parse(rawBounds) : (rawBounds || {});
+            if (unit.entity_type && unit.entity_type.toLowerCase() === 'compass') {
+                let svgString = `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100"><circle cx="50" cy="50" r="45" fill="#ffffff" stroke="#333333" stroke-width="3"/><polygon points="50,10 60,50 50,45 40,50" fill="#e74c3c"/><polygon points="50,90 60,50 50,55 40,50" fill="#95a5a6"/><text x="50" y="28" font-family="Arial" font-size="16" font-weight="bold" fill="#000000" text-anchor="middle">N</text></svg>`;
+                fabric.loadSVGFromString(svgString, function(objects, options) {
+                    let compass = fabric.util.groupSVGElements(objects, options);
+                    let minX = Math.min(...points.map(p => p.x)), minY = Math.min(...points.map(p => p.y));
+                    let maxX = Math.max(...points.map(p => p.x)), maxY = Math.max(...points.map(p => p.y));
+                    let cx = minX + (maxX - minX) / 2, cy = minY + (maxY - minY) / 2;
+                    let scaleFactor = Math.min((maxX - minX) / 100, (maxY - minY) / 100);
+                    let compassAngle = bData.angle ? parseFloat(bData.angle) : 0;
+
+                    compass.set({
+                        left: cx, top: cy, originX: 'center', originY: 'center',
+                        angle: compassAngle,
+                        scaleX: scaleFactor, scaleY: scaleFactor,
+                        selectable: false, evented: false
+                    });
+                    targetCanvas.add(compass);
+                    compass.bringToFront();
+                    targetCanvas.renderAll();
+                });
+                return;
+            }
 
             let isBooked = (unit.availability_status === 'booked');
             let isHold = (unit.availability_status === 'hold');
@@ -666,7 +654,7 @@
 
             if (isBookableEntity) {
                 if(fillCol === 'transparent') fillCol = 'rgba(255,255,255,0.7)'; 
-                if (isBooked) { fillCol = 'rgba(220,53,69,1)'; strokeCol = '#bd2130'; } 
+               if (isBooked) { fillCol = 'rgba(128, 0, 0, 1)'; strokeCol = '#4d0000'; txtColor = '#ffffff'; }
                 else if (isHold) { fillCol = 'rgba(255,193,7,1)'; strokeCol = '#d39e00'; }
             } else { strokeCol = 'transparent'; sWidth = 0; }
 
@@ -747,14 +735,25 @@
                     return; 
                 }
 
-                if (data.availability_status !== 'available') return Swal.fire('Oops', 'This entity is not available!', 'warning');
+               let statusLower = (data.availability_status || '').toString().toLowerCase().trim();
+                if (statusLower !== 'available') {
+                    return Swal.fire('Not Available!', `Plot ${data.unit_number} is already ${statusLower.toUpperCase()}.`, 'warning');
+                }
 
                 let selectedTypeText = $('#property_type_id option:selected').text().toLowerCase();
+                let selectedCatText = $('#property_category_id option:selected').text().toLowerCase();
+                let isSelectingCommercial = selectedTypeText.includes('commercial') || selectedCatText.includes('commercial');
                 let isSelectingVilla = selectedTypeText.includes('villa') || selectedTypeText.includes('house') || selectedTypeText.includes('duplex') || selectedTypeText.includes('simplex');
-                let isEntityVilla = data.entity_type.toLowerCase().includes('villa') || data.entity_type.toLowerCase().includes('simplex') || data.entity_type.toLowerCase().includes('duplex');
 
-                if (isSelectingVilla && !isEntityVilla) return Swal.fire('Hold On!', 'Selected Villa booking, but clicked a Plot.', 'error');
-                if (!isSelectingVilla && isEntityVilla) return Swal.fire('Hold On!', 'Selected Plot booking, but clicked a Villa.', 'error');
+                let eTypeLower = (data.entity_type || '').toLowerCase();
+                let eCatLower = (data.category && data.category.category_name) ? data.category.category_name.toLowerCase() : '';
+                let isEntityCommercial = eTypeLower.includes('commercial') || eCatLower.includes('commercial');
+                let isEntityVilla = eTypeLower.includes('villa') || eTypeLower.includes('simplex') || eTypeLower.includes('duplex') || eTypeLower.includes('house');
+
+                if (isSelectingVilla && !isEntityVilla) return Swal.fire('Hold On!', 'Aapne form mein Villa/House chuna hai, par map par Plot select kar rahe hain.', 'error');
+                if (!isSelectingVilla && isEntityVilla) return Swal.fire('Hold On!', 'Aapne form mein Plot chuna hai, par map par bani banayi Villa select kar rahe hain.', 'error');
+                if (isSelectingCommercial && !isEntityCommercial) return Swal.fire('Hold On!', 'Aapne Commercial select kiya hai, Residential plot select nahi kar sakte!', 'error');
+                if (!isSelectingCommercial && isEntityCommercial) return Swal.fire('Hold On!', 'Aapne Residential select kiya hai, Commercial plot select nahi kar sakte!', 'error');
 
                 // Read accurate bounds for cutting
                 let mBData = (data.is_sliced && data.virtual_boundaries) ? (typeof data.virtual_boundaries === 'string' ? JSON.parse(data.virtual_boundaries) : data.virtual_boundaries) : (typeof data.boundaries === 'string' ? JSON.parse(data.boundaries) : (data.boundaries || {}));
@@ -813,31 +812,72 @@
                     let anchorNameStr = anchorPlot.unit_number.toString();
                     let slicedNameStr = data.unit_number.toString();
 
-                    let commonRoad = null;
-                    ['east', 'west', 'north', 'south'].forEach(d => { if (bCurrent[d] && bCurrent[d].toString().toLowerCase().includes('road')) commonRoad = d; });
+                    let baseCoords = (data.is_sliced && data.virtual_map_coordinates) ? data.virtual_map_coordinates : data.map_coordinates;
+                    let currPts = typeof baseCoords === 'string' ? JSON.parse(baseCoords) : baseCoords;
+                    let currCx = (Math.min(...currPts.map(p => p.x)) + Math.max(...currPts.map(p => p.x))) / 2;
+                    let currCy = (Math.min(...currPts.map(p => p.y)) + Math.max(...currPts.map(p => p.y))) / 2;
 
-                    let pushDirection = ''; 
-                    if (bAnchor.south === slicedNameStr) pushDirection = 'south';      
-                    else if (bAnchor.north === slicedNameStr) pushDirection = 'north'; 
-                    else if (bAnchor.east === slicedNameStr) pushDirection = 'east';
-                    else if (bAnchor.west === slicedNameStr) pushDirection = 'west';
-                    else pushDirection = (commonRoad === 'east' || commonRoad === 'west') ? 'south' : 'east';
+                    let splitAxis = 'X';
+                    let pushDirection = 'east';
 
-                    let remName = data.unit_number;
+                    if (finalSelectedPlots.length > 0 && anchorPlot.id !== data.id) {
+                        let anchorRaw = (anchorPlot.is_sliced && anchorPlot.virtual_map_coordinates) ? anchorPlot.virtual_map_coordinates : anchorPlot.map_coordinates;
+                        let anchorPts = typeof anchorRaw === 'string' ? JSON.parse(anchorRaw) : anchorRaw;
+                        let anchorCx = (Math.min(...anchorPts.map(p => p.x)) + Math.max(...anchorPts.map(p => p.x))) / 2;
+                        let anchorCy = (Math.min(...anchorPts.map(p => p.y)) + Math.max(...anchorPts.map(p => p.y))) / 2;
+
+                        let dx = currCx - anchorCx;
+                        let dy = currCy - anchorCy;
+
+                        if (Math.abs(dx) >= Math.abs(dy)) {
+                            splitAxis = 'X';
+                            pushDirection = (dx >= 0) ? 'east' : 'west';
+                        } else {
+                            splitAxis = 'Y';
+                            pushDirection = (dy >= 0) ? 'south' : 'north';
+                        }
+                    } else {
+                        let pMinX = Math.min(...currPts.map(p => p.x)), pMaxX = Math.max(...currPts.map(p => p.x));
+                        let pMinY = Math.min(...currPts.map(p => p.y)), pMaxY = Math.max(...currPts.map(p => p.y));
+                        let roadOnTopBottom = false, roadOnLeftRight = false;
+                        let tol = 30;
+
+                        (window.currentMapUnits || []).forEach(u => {
+                            if ((u.entity_type || '').toLowerCase().includes('road') && u.map_coordinates) {
+                                let rPts = typeof u.map_coordinates === 'string' ? JSON.parse(u.map_coordinates) : u.map_coordinates;
+                                if (!Array.isArray(rPts) || rPts.length === 0) return;
+                                let rMinX = Math.min(...rPts.map(p => p.x)), rMaxX = Math.max(...rPts.map(p => p.x));
+                                let rMinY = Math.min(...rPts.map(p => p.y)), rMaxY = Math.max(...rPts.map(p => p.y));
+
+                                let overlapX = Math.min(pMaxX, rMaxX) - Math.max(pMinX, rMinX);
+                                let overlapY = Math.min(pMaxY, rMaxY) - Math.max(pMinY, rMinY);
+
+                                if (overlapX > 5 && (Math.abs(rMaxY - pMinY) <= tol || Math.abs(rMinY - pMaxY) <= tol)) roadOnTopBottom = true;
+                                if (overlapY > 5 && (Math.abs(rMaxX - pMinX) <= tol || Math.abs(rMinX - pMaxX) <= tol)) roadOnLeftRight = true;
+                            }
+                        });
+
+                        if (roadOnTopBottom && !roadOnLeftRight) { splitAxis = 'X'; pushDirection = 'east'; }
+                        else if (roadOnLeftRight && !roadOnTopBottom) { splitAxis = 'Y'; pushDirection = 'south'; }
+                        else {
+                            let pW = pMaxX - pMinX, pH = pMaxY - pMinY;
+                            splitAxis = (pH >= pW) ? 'X' : 'Y';
+                            pushDirection = (splitAxis === 'X') ? 'east' : 'south';
+                        }
+                    }
+
+                    let remName = data.unit_number.toString();
                     let lastChar = remName.slice(-1);
                     remName = (!isNaN(lastChar)) ? remName + 'A' : remName + '1';
-
                     let bBooked = JSON.parse(JSON.stringify(bCurrent));
                     let bRem = JSON.parse(JSON.stringify(bCurrent));
 
-                    if (pushDirection === 'south') { bBooked.south = remName; bRem.north = anchorNameStr; } 
-                    else if (pushDirection === 'north') { bBooked.north = remName; bRem.south = anchorNameStr; } 
-                    else if (pushDirection === 'east') { bBooked.east = remName; bRem.west = anchorNameStr; } 
+                    if (pushDirection === 'south') { bBooked.south = remName; bRem.north = anchorNameStr; }
+                    else if (pushDirection === 'north') { bBooked.north = remName; bRem.south = anchorNameStr; }
+                    else if (pushDirection === 'east') { bBooked.east = remName; bRem.west = anchorNameStr; }
                     else if (pushDirection === 'west') { bBooked.west = remName; bRem.east = anchorNameStr; }
 
-                    let splitAxis = (commonRoad === 'east' || commonRoad === 'west') ? 'Y' : 'X';
-                    let baseCoords = (data.is_sliced && data.virtual_map_coordinates) ? data.virtual_map_coordinates : data.map_coordinates;
-                    let splitCoords = calculateSplitCoordinates(baseCoords, bCurrent, takeRatio, splitAxis);
+                    let splitCoords = calculateSplitCoordinates(baseCoords, bCurrent, takeRatio, splitAxis, pushDirection);
 
                     currentSelectedArea += takeArea;
                     
@@ -903,34 +943,35 @@
             Swal.fire({
                 title: 'Calculating Price...',
                 allowOutsideClick: false,
-                didOpen: () => {
-                    Swal.showLoading();
-                }
+                didOpen: () => { Swal.showLoading(); }
             });
 
             $.post('/api/v1/bookings/calculate-live-price', {
                 plots: JSON.stringify(finalSelectedPlots),
+                property_type_id: $('#property_type_id').val(),
+                property_category_id: $('#property_category_id').val(),
                 property_sub_type_id: $('#property_sub_type_id').val(),
                 emi_plan_id: $('#emi_plan_id').val(),
                 _token: $('meta[name="csrf-token"]').attr('content')
             }, function(res) {
                 if (res.success) {
                     Swal.close();
-                    $('#base_amount').val(res.base_amount.toFixed(2));
+                    $('#base_amount').val(res.original_base_amount.toFixed(2));
+                    window.currentEmiDiscount = res.total_emi_discount || 0;
 
                     let breakdownHtml = '<ul class="mb-0 ps-3">';
                     res.details.forEach(d => {
-                        let emiSaved = (d.original_rate - d.effective_rate).toFixed(2);
-                        let emiText = emiSaved > 0 ?
-                            `<span class="text-danger fw-bold">(EMI Discount: ₹${emiSaved}/SqFt)</span>` :
-                            '';
-                        breakdownHtml +=
-                            `<li class="mb-1"><b>${d.unit}:</b> Rate: ₹${d.original_rate} ${emiText} ➔ Effective: <b>₹${d.effective_rate}/SqFt</b>. <br> <span class="ms-3 text-muted">Plot Value: ₹${d.plot_cost.toFixed(2)} + Additional Charges: ₹${d.charges_amount.toFixed(2)} = <b>Total: ₹${d.total.toFixed(2)}</b></span></li>`;
+                        let emiText = d.emi_discount_per_sqft > 0
+                            ? `<span class="text-danger fw-bold">(EMI Discount: ₹${d.emi_discount_per_sqft}/SqFt)</span>`
+                            : '';
+                        breakdownHtml += `<li class="mb-1"><b>${d.unit}:</b> Orig. Rate: ₹${d.original_rate}/SqFt ${emiText}. <br> <span class="ms-3 text-muted">Plot Value: ₹${d.plot_cost.toFixed(2)} + Additional Charges: ₹${d.charges_amount.toFixed(2)} = <b>Total: ₹${d.total_effective_value.toFixed(2)}</b></span></li>`;
                     });
                     breakdownHtml += '</ul>';
+                    if (res.total_emi_discount > 0) {
+                        breakdownHtml += `<div class="mt-2 text-success fw-bold"><i class="fas fa-check"></i> Total EMI Savings: ₹${res.total_emi_discount.toFixed(2)}</div>`;
+                    }
                     $('#priceBreakdownContent').html(breakdownHtml);
                     $('#priceBreakdownBox').slideDown();
-
                     calculateFinalMath();
                 } else {
                     Swal.fire('Pricing Error', res.message, 'error');

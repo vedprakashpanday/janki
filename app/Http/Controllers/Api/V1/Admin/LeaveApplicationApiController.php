@@ -143,6 +143,17 @@ class LeaveApplicationApiController extends Controller
 
         $data['is_custom_date'] = $request->has('is_custom_date') && $request->is_custom_date ? 1 : 0;
 
+       if ($data['application_type'] === 'Short Leave') {
+    $compId = $data['company_id'] ?? ($context->company_id ?? 1);
+    $isShortLeaveDisabled = \Illuminate\Support\Facades\Cache::get('company_short_leave_off_' . $compId, false);
+    if ($isShortLeaveDisabled) {
+        return response()->json([
+            'success' => false, 
+            'message' => 'Admin has temporarily disabled short leave applications for a few days. Please apply for a full-day leave instead.'
+        ], 422);
+    }
+}
+
        // 🔥 NAYA FIX: 60% Work / 40% Short Leave validation rule
         if ($data['application_type'] === 'Short Leave' && $data['user_type'] === 'employee') {
             $start = Carbon::parse($data['start_datetime']);
@@ -848,5 +859,21 @@ class LeaveApplicationApiController extends Controller
 
         return response()->json(['success' => true, 'html' => $html]);
     }
+
+   public function getShortLeaveStatus(Request $request) {
+    $context = $this->getGlobalContext();
+    $companyId = $request->company_id ?? $context->company_id ?? 1;
+    $status = \Illuminate\Support\Facades\Cache::get('company_short_leave_off_' . $companyId, false);
+    return response()->json(['success' => true, 'short_leave_off' => $status]);
+}
+
+public function toggleShortLeaveStatus(Request $request) {
+    $context = $this->getGlobalContext();
+    $companyId = $request->company_id ?? $context->company_id ?? 1;
+    $status = $request->input('short_leave_off', false); 
+    
+    \Illuminate\Support\Facades\Cache::put('company_short_leave_off_' . $companyId, $status);
+    return response()->json(['success' => true, 'message' => 'Short Leave status updated successfully!']);
+}
 
 }

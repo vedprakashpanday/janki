@@ -244,6 +244,15 @@
                     <p class="text-muted small mb-0" style="font-size: 11px;"><strong>EMP ID:</strong> <span
                             id="empIdDisplay">Loading...</span></p>
                 </div>
+                <!-- Employee Workspace ke theek niche -->
+<div class="d-flex gap-2 mt-3" id="employeeDocButtons" style="display: none;">
+    <button class="btn btn-sm btn-primary shadow-sm fw-bold" id="btnAppointmentLetter" style="display: none;" onclick="openDocPreview('appointment')">
+        <i class="fas fa-file-pdf me-1"></i> Appointment Letter
+    </button>
+    <button class="btn btn-sm btn-info text-white shadow-sm fw-bold" id="btnInvitationLetter" style="display: none;" onclick="openDocPreview('invitation')">
+        <i class="fas fa-file-pdf me-1"></i> Invitation Letter
+    </button>
+</div>
             </div>
             <!-- Secure Logout yahan se hata diya gaya hai -->
         </div>
@@ -255,14 +264,23 @@
                     <h6 class="fw-bold text-primary mb-0"><i class="fas fa-fingerprint me-2"></i> Attendance Console</h6>
                     <small class="badge bg-light text-dark border" id="activeWindowDisplay">Loading Window...</small>
                 </div>
-                <div class="row align-items-end g-3">
-                    <div class="col-md-4"><input type="time" id="claimedTime" class="form-control fw-bold border-primary"
-                            required></div>
-                    <div class="col-md-4"><button class="btn btn-primary fw-bold w-100 py-2 shadow-sm"
-                            id="btnInitiatePunch"><i class="fas fa-sign-in-alt me-1"></i> Punch In</button></div>
-                    <!-- 🔥 FIX 2: Naya Punch Out button -->
-                    <div class="col-md-4"><button class="btn btn-danger fw-bold w-100 py-2 shadow-sm" id="btnPunchOut"
-                            style="display: none;"><i class="fas fa-sign-out-alt me-1"></i> Punch Out</button></div>
+                <div class="row align-items-center g-2">
+                    <div class="col-12 col-md-3">
+                        <input type="time" id="claimedTime" class="form-control fw-bold border-primary" required>
+                    </div>
+                    <div class="col-12 col-md-9 d-flex flex-wrap align-items-center gap-2">
+                        <button class="btn btn-primary fw-bold py-2 px-4 shadow-sm flex-grow-1 flex-md-grow-0" id="btnInitiatePunch">
+                            <i class="fas fa-sign-in-alt me-1"></i> Punch In
+                        </button>
+                        <button class="btn btn-warning text-dark fw-bold py-2 px-4 shadow-sm flex-grow-1 flex-md-grow-0" id="btnOpenOnDutyModal" title="Outside Office / Other Branch">
+                            <i class="fas fa-briefcase me-1"></i> Mark On Duty (OD)
+                        </button>
+                        <div class="d-inline-flex flex-column flex-grow-1 flex-md-grow-0">
+                            <button class="btn btn-danger fw-bold py-2 px-4 shadow-sm" id="btnPunchOut" style="display: none;">
+                                <i class="fas fa-sign-out-alt me-1"></i> Punch Out
+                            </button>
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>
@@ -425,6 +443,38 @@
                 </div>
             </div>
         </div>
+
+        <!-- On Duty (OD) Modal -->
+        <div class="modal fade" id="onDutyModal" tabindex="-1" data-bs-backdrop="static" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content border-0 shadow-lg" style="border-radius: 15px;">
+                    <div class="modal-header bg-warning text-dark" style="border-radius: 15px 15px 0 0;">
+                        <h6 class="modal-title fw-bold"><i class="fas fa-briefcase me-2"></i> Mark On Duty (OD)</h6>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                    </div>
+                    <div class="modal-body p-4 bg-light">
+                        <form id="onDutyForm">
+                            <div class="mb-3">
+                                <label class="form-label small fw-bold text-secondary">Duty Description / Location Details *</label>
+                                <textarea id="odReason" class="form-control form-control-sm border-warning" rows="3"
+                                    placeholder="e.g. Visiting Jhanjharpur Branch / Bank / Site Visit..." required></textarea>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label small fw-bold text-secondary">Attach Proof Photo(s) *</label>
+                                <input type="file" id="odProofImages" class="form-control form-control-sm border-warning"
+                                    multiple accept="image/*" required>
+                                <small class="text-muted">Live photo / branch selfie / document proof upload karein.</small>
+                            </div>
+                            <button type="submit" class="btn btn-warning text-dark btn-sm w-100 fw-bold py-2 shadow-sm" id="btnSubmitOD">
+                                <i class="fas fa-paper-plane me-1"></i> Submit On Duty Request
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+
     </div>
 
     <div class="modal fade" id="profilePhotoModal" tabindex="-1" aria-hidden="true">
@@ -455,6 +505,21 @@
             </div>
         </div>
     </div>
+
+    <!-- Modal For Document Preview -->
+<div class="modal fade" id="docPreviewModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg" style="border-radius: 15px;">
+            <div class="modal-header bg-dark text-white" style="border-radius: 15px 15px 0 0;">
+                <h6 class="modal-title fw-bold" id="docPreviewTitle"><i class="fas fa-file-alt me-2"></i> Document Preview</h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-0 bg-light">
+                <iframe id="docPreviewIframe" src="" style="width: 100%; height: 75vh; border: none;"></iframe>
+            </div>
+        </div>
+    </div>
+</div>
 @endsection
 
 @push('scripts')
@@ -504,6 +569,17 @@
                         $('#zoomedProfileInitial').html(initial).removeClass('d-none');
                         $('#zoomedProfilePhoto').addClass('d-none');
                     }
+
+                    // 🔥 NAYA CODE: Check if Employee has uploaded letters
+        if(empToken) { 
+            $('#employeeDocButtons').show();
+            if (res.data.appointment_letter) {
+                $('#btnAppointmentLetter').show().data('file-path', '/' + res.data.appointment_letter);
+            }
+            if (res.data.invitation_letter) {
+                $('#btnInvitationLetter').show().data('file-path', '/' + res.data.invitation_letter);
+            }
+        }
                 }
             });
 
@@ -553,6 +629,31 @@
                 $('#statExtraHrs').text(stats.extra_hours_str || '0h 0m'); // 🔥 NAYA
                 $('#statFine').text(stats.fine_amount ? parseFloat(stats.fine_amount).toFixed(2) : "0.00");
             }
+
+            // 🔥 NAYA CODE: Modal Open karne ka function
+window.openDocPreview = function(docType) {
+    let filePath = '';
+    let title = '';
+    
+    if(docType === 'appointment') {
+        filePath = $('#btnAppointmentLetter').data('file-path');
+        title = 'Appointment Letter';
+    } else {
+        filePath = $('#btnInvitationLetter').data('file-path');
+        title = 'Invitation Letter';
+    }
+
+    if(filePath) {
+        $('#docPreviewTitle').html(`<i class="fas fa-file-pdf me-2"></i> ${title}`);
+        $('#docPreviewIframe').attr('src', filePath);
+        $('#docPreviewModal').modal('show');
+    }
+};
+
+// Modal close hone par iframe ko clear kar dein taaki memory leak na ho
+$('#docPreviewModal').on('hidden.bs.modal', function () {
+    $('#docPreviewIframe').attr('src', '');
+});
 
             window.showDayDetails = function(dateStr, inTime, outTime, status, remark, workedTime, extraTime) {
                 let displayDate = new Date(dateStr).toLocaleString('en-IN', {
@@ -777,67 +878,127 @@
         $('#btnPunchOut').hide().parent().find('.missed-out-text').remove();
     }
 }
-        $('#btnPunchOut').click(function(e) {
-    e.preventDefault();
-    Swal.fire({
-        title: 'Punching Out...',
-        text: 'Fetching out location...',
-        allowOutsideClick: false,
-        didOpen: () => {
-            Swal.showLoading();
+       $('#btnPunchOut').click(function(e) {
+            e.preventDefault();
+
+            // Check if Punch In time is available and Early Off is NOT active
+            let punchInTimeStr = $('#todayInTime').text().trim();
+            let hasPunchIn = punchInTimeStr !== '--:--' && punchInTimeStr !== '';
+
+            if (!hasPunchIn || globalEarlyOffActive) {
+                return proceedWithPunchOutLocation(); 
+            }
+
+            // Time calculations for popup
+            let requiredHours = globalTimeWindow ? globalTimeWindow.min_working_hours : 8.25;
+            if (typeof requiredHours === 'string' && requiredHours.includes(':')) {
+                let parts = requiredHours.split(':');
+                requiredHours = parseFloat(parts[0]) + (parseFloat(parts[1]) / 60);
+            }
+
+            let now = new Date();
+            let punchInDate = new Date();
+            
+            // Format check for AM/PM if present in UI (e.g. 10:06 AM)
+            let isPM = punchInTimeStr.toLowerCase().includes('pm');
+            let isAM = punchInTimeStr.toLowerCase().includes('am');
+            let cleanTimeStr = punchInTimeStr.replace(/AM|PM/i, '').trim();
+            let timeParts = cleanTimeStr.split(':');
+            
+            let hours = parseInt(timeParts[0]);
+            if (isPM && hours < 12) hours += 12;
+            if (isAM && hours === 12) hours = 0;
+
+            punchInDate.setHours(hours, parseInt(timeParts[1] || 0), 0);
+
+            let workedMs = now - punchInDate; 
+            let requiredMs = requiredHours * 60 * 60 * 1000;
+
+            if (workedMs < requiredMs) {
+                let remainingMs = requiredMs - workedMs;
+                let remHours = Math.floor(remainingMs / (1000 * 60 * 60));
+                let remMins = Math.floor((remainingMs % (1000 * 60 * 60)) / (1000 * 60));
+
+                let formattedTime = `${remHours}h ${remMins.toString().padStart(2, '0')}m`;
+
+                Swal.fire({
+                    title: 'Working Hours Incomplete!',
+                    html: `Aapka aaj ka working hour abhi pura nahi hua hai.<br><br>
+                           <span class="badge bg-danger fs-6 mb-3 p-2">Remaining Time: ${formattedTime}</span><br>
+                           Agar aap abhi logout karte hain, toh <b>Late (LT)</b> mark ho jayega.`,
+                    icon: 'warning',
+                    showCancelButton: true,
+                    confirmButtonColor: '#198754',
+                    cancelButtonColor: '#dc3545',
+                    confirmButtonText: '<i class="fas fa-briefcase me-1"></i> Continue Work',
+                    cancelButtonText: 'Punch Out Anyway <i class="fas fa-sign-out-alt ms-1"></i>',
+                    reverseButtons: true
+                }).then((result) => {
+                    if (result.isDismissed && result.dismiss === Swal.DismissReason.cancel) {
+                        proceedWithPunchOutLocation(); 
+                    }
+                });
+            } else {
+                proceedWithPunchOutLocation();
+            }
+        });
+
+        // Naya function jo original location fetching aur punch out call karega
+        function proceedWithPunchOutLocation() {
+            Swal.fire({
+                title: 'Punching Out...',
+                text: 'Fetching out location...',
+                allowOutsideClick: false,
+                didOpen: () => {
+                    Swal.showLoading();
+                }
+            });
+
+            let geoOptions = { enableHighAccuracy: true, timeout: 7000, maximumAge: 0 };
+            
+            if (navigator.geolocation) {
+                navigator.geolocation.getCurrentPosition(
+                    function(pos) {
+                        executePunchOut(pos.coords.latitude, pos.coords.longitude);
+                    },
+                    function(err) {
+                        Swal.fire('Location Error', 'Punch Out ke liye Location permission allow karna zaroori hai!', 'error');
+                    }, 
+                    geoOptions
+                );
+            } else {
+                Swal.fire('Error', 'Aapka browser location support nahi karta.', 'error');
+            }
         }
-    });
 
-    let geoOptions = {
-        enableHighAccuracy: true,
-        timeout: 7000,
-        maximumAge: 0
-    };
-    
-    if (navigator.geolocation) {
-        navigator.geolocation.getCurrentPosition(
-            function(pos) {
-                // Location milne par executePunchOut call hoga
-                executePunchOut(pos.coords.latitude, pos.coords.longitude);
-            },
-            function(err) {
-                Swal.fire('Location Error', 'Punch Out ke liye Location permission allow karna zaroori hai!', 'error');
-            }, 
-            geoOptions
-        );
-    } else {
-        Swal.fire('Error', 'Aapka browser location support nahi karta.', 'error');
-    }
-});
+            function executePunchOut(lat, lng) {
+                let payload = {
+                    panel_id: currentPanelId
+                };
+                if (lat && lng) {
+                    payload.latitude = lat;
+                    payload.longitude = lng;
+                }
 
-// 🔥 Ye function define hona zaroori hai jisse reference error na aaye
-function executePunchOut(lat, lng) {
-    let payload = {
-        panel_id: currentPanelId
-    };
-    if (lat && lng) {
-        payload.latitude = lat;
-        payload.longitude = lng;
-    }
-
-    $.ajax({
-        url: '/api/v1/employee/logout',
-        type: 'POST',
-        headers: {
-            'Authorization': 'Bearer ' + empToken
-        },
-        data: payload,
-        success: function(res) {
-            Swal.fire('Success', 'Punched Out Recorded!', 'success');
-            let curMonth = $('#monthSelector').val().split('-');
-            fetchDashboardData(curMonth[1], curMonth[0]);
-        },
-        error: function(xhr) {
-            let msg = xhr.responseJSON ? xhr.responseJSON.message : 'Punch Out Failed';
-            Swal.fire('Error', msg, 'error');
-        }
-    });
-}
+                $.ajax({
+                    url: '/api/v1/employee/punch-out', // 🔥 ALAG ROUTE: Sirf Punch Out hoga, logout nahi
+                    type: 'POST',
+                    headers: {
+                        'Authorization': 'Bearer ' + empToken
+                    },
+                    data: payload,
+                    success: function(res) {
+                        Swal.fire('Success', 'Punched Out Recorded!', 'success');
+                        let curMonth = $('#monthSelector').val().split('-');
+                        fetchDashboardData(curMonth[1], curMonth[0]);
+                    },
+                    error: function(xhr) {
+                        let msg = xhr.responseJSON ? xhr.responseJSON.message : 'Punch Out Failed';
+                        Swal.fire('Error', msg, 'error');
+                    }
+                });
+            }
+                
             $('#btnInitiatePunch').click(function() {
                 let claimedVal = $('#claimedTime').val();
                 if (!claimedVal) return Swal.fire('Warning', 'Select time.', 'warning');
@@ -858,6 +1019,69 @@ function executePunchOut(lat, lng) {
                 executePunchAPI($('#claimedTime').val(), reason, Array.from(document.getElementById(
                     'proofImages').files));
                 $('#proofModal').modal('hide');
+            });
+
+            // 🔥 ON DUTY (OD) MODAL & SUBMIT HANDLER
+            $('#btnOpenOnDutyModal').click(function() {
+                $('#onDutyForm')[0].reset();
+                $('#onDutyModal').modal('show');
+            });
+
+            $('#onDutyForm').submit(function(e) {
+                e.preventDefault();
+                let reason = $('#odReason').val().trim();
+                let files = Array.from(document.getElementById('odProofImages').files);
+
+                if (!reason || files.length === 0) {
+                    return Swal.fire('Warning', 'Duty description aur kam se kam 1 proof photo zaroori hai.', 'warning');
+                }
+
+                Swal.fire({
+                    title: 'Submitting On Duty...',
+                    text: 'Fetching GPS location & uploading proof...',
+                    allowOutsideClick: false,
+                    didOpen: () => { Swal.showLoading(); }
+                });
+
+                let geoOptions = { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 };
+
+                if (!navigator.geolocation) {
+                    return Swal.fire('Error', 'Aapka browser GPS location support nahi karta.', 'error');
+                }
+
+                navigator.geolocation.getCurrentPosition(
+                    function(pos) {
+                        let formData = new FormData();
+                        formData.append('panel_id', currentPanelId);
+                        formData.append('reason', reason);
+                        formData.append('latitude', pos.coords.latitude);
+                        formData.append('longitude', pos.coords.longitude);
+                        files.forEach(file => formData.append('proof_images[]', file));
+
+                        $.ajax({
+                            url: '/api/v1/employee/mark-on-duty',
+                            type: 'POST',
+                            headers: { 'Authorization': 'Bearer ' + empToken },
+                            data: formData,
+                            processData: false,
+                            contentType: false,
+                            success: function(res) {
+                                $('#onDutyModal').modal('hide');
+                                Swal.fire('Submitted!', res.message, 'success');
+                                let curMonth = $('#monthSelector').val().split('-');
+                                fetchDashboardData(curMonth[1], curMonth[0]);
+                            },
+                            error: function(xhr) {
+                                let msg = xhr.responseJSON ? xhr.responseJSON.message : 'On Duty Submit Failed';
+                                Swal.fire('Error', msg, 'error');
+                            }
+                        });
+                    },
+                    function() {
+                        Swal.fire('Location Error', 'On Duty (OD) submit karne ke liye GPS Location ON karna zaroori hai!', 'error');
+                    },
+                    geoOptions
+                );
             });
 
             // Punch In Location Config

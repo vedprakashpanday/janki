@@ -448,47 +448,43 @@ if ($hasHeadOffice || empty($finalBranchIds)) {
     // 🔥 FIX: Added Branch Scoping check and Global Context to fix cascading issue
    
     
- public function getDepartmentsByCompany(Request $request)
-    {
-        $companyId = $request->company_id;
-        $branchId = $request->branch_id;
+public function getDepartmentsByCompany(Request $request)
+{
+    $companyId = $request->company_id;
+    $branchId = $request->branch_id;
 
-        $query = Department::where('status', 'active');
+    $query = Department::where('status', 'active');
 
-        // 1. Company Filter: Specific OR Global ('all' / null)
-        if (!empty($companyId)) {
-            $query->where(function ($q) use ($companyId) {
-                $q->whereNull('company_ids')
-                  ->orWhereJsonContains('company_ids', 'all')
-                  ->orWhereJsonContains('company_ids', (string)$companyId)
-                  ->orWhereJsonContains('company_ids', (int)$companyId);
+    if (!empty($companyId)) {
+        $query->where(function ($q) use ($companyId) {
+            $q->whereNull('company_ids')
+              ->orWhereJsonContains('company_ids', 'all')
+              ->orWhereJsonContains('company_ids', (string)$companyId)
+              ->orWhereJsonContains('company_ids', (int)$companyId);
+        });
+    }
+
+    if (!empty($branchId) && $branchId !== 'null') {
+        if ($branchId === 'HO' || str_starts_with($branchId, 'HO_')) {
+            $query->where(function($q) {
+                $q->whereNull('branch_ids')
+                  ->orWhereJsonContains('branch_ids', null)
+                  ->orWhereJsonContains('branch_ids', 'all');
+            });
+        } else {
+            $query->where(function ($q) use ($branchId) {
+                $q->whereJsonContains('branch_ids', 'all')
+                  ->orWhereJsonContains('branch_ids', (string)$branchId)
+                  ->orWhereJsonContains('branch_ids', (int)$branchId);
             });
         }
-
-        // 2. Branch/HO Filter: STRICT LOGIC 🔥
-        if (!empty($branchId) && $branchId !== 'null') {
-            if ($branchId === 'HO' || str_starts_with($branchId, 'HO_')) {
-                // Agar Head Office (HO) select kiya hai: Null ya 'all' wale
-                $query->where(function($q) {
-                    $q->whereNull('branch_ids')
-                      ->orWhereJsonContains('branch_ids', null)
-                      ->orWhereJsonContains('branch_ids', 'all');
-                });
-            } else {
-                // Agar Specific Branch select ki hai: Sirf 'all' aur Specific Branch ID wale!
-                // (Yahan se galti hatayi gayi hai: pehle yahan whereNull load ho raha tha)
-                $query->where(function ($q) use ($branchId) {
-                    $q->whereJsonContains('branch_ids', 'all')
-                      ->orWhereJsonContains('branch_ids', (string)$branchId)
-                      ->orWhereJsonContains('branch_ids', (int)$branchId);
-                });
-            }
-        }
-
-        $departments = $query->orderBy('department_name', 'asc')->get(['id', 'department_name']);
-
-        return response()->json(['status' => 'success', 'data' => $departments]);
     }
+
+    // Unique departments laane ke liye get ke baad unique() ya query me distinct use karein
+    $departments = $query->orderBy('department_name', 'asc')->get(['id', 'department_name'])->unique('id');
+
+    return response()->json(['status' => 'success', 'data' => $departments->values()]);
+}
 
     
     public function getBranchesByCompanies(Request $request)
@@ -566,18 +562,22 @@ if ($hasHeadOffice || empty($finalBranchIds)) {
         ]);
     }
 
-  public function searchDynamic(Request $request)
+ public function searchDynamic(Request $request)
     {
         $q = $request->q;
         $companyId = $request->company_id;
         $branchId = $request->branch_id;
-        $type = $request->type; // 🔥 NAYA: 'employee' ya 'member' pass karenge
+        $type = $request->type; 
 
-        if (strlen($q) < 3) return response()->json(['status' => 'success', 'data' => []]);
+        // 3 letter check hata dein (Line delete kar dein)
+        // if (strlen($q) < 3) return response()->json(['status' => 'success', 'data' => []]);
 
-        $query = Department::where('status', 'active')
-            ->where('department_name', 'LIKE', "%{$q}%");
+        $query = Department::where('status', 'active');
 
+        // Agar user kuch type kar raha hai tabhi filter karein
+        if (!empty($q)) {
+            $query->where('department_name', 'LIKE', "%{$q}%");
+        }
         // 🔥 DYNAMIC ASSOCIATE FILTER LOGIC 🔥
         if ($type === 'employee') {
             // Employee ke case me 'associate' wale skip karne hain

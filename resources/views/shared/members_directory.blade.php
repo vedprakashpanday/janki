@@ -25,7 +25,7 @@
             box-shadow: 0 10px 25px rgba(0,0,0,0.2);
             z-index: 1050;
             display: none; /* Managed by JS */
-            width: 90%;
+            width: 90%; 
             max-width: 400px;
             justify-content: space-between;
             align-items: center;
@@ -78,15 +78,17 @@
             color: #4b5563;
         }
 
-        /* 🔥 Bulk Action Floating Bar */
         #bulkActionDiv {
-            display: none;
+            position: fixed;
+            bottom: 24px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 1055;
             background: #fff;
-            padding: 10px 20px;
-            border-radius: 8px;
-            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-            border: 1px solid #e2e8f0;
-            animation: slideDown 0.3s ease-out forwards;
+            padding: 10px 22px;
+            border-radius: 50px;
+            box-shadow: 0 10px 28px rgba(0, 0, 0, 0.22);
+            border: 1px solid #cbd5e1;
         }
 
         @keyframes slideDown {
@@ -118,12 +120,15 @@
                     <button type="button" class="btn btn-danger btn-sm fw-bold shadow-sm" id="bulkDeleteBtn">
                         <i class="fas fa-trash-alt me-1"></i> Delete Selected
                     </button>
+                    <button type="button" class="btn btn-dark btn-sm fw-bold shadow-sm d-none" id="bulkPermanentDeleteBtn">
+                        <i class="fas fa-skull-crossbones me-1"></i> Delete Selected Permanently
+                    </button>
                 </div>
 
-                {{-- <button type="button" id="addMemberBtn" class="btn text-white px-3 py-2 shadow-sm secured-item"
+                <button type="button" id="addMemberBtn" class="btn text-white px-3 py-2 shadow-sm secured-item"
                     data-permission="member_add" style="background-color: var(--brand-primary);" onclick="openModal('add')">
-                    <i class="fas fa-plus me-1"></i> Add New Member
-                </button> --}}
+                    <i class="fas fa-plus"></i><span class="ms-1">Member Registration</span>
+                </button>
 
                 <!-- 🔥 NAYA EXPORT/PRINT DIV -->
     <div id="exportPrintDiv" class="align-items-center gap-2 d-none">
@@ -134,6 +139,31 @@
             <i class="fas fa-print me-1"></i> Print
         </button>
     </div>
+            </div>
+        </div>
+
+        <!-- Live Company & Branch Filters -->
+        <div class="card border-0 shadow-sm mb-3">
+            <div class="card-body py-3">
+                <div class="row g-2 align-items-end">
+                    <div class="col-md-4 col-sm-6">
+                        <label class="form-label text-secondary small mb-1">Select Company</label>
+                        <select id="filter_company_id" class="form-select form-select-sm shadow-sm">
+                            <option value="">-- All Companies --</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4 col-sm-6">
+                        <label class="form-label text-secondary small mb-1">Select Branch</label>
+                        <select id="filter_branch_id" class="form-select form-select-sm shadow-sm" disabled>
+                            <option value="">-- All Branches --</option>
+                        </select>
+                    </div>
+                    <div class="col-md-2 col-sm-12">
+                        <button type="button" id="resetFiltersBtn" class="btn btn-outline-secondary btn-sm w-100 shadow-sm">
+                            <i class="fas fa-undo me-1"></i> Reset
+                        </button>
+                    </div>
+                </div>
             </div>
         </div>
 
@@ -158,7 +188,8 @@
                                 <th>Sponsor ID</th>
                                 {{-- <th>Mobile</th> --}}
                                 <th>Date Of Joining</th>
-                                <th>Status</th> <!-- 🔥 NAYA COLUMN -->
+                               <th>Status</th>
+                                <th class="admin-only-col">Deleted By</th>
                                 <th class="text-end">Actions</th>
                             </tr>
                         </thead>
@@ -188,6 +219,10 @@
                 </button>
                 <button type="button" class="btn btn-danger btn-sm rounded-circle shadow-sm" id="mobileBulkDeleteBtn" title="Delete" style="width: 35px; height: 35px;">
                     <i class="fas fa-trash-alt"></i>
+                </button>
+                <button type="button" class="btn btn-dark btn-sm rounded-circle shadow-sm d-none" id="mobileBulkPermanentDeleteBtn"
+                    title="Delete Permanently" style="width: 35px; height: 35px;">
+                    <i class="fas fa-skull-crossbones"></i>
                 </button>
             </div>
         </div>
@@ -339,6 +374,7 @@
                 <div class="modal-body p-0">
                     <form id="memberForm" enctype="multipart/form-data">
                         <input type="hidden" id="edit_id">
+                        <input type="hidden" name="is_draft" id="f_is_draft" value="1">
 
                         <!-- 🔥 NAYA: Transfer track karne ke liye hidden fields -->
     <input type="hidden" name="is_transfer" id="f_is_transfer" value="0">
@@ -363,63 +399,61 @@
                         <div class="tab-content p-4">
                             <div class="tab-pane fade show active" id="tab-personal">
 
-                                <div class="col-12 mb-4 border-bottom pb-3 bg-white p-3 rounded shadow-sm"
-                                    id="transferred_section">
-                                    <div class="form-check form-switch fs-6">
-                                        <input class="form-check-input" type="checkbox" id="is_transferred">
-                                        <label class="form-check-label fw-bold text-primary" for="is_transferred">Is it a
-                                            Transferred Associate?</label>
-                                    </div>
-                                    <div id="transferred_div" style="display:none;" class="row mt-3">
-                                        <div class="col-md-6">
-                                            <label class="form-label text-secondary small">Select Company (For
-                                                Transfer)</label>
-                                            <input type="text" id="t_company" class="form-control"
-                                                list="tCompanyList" placeholder="Search Company">
-                                            <datalist id="tCompanyList"></datalist>
-                                        </div>
-                                        <div class="col-md-6">
-                                            <label class="form-label text-secondary small">Select Transferred
-                                                Member</label>
-                                            <input type="text" id="t_member" class="form-control" list="tMemberList"
-                                                placeholder="Select Member">
-                                            <datalist id="tMemberList"></datalist>
-                                        </div>
-                                    </div>
-                                </div>
+                               
 
                                 <div class="row g-3 mb-4 pb-3 border-bottom">
-                                    <!-- Company -->
-<div class="col-md-4" id="wrap_company">
-    <label class="form-label text-secondary small">Company <span class="text-danger">*</span></label>
-    <select name="company_id" id="f_company" class="form-select select2-ajax" style="width: 100%;" required>
-        <option value="">Search Company...</option>
-    </select>
-</div>
+                                   <!-- 🔥 Aadhar Check Field (Mandatory) 🔥 -->
+                                    <div class="col-12 mb-3 bg-light p-3 rounded border border-primary">
+                                        <div class="row align-items-center">
+                                            <div class="col-md-6">
+                                                <label class="form-label text-primary fw-bold mb-1">
+                                                    <i class="fas fa-id-card me-1"></i> Aadhar Number <span class="text-danger">*</span>
+                                                </label>
+                                                <div class="input-group">
+                                                    <input type="text" name="aadhar_number"
+                                                        class="form-control fw-bold fs-5 text-primary req-field"
+                                                        id="f_aadhar" maxlength="12" placeholder="Enter Aadhar No."
+                                                        data-label="Aadhar Number" required>
+                                                    <button class="btn btn-primary fw-bold" type="button" id="btn_check_aadhar">
+                                                        Check
+                                                    </button>
+                                                </div>
+                                                <span class="text-danger small field-error-msg d-block mt-1" data-for="aadhar_number"></span>
+                                                <small class="text-muted">Enter Aadhaar Number to auto-check existing record; if not found, continue filling manually.</small>
+                                            </div>
+                                        </div>
+                                    </div>
+                                                                        <!-- Company -->
+                                    <div class="col-md-4" id="wrap_company">
+                                        <label class="form-label text-secondary small">Company <span class="text-danger">*</span></label>
+                                        <select name="company_id" id="f_company" class="form-select select2-ajax" style="width: 100%;" required>
+                                            <option value="">Search Company...</option>
+                                        </select>
+                                    </div>
 
-                                   <!-- Branch -->
-<div class="col-md-4" id="wrap_branch">
-    <label class="form-label text-secondary small">Branch <span class="text-danger">*</span></label>
-    <select name="branch_id" id="f_branch" class="form-select select2-ajax" style="width: 100%;" required>
-        <option value="">Search Branch...</option>
-    </select>
-</div>
+                                                                    <!-- Branch -->
+                                    <div class="col-md-4" id="wrap_branch">
+                                        <label class="form-label text-secondary small">Branch <span class="text-danger">*</span></label>
+                                        <select name="branch_id" id="f_branch" class="form-select select2-ajax" style="width: 100%;" required>
+                                            <option value="">Search Branch...</option>
+                                        </select>
+                                    </div>
 
-                                    <!-- Department -->
-<div class="col-md-4" id="wrap_dept">
-    <label class="form-label text-secondary small">Department <span class="text-danger">*</span></label>
-    <select name="department_id" id="f_department" class="form-select select2-ajax" style="width: 100%;" required>
-        <option value="">Search Department...</option>
-    </select>
-</div>
+                                                                        <!-- Department -->
+                                    <div class="col-md-4" id="wrap_dept">
+                                        <label class="form-label text-secondary small">Department <span class="text-danger">*</span></label>
+                                        <select name="department_id" id="f_department" class="form-select select2-ajax" style="width: 100%;" required>
+                                            <option value="">Search Department...</option>
+                                        </select>
+                                    </div>
 
-                                <!-- Sponsor ID -->
-<div class="col-md-4">
-    <label class="form-label text-secondary small">Sponsor ID</label>
-    <select name="sponsor_id" id="f_sponsor_id" class="form-select select2-ajax fw-bold" style="width: 100%;">
-        <option value="">Search Sponsor...</option>
-    </select>
-</div>
+                                                                    <!-- Sponsor ID -->
+                                    <div class="col-md-4">
+                                        <label class="form-label text-secondary small">Sponsor ID</label>
+                                        <select name="sponsor_id" id="f_sponsor_id" class="form-select select2-ajax fw-bold" style="width: 100%;">
+                                            <option value="">Search Sponsor...</option>
+                                        </select>
+                                    </div>
 
                                     <div class="col-md-4">
                                         <label class="form-label text-secondary small">Sponsor Name</label>
@@ -477,8 +511,9 @@
                                         </select>
                                     </div>
                                     <div class="col-md-4">
-                                        <label class="form-label text-secondary small">S/o, D/o, Spouse's Name</label>
-                                        <input type="text" name="so_do_name" class="form-control" id="f_sodowo">
+                                        <label class="form-label text-secondary small">Father's Name <span class="text-danger">*</span></label>
+                                        <input type="text" name="father_name" class="form-control req-field" id="f_father_name" data-label="Father's Name">
+                                        <span class="text-danger small field-error-msg d-block mt-1" data-for="father_name"></span>
                                     </div>
 
                                     <div class="col-md-4">
@@ -486,49 +521,45 @@
                                         <input type="text" name="parents_name" class="form-control" id="f_mother">
                                     </div>
                                    <div class="col-md-4">
-    <label class="form-label small fw-bold">Designation <span class="text-danger">*</span></label>
-    <select name="designation" id="designation" class="form-select" required>
-        <option value="">-- Select Designation --</option>
-    </select>
-</div>
+                                        <label class="form-label small fw-bold">Designation <span class="text-danger">*</span></label>
+                                        <select name="designation" id="designation" class="form-select" required>
+                                            <option value="">-- Select Designation --</option>
+                                        </select>
+                                    </div>
                                     <div class="col-md-4">
-                                        <label class="form-label small fw-bold">Grade</label>
-                                        <select name="grade" class="form-select">
-    <option value="">-- Select Grade --</option>
-    <option value="Member Grade A">Member Grade A</option>
-    <option value="Member Grade B">Member Grade B</option>
-    <option value="Member Grade C">Member Grade C</option>
-    <option value="Member Grade D">Member Grade D</option>
-</select>
+                                        <label class="form-label small fw-bold">Grade <span class="text-danger">*</span></label>
+                                        <select name="grade" class="form-select req-field" data-label="Grade">
+                                            <option value="">-- Select Grade --</option>
+                                            <option value="Member Grade A">Member Grade A</option>
+                                            <option value="Member Grade B">Member Grade B</option>
+                                            <option value="Member Grade C">Member Grade C</option>
+                                            <option value="Member Grade D">Member Grade D</option>
+                                        </select>
+                                        <span class="text-danger small field-error-msg d-block mt-1" data-for="grade"></span>
                                     </div>
 
                                     <div class="col-md-4">
-                                        <label class="form-label text-secondary small d-block">Gender</label>
-                                        <div class="form-check form-check-inline mt-2"><input class="form-check-input"
-                                                type="radio" name="gender" value="Male" id="g_m"><label
-                                                class="form-check-label" for="g_m">Male</label></div>
-                                        <div class="form-check form-check-inline mt-2"><input class="form-check-input"
-                                                type="radio" name="gender" value="Female" id="g_f"><label
-                                                class="form-check-label" for="g_f">Female</label></div>
+                                        <label class="form-label text-secondary small d-block">Gender <span class="text-danger">*</span></label>
+                                        <div class="form-check form-check-inline mt-2"><input class="form-check-input req-field" data-label="Gender" type="radio" name="gender" value="Male" id="g_m"><label class="form-check-label" for="g_m">Male</label></div>
+                                        <div class="form-check form-check-inline mt-2"><input class="form-check-input req-field" data-label="Gender" type="radio" name="gender" value="Female" id="g_f"><label class="form-check-label" for="g_f">Female</label></div>
+                                        <span class="text-danger small field-error-msg d-block mt-1" data-for="gender"></span>
                                     </div>
+
                                     <div class="col-md-4">
-                                        <label class="form-label text-secondary small d-block">Marital Status</label>
-                                        <div class="form-check form-check-inline mt-2"><input class="form-check-input"
-                                                type="radio" name="marital_status" value="Married"
-                                                id="ms_m"><label class="form-check-label"
-                                                for="ms_m">Married</label></div>
-                                        <div class="form-check form-check-inline mt-2"><input class="form-check-input"
-                                                type="radio" name="marital_status" value="Unmarried"
-                                                id="ms_u"><label class="form-check-label"
-                                                for="ms_u">Unmarried</label></div>
+                                        <label class="form-label text-secondary small d-block">Marital Status <span class="text-danger">*</span></label>
+                                        <div class="form-check form-check-inline mt-2"><input class="form-check-input req-field" data-label="Marital Status" type="radio" name="marital_status" value="Married" id="ms_m"><label class="form-check-label" for="ms_m">Married</label></div>
+                                        <div class="form-check form-check-inline mt-2"><input class="form-check-input req-field" data-label="Marital Status" type="radio" name="marital_status" value="Unmarried" id="ms_u"><label class="form-check-label" for="ms_u">Unmarried</label></div>
+                                        <span class="text-danger small field-error-msg d-block mt-1" data-for="marital_status"></span>
                                     </div>
                                     <div class="col-md-4"><label
                                             class="form-label text-secondary small">Nationality</label><input
                                             type="text" name="nationality" class="form-control" value="Indian"
                                             readonly></div>
-                                    <div class="col-md-4"><label class="form-label text-secondary small">Date of
-                                            Birth</label><input type="date" name="dob" class="form-control"
-                                            id="f_dob"></div>
+                                    <div class="col-md-4">
+                                        <label class="form-label text-secondary small">Date of Birth <span class="text-danger">*</span></label>
+                                        <input type="date" name="dob" class="form-control req-field" id="f_dob" data-label="Date of Birth">
+                                        <span class="text-danger small field-error-msg d-block mt-1" data-for="dob"></span>
+                                    </div>
                                     <div class="col-md-4"><label class="form-label text-secondary small">Date of Joining
                                             <span class="text-danger">*</span></label><input type="date"
                                             name="doj" class="form-control" id="f_doj" required></div>
@@ -545,31 +576,54 @@
                                     <div class="col-md-4"><label class="form-label text-secondary small">Contact No. <span
                                                 class="text-danger">*</span></label><input type="text" name="mobile"
                                             class="form-control" id="f_mobile" maxlength="10" required></div>
-                                    <div class="col-md-4"><label class="form-label text-secondary small">Alt.
-                                            No.</label><input type="text" name="alternate_mobile" class="form-control"
-                                            id="f_alt" maxlength="10"></div>
+                                    <div class="col-md-4">
+                                        <label class="form-label text-secondary small">Alt. No. <span class="text-danger">*</span></label>
+                                        <input type="text" name="alternate_mobile" class="form-control req-field" id="f_alt" maxlength="10" data-label="Alternate No.">
+                                        <span class="text-danger small field-error-msg d-block mt-1" data-for="alternate_mobile"></span>
+                                    </div>
                                     <div class="col-md-4"><label class="form-label text-secondary small">Email
                                             ID</label><input type="email" name="email" class="form-control"
                                             id="f_email"></div>
                                     <div class="col-md-4"><label class="form-label text-secondary small">PAN
                                             No.</label><input type="text" name="pan_number"
                                             class="form-control text-uppercase" id="f_pan" maxlength="10"></div>
-                                    <div class="col-md-4"><label class="form-label text-secondary small">Aadhar Card
+                                    {{-- <div class="col-md-4"><label class="form-label text-secondary small">Aadhar Card
                                             No.<span class="text-danger">*</span></label><input type="text"
                                             name="aadhar_number" class="form-control" id="f_aadhar" maxlength="12"
-                                            required></div>
-                                    <div class="col-md-4"><label class="form-label text-secondary small">Native
-                                            Place</label><input type="text" name="native_place" class="form-control"
-                                            id="f_native"></div>
-                                    <div class="col-md-4"><label
-                                            class="form-label text-secondary small">City/Town/Village</label><input
-                                            type="text" name="city" class="form-control" id="f_city"></div>
-                                    <div class="col-md-8"><label class="form-label text-secondary small">Communication
-                                            Address</label><input type="text" name="address" class="form-control"
-                                            id="f_address"></div>
-                                    <div class="col-md-4"><label class="form-label text-secondary small">Pin
-                                            Code</label><input type="text" name="pincode" class="form-control"
-                                            id="f_pincode" maxlength="6"></div>
+                                            required></div> --}}
+                                   <!-- ================= COMMUNICATION ADDRESS ================= -->
+<div class="col-12 mt-4">
+    <h6 class="text-primary fw-bold border-bottom pb-2 mb-3"><i class="fas fa-map-marker-alt me-1"></i> Communication Address</h6>
+</div>
+<div class="col-md-3"><label class="form-label text-secondary small">Ward No <span class="text-danger">*</span></label><input type="text" name="comm_ward_no" id="comm_ward_no" class="form-control req-field" data-label="Ward No"><span class="text-danger small field-error-msg d-block mt-1" data-for="comm_ward_no"></span></div>
+<div class="col-md-3"><label class="form-label text-secondary small">Mohalla/Village <span class="text-danger">*</span></label><input type="text" name="comm_mohalla" id="comm_mohalla" class="form-control req-field" data-label="Mohalla/Village"><span class="text-danger small field-error-msg d-block mt-1" data-for="comm_mohalla"></span></div>
+<div class="col-md-3"><label class="form-label text-secondary small">Panchayat <span class="text-danger">*</span></label><input type="text" name="comm_panchayat" id="comm_panchayat" class="form-control req-field" data-label="Panchayat"><span class="text-danger small field-error-msg d-block mt-1" data-for="comm_panchayat"></span></div>
+<div class="col-md-3"><label class="form-label text-secondary small">Post Office <span class="text-danger">*</span></label><input type="text" name="comm_po" id="comm_po" class="form-control req-field" data-label="Post Office"><span class="text-danger small field-error-msg d-block mt-1" data-for="comm_po"></span></div>
+<div class="col-md-3"><label class="form-label text-secondary small">Police Station <span class="text-danger">*</span></label><input type="text" name="comm_ps" id="comm_ps" class="form-control req-field" data-label="Police Station"><span class="text-danger small field-error-msg d-block mt-1" data-for="comm_ps"></span></div>
+<div class="col-md-3"><label class="form-label text-secondary small">Block/Circle <span class="text-danger">*</span></label><input type="text" name="comm_block" id="comm_block" class="form-control req-field" data-label="Block/Circle"><span class="text-danger small field-error-msg d-block mt-1" data-for="comm_block"></span></div>
+<div class="col-md-3"><label class="form-label text-secondary small">District <span class="text-danger">*</span></label><input type="text" name="comm_district" id="comm_district" class="form-control req-field" data-label="District"><span class="text-danger small field-error-msg d-block mt-1" data-for="comm_district"></span></div>
+<div class="col-md-3"><label class="form-label text-secondary small">State <span class="text-danger">*</span></label><input type="text" name="comm_state" id="comm_state" class="form-control req-field" data-label="State"><span class="text-danger small field-error-msg d-block mt-1" data-for="comm_state"></span></div>
+<div class="col-md-6"><label class="form-label text-secondary small">Pincode <span class="text-danger">*</span></label><input type="text" name="comm_pincode" id="comm_pincode" class="form-control req-field" data-label="Pincode" maxlength="6"><span class="text-danger small field-error-msg d-block mt-1" data-for="comm_pincode"></span></div>
+<div class="col-md-6"><label class="form-label text-secondary small">Landmark <span class="text-danger">*</span></label><input type="text" name="comm_landmark" id="comm_landmark" class="form-control req-field" data-label="Landmark"><span class="text-danger small field-error-msg d-block mt-1" data-for="comm_landmark"></span></div>
+
+<!-- ================= CORRESPONDENCE ADDRESS ================= -->
+<div class="col-12 mt-3 mb-2 border-top pt-3">
+    <div class="form-check">
+        <input class="form-check-input border-primary shadow-sm" type="checkbox" id="same_as_comm">
+        <label class="form-check-label fw-bold text-primary" for="same_as_comm">Same as Communication Address</label>
+    </div>
+</div>
+
+<div class="col-md-3"><label class="form-label text-secondary small">Ward No <span class="text-danger">*</span></label><input type="text" name="corr_ward_no" id="corr_ward_no" class="form-control req-field" data-label="Correspondence Ward No"><span class="text-danger small field-error-msg d-block mt-1" data-for="corr_ward_no"></span></div>
+<div class="col-md-3"><label class="form-label text-secondary small">Mohalla/Village <span class="text-danger">*</span></label><input type="text" name="corr_mohalla" id="corr_mohalla" class="form-control req-field" data-label="Correspondence Mohalla/Village"><span class="text-danger small field-error-msg d-block mt-1" data-for="corr_mohalla"></span></div>
+<div class="col-md-3"><label class="form-label text-secondary small">Panchayat <span class="text-danger">*</span></label><input type="text" name="corr_panchayat" id="corr_panchayat" class="form-control req-field" data-label="Correspondence Panchayat"><span class="text-danger small field-error-msg d-block mt-1" data-for="corr_panchayat"></span></div>
+<div class="col-md-3"><label class="form-label text-secondary small">Post Office <span class="text-danger">*</span></label><input type="text" name="corr_po" id="corr_po" class="form-control req-field" data-label="Correspondence Post Office"><span class="text-danger small field-error-msg d-block mt-1" data-for="corr_po"></span></div>
+<div class="col-md-3"><label class="form-label text-secondary small">Police Station <span class="text-danger">*</span></label><input type="text" name="corr_ps" id="corr_ps" class="form-control req-field" data-label="Correspondence Police Station"><span class="text-danger small field-error-msg d-block mt-1" data-for="corr_ps"></span></div>
+<div class="col-md-3"><label class="form-label text-secondary small">Block/Circle <span class="text-danger">*</span></label><input type="text" name="corr_block" id="corr_block" class="form-control req-field" data-label="Correspondence Block/Circle"><span class="text-danger small field-error-msg d-block mt-1" data-for="corr_block"></span></div>
+<div class="col-md-3"><label class="form-label text-secondary small">District <span class="text-danger">*</span></label><input type="text" name="corr_district" id="corr_district" class="form-control req-field" data-label="Correspondence District"><span class="text-danger small field-error-msg d-block mt-1" data-for="corr_district"></span></div>
+<div class="col-md-3"><label class="form-label text-secondary small">State <span class="text-danger">*</span></label><input type="text" name="corr_state" id="corr_state" class="form-control req-field" data-label="Correspondence State"><span class="text-danger small field-error-msg d-block mt-1" data-for="corr_state"></span></div>
+<div class="col-md-6"><label class="form-label text-secondary small">Pincode <span class="text-danger">*</span></label><input type="text" name="corr_pincode" id="corr_pincode" class="form-control req-field" data-label="Correspondence Pincode" maxlength="6"><span class="text-danger small field-error-msg d-block mt-1" data-for="corr_pincode"></span></div>
+<div class="col-md-6"><label class="form-label text-secondary small">Landmark <span class="text-danger">*</span></label><input type="text" name="corr_landmark" id="corr_landmark" class="form-control req-field" data-label="Correspondence Landmark"><span class="text-danger small field-error-msg d-block mt-1" data-for="corr_landmark"></span></div>
                                 </div>
                             </div>
 
@@ -584,130 +638,200 @@
                             </div>
                             <div class="tab-pane fade" id="tab-nominee">
                                 <div class="row g-3">
-                                    <div class="col-md-3"><label class="form-label text-secondary small">Nominee
-                                            Name</label><input type="text" name="nominee_name" class="form-control"
-                                            id="f_nom_name"></div>
-                                    <div class="col-md-3"><label
-                                            class="form-label text-secondary small">Relation</label><input type="text"
-                                            name="nominee_relation" class="form-control" id="f_nom_rel"></div>
-                                    <div class="col-md-3"><label class="form-label text-secondary small">S/o, D/o,
-                                            W/o</label><input type="text" name="nominee_so_do_wo" class="form-control"
-                                            id="f_nom_so"></div>
-                                    <div class="col-md-3"><label class="form-label text-secondary small">Date of
-                                            Birth</label><input type="date" name="nominee_dob" class="form-control"
-                                            id="f_nom_dob"></div>
-                                    <div class="col-md-4"><label class="form-label text-secondary small">Mobile
-                                            No</label><input type="text" name="nominee_mobile" class="form-control"
-                                            id="f_nom_mob" maxlength="10"></div>
-                                    <div class="col-md-4"><label class="form-label text-secondary small">Alt. Mobile
-                                            No</label><input type="text" name="nominee_alternate_mobile"
-                                            class="form-control" id="f_nom_alt" maxlength="10"></div>
-                                    <div class="col-md-4"><label class="form-label text-secondary small">Email
-                                            Id</label><input type="email" name="nominee_email" class="form-control"
-                                            id="f_nom_email"></div>
-                                    <div class="col-md-4"><label
-                                            class="form-label text-secondary small">Aadhar</label><input type="text"
-                                            name="nominee_aadhar" class="form-control" id="f_nom_aadhar" maxlength="12">
+                                    <div class="col-md-3">
+                                        <label class="form-label text-secondary small">Nominee Name <span class="text-danger">*</span></label>
+                                        <input type="text" name="nominee_name" class="form-control req-field" id="f_nom_name" data-label="Nominee Name">
+                                        <span class="text-danger small field-error-msg d-block mt-1" data-for="nominee_name"></span>
                                     </div>
-                                    <div class="col-md-4"><label class="form-label text-secondary small">PAN</label><input
-                                            type="text" name="nominee_pan" class="form-control text-uppercase"
-                                            id="f_nom_pan" maxlength="10"></div>
-                                    <div class="col-md-4"><label class="form-label text-secondary small">PIN
-                                            Code</label><input type="text" name="nominee_pincode" class="form-control"
-                                            id="f_nom_pin" maxlength="6"></div>
-                                    <div class="col-md-4"><label
-                                            class="form-label text-secondary small">State</label><input type="text"
-                                            name="nominee_state" class="form-control" id="f_nom_state"></div>
-                                    <div class="col-md-4"><label
-                                            class="form-label text-secondary small">District</label><input type="text"
-                                            name="nominee_district" class="form-control" id="f_nom_dist"></div>
-                                    <div class="col-md-4"><label
-                                            class="form-label text-secondary small">Address</label><input type="text"
-                                            name="nominee_address" class="form-control" id="f_nom_address"></div>
+                                    <div class="col-md-3"><label class="form-label text-secondary small">Relation</label><input type="text" name="nominee_relation" class="form-control" id="f_nom_rel"></div>
+                                    <div class="col-md-3">
+                                        <label class="form-label text-secondary small">Father's Name <span class="text-danger">*</span></label>
+                                        <input type="text" name="nominee_father_name" class="form-control req-field" id="f_nom_father_name" data-label="Nominee Father's Name">
+                                        <span class="text-danger small field-error-msg d-block mt-1" data-for="nominee_father_name"></span>
+                                    </div>
+                                    <div class="col-md-3"><label class="form-label text-secondary small">Date of Birth</label><input type="date" name="nominee_dob" class="form-control" id="f_nom_dob"></div>
+                                    <div class="col-md-4">
+                                        <label class="form-label text-secondary small">Mobile No <span class="text-danger">*</span></label>
+                                        <input type="text" name="nominee_mobile" class="form-control req-field" id="f_nom_mob" maxlength="10" data-label="Nominee Mobile">
+                                        <span class="text-danger small field-error-msg d-block mt-1" data-for="nominee_mobile"></span>
+                                    </div>
+                                    <div class="col-md-4"><label class="form-label text-secondary small">Alt. Mobile No</label><input type="text" name="nominee_alternate_mobile" class="form-control" id="f_nom_alt" maxlength="10"></div>
+                                    <div class="col-md-4"><label class="form-label text-secondary small">Email Id</label><input type="email" name="nominee_email" class="form-control" id="f_nom_email"></div>
+                                    <div class="col-md-4">
+                                        <label class="form-label text-secondary small">Aadhar <span class="text-danger">*</span></label>
+                                        <input type="text" name="nominee_aadhar" class="form-control req-field" id="f_nom_aadhar" maxlength="12" data-label="Nominee Aadhar">
+                                        <span class="text-danger small field-error-msg d-block mt-1" data-for="nominee_aadhar"></span>
+                                    </div>
+                                    <div class="col-md-4"><label class="form-label text-secondary small">PAN</label><input type="text" name="nominee_pan" class="form-control text-uppercase" id="f_nom_pan" maxlength="10"></div>
+                                   
+
+                                    <!-- NOMINEE COMMUNICATION ADDRESS -->
+                                    <div class="col-12 mt-4">
+                                        <h6 class="text-primary fw-bold border-bottom pb-2 mb-3"><i class="fas fa-map-marker-alt me-1"></i> Nominee Communication Address</h6>
+                                    </div>
+                                    <div class="col-md-3"><label class="form-label text-secondary small">Ward No <span class="text-danger">*</span></label><input type="text" name="nom_comm_ward_no" id="nom_comm_ward_no" class="form-control req-field" data-label="Nominee Ward No"><span class="text-danger small field-error-msg d-block mt-1" data-for="nom_comm_ward_no"></span></div>
+                                    <div class="col-md-3"><label class="form-label text-secondary small">Mohalla/Village <span class="text-danger">*</span></label><input type="text" name="nom_comm_mohalla" id="nom_comm_mohalla" class="form-control req-field" data-label="Nominee Mohalla/Village"><span class="text-danger small field-error-msg d-block mt-1" data-for="nom_comm_mohalla"></span></div>
+                                    <div class="col-md-3"><label class="form-label text-secondary small">Panchayat <span class="text-danger">*</span></label><input type="text" name="nom_comm_panchayat" id="nom_comm_panchayat" class="form-control req-field" data-label="Nominee Panchayat"><span class="text-danger small field-error-msg d-block mt-1" data-for="nom_comm_panchayat"></span></div>
+                                    <div class="col-md-3"><label class="form-label text-secondary small">Post Office <span class="text-danger">*</span></label><input type="text" name="nom_comm_po" id="nom_comm_po" class="form-control req-field" data-label="Nominee Post Office"><span class="text-danger small field-error-msg d-block mt-1" data-for="nom_comm_po"></span></div>
+                                    <div class="col-md-3"><label class="form-label text-secondary small">Police Station <span class="text-danger">*</span></label><input type="text" name="nom_comm_ps" id="nom_comm_ps" class="form-control req-field" data-label="Nominee Police Station"><span class="text-danger small field-error-msg d-block mt-1" data-for="nom_comm_ps"></span></div>
+                                    <div class="col-md-3"><label class="form-label text-secondary small">Block/Circle <span class="text-danger">*</span></label><input type="text" name="nom_comm_block" id="nom_comm_block" class="form-control req-field" data-label="Nominee Block/Circle"><span class="text-danger small field-error-msg d-block mt-1" data-for="nom_comm_block"></span></div>
+                                    <div class="col-md-3"><label class="form-label text-secondary small">District <span class="text-danger">*</span></label><input type="text" name="nom_comm_district" id="nom_comm_district" class="form-control req-field" data-label="Nominee District"><span class="text-danger small field-error-msg d-block mt-1" data-for="nom_comm_district"></span></div>
+                                    <div class="col-md-3"><label class="form-label text-secondary small">State <span class="text-danger">*</span></label><input type="text" name="nom_comm_state" id="nom_comm_state" class="form-control req-field" data-label="Nominee State"><span class="text-danger small field-error-msg d-block mt-1" data-for="nom_comm_state"></span></div>
+                                    <div class="col-md-6"><label class="form-label text-secondary small">Pincode <span class="text-danger">*</span></label><input type="text" name="nom_comm_pincode" id="nom_comm_pincode" class="form-control req-field" data-label="Nominee Pincode" maxlength="6"><span class="text-danger small field-error-msg d-block mt-1" data-for="nom_comm_pincode"></span></div>
+                                    <div class="col-md-6"><label class="form-label text-secondary small">Landmark <span class="text-danger">*</span></label><input type="text" name="nom_comm_landmark" id="nom_comm_landmark" class="form-control req-field" data-label="Nominee Landmark"><span class="text-danger small field-error-msg d-block mt-1" data-for="nom_comm_landmark"></span></div>
+
+                                    <!-- NOMINEE CORRESPONDENCE ADDRESS -->
+                                    <div class="col-12 mt-3 mb-2 border-top pt-3">
+                                        <div class="form-check">
+                                            <input class="form-check-input border-primary shadow-sm" type="checkbox" id="nom_same_as_comm">
+                                            <label class="form-check-label fw-bold text-primary" for="nom_same_as_comm">Same as Nominee Communication Address</label>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-3"><label class="form-label text-secondary small">Ward No <span class="text-danger">*</span></label><input type="text" name="nom_corr_ward_no" id="nom_corr_ward_no" class="form-control req-field" data-label="Nominee Corr. Ward No"><span class="text-danger small field-error-msg d-block mt-1" data-for="nom_corr_ward_no"></span></div>
+                                    <div class="col-md-3"><label class="form-label text-secondary small">Mohalla/Village <span class="text-danger">*</span></label><input type="text" name="nom_corr_mohalla" id="nom_corr_mohalla" class="form-control req-field" data-label="Nominee Corr. Mohalla/Village"><span class="text-danger small field-error-msg d-block mt-1" data-for="nom_corr_mohalla"></span></div>
+                                    <div class="col-md-3"><label class="form-label text-secondary small">Panchayat <span class="text-danger">*</span></label><input type="text" name="nom_corr_panchayat" id="nom_corr_panchayat" class="form-control req-field" data-label="Nominee Corr. Panchayat"><span class="text-danger small field-error-msg d-block mt-1" data-for="nom_corr_panchayat"></span></div>
+                                    <div class="col-md-3"><label class="form-label text-secondary small">Post Office <span class="text-danger">*</span></label><input type="text" name="nom_corr_po" id="nom_corr_po" class="form-control req-field" data-label="Nominee Corr. Post Office"><span class="text-danger small field-error-msg d-block mt-1" data-for="nom_corr_po"></span></div>
+                                    <div class="col-md-3"><label class="form-label text-secondary small">Police Station <span class="text-danger">*</span></label><input type="text" name="nom_corr_ps" id="nom_corr_ps" class="form-control req-field" data-label="Nominee Corr. Police Station"><span class="text-danger small field-error-msg d-block mt-1" data-for="nom_corr_ps"></span></div>
+                                    <div class="col-md-3"><label class="form-label text-secondary small">Block/Circle <span class="text-danger">*</span></label><input type="text" name="nom_corr_block" id="nom_corr_block" class="form-control req-field" data-label="Nominee Corr. Block/Circle"><span class="text-danger small field-error-msg d-block mt-1" data-for="nom_corr_block"></span></div>
+                                    <div class="col-md-3"><label class="form-label text-secondary small">District <span class="text-danger">*</span></label><input type="text" name="nom_corr_district" id="nom_corr_district" class="form-control req-field" data-label="Nominee Corr. District"><span class="text-danger small field-error-msg d-block mt-1" data-for="nom_corr_district"></span></div>
+                                    <div class="col-md-3"><label class="form-label text-secondary small">State <span class="text-danger">*</span></label><input type="text" name="nom_corr_state" id="nom_corr_state" class="form-control req-field" data-label="Nominee Corr. State"><span class="text-danger small field-error-msg d-block mt-1" data-for="nom_corr_state"></span></div>
+                                    <div class="col-md-6"><label class="form-label text-secondary small">Pincode <span class="text-danger">*</span></label><input type="text" name="nom_corr_pincode" id="nom_corr_pincode" class="form-control req-field" data-label="Nominee Corr. Pincode" maxlength="6"><span class="text-danger small field-error-msg d-block mt-1" data-for="nom_corr_pincode"></span></div>
+                                    <div class="col-md-6"><label class="form-label text-secondary small">Landmark <span class="text-danger">*</span></label><input type="text" name="nom_corr_landmark" id="nom_corr_landmark" class="form-control req-field" data-label="Nominee Corr. Landmark"><span class="text-danger small field-error-msg d-block mt-1" data-for="nom_corr_landmark"></span></div>
                                 </div>
                             </div>
 
                             <div class="tab-pane fade" id="tab-docs">
-                                <h6 class="text-primary fw-bold border-bottom pb-2 mb-3"><i
-                                        class="fas fa-user-circle me-1"></i> Member Documents</h6>
-                                <div class="row g-3 mb-4">
-                                    <div class="col-md-4"><label class="form-label text-secondary small">Aadhar Card
-                                            (.pdf)</label><input type="file" name="aadharcard"
-                                            class="form-control form-control-sm" accept=".pdf"></div>
-                                    <div class="col-md-4"><label class="form-label text-secondary small">PAN Card
-                                            (.pdf)</label><input type="file" name="pancard"
-                                            class="form-control form-control-sm" accept=".pdf"></div>
-                                    <div class="col-md-4"><label class="form-label text-secondary small">Bank Passbook
-                                            (.pdf)</label><input type="file" name="bankpassbook"
-                                            class="form-control form-control-sm" accept=".pdf"></div>
-                                    <div class="col-md-4"><label class="form-label text-secondary small">Driving License
-                                            (.pdf)</label><input type="file" name="drivinglicense"
-                                            class="form-control form-control-sm" accept=".pdf"></div>
-                                    <div class="col-md-4"><label class="form-label text-secondary small">Passport
-                                            (.pdf)</label><input type="file" name="passport"
-                                            class="form-control form-control-sm" accept=".pdf"></div>
-                                    <div class="col-md-4"><label class="form-label text-secondary small">Passport Photo
-                                            (Img)</label><input type="file" name="passport_photo"
-                                            class="form-control form-control-sm" accept="image/*"></div>
-                                    <div class="col-md-4"><label class="form-label text-secondary small">Signature (Img)
-                                            <span class="text-danger">*</span></label><input type="file"
-                                            name="sign" class="form-control form-control-sm" accept="image/*"></div>
-                                    <div class="col-md-4"><label class="form-label text-secondary small">10th Marksheet
-                                            (.pdf)</label><input type="file" name="tenthmarksheet"
-                                            class="form-control form-control-sm" accept=".pdf"></div>
-                                    <div class="col-md-4"><label class="form-label text-secondary small">12th Marksheet
-                                            (.pdf)</label><input type="file" name="twelvethmarksheet"
-                                            class="form-control form-control-sm" accept=".pdf"></div>
-                                    <div class="col-md-4"><label class="form-label text-secondary small">Graduation Cert
-                                            (.pdf)</label><input type="file" name="graduationcertificate"
-                                            class="form-control form-control-sm" accept=".pdf"></div>
-                                    <div class="col-md-4"><label class="form-label text-secondary small">PG Certificate
-                                            (.pdf)</label><input type="file" name="pgcertificate"
-                                            class="form-control form-control-sm" accept=".pdf"></div>
-                                    <div class="col-md-4"><label class="form-label text-secondary small">Other Docs
-                                            (.pdf)</label><input type="file" name="otherdoc"
-                                            class="form-control form-control-sm" accept=".pdf"></div>
-                                </div>
+                                    <h6 class="text-primary fw-bold border-bottom pb-2 mb-3"><i
+                                            class="fas fa-user-circle me-1"></i> Member Documents</h6>
+                                    <div class="row g-3 mb-4">
+                                        <div class="col-md-4">
+                                            <label class="form-label text-secondary small">Aadhar Card (.pdf) <span
+                                                    class="text-danger">*</span></label>
+                                            <input type="file" name="aadharcard"
+                                                class="form-control form-control-sm req-field" data-label="Aadhar Card"
+                                                accept=".pdf">
+                                            <span class="text-danger small field-error-msg d-block mt-1"
+                                                data-for="aadharcard"></span>
+                                        </div>
+                                        <div class="col-md-4">
+                                            <label class="form-label text-secondary small">PAN Card (.pdf) <span
+                                                    class="text-danger">*</span></label>
+                                            <input type="file" name="pancard"
+                                                class="form-control form-control-sm req-field" data-label="PAN Card"
+                                                accept=".pdf">
+                                            <span class="text-danger small field-error-msg d-block mt-1"
+                                                data-for="pancard"></span>
+                                        </div>
+                                        <div class="col-md-4">
+                                            <label class="form-label text-secondary small">Bank Passbook (.pdf) <span
+                                                    class="text-danger">*</span></label>
+                                            <input type="file" name="bankpassbook"
+                                                class="form-control form-control-sm req-field"
+                                                data-label="Bank Passbook" accept=".pdf">
+                                            <span class="text-danger small field-error-msg d-block mt-1"
+                                                data-for="bankpassbook"></span>
+                                        </div>
+                                        <div class="col-md-4"><label class="form-label text-secondary small">Driving
+                                                License
+                                                (.pdf)</label><input type="file" name="drivinglicense"
+                                                class="form-control form-control-sm" accept=".pdf"></div>
+                                        <div class="col-md-4"><label class="form-label text-secondary small">Passport
+                                                (.pdf)</label><input type="file" name="passport"
+                                                class="form-control form-control-sm" accept=".pdf"></div>
+                                        <div class="col-md-4">
+                                            <label class="form-label text-secondary small">Passport Photo (Img) <span
+                                                    class="text-danger">*</span></label>
+                                            <input type="file" name="passport_photo"
+                                                class="form-control form-control-sm req-field"
+                                                data-label="Passport Photo" accept="image/*">
+                                            <span class="text-danger small field-error-msg d-block mt-1"
+                                                data-for="passport_photo"></span>
+                                        </div>
+                                        <div class="col-md-4">
+                                            <label class="form-label text-secondary small">Signature (Img) <span
+                                                    class="text-danger">*</span></label>
+                                            <input type="file" name="sign"
+                                                class="form-control form-control-sm req-field" data-label="Signature"
+                                                accept="image/*">
+                                            <span class="text-danger small field-error-msg d-block mt-1"
+                                                data-for="sign"></span>
+                                        </div>
+                                        <div class="col-md-4"><label class="form-label text-secondary small">10th
+                                                Marksheet
+                                                (.pdf)</label><input type="file" name="tenthmarksheet"
+                                                class="form-control form-control-sm" accept=".pdf"></div>
+                                        <div class="col-md-4"><label class="form-label text-secondary small">12th
+                                                Marksheet
+                                                (.pdf)</label><input type="file" name="twelvethmarksheet"
+                                                class="form-control form-control-sm" accept=".pdf"></div>
+                                        <div class="col-md-4"><label class="form-label text-secondary small">Graduation
+                                                Cert
+                                                (.pdf)</label><input type="file" name="graduationcertificate"
+                                                class="form-control form-control-sm" accept=".pdf"></div>
+                                        <div class="col-md-4"><label class="form-label text-secondary small">PG
+                                                Certificate
+                                                (.pdf)</label><input type="file" name="pgcertificate"
+                                                class="form-control form-control-sm" accept=".pdf"></div>
+                                        <div class="col-md-4"><label class="form-label text-secondary small">Other Docs
+                                                (.pdf)</label><input type="file" name="otherdoc"
+                                                class="form-control form-control-sm" accept=".pdf"></div>
+                                    </div>
 
-                                <h6 class="text-primary fw-bold border-bottom pb-2 mb-3"><i
-                                        class="fas fa-user-shield me-1"></i> Nominee Documents</h6>
-                                <div class="row g-3">
-                                    <div class="col-md-4"><label class="form-label text-secondary small">Nominee Aadhar
-                                            (.pdf)</label><input type="file" name="nom_aadharcard"
-                                            class="form-control form-control-sm" accept=".pdf"></div>
-                                    <div class="col-md-4"><label class="form-label text-secondary small">Nominee PAN
-                                            (.pdf)</label><input type="file" name="nom_pancard"
-                                            class="form-control form-control-sm" accept=".pdf"></div>
-                                    <div class="col-md-4"><label class="form-label text-secondary small">Nominee Bank
-                                            Passbook</label><input type="file" name="nom_bankpassbook"
-                                            class="form-control form-control-sm" accept=".pdf"></div>
-                                    <div class="col-md-4"><label class="form-label text-secondary small">Nominee Driving
-                                            License</label><input type="file" name="nom_drivinglicense"
-                                            class="form-control form-control-sm" accept=".pdf"></div>
-                                    <div class="col-md-4"><label class="form-label text-secondary small">Nominee Passport
-                                            (.pdf)</label><input type="file" name="nom_passport"
-                                            class="form-control form-control-sm" accept=".pdf"></div>
-                                    <div class="col-md-4"><label class="form-label text-secondary small">Nominee Photo
-                                            (Img)</label><input type="file" name="nom_passport_photo"
-                                            class="form-control form-control-sm" accept="image/*"></div>
-                                    <div class="col-md-4"><label class="form-label text-secondary small">Nominee 10th
-                                            (.pdf)</label><input type="file" name="nom_tenthmarksheet"
-                                            class="form-control form-control-sm" accept=".pdf"></div>
-                                    <div class="col-md-4"><label class="form-label text-secondary small">Nominee 12th
-                                            (.pdf)</label><input type="file" name="nom_twelvethmarksheet"
-                                            class="form-control form-control-sm" accept=".pdf"></div>
-                                    <div class="col-md-4"><label class="form-label text-secondary small">Nominee Grad Cert
-                                            (.pdf)</label><input type="file" name="nom_graduationcertificate"
-                                            class="form-control form-control-sm" accept=".pdf"></div>
-                                    <div class="col-md-4"><label class="form-label text-secondary small">Nominee PG Cert
-                                            (.pdf)</label><input type="file" name="nom_pgcertificate"
-                                            class="form-control form-control-sm" accept=".pdf"></div>
-                                    <div class="col-md-4"><label class="form-label text-secondary small">Nominee Other
-                                            Docs</label><input type="file" name="nom_otherdoc"
-                                            class="form-control form-control-sm" accept=".pdf"></div>
-                                </div>
-
-                               <div class="col-12 mt-4 pt-3 border-top" id="employment_status_section">
+                                    <h6 class="text-primary fw-bold border-bottom pb-2 mb-3"><i
+                                            class="fas fa-user-shield me-1"></i> Nominee Documents</h6>
+                                    <div class="row g-3">
+                                        <div class="col-md-4"><label class="form-label text-secondary small">Nominee
+                                                Aadhar
+                                                (.pdf)</label><input type="file" name="nom_aadharcard"
+                                                class="form-control form-control-sm" accept=".pdf"></div>
+                                        <div class="col-md-4"><label class="form-label text-secondary small">Nominee PAN
+                                                (.pdf)</label><input type="file" name="nom_pancard"
+                                                class="form-control form-control-sm" accept=".pdf"></div>
+                                        <div class="col-md-4"><label class="form-label text-secondary small">Nominee
+                                                Bank
+                                                Passbook</label><input type="file" name="nom_bankpassbook"
+                                                class="form-control form-control-sm" accept=".pdf"></div>
+                                        <div class="col-md-4"><label class="form-label text-secondary small">Nominee
+                                                Driving
+                                                License</label><input type="file" name="nom_drivinglicense"
+                                                class="form-control form-control-sm" accept=".pdf"></div>
+                                        <div class="col-md-4"><label class="form-label text-secondary small">Nominee
+                                                Passport
+                                                (.pdf)</label><input type="file" name="nom_passport"
+                                                class="form-control form-control-sm" accept=".pdf"></div>
+                                        <div class="col-md-4"><label class="form-label text-secondary small">Nominee
+                                                Photo
+                                                (Img)</label><input type="file" name="nom_passport_photo"
+                                                class="form-control form-control-sm" accept="image/*"></div>
+                                        <div class="col-md-4">
+                                            <label class="form-label text-secondary small">Nominee Signature (5KB-20KB,
+                                                Img)</label>
+                                            <input type="file" name="nom_signature_photo"
+                                                id="f_nom_signature_photo" class="form-control form-control-sm"
+                                                accept="image/jpeg,image/png,image/webp">
+                                        </div>
+                                        <div class="col-md-4"><label class="form-label text-secondary small">Nominee
+                                                10th
+                                                (.pdf)</label><input type="file" name="nom_tenthmarksheet"
+                                                class="form-control form-control-sm" accept=".pdf"></div>
+                                        <div class="col-md-4"><label class="form-label text-secondary small">Nominee
+                                                12th
+                                                (.pdf)</label><input type="file" name="nom_twelvethmarksheet"
+                                                class="form-control form-control-sm" accept=".pdf"></div>
+                                        <div class="col-md-4"><label class="form-label text-secondary small">Nominee
+                                                Grad Cert
+                                                (.pdf)</label><input type="file" name="nom_graduationcertificate"
+                                                class="form-control form-control-sm" accept=".pdf"></div>
+                                        <div class="col-md-4"><label class="form-label text-secondary small">Nominee PG
+                                                Cert
+                                                (.pdf)</label><input type="file" name="nom_pgcertificate"
+                                                class="form-control form-control-sm" accept=".pdf"></div>
+                                        <div class="col-md-4"><label class="form-label text-secondary small">Nominee
+                                                Other
+                                                Docs</label><input type="file" name="nom_otherdoc"
+                                                class="form-control form-control-sm" accept=".pdf"></div>
+                                    </div>
+<div class="col-12 mt-4 pt-3 border-top" id="employment_status_section">
     <h6 class="text-primary fw-bold mb-3"><i class="fas fa-info-circle me-1"></i> Employment Status & Weekly Off</h6>
     <div class="row g-3">
         <div class="col-md-4">
@@ -753,15 +877,30 @@
         </div>
     </div>
 </div>
+                                    
+                                    
+                                </div>
+
+                               
 
                             </div>
                         </div>
 
-                        <div class="modal-footer bg-light border-top-0">
-                            <button type="button" class="btn btn-secondary px-4" data-bs-dismiss="modal">Cancel</button>
-                            <button type="submit" class="btn text-white px-5 shadow-sm fw-medium"
-                                style="background-color: var(--brand-primary);" id="saveBtn">Save Member
-                                Details</button>
+                        <div class="modal-footer bg-light border-top d-flex flex-wrap justify-content-between gap-2">
+                            <div class="d-flex gap-2">
+                                <button type="button" class="btn btn-outline-secondary px-3" data-bs-dismiss="modal">Cancel</button>
+                                <button type="button" class="btn btn-outline-primary px-3" id="prevTabBtn" style="display:none;">
+                                    <i class="fas fa-arrow-left me-1"></i> Previous
+                                </button>
+                            </div>
+                            <div class="d-flex gap-2">
+                                <button type="button" class="btn btn-primary px-4 shadow-sm fw-bold" id="saveNextTabBtn">
+                                    Save & Next <i class="fas fa-arrow-right ms-1"></i>
+                                </button>
+                                <button type="submit" class="btn btn-success px-4 shadow-sm fw-bold" id="finalSubmitBtn" disabled>
+                                    <i class="fas fa-check-circle me-1"></i> Final Submit
+                                </button>
+                            </div>
                         </div>
                     </form>
                 </div>
@@ -876,6 +1015,8 @@ $(document).ready(function() {
 
 
 
+    let hasMemberAdminPower = false;
+
     // Fetch Global Context
     $.ajax({
         url: '/api/v1/context',
@@ -883,115 +1024,74 @@ $(document).ready(function() {
         async: false,
         success: function(res) {
             sysContext = res;
-            isMasterAdmin = sysContext.is_god || sysContext.role_level === 'ceo';
-            isUserAdmin = isMasterAdmin || ['admin', 'director', 'branch_manager'].includes(sysContext.role_level);
+            isMasterAdmin = Boolean(
+                sysContext.is_god || ['ceo', 'developer', 'admin', 'delegated_admin'].includes(sysContext.role_level)
+            );
+            isUserAdmin = isMasterAdmin || ['director', 'branch_manager'].includes(sysContext.role_level);
+
+            let privMods = Array.isArray(sysContext.privileged_modules) ? sysContext.privileged_modules : [];
+            hasMemberAdminPower = isMasterAdmin || (
+                Boolean(sysContext.is_privileged) &&
+                (privMods.includes('*') || privMods.includes('member') || privMods.includes('members'))
+            );
         }
     });
 
-    // ==========================================
-    // 🔥 SELECT2 AJAX INITIALIZATIONS 🔥
-    // ==========================================
-    $('#f_company').select2({
-        ajax: {
-            url: '/api/v1/members/search-companies',
-            dataType: 'json',
-            delay: 250,
-            data: function(params) { return { q: params.term }; },
-            processResults: function(data) {
-                return { results: $.map(data.data, function(item) { return { text: item.company_name, id: item.id }; }) };
-            }
-        },
-        minimumInputLength: 3,
-        placeholder: 'Type 3 letters to search...',
-        dropdownParent: $('#memberModal')
-    }).on('select2:select', function(e) {
-        let compId = e.params.data.id;
-        $('#f_branch').empty().append(new Option('Head Office', 'HO_' + compId, true, true)).trigger('change');
-        $('#f_department').empty().trigger('change');
-        $('#designation').empty();
-
-        if (mode === 'add' && !window.isEditLoading) {
-            $.ajax({
-                url: '/api/v1/members/next-id?company_id=' + compId,
-                type: 'GET',
-                success: function(response) { $('#f_member_id').val(response.next_id); }
-            });
+   $('#f_company').select2({
+    ajax: {
+        url: '/api/v1/members/search-companies', dataType: 'json', delay: 250,
+        data: function(params) { return { q: params.term || '' }; },
+        processResults: function(data) {
+            return { results: $.map(data.data, function(item) { return { text: item.company_name, id: item.id }; }) };
         }
-    });
+    },
+    minimumInputLength: 0, dropdownParent: $('#memberModal')
+});
 
-    $('#f_branch').select2({
-        ajax: {
-            url: '/api/v1/members/search-branches',
-            dataType: 'json',
-            delay: 250,
-            data: function(params) { 
-                return { 
-                    q: params.term, 
-                    company_id: $('#f_company').val() // Dynamically fetch current company
-                }; 
-            },
-            processResults: function(data) {
-                let results = $.map(data.data, function(item) { return { text: item.branch_name, id: item.id }; });
-                let compId = $('#f_company').val();
-                if(compId) results.unshift({ id: 'HO_' + compId, text: 'Head Office' });
-                return { results: results };
-            }
-        },
-        minimumInputLength: 3,
-        placeholder: 'Type 3 letters to search...',
-        dropdownParent: $('#memberModal')
-    }).on('select2:select', function(e) {
-        $('#f_department').empty().trigger('change');
-    });
-
-    $('#f_department').select2({
-        ajax: {
-            url: '/api/v1/members/search-departments',
-            dataType: 'json',
-            delay: 250,
-            data: function(params) { 
-                return { 
-                    q: params.term, 
-                    company_id: $('#f_company').val(), 
-                    branch_id: $('#f_branch').val() 
-                }; 
-            },
-            processResults: function(data) {
-                return { results: $.map(data.data, function(item) { return { text: item.department_name, id: item.id }; }) };
-            }
-        },
-        minimumInputLength: 3,
-        placeholder: 'Search Associate Depts...',
-        dropdownParent: $('#memberModal')
-    }).on('select2:select', function(e) {
-        let sponsorVal = $('#f_sponsor_id').val();
-        if(!sponsorVal && isUserAdmin) {
-            $('#f_sponsor_id').empty().append(new Option('SYSTEM ROOT', 'SYSTEM ROOT', true, true)).trigger('change');
-            $('#f_sponsor_name').val('SYSTEM ROOT');
-            loadDesignationsBySponsor('SYSTEM ROOT');
-        } else {
-            loadDesignationsBySponsor(sponsorVal);
+$('#f_branch').select2({
+    ajax: {
+        url: '/api/v1/members/search-branches', dataType: 'json', delay: 250,
+        data: function(params) { return { q: params.term || '', company_id: $('#f_company').val() }; },
+        processResults: function(data) {
+            let results = $.map(data.data, function(item) { return { text: item.branch_name, id: item.id }; });
+            let compId = $('#f_company').val();
+            if(compId) results.unshift({ id: 'HO_' + compId, text: 'Head Office' });
+            return { results: results };
         }
-    });
+    },
+    minimumInputLength: 0, dropdownParent: $('#memberModal')
+});
 
-    $('#f_sponsor_id').select2({
-        ajax: {
-            url: '/api/v1/members/search-sponsor',
-            dataType: 'json',
-            delay: 250,
-            data: function(params) { return { q: params.term }; },
-            processResults: function(data) {
-                // Ensure id is the member_id
-                return { results: $.map(data.data, function(item) { 
-                    return { text: item.member_id + ' - ' + item.member_name, id: item.member_id, name: item.member_name }; 
-                }) };
-            }
+$('#f_department').select2({
+    ajax: {
+        url: '/api/v1/members/search-departments', dataType: 'json', delay: 250,
+        data: function(params) { return { q: params.term || '', company_id: $('#f_company').val(), branch_id: $('#f_branch').val() }; },
+        processResults: function(data) {
+            return { results: $.map(data.data, function(item) { return { text: item.department_name, id: item.id }; }) };
+        }
+    },
+    minimumInputLength: 0, dropdownParent: $('#memberModal')
+});
+
+$('#f_sponsor_id').select2({
+    ajax: {
+        url: '/api/v1/members/search-sponsor', dataType: 'json', delay: 250,
+        data: function(params) { 
+            return { 
+                q: params.term || '',
+                // 🔥 NAYA: Company aur Branch dropdown ki value pass karein
+                company_id: $('#f_company').val(),
+                branch_id: $('#f_branch').val()
+            }; 
         },
-        minimumInputLength: 3,
-        placeholder: 'Search by Name or ID...',
-        dropdownParent: $('#memberModal'),
-        tags: true
-    }).on('select2:select', function(e) {
+        processResults: function(data) {
+            return { results: $.map(data.data, function(item) { 
+                return { text: item.member_id + ' - ' + item.member_name, id: item.member_id, name: item.member_name }; 
+            }) };
+        }
+    },
+    minimumInputLength: 0, dropdownParent: $('#memberModal'), tags: true
+}).on('select2:select', function(e) {
         let sponsorName = e.params.data.name || 'Unknown';
         let sponsorId = e.params.data.id;
         if (sponsorId.includes(' - ')) sponsorId = sponsorId.split(' - ')[0];
@@ -1002,20 +1102,29 @@ $(document).ready(function() {
         loadDesignationsBySponsor(null);
     });
 
-    function loadDesignationsBySponsor(sponsorId = null, overrideDeptId = null) {
-        let deptId = overrideDeptId || $('#f_department').val(); 
+    function loadDesignationsBySponsor(sponsorId = null, overrideDeptId = null, selectedDesignation = null, editingMemberId = null) {
+        let deptId = overrideDeptId || $('#f_department').val();
         if (!deptId) return;
-        
+
         $.ajax({
             url: '/api/v1/members/available-designations',
             type: 'GET',
-            data: { sponsor_id: sponsorId, department_id: deptId },
+            data: { sponsor_id: sponsorId, department_id: deptId, member_id: editingMemberId },
             success: function(res) {
                 let options = '<option value="">-- Select Designation --</option>';
-                res.data.forEach(function(item) { 
-                    options += `<option value="${item.designation_name}">${item.designation_name}</option>`; 
+                let foundSelected = false;
+
+                (res.data || []).forEach(function(item) {
+                    if (selectedDesignation && item.designation_name === selectedDesignation) foundSelected = true;
+                    options += `<option value="${item.designation_name}">${item.designation_name}</option>`;
                 });
-                $('#designation').html(options); 
+
+                if (selectedDesignation && !foundSelected) {
+                    options += `<option value="${selectedDesignation}">${selectedDesignation}</option>`;
+                }
+
+                $('#designation').html(options);
+                if (selectedDesignation) $('#designation').val(selectedDesignation).trigger('change');
             }
         });
     }
@@ -1094,6 +1203,7 @@ $(document).ready(function() {
     }
 
    $('#memberForm')[0].reset();
+   clearFormValidationErrors();
     $('#edit_id').val('');
     $('#f_is_transfer').val('0'); // Reset transfer
     $('#f_transfer_old_id, #f_transfer_source_type').val(''); // Reset
@@ -1142,10 +1252,8 @@ $(document).ready(function() {
                 if (d.sponsor_id) {
                     $('#f_sponsor_id').empty().append(new Option(d.sponsor_id, d.sponsor_id, true, true)).trigger('change');
                     $('#f_sponsor_name').val(d.sponsor_name);
-                    loadDesignationsBySponsor(d.sponsor_id);
                 }
-
-                setTimeout(() => { if (d.designation) $('#designation').val(d.designation); }, 500);
+                loadDesignationsBySponsor(d.sponsor_id || null, d.department_id || null, d.designation || null, d.member_id || null);
 
                 $('#bank-container').empty();
                 bankIndex = 0;
@@ -1178,11 +1286,20 @@ $(document).ready(function() {
                     }
                 });
 
+                // Add this inside success: function(res) of your Edit ajax call
+                        populateAddressFromString(d.communication_address || '', d.correspondence_address || '');
+                populateNomineeAddressJson(d.nominee_address_json);
+
                 if (d.gender) $(`input[name="gender"][value="${d.gender}"]`).prop('checked', true);
-                if (d.marital_status) $(`input[name="marital_status"][value="${d.marital_status}"]`).prop('checked', true);
+                if (d.marital_status) $(`input[name="marital_status"][value="${d.marital_status}"]`).prop('checked', true).trigger('change');
 
                 applyRoleUI();
-                setTimeout(() => { window.isEditLoading = false; }, 800);
+                clearFormValidationErrors();
+                setTimeout(() => {
+                    window.isEditLoading = false;
+                    updateStepperButtons();
+                    validateFinalSubmitState(false);
+                }, 800);
             }
         });
     }
@@ -1232,7 +1349,13 @@ if (hasExport || hasPrint) {
             processing: true,
             serverSide: true,
             // 🔥 ROOT CAUSE FIX: API directory wali hit hogi
-            ajax: { url: '/api/v1/members/all-time-records' },
+            ajax: {
+                        url: '/api/v1/members/all-time-records', // directory page par 
+                        data: function(d) {
+                            d.company_id = $('#filter_company_id').val() || '';
+                            d.branch_id = $('#filter_branch_id').val() || '';
+                        }
+                    },
             dom: '<"row mb-3"<"col-md-6"B><"col-md-6"f>>rt<"row mt-3"<"col-md-6"i><"col-md-6"p>>',
             buttons: [],
             order: [[1, 'desc']],
@@ -1258,13 +1381,29 @@ if (hasExport || hasPrint) {
                 { data: 'sponsor_id', render: d => d ? d : 'N/A' },
                 { data: 'doj' },
                 {
-                    data: 'status',
-                    render: function(d) {
-                        if (d === 'pending') return `<span class="badge bg-warning text-dark shadow-sm">Pending</span>`;
-                        if (d === 'active') return `<span class="badge bg-success shadow-sm">Active</span>`;
-                        return `<span class="badge bg-danger shadow-sm">Inactive</span>`;
-                    }
-                },
+                            data: 'status',
+                            render: function(d, type, row) {
+                                if (row.deleted_at)
+                                    return `<span class="badge bg-dark shadow-sm">Deleted</span>`;
+                                if (d === 'draft')
+                                    return `<span class="badge bg-secondary shadow-sm">Draft (Incomplete)</span>`;
+                                if (d === 'pending')
+                                    return `<span class="badge bg-warning text-dark shadow-sm">Pending</span>`;
+                                if (d === 'active')
+                                    return `<span class="badge bg-success shadow-sm">Active</span>`;
+                                return `<span class="badge bg-danger shadow-sm">Inactive</span>`;
+                            }
+                        },
+                {
+                            data: 'deleted_by_name',
+                            visible: hasMemberAdminPower,
+                            orderable: false,
+                            searchable: false,
+                            render: function(d, type, row) {
+                                if (!row.deleted_at) return '<span class="text-muted small">-</span>';
+                                return `<span class="badge bg-danger-subtle text-danger border border-danger-subtle">${d || row.deleted_by || 'Deleted'}</span>`;
+                            }
+                        },
                 {
                     data: 'id', orderable: false, className: 'text-end text-nowrap',
                     render: function(d, type, row) {
@@ -1274,11 +1413,18 @@ if (hasExport || hasPrint) {
                         let hasRej  = isMasterAdmin || p.includes('mem_dir_rej');
 
                         let btns = `<button type="button" class="btn btn-sm btn-light text-info me-1 view-btn" data-id="${d}"><i class="fas fa-eye"></i></button>`;
+                        if (hasMemberAdminPower) btns += `<button type="button" class="btn btn-sm btn-light text-secondary me-1 kyc-print-btn" data-id="${d}" title="Registration Form / KYC"><i class="fas fa-file-pdf"></i></button>`;
                         if (hasEdit) btns += `<button type="button" class="btn btn-sm btn-light text-primary me-1 edit-btn" data-id="${d}"><i class="fas fa-edit"></i></button>`;
                         if (row.status === 'pending') {
                             if (hasAppr) btns += `<button type="button" class="btn btn-sm btn-success me-1 appr-btn" data-id="${d}" title="Approve"><i class="fas fa-check"></i></button>`;
                             if (hasRej) btns += `<button type="button" class="btn btn-sm btn-warning me-1 rej-btn" data-id="${d}" title="Reject"><i class="fas fa-times"></i></button>`;
                         }
+                        if (row.deleted_at) {
+                                    if (hasMemberAdminPower) {
+                                        btns += `<button type="button" class="btn btn-sm btn-success me-1 restore-btn" data-id="${d}" title="Restore Member"><i class="fas fa-undo"></i></button>`;
+                                    }
+                                    return `<div class="d-flex justify-content-end flex-nowrap">${btns}</div>`;
+                                }
                         return `<div class="d-flex justify-content-end flex-nowrap">${btns}</div>`;
                     }
                 }
@@ -1309,8 +1455,15 @@ if (hasExport || hasPrint) {
                     let hasDelete = isMasterAdmin || p.includes('member_delete') || p.includes('mem_dir_delete');
 
                     let actionBtns = `<button class="btn btn-sm btn-light text-info view-btn border me-1" data-id="${row.id}"><i class="fas fa-eye"></i> View</button>`;
+                    if (hasMemberAdminPower) actionBtns += `<button class="btn btn-sm btn-light text-secondary kyc-print-btn border me-1" data-id="${row.id}"><i class="fas fa-file-pdf"></i> KYC</button>`;
                     if(hasEdit) actionBtns += `<button class="btn btn-sm btn-light text-primary edit-btn border" data-id="${row.id}"><i class="fas fa-edit"></i> Edit</button>`;
 
+                    if (row.deleted_at && hasMemberAdminPower) {
+                                actionBtns += `<button class="btn btn-sm btn-success restore-btn border ms-1" data-id="${row.id}"><i class="fas fa-undo"></i> Restore</button>`;
+                            }
+                            let deletedByHtml = (row.deleted_at && hasMemberAdminPower)
+                                ? `<div class="small text-danger fw-bold mb-1"><i class="fas fa-user-times me-2"></i> Deleted By: ${row.deleted_by_name || row.deleted_by || 'N/A'}</div>`
+                                : '';
                     // 🔥 YAHAN CHECKBOX ADD KIYA GAYA HAI 🔥
                     let checkHtml = hasDelete ? `<input type="checkbox" class="form-check-input member-checkbox me-2" value="${row.id}" style="transform: scale(1.2);">` : `<i class="fas fa-lock text-muted small me-2"></i>`;
 
@@ -1327,6 +1480,7 @@ if (hasExport || hasPrint) {
                             <div class="small text-muted mb-1"><i class="fas fa-building me-2 text-warning"></i> ${compName} - ${bName}</div>
                             <div class="small text-muted mb-1"><i class="fas fa-user-tie me-2 text-primary"></i> ${row.sponsor_id || 'N/A'}</div>
                             <div class="small text-muted mb-2"><i class="fas fa-phone me-2 text-success"></i> ${row.mobile || 'N/A'}</div>
+                            <div class="small text-muted mb-2"><i class="fas fa-phone me-2 text-success"></i> ${deletedByHtml}</div>
                             <div class="d-flex justify-content-end mt-2 pt-2">
                                 ${actionBtns}
                             </div>
@@ -1338,24 +1492,245 @@ if (hasExport || hasPrint) {
         });
     }
 
-    $('#memberForm').submit(function(e) {
-        e.preventDefault();
+    const TAB_ORDER = ['#tab-personal', '#tab-bank', '#tab-nominee', '#tab-docs'];
+
+    function updateStepperButtons() {
+        let activePaneId = '#' + $('#memberModal .tab-pane.active').attr('id');
+        let idx = TAB_ORDER.indexOf(activePaneId);
+        $('#prevTabBtn').toggle(idx > 0);
+        $('#saveNextTabBtn').toggle(idx < TAB_ORDER.length - 1);
+        validateFinalSubmitState(false);
+        updateTabLockUI();
+    }
+
+    function isTabValidSilent(tabSelector) {
+                let valid = true;
+                let checkedRadios = {};
+
+                $(`${tabSelector} .req-field, ${tabSelector} [required]`).each(function() {
+                    let el = $(this);
+                    if (el.is(':hidden') && !el.hasClass('select2-hidden-accessible')) return;
+
+                    let name = el.attr('name') || '';
+                    let ok = false;
+
+                    if (el.attr('type') === 'radio') {
+                        if (checkedRadios[name]) return;
+                        checkedRadios[name] = true;
+                        ok = $(`${tabSelector} [name="${name}"]:checked`).length > 0;
+                    } else if (el.attr('type') === 'file') {
+                        let hasNew = this.files && this.files.length > 0;
+                        let hasOld = Boolean($(`#existing_doc_${name}`).val()) || el.nextAll('.file-preview-wrapper').first().is(':visible');
+                        ok = hasNew || hasOld;
+                    } else {
+                        ok = (el.val() || '').toString().trim() !== '';
+                    }
+
+                    if (!ok) {
+                        valid = false;
+                        return false;
+                    }
+                });
+
+                // Bank tab ke liye kam se kam 1 bank row ke mandatory fields check
+                if (valid && tabSelector === '#tab-bank') {
+                    let firstBankRow = $('#bank-container .bank-row').first();
+                    if (!firstBankRow.length) {
+                        valid = false;
+                    } else {
+                        firstBankRow.find('input, select').each(function() {
+                            if (($(this).val() || '').toString().trim() === '') {
+                                valid = false;
+                                return false;
+                            }
+                        });
+                    }
+                }
+
+                return valid;
+            }
+
+            function updateTabLockUI() {
+                let firstIncompleteIdx = TAB_ORDER.length;
+                for (let i = 0; i < TAB_ORDER.length; i++) {
+                    if (!isTabValidSilent(TAB_ORDER[i])) {
+                        firstIncompleteIdx = i;
+                        break;
+                    }
+                }
+
+                TAB_ORDER.forEach((selector, idx) => {
+                    let tabBtn = $(`#memberModal button[data-bs-target="${selector}"]`);
+                    // Agar saare tabs complete hain ya idx <= firstIncompleteIdx hai to unlocked, warna locked
+                    let isLocked = idx > firstIncompleteIdx;
+                    tabBtn.toggleClass('opacity-50', isLocked);
+                    tabBtn.attr('data-locked', isLocked ? '1' : '0');
+                });
+            }
+
+            // Tab click hone par aage jaane se pehle lock/validation check
+            $('#memberModal button[data-bs-toggle="tab"]').on('show.bs.tab', function(e) {
+                if (window.isEditLoading) return;
+
+                let targetSelector = $(e.target).attr('data-bs-target');
+                let targetIdx = TAB_ORDER.indexOf(targetSelector);
+                let currentPaneId = '#' + $('#memberModal .tab-pane.active').attr('id');
+                let currentIdx = TAB_ORDER.indexOf(currentPaneId);
+
+                // Peeche wale tab par jaana hamesha allow hai
+                if (targetIdx <= currentIdx) return;
+
+                // Aage wale tab par jaane ke liye usse pehle ke saare tabs valid hone chahiye
+                for (let i = 0; i < targetIdx; i++) {
+                    if (!isTabValidSilent(TAB_ORDER[i])) {
+                        e.preventDefault();
+                        if (i !== currentIdx) {
+                            $(`#memberModal button[data-bs-target="${TAB_ORDER[i]}"]`).tab('show');
+                        }
+                        validateTabFields(TAB_ORDER[i]);
+                        return;
+                    }
+                }
+            });
+
+            $('#memberModal button[data-bs-toggle="tab"]').on('shown.bs.tab', function() {
+                updateStepperButtons();
+                updateTabLockUI();
+            });
+
+    $('#prevTabBtn').on('click', function() {
+        let activePaneId = '#' + $('#memberModal .tab-pane.active').attr('id');
+        let idx = TAB_ORDER.indexOf(activePaneId);
+        if (idx > 0) $(`#memberModal button[data-bs-target="${TAB_ORDER[idx - 1]}"]`).tab('show');
+    });
+
+    function validateTabFields(tabSelector) {
+        let isValid = true;
+        let firstInvalidEl = null;
+        let checkedRadios = {};
+
+        $(`${tabSelector} .field-error-msg`).text('');
+        $(`${tabSelector} .is-invalid`).removeClass('is-invalid');
+        $(`${tabSelector} .select2-selection`).css('border-color', '');
+
+        $(`${tabSelector} .req-field, ${tabSelector} [required]`).each(function() {
+            let el = $(this);
+            if (el.is(':hidden') && !el.hasClass('select2-hidden-accessible')) return;
+
+            let name = el.attr('name') || '';
+            let label = el.data('label') || el.closest('[class*="col-"]').find('label').first().text().replace('*', '').trim() || 'This field';
+            let ok = false;
+
+            if (el.attr('type') === 'radio') {
+                if (checkedRadios[name]) return;
+                checkedRadios[name] = true;
+                ok = $(`${tabSelector} [name="${name}"]:checked`).length > 0;
+            } else if (el.attr('type') === 'file') {
+                let hasNew = this.files && this.files.length > 0;
+                let hasOld = Boolean($(`#existing_doc_${name}`).val()) || el.nextAll('.file-preview-wrapper').first().is(':visible');
+                ok = hasNew || hasOld;
+            } else {
+                ok = (el.val() || '').toString().trim() !== '';
+            }
+
+            if (!ok) {
+                isValid = false;
+                if (!firstInvalidEl) firstInvalidEl = el;
+                el.addClass('is-invalid');
+                if (el.hasClass('select2-hidden-accessible')) {
+                    el.next('.select2-container').find('.select2-selection').css('border-color', '#dc3545');
+                }
+                let msg = `${label} is required.`;
+                let errSpan = $(`${tabSelector} .field-error-msg[data-for="${name}"]`);
+                if (errSpan.length) errSpan.text(msg);
+                else {
+                    let col = el.closest('[class*="col-"]');
+                    if (col.length) col.append(`<span class="text-danger small field-error-msg d-block mt-1" data-for="${name}">${msg}</span>`);
+                    else el.after(`<span class="text-danger small field-error-msg d-block mt-1" data-for="${name}">${msg}</span>`);
+                }
+            }
+        });
+
+        if (!isValid && firstInvalidEl) firstInvalidEl[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
+        return isValid;
+    }
+
+    function saveMemberForm(isDraft, nextTabSelector = null) {
+        $('#f_is_draft').val(isDraft ? '1' : '0');
         $('#f_company, #f_branch, #f_department, #f_sponsor_id').prop('disabled', false);
-        let formData = new FormData(this);
+
+        let formData = new FormData($('#memberForm')[0]);
         let id = $('#edit_id').val();
-        let url = mode === 'add' ? '/api/v1/members' : `/api/v1/members/${id}`;
-        if (mode === 'edit') formData.append('_method', 'PUT');
+        let url = (mode === 'add' && !id) ? '/api/v1/members' : `/api/v1/members/${id}`;
+        if (id) formData.append('_method', 'PUT');
+
+        let btn = isDraft ? $('#saveNextTabBtn') : $('#finalSubmitBtn');
+        let oldHtml = btn.html();
+        btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin me-1"></i> Saving...');
 
         $.ajax({
             url: url, type: 'POST', data: formData, processData: false, contentType: false,
             success: function(res) {
-                alert(res.message);
-                $('#memberModal').modal('hide');
-                if(table) table.ajax.reload(null, false);
+                btn.prop('disabled', false).html(oldHtml);
+                if (res.id) { $('#edit_id').val(res.id); mode = 'edit'; }
+                if (table) table.ajax.reload(null, false);
                 applyRoleUI();
+
+                if (isDraft && nextTabSelector) {
+                    $(`#memberModal button[data-bs-target="${nextTabSelector}"]`).tab('show');
+                    updateStepperButtons();
+                } else {
+                    alert(res.message || 'Member submitted successfully!');
+                    $('#memberModal').modal('hide');
+                }
             },
-            error: function() { applyRoleUI(); }
+            error: function(err) {
+                btn.prop('disabled', false).html(oldHtml);
+                applyRoleUI();
+                if (err.status === 422 && err.responseJSON && err.responseJSON.errors) {
+                    clearFormValidationErrors();
+                    let firstErrEl = null;
+                    Object.keys(err.responseJSON.errors).forEach(k => {
+                        let msg = err.responseJSON.errors[k][0];
+                        let inputName = k.includes('.') ? k.replace(/\.(\d+)\./g, '[$1][').replace(/\.([^.]+)$/, '[$1]') + (k.match(/\.\d+\./) ? ']' : '') : k;
+                        let input = $(`#memberForm [name="${inputName}"]`).first();
+                        if (!input.length) input = $(`#memberForm [name="${k}"]`).first();
+                        if (input.length) {
+                            if (!firstErrEl) firstErrEl = input;
+                            input.addClass('is-invalid');
+                            let errSpan = $(`#memberForm .field-error-msg[data-for="${k}"], #memberForm .field-error-msg[data-for="${inputName}"]`);
+                            if (errSpan.length) errSpan.text(msg);
+                            else input.closest('[class*="col-"]').append(`<span class="text-danger small field-error-msg d-block mt-1" data-for="${inputName}">${msg}</span>`);
+                        }
+                    });
+                    if (firstErrEl) {
+                        let pane = firstErrEl.closest('.tab-pane');
+                        if (pane.length && !pane.hasClass('active')) $(`#memberModal button[data-bs-target="#${pane.attr('id')}"]`).tab('show');
+                        firstErrEl[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    }
+                    alert('Please fill all mandatory fields highlighted in red.');
+                } else {
+                    alert(err.responseJSON?.message || 'Error processing request.');
+                }
+            }
         });
+    }
+
+    $('#saveNextTabBtn').on('click', function() {
+        let activePaneId = '#' + $('#memberModal .tab-pane.active').attr('id');
+        if (!validateTabFields(activePaneId)) return;
+        let idx = TAB_ORDER.indexOf(activePaneId);
+        let nextTab = (idx >= 0 && idx < TAB_ORDER.length - 1) ? TAB_ORDER[idx + 1] : null;
+        saveMemberForm(true, nextTab);
+    });
+
+    $('#memberForm').submit(function(e) {
+        e.preventDefault();
+        if (!validateFinalSubmitState(true)) {
+            alert('Please complete all mandatory fields before Final Submit.');
+            return;
+        }
+        saveMemberForm(false, null);
     });
 
     $('#f_member_id, #f_manual_series').on('input change keyup', function() {
@@ -1389,6 +1764,265 @@ if (hasExport || hasPrint) {
     }
     $('#f_name, #f_aadhar').on('keyup change', generatePassword);
 
+
+let aadharDebounceTimer = null;
+let lastCheckedAadhar = '';
+
+const ALL_DOC_FIELDS = [
+    'aadharcard', 'pancard', 'bankpassbook', 'drivinglicense', 'passport',
+    'passport_photo', 'sign', 'tenthmarksheet', 'twelvethmarksheet',
+    'graduationcertificate', 'pgcertificate', 'otherdoc',
+    'nom_aadharcard', 'nom_pancard', 'nom_bankpassbook', 'nom_drivinglicense',
+    'nom_passport', 'nom_passport_photo', 'nom_signature_photo',
+    'nom_tenthmarksheet', 'nom_twelvethmarksheet', 'nom_graduationcertificate',
+    'nom_pgcertificate', 'nom_otherdoc'
+];
+
+function renderExistingFilePreview(fieldName, filePath) {
+    if (!filePath || typeof filePath !== 'string') return;
+
+    let input = $(`#memberForm [name="${fieldName}"]`);
+    if (!input.length) return;
+
+    let wrapper = input.next('.file-preview-wrapper');
+    if (!wrapper.length) {
+        wrapper = $(`<div class="file-preview-wrapper mt-1"><button type="button" class="btn btn-danger btn-sm remove-preview-btn"><i class="fas fa-times"></i></button><div class="preview-content text-center"></div></div>`);
+        input.after(wrapper);
+    }
+
+    let content = wrapper.find('.preview-content');
+    let fileUrl = filePath.startsWith('http') ? filePath : '/' + filePath.replace(/^\/+/, '');
+    let ext = filePath.split('.').pop().toLowerCase();
+
+    // Existing file path ko hidden input mein rakhenge taaki naya file upload na ho to purana safe rahe
+    let hiddenId = `existing_doc_${fieldName}`;
+    if ($(`#${hiddenId}`).length === 0) {
+        input.after(`<input type="hidden" name="existing_docs[${fieldName}]" id="${hiddenId}" value="${filePath}">`);
+    } else {
+        $(`#${hiddenId}`).val(filePath);
+    }
+
+    if (['jpg', 'jpeg', 'png', 'webp', 'bmp', 'gif'].includes(ext)) {
+        content.html(`<a href="${fileUrl}" target="_blank"><img src="${fileUrl}" style="max-height:80px; border-radius:6px; box-shadow:0 2px 4px rgba(0,0,0,0.1);"></a>`);
+    } else {
+        content.html(`<a href="${fileUrl}" target="_blank" class="p-2 small fw-bold text-primary text-decoration-none"><i class="fas fa-file-pdf me-2 text-danger"></i>View Uploaded File</a>`);
+    }
+    wrapper.slideDown();
+}
+function populateAddressFromString(commStr, corrStr) {
+    $('#comm_ward_no, #comm_mohalla, #comm_panchayat, #comm_po, #comm_ps, #comm_block, #comm_district, #comm_state, #comm_pincode, #comm_landmark').val('');
+    $('#corr_ward_no, #corr_mohalla, #corr_panchayat, #corr_po, #corr_ps, #corr_block, #corr_district, #corr_state, #corr_pincode, #corr_landmark').val('');
+    $('#same_as_comm').prop('checked', false);
+
+    const mapPairs = (str, prefix) => {
+        if (!str) return;
+        str.split(',').forEach(part => {
+            let splitData = part.split(':-');
+            if (splitData.length >= 2) {
+                let label = splitData[0].trim().toLowerCase();
+                let val = splitData.slice(1).join(':-').trim();
+                if (val === 'N/A') val = '';
+
+                if (['ward no', 'ward no/house', 'ward no/house no'].includes(label)) $(`#${prefix}_ward_no`).val(val);
+                else if (label === 'mohalla/village') $(`#${prefix}_mohalla`).val(val);
+                else if (['panchayat', 'panchayat/circle'].includes(label)) $(`#${prefix}_panchayat`).val(val);
+                else if (['post office', 'p.o'].includes(label)) $(`#${prefix}_po`).val(val);
+                else if (['police station', 'p.s.'].includes(label)) $(`#${prefix}_ps`).val(val);
+                else if (['block/circle', 'block'].includes(label)) $(`#${prefix}_block`).val(val);
+                else if (label === 'district') $(`#${prefix}_district`).val(val);
+                else if (label === 'state') $(`#${prefix}_state`).val(val);
+                else if (label === 'pincode') $(`#${prefix}_pincode`).val(val);
+                else if (label === 'landmark') $(`#${prefix}_landmark`).val(val);
+            }
+        });
+    };
+
+    mapPairs(commStr, 'comm');
+    mapPairs(corrStr, 'corr');
+    if (commStr && corrStr && commStr === corrStr) {
+        $('#same_as_comm').prop('checked', true);
+    }
+}
+
+function autoFillAllTabsFromRecord(d, sourceType = 'member') {
+    $('#f_is_transfer').val('1');
+    $('#f_transfer_old_id').val(d.id || '');
+    $('#f_transfer_source_type').val(sourceType);
+
+    // 1. Personal Tab Fields
+    if (d.member_name || d.name) $('#f_name').val(d.member_name || d.name);
+    if (d.blood_group) $('#f_blood').val(d.blood_group);
+    if (d.father_name || d.so_do_name) $('#f_sodowo').val(d.father_name || d.so_do_name);
+    if (d.parents_name) $('#f_mother').val(d.parents_name);
+    if (d.designation) $('#designation').val(d.designation);
+    if (d.grade) $('select[name="grade"]').val(d.grade);
+    if (d.gender) $(`input[name="gender"][value="${d.gender}"]`).prop('checked', true);
+    if (d.marital_status) $(`input[name="marital_status"][value="${d.marital_status}"]`).prop('checked', true).trigger('change');
+    if (d.dob) $('#f_dob').val(d.dob);
+    if (d.doj) $('#f_doj').val(d.doj);
+    if (d.date_of_anniversary) $('#f_doa').val(d.date_of_anniversary);
+    if (d.spouse_name) $('#f_spouse_name').val(d.spouse_name);
+    if (d.mobile || d.mobile_no) $('#f_mobile').val(d.mobile || d.mobile_no);
+    if (d.alternate_mobile) $('#f_alt').val(d.alternate_mobile);
+    if (d.email) $('#f_email').val(d.email);
+    if (d.pan_number || d.pan_no) $('#f_pan').val(d.pan_number || d.pan_no);
+    if (d.native_place) $('#f_native').val(d.native_place);
+    if (d.city) $('#f_city').val(d.city);
+    if (d.address) $('#f_address').val(d.address);
+    if (d.pincode) $('#f_pincode').val(d.pincode);
+
+    populateAddressFromString(d.communication_address || '', d.correspondence_address || '');
+
+    // 2. Bank Tab Fields
+    if (d.banks && d.banks.length > 0) {
+        $('#bank-container').empty();
+        bankIndex = 0;
+        d.banks.forEach((bank, i) => {
+            appendBankRow(bank, i);
+            bankIndex = i + 1;
+        });
+    } else if (d.account_no || d.bank_name || d.ifsc_code || d.account_name) {
+        $('#bank-container').empty();
+        bankIndex = 0;
+        appendBankRow({
+            account_name: d.account_name,
+            account_no: d.account_no,
+            account_type: d.account_type,
+            bank_name: d.bank_name,
+            branch: d.branch,
+            ifsc_code: d.ifsc_code
+        }, 0);
+        bankIndex = 1;
+    }
+
+    // 3. Nominee Tab Fields
+    if (d.nominee_name) $('#f_nom_name').val(d.nominee_name);
+    if (d.nominee_relation) $('#f_nom_rel').val(d.nominee_relation);
+    if (d.nominee_father_name || d.nominee_so_do_wo) $('#f_nom_so').val(d.nominee_father_name || d.nominee_so_do_wo);
+    if (d.nominee_dob) $('#f_nom_dob').val(d.nominee_dob);
+    if (d.nominee_mobile) $('#f_nom_mob').val(d.nominee_mobile);
+    if (d.nominee_alternate_mobile) $('#f_nom_alt').val(d.nominee_alternate_mobile);
+    if (d.nominee_email) $('#f_nom_email').val(d.nominee_email);
+    if (d.nominee_aadhar) $('#f_nom_aadhar').val(d.nominee_aadhar);
+    if (d.nominee_pan) $('#f_nom_pan').val(d.nominee_pan);
+    if (d.nominee_pincode) $('#f_nom_pin').val(d.nominee_pincode);
+    if (d.nominee_state) $('#f_nom_state').val(d.nominee_state);
+    if (d.nominee_district) $('#f_nom_dist').val(d.nominee_district);
+    if (d.nominee_address) $('#f_nom_address').val(d.nominee_address);
+
+    // 4. Documents Tab Fields (Saare documents preview + preserve)
+    ALL_DOC_FIELDS.forEach(docKey => {
+        if (d[docKey]) {
+            renderExistingFilePreview(docKey, d[docKey]);
+        }
+    });
+
+    // 5. Retain Old Service Code if present
+    let sCode = d.service_code || d.service_id;
+    if (sCode) {
+        if ($('#f_service_code').length === 0) {
+            $('#memberForm').append(`<input type="hidden" name="service_code" id="f_service_code" value="${sCode}">`);
+        } else {
+            $('#f_service_code').val(sCode);
+        }
+    }
+
+    generatePassword();
+    if (typeof validateFinalSubmitState === 'function') {
+        validateFinalSubmitState();
+    }
+}
+
+function performAadharCheck(isManualClick = false) {
+    let aadharVal = $('#f_aadhar').val().replace(/\D/g, '').trim();
+    $('#f_aadhar').val(aadharVal);
+
+    if (aadharVal.length !== 12) {
+        if (isManualClick) {
+            alert('Please enter a valid 12-digit Aadhar number.');
+        }
+        return;
+    }
+
+    if (!isManualClick && lastCheckedAadhar === aadharVal) {
+        return;
+    }
+
+    if (window.isCheckingAadhar) return;
+    window.isCheckingAadhar = true;
+    lastCheckedAadhar = aadharVal;
+
+    let currentToken = localStorage.getItem('admin_token') || localStorage.getItem('emp_token') || localStorage.getItem('member_token');
+
+    $.ajax({
+        url: '/api/v1/members/check-aadhar',
+        type: 'GET',
+        headers: currentToken ? { 'Authorization': 'Bearer ' + currentToken } : {},
+        data: { aadhar: aadharVal },
+        success: function(res) {
+            window.isCheckingAadhar = false;
+
+            if (res.status === 'success' && res.data) {
+                let d = res.data;
+
+                Swal.fire({
+                    title: 'Record Already Exists!',
+                    text: `Aadhar found for ${d.member_name || d.name || 'User'}. Do you want to load all available tab data?`,
+                    icon: 'warning',
+                    showCancelButton: true,
+                    confirmButtonColor: '#3085d6',
+                    cancelButtonColor: '#d33',
+                    confirmButtonText: 'Yes, Load Data',
+                    cancelButtonText: 'Cancel'
+                }).then((result) => {
+                    if (result.isConfirmed) {
+                        autoFillAllTabsFromRecord(d, res.source_type || 'member');
+                        Swal.fire({
+                            icon: 'success',
+                            title: 'Auto-filled!',
+                            text: 'All available details across tabs loaded. Missing mandatory fields can now be updated.',
+                            timer: 1600,
+                            showConfirmButton: false
+                        });
+                    } else {
+                        $('#f_aadhar').val('');
+                        lastCheckedAadhar = '';
+                        $('#f_is_transfer').val('0');
+                        $('#f_transfer_old_id, #f_transfer_source_type').val('');
+                    }
+                });
+            }
+        },
+        error: function() {
+            window.isCheckingAadhar = false;
+        }
+    });
+}
+
+$('#f_aadhar').off('input blur').on('input', function() {
+    clearTimeout(aadharDebounceTimer);
+    let cleanVal = $(this).val().replace(/\D/g, '').slice(0, 12);
+    $(this).val(cleanVal);
+
+    if (cleanVal.length < 12) {
+        lastCheckedAadhar = '';
+        return;
+    }
+
+    aadharDebounceTimer = setTimeout(function() {
+        performAadharCheck(false);
+    }, 350);
+});
+
+$('#btn_check_aadhar').off('click').on('click', function() {
+    clearTimeout(aadharDebounceTimer);
+    performAadharCheck(true);
+});
+
+$('#memberModal').on('show.bs.modal', function() {
+    window.isCheckingAadhar = false;
+    lastCheckedAadhar = '';
+});
    $(document).on('click', '.view-btn', function() {$.get({
         url: `/api/v1/members/${$(this).data('id')}`,
         success: function(res) {
@@ -1499,31 +2133,39 @@ if (hasExport || hasPrint) {
     $('#addBankBtn').on('click', function() { appendBankRow(); });
     $(document).on('click', '.remove-bank-btn', function() { $(this).closest('.bank-row').remove(); });
 
-$('#btnExportExcel').on('click', function() {
-        let companyId = $('#hidden_company_id').val() || '';
-        let branchId = $('#hidden_branch_id').val() || '';
-        let selectedIds = [];
-        $('.member-checkbox:checked').each(function() { selectedIds.push($(this).val()); });
-        
-        // 🔥 FIX: Ab ye har portal ke hisaab se dynamically route banayega
-        let url = `/${currentPortal}/members/export-excel?company_id=${companyId}&branch_id=${branchId}`;
-        if(selectedIds.length > 0) url += `&ids=${selectedIds.join(',')}`;
-        
-        window.location.href = url;
-    });
+            function getActivePortalToken() 
+            {
+                                                let portal = window.location.pathname.split('/')[1] || 'admin';
+                                                if (portal === 'employee') return localStorage.getItem('emp_token') || '';
+                                                if (portal === 'member') return localStorage.getItem('member_token') || '';
+                                                return localStorage.getItem('admin_token') || '';
+            }
 
-    $('#btnPrintMembers').on('click', function() {
-        let companyId = $('#hidden_company_id').val() || '';
-        let branchId = $('#hidden_branch_id').val() || '';
-        let selectedIds = [];
-        $('.member-checkbox:checked').each(function() { selectedIds.push($(this).val()); });
-        
-        // 🔥 FIX: Dynamic Print Route
-        let url = `/${currentPortal}/members/print?company_id=${companyId}&branch_id=${branchId}`;
-        if(selectedIds.length > 0) url += `&ids=${selectedIds.join(',')}`;
-        
-        window.open(url, '_blank', 'width=900,height=800');
-    });
+            $('#btnExportExcel, #mobileExcelBtn').on('click', function() {
+                let companyId = $('#filter_company_id').val() || '';
+                let branchId = $('#filter_branch_id').val() || '';
+                let portal = window.location.pathname.split('/')[1] || 'admin';
+                let token = encodeURIComponent(getActivePortalToken());
+                let selectedIds = [];
+                $('.member-checkbox:checked').each(function() { selectedIds.push($(this).val()); });
+
+                let url = `/${portal}/members/export-excel?company_id=${companyId}&branch_id=${branchId}&token=${token}`;
+                if (selectedIds.length > 0) url += `&ids=${selectedIds.join(',')}`;
+                window.location.href = url;
+            });
+
+            $('#btnPrintMembers').on('click', function() {
+                let companyId = $('#filter_company_id').val() || '';
+                let branchId = $('#filter_branch_id').val() || '';
+                let portal = window.location.pathname.split('/')[1] || 'admin';
+                let token = encodeURIComponent(getActivePortalToken());
+                let selectedIds = [];
+                $('.member-checkbox:checked').each(function() { selectedIds.push($(this).val()); });
+
+                let url = `/${portal}/members/print?company_id=${companyId}&branch_id=${branchId}&token=${token}`;
+                if (selectedIds.length > 0) url += `&ids=${selectedIds.join(',')}`;
+                window.open(url, '_blank', 'width=900,height=800');
+            });
 // ==========================================
     // 🔥 MOBILE SEARCH BOX LOGIC 🔥
     // ==========================================
@@ -1550,7 +2192,8 @@ $('#btnExportExcel').on('click', function() {
             // 🔥 Desktop UI: d-none (mobile par hide), d-md-flex (desktop par show)
             $('#bulkActionDiv').attr('style', '').removeClass('d-none').addClass('d-none d-md-flex');
             $('#selectedCount').text(isAllDbSelected ? 'All DB' : checkedCount);
-
+            $('#bulkPermanentDeleteBtn').toggleClass('d-none', !hasMemberAdminPower);
+                    $('#mobileBulkPermanentDeleteBtn').toggleClass('d-none', !hasMemberAdminPower);
             // 🔥 Mobile Floating UI: d-flex (mobile par show), d-md-none (desktop par hide)
             $('#mobileBulkActionDiv').attr('style', '').removeClass('d-none').addClass('d-flex d-md-none');
             $('#mobileSelectedCount').text(isAllDbSelected ? 'All' : checkedCount);
@@ -1591,6 +2234,86 @@ $('#btnExportExcel').on('click', function() {
         alert('All ' + totalDbRecords + ' records have been selected from the database.');
     });
 
+    $(document).on('click', '#bulkDeleteBtn, #mobileBulkDeleteBtn', function() {
+                let selectedIds = [];
+                $('.member-checkbox:checked').each(function() {
+                    selectedIds.push($(this).val());
+                });
+
+                if (selectedIds.length === 0) {
+                    alert('Please select at least one member to delete.');
+                    return;
+                }
+
+                if (confirm('Are you sure you want to delete selected records?')) {
+                    $.ajax({
+                        url: '/api/v1/members/bulk-delete',
+                        type: 'POST',
+                        data: {
+                            _token: '{{ csrf_token() }}',
+                            ids: selectedIds
+                        },
+                        success: function(res) {
+                            alert(res.message);
+                            if (table) table.ajax.reload(null, false);
+                            updateBulkActionUI();
+                        },
+                        error: function(err) {
+                            alert('Failed to delete records.');
+                        }
+                    });
+                }
+            });
+
+            $(document).on('click', '#bulkPermanentDeleteBtn, #mobileBulkPermanentDeleteBtn', function() {
+                let selectedIds = [];
+                $('.member-checkbox:checked').each(function() {
+                    selectedIds.push($(this).val());
+                });
+
+                if (selectedIds.length === 0) {
+                    alert('Please select at least one member.');
+                    return;
+                }
+
+                if (confirm('WARNING: Are you sure you want to PERMANENTLY delete selected records? This cannot be undone!')) {
+                    $.ajax({
+                        url: '/api/v1/members/bulk-delete-permanent',
+                        type: 'POST',
+                        data: {
+                            _token: '{{ csrf_token() }}',
+                            ids: selectedIds
+                        },
+                        success: function(res) {
+                            alert(res.message);
+                            if (table) table.ajax.reload(null, false);
+                            updateBulkActionUI();
+                        },
+                        error: function(err) {
+                            alert(err.responseJSON?.message || 'Failed to permanently delete records.');
+                        }
+                    });
+                }
+            });
+
+            $(document).on('click', '.restore-btn', function() {
+                let id = $(this).data('id');
+                if (confirm('Are you sure you want to restore this member?')) {
+                    $.ajax({
+                        url: `/api/v1/members/${id}/restore`,
+                        type: 'POST',
+                        data: { _token: '{{ csrf_token() }}' },
+                        success: function(res) {
+                            alert(res.message);
+                            if (table) table.ajax.reload(null, false);
+                        },
+                        error: function(err) {
+                            alert(err.responseJSON?.message || 'Failed to restore member.');
+                        }
+                    });
+                }
+            });
+
     // ==========================================
     // 🔥 MOBILE LOAD MORE LOGIC 🔥
     // ==========================================
@@ -1624,7 +2347,272 @@ $('#btnExportExcel').on('click', function() {
             $('#f_doa, #f_spouse_name').val(''); // Unmarried pe blank kar de
         }
     });
+
+
+    $(document).off('change', '#same_as_comm').on('change', '#same_as_comm', function() {
+    if($(this).is(':checked')) {
+        $('#corr_ward_no').val($('#comm_ward_no').val());
+        $('#corr_mohalla').val($('#comm_mohalla').val());
+        $('#corr_panchayat').val($('#comm_panchayat').val());
+        $('#corr_po').val($('#comm_po').val());
+        $('#corr_ps').val($('#comm_ps').val());
+        $('#corr_block').val($('#comm_block').val());
+        $('#corr_district').val($('#comm_district').val());
+        $('#corr_state').val($('#comm_state').val());
+        $('#corr_pincode').val($('#comm_pincode').val());
+        $('#corr_landmark').val($('#comm_landmark').val());
+    } else {
+        $('#corr_ward_no, #corr_mohalla, #corr_panchayat, #corr_po, #corr_ps, #corr_block, #corr_district, #corr_state, #corr_pincode, #corr_landmark').val('');
+    }
+});
+
+// Auto-sync while typing if checkbox is ticked
+$(document).on('keyup change', '#comm_ward_no, #comm_mohalla, #comm_panchayat, #comm_po, #comm_ps, #comm_block, #comm_district, #comm_state, #comm_pincode, #comm_landmark', function() {
+    if($('#same_as_comm').is(':checked')) {
+        let fieldName = $(this).attr('id').replace('comm_', 'corr_');
+        $('#' + fieldName).val($(this).val());
+    }
+});
+
+// 🔥 APPROVE BUTTON CLICK EVENT 🔥
+$(document).on('click', '.appr-btn', function() {
+    let id = $(this).data('id');
+    if (confirm("Are you sure you want to approve and activate this member?")) {
+        
+        // 🔥 FIX: Exact Token Mapping according to portal
+        let portal = window.location.pathname.split('/')[1]; 
+        let currentToken = '';
+        
+        if (portal === 'employee') {
+            currentToken = localStorage.getItem('emp_token');
+        } else if (portal === 'member') {
+            currentToken = localStorage.getItem('member_token');
+        } else {
+            currentToken = localStorage.getItem('admin_token');
+        }
+
+        $.ajax({
+            url: `/api/v1/members/${id}/approve`,
+            type: 'POST', 
+            headers: { 'Authorization': 'Bearer ' + currentToken },
+            success: function(res) {
+                alert(res.message);
+                if (typeof table !== 'undefined' && table) table.ajax.reload(null, false);
+            },
+            error: function(err) {
+                alert(err.responseJSON?.message || 'Something went wrong!');
+            }
+        });
+    }
+});
+
+// 🔥 REJECT BUTTON CLICK EVENT 🔥
+$(document).on('click', '.rej-btn', function() {
+    let id = $(this).data('id');
+    if (confirm("Are you sure you want to reject this member?")) {
+        
+        // 🔥 FIX: Exact Token Mapping according to portal
+        let portal = window.location.pathname.split('/')[1]; 
+        let currentToken = '';
+        
+        if (portal === 'employee') {
+            currentToken = localStorage.getItem('emp_token');
+        } else if (portal === 'member') {
+            currentToken = localStorage.getItem('member_token');
+        } else {
+            currentToken = localStorage.getItem('admin_token');
+        }
+
+        $.ajax({
+            url: `/api/v1/members/${id}/reject`,
+            type: 'POST',
+            headers: { 'Authorization': 'Bearer ' + currentToken },
+            success: function(res) {
+                alert(res.message);
+                if (typeof table !== 'undefined' && table) table.ajax.reload(null, false);
+            },
+            error: function(err) {
+                alert(err.responseJSON?.message || 'Something went wrong!');
+            }
+        });
+    }
+});
+
+
+function clearFormValidationErrors() {
+        $('#memberForm .field-error-msg').text('');
+        $('#memberForm .is-invalid').removeClass('is-invalid');
+        $('#memberForm .select2-selection').css('border-color', '');
+    }
+
+    $('#memberModal').on('show.bs.modal', function() {
+        window.isCheckingAadhar = false;
+        lastCheckedAadhar = '';
+        clearFormValidationErrors();
+    });
+
+    $('#memberModal').on('hidden.bs.modal', function() {
+        clearFormValidationErrors();
+        $('#memberForm input[name^="existing_docs["]').remove();
+    });
+
+    const NOM_ADDR_KEYS = [
+        ['ward_no', 'ward_no'], ['mohalla', 'mohalla_village'], ['panchayat', 'panchayat_circle'],
+        ['po', 'po'], ['ps', 'ps'], ['block', 'block'], ['district', 'district'],
+        ['state', 'state'], ['pincode', 'pincode'], ['landmark', 'landmark']
+    ];
+
+    function syncNomineeCorrespondence() {
+        if (!$('#nom_same_as_comm').is(':checked')) return;
+        NOM_ADDR_KEYS.forEach(([domKey]) => {
+            $(`#nom_corr_${domKey}`).val($(`#nom_comm_${domKey}`).val()).trigger('change');
+        });
+    }
+
+    $(document).off('change', '#nom_same_as_comm').on('change', '#nom_same_as_comm', function() {
+        if ($(this).is(':checked')) syncNomineeCorrespondence();
+        else NOM_ADDR_KEYS.forEach(([domKey]) => $(`#nom_corr_${domKey}`).val(''));
+    });
+
+    $(document).on('keyup change', NOM_ADDR_KEYS.map(([domKey]) => `#nom_comm_${domKey}`).join(', '), syncNomineeCorrespondence);
+
+    function populateNomineeAddressJson(rawJson) {
+        NOM_ADDR_KEYS.forEach(([domKey]) => $(`#nom_comm_${domKey}, #nom_corr_${domKey}`).val(''));
+        $('#nom_same_as_comm').prop('checked', false);
+        if (!rawJson) return;
+        let parsed = typeof rawJson === 'string' ? JSON.parse(rawJson) : rawJson;
+        if (!parsed || typeof parsed !== 'object') return;
+
+        const comm = parsed.communication_address || {};
+        const corr = parsed.correspondence_address || {};
+        const pickVal = (obj, keys) => {
+            for (let k of keys) if (obj[k] !== undefined && obj[k] !== null && obj[k] !== '' && obj[k] !== 'N/A') return obj[k];
+            return '';
+        };
+        const keyMap = {
+            ward_no: ['Ward No/House No', 'Ward No/House', 'Ward No', 'ward_no'],
+            mohalla: ['Mohalla/Village', 'mohalla_village'],
+            panchayat: ['Panchayat', 'panchayat', 'Panchayat/Circle', 'panchayat_circle'],
+            po: ['Post Office', 'P.O', 'po'],
+            ps: ['Police Station', 'P.S.', 'ps'],
+            block: ['Block/Circle', 'Block', 'block'],
+            district: ['District', 'district'],
+            state: ['State', 'state'],
+            pincode: ['Pincode', 'pincode'],
+            landmark: ['Landmark', 'landmark']
+        };
+        Object.keys(keyMap).forEach(domKey => {
+            let cVal = pickVal(comm, keyMap[domKey]);
+            let rVal = pickVal(corr, keyMap[domKey]);
+            if (cVal) $(`#nom_comm_${domKey}`).val(cVal);
+            if (rVal) $(`#nom_corr_${domKey}`).val(rVal);
+        });
+        if (JSON.stringify(comm) === JSON.stringify(corr) && Object.values(comm).some(v => v && v !== 'N/A')) {
+            $('#nom_same_as_comm').prop('checked', true);
+        }
+    }
+
+    function validateFinalSubmitState(showErrors = false) {
+        let allFilled = true;
+        if (showErrors) $('.field-error-msg').text('');
+
+        $('#memberForm .req-field').each(function() {
+            let el = $(this);
+            let name = el.attr('name');
+            let label = el.data('label') || name;
+            let ok = false;
+
+            if (el.attr('type') === 'radio') {
+                ok = $(`#memberForm [name="${name}"]:checked`).length > 0;
+            } else if (el.attr('type') === 'file') {
+                let hasNew = this.files && this.files.length > 0;
+                let hasOld = Boolean($(`#existing_doc_${name}`).val()) || el.nextAll('.file-preview-wrapper').first().is(':visible');
+                ok = hasNew || hasOld;
+            } else {
+                ok = (el.val() || '').toString().trim() !== '';
+            }
+
+            if (!ok) {
+                allFilled = false;
+                if (showErrors) $(`.field-error-msg[data-for="${name}"]`).text(`${label} is required.`);
+            }
+        });
+
+        $('#finalSubmitBtn').prop('disabled', !allFilled);
+        return allFilled;
+    }
+
+    $(document).on('input change', '#memberForm input, #memberForm select, #memberForm textarea', function() {
+        let name = $(this).attr('name');
+        $(this).removeClass('is-invalid');
+        if ($(this).hasClass('select2-hidden-accessible')) {
+            $(this).next('.select2-container').find('.select2-selection').css('border-color', '');
+        }
+        if (name) $(`#memberForm .field-error-msg[data-for="${name}"]`).text('');
+        validateFinalSubmitState(false);
+        updateTabLockUI();
+    });
+
+
+$(document).on('click', '.kyc-print-btn', function() {
+    let id = $(this).data('id');
+    let portal = currentPortal || window.location.pathname.split('/')[1] || 'admin';
+    let token = '';
+
+    if (portal === 'employee') token = localStorage.getItem('emp_token');
+    else if (portal === 'member') token = localStorage.getItem('member_token');
+    else token = localStorage.getItem('admin_token');
+
+    window.open(`/${portal}/member-kyc/${id}?token=${encodeURIComponent(token || '')}`, '_blank');
+});
     
+// Load Companies for Top Filter
+            $.get('/api/v1/members/search-companies', { q: '' }, function(res) {
+                let opts = '<option value="">-- All Companies --</option>';
+                (res.data || []).forEach(c => {
+                    opts += `<option value="${c.id}">${c.company_name}</option>`;
+                });
+                $('#filter_company_id').html(opts);
+            });
+
+            // Company change -> Live Branches load + Table & Mobile Cards reload
+            $('#filter_company_id').on('change', function() {
+                let compId = $(this).val();
+                let branchSelect = $('#filter_branch_id');
+
+                if (!compId) {
+                    branchSelect.html('<option value="">-- All Branches --</option>').prop('disabled', true);
+                    if (table) table.ajax.reload();
+                    return;
+                }
+
+                branchSelect.prop('disabled', false).html('<option value="">Loading...</option>');
+                $.get('/api/v1/members/search-branches', { q: '', company_id: compId }, function(res) {
+                    let opts = '<option value="">-- All Branches --</option>';
+                    opts += `<option value="HO_${compId}">Head Office</option>`;
+                    (res.data || []).forEach(b => {
+                        opts += `<option value="${b.id}">${b.branch_name}</option>`;
+                    });
+                    branchSelect.html(opts);
+                });
+
+                if (table) table.ajax.reload();
+            });
+
+            // Branch change -> Live Table & Mobile Cards reload
+            $('#filter_branch_id').on('change', function() {
+                if (table) table.ajax.reload();
+            });
+
+            // Reset Filters
+            $('#resetFiltersBtn').on('click', function() {
+                $('#filter_company_id').val('');
+                $('#filter_branch_id').html('<option value="">-- All Branches --</option>').prop('disabled', true);
+                if (table) table.ajax.reload();
+            });
+
+
+
 });
 </script>
 @endpush

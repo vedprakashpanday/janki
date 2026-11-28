@@ -9,7 +9,7 @@ class Project extends Model
     use HasFactory;
 
     protected $fillable = [
-        'company_id', 'branch_id', 'project_name', 'status', 'created_by'
+        'company_id', 'branch_id', 'project_name', 'status', 'created_by', 'project_code'
     ];
 
     public function company()

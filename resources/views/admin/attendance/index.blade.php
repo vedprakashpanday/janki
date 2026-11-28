@@ -76,6 +76,12 @@
             border: 1px solid #3730a3;
         }
 
+        .bg-OD {
+            background-color: #f3e8ff;
+            color: #6b21a8;
+            border: 1px solid #9333ea;
+        }
+
         .emp-search-card {
             transition: 0.3s;
         }
@@ -945,6 +951,11 @@
 
                 $('#hrVerificationForm').submit(function(e) {
                     e.preventDefault();
+                    let btn = $('#btnVerifySubmit');
+                    if (btn.prop('disabled')) return;
+                    let origHtml = btn.html();
+                    btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin me-1"></i> Saving...');
+
                     let payload = {
                         attendance_id: $('#verify_attendance_id').val(),
                         action_status: $('#verify_action').val(),
@@ -970,6 +981,9 @@
                             let msg = xhr.responseJSON && xhr.responseJSON.message ? xhr
                                 .responseJSON.message : "Validation Error";
                             Swal.fire('Error', msg, 'error');
+                        },
+                        complete: function() {
+                            btn.prop('disabled', false).html(origHtml);
                         }
                     });
                 });

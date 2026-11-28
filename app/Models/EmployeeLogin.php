@@ -8,21 +8,24 @@ use Illuminate\Notifications\Notifiable;
 
 class EmployeeLogin extends Model
 {
-    use HasFactory,Notifiable;
+    use HasFactory, Notifiable;
 
     protected $guarded = [];
 
-    // JSON aur Dates ko automatically handle karne ke liye
     protected $casts = [
-        'other_devices' => 'array',
-        'blocked_devices' => 'array',
-        'otp_time_till' => 'datetime',
+        'other_devices'        => 'array',
+        'blocked_devices'      => 'array',
+        'otp_time_till'        => 'datetime',
+        'passkey_locked_until' => 'datetime',
     ];
 
-    // Employee table se relation (Taaki naam wagera nikal sakein)
-    // Aapki employee table ka jo bhi Model naam ho (jaise Employee ya AdmRegist), wo yahan likhiyega
     public function employee()
     {
-        return $this->belongsTo(Employee::class, 'user_id', 'member_id'); 
+        return $this->belongsTo(Employee::class, 'user_id', 'member_id');
+    }
+
+    public function sessionLogs()
+    {
+        return $this->hasMany(EmployeeSessionLog::class, 'user_id', 'user_id');
     }
 }

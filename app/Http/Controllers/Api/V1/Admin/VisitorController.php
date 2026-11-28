@@ -58,12 +58,12 @@ class VisitorController extends Controller
             "draw" => intval($request->input('draw', 0)),
             "recordsTotal" => $totalData,
             "recordsFiltered" => $totalFiltered,
-            "data" => $query->orderBy('time_in', 'desc')->get()
+            // created_at aur id dono ka combination use kiya hai
+            "data" => $query->orderBy('time_in', 'desc')->orderBy('created_at', 'desc')->orderBy('id', 'desc')->get()
         ]);
     }
 
-    // 🟢 2. ALL TIME DATA 
-    public function directory(Request $request)
+  public function directory(Request $request)
     {
         $context = $this->getGlobalContext();
         $query = Visitor::with(['company', 'branch']);
@@ -108,7 +108,8 @@ class VisitorController extends Controller
             'draw' => intval($request->input('draw', 0)),
             'recordsTotal' => $totalData,
             'recordsFiltered' => $totalFiltered,
-            'data' => $query->orderBy('visiting_date', 'desc')->orderBy('time_in', 'desc')->get()
+            // 🟢 Yahan sabse pehle 'id' ko desc kar diya hai taaki sabse naya record (Raj tilak kumar) sabse upar aaye
+            'data' => $query->orderBy('id', 'desc')->get()
         ]);
     }
 

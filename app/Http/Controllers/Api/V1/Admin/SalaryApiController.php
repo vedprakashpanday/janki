@@ -47,10 +47,34 @@ class SalaryApiController extends Controller
                 });
         })->get();
 
+       // 🔥 NEW: Optimized Holiday & Special Working Day Fetcher (Supports Custom Dates) 🔥
+        $allHolidays = \App\Models\Holiday::all();
         $holidays = [];
-        foreach ($holidaysList as $holiday) {
-            $period = \Carbon\CarbonPeriod::create($holiday->start_date, $holiday->end_date ?? $holiday->start_date);
-            foreach ($period as $dt) { $holidays[] = $dt->format('Y-m-d'); }
+        foreach ($allHolidays as $holiday) {
+            if ($holiday->is_custom_date == 1 && is_array($holiday->custom_dates)) {
+                foreach ($holiday->custom_dates as $cd) { $holidays[] = $cd; }
+            } elseif ($holiday->start_date) {
+                $period = \Carbon\CarbonPeriod::create($holiday->start_date, $holiday->end_date ?? $holiday->start_date);
+                foreach ($period as $dt) { $holidays[] = $dt->format('Y-m-d'); }
+            }
+        }
+
+        // 🔥 NAYA: Special Working Days Fetch Karna 🔥
+        $allWorkingDays = \App\Models\NoticeWorkingDay::with('notice')->get();
+        $specialWorkingDays = [];
+        foreach ($allWorkingDays as $wd) {
+            if (!$wd->notice || $wd->notice->status !== 'active') continue;
+            
+            $n = $wd->notice;
+            if (!empty($n->target_company_id) && $n->target_company_id != $employee->company_id) continue;
+            if (!empty($n->target_branch_id) && $n->target_branch_id != 'HO' && $n->target_branch_id != $employee->branch_id) continue;
+
+            if ($wd->is_custom_date == 1 && is_array($wd->custom_dates)) {
+                foreach ($wd->custom_dates as $cd) { $specialWorkingDays[] = $cd; }
+            } elseif ($wd->start_date) {
+                $period = \Carbon\CarbonPeriod::create($wd->start_date, $wd->end_date ?? $wd->start_date);
+                foreach ($period as $dt) { $specialWorkingDays[] = $dt->format('Y-m-d'); }
+            }
         }
 
         $empLeaves = \App\Models\LeaveApplication::where('user_id', $employee->id)
@@ -73,11 +97,28 @@ class SalaryApiController extends Controller
             $joinDate = $employee->created_at ? Carbon::parse($employee->created_at)->startOfDay() : Carbon::parse('2000-01-01');
         }
 
-        foreach ($dates as $dateObj) {
+      foreach ($dates as $dateObj) {
             $dStr = $dateObj->format('Y-m-d');
-            $isTuesday = $dateObj->isTuesday();
+            
+            // 🔥 Dynamic Week-off Logic (Replaces hardcoded isTuesday) 🔥
+            $customOffDay = $employee->weekly_off_day ?: 'Tuesday';
+            $offStart = $employee->weekly_off_start_date;
+            $offEnd = $employee->weekly_off_end_date;
+            $effectiveOffDay = 'Tuesday';
+            $isValidRange = true;
+            if ($offStart && $dStr < $offStart) $isValidRange = false;
+            if ($offEnd && $dStr > $offEnd) $isValidRange = false;
+            if ($isValidRange) $effectiveOffDay = $customOffDay;
+
+            $isWeeklyOff = (strtolower($dateObj->format('l')) === strtolower($effectiveOffDay));
             $isHoliday = in_array($dStr, $holidays);
             $isFuture = $dStr > $todayStr;
+
+            // 🔥 OVERRIDE: Agar Special Working Day hai, toh Week-off / Holiday cancel 🔥
+            if (in_array($dStr, $specialWorkingDays)) {
+                $isWeeklyOff = false;
+                $isHoliday = false;
+            }
 
             $dailySalary = $latestSalary;
             if ($serviceRecords->count() > 0) {
@@ -122,7 +163,9 @@ class SalaryApiController extends Controller
             } elseif ($corrections->has($dStr)) { $status = $corrections->get($dStr)->corrected_status;
             } elseif ($attendances->has($dStr)) {
                 $att = $attendances->get($dStr);
-                if ($isTuesday || $isHoliday) { $status = 'ED';
+                if (!empty($att->is_on_duty) && $att->hr_verification_status === 'pending') {
+                    $status = 'OD';
+                } elseif ($isWeeklyOff || $isHoliday) { $status = 'ED';
                 } elseif (!empty($att->login_time) && empty($att->logout_time)) {
                     if ($dStr === $todayStr) {
                         $isLateToday = false;
@@ -167,16 +210,17 @@ class SalaryApiController extends Controller
             } elseif ($onLeave) {
                 if ($leaveType === 'SL' && !$isFuture && $dStr < $todayStr) $status = 'A';
                 else $status = ($leaveType === 'SL') ? 'SL' : ($isPaidLeave ? 'PL' : 'L');
-            } elseif ($isFuture) { $status = 'N/A';
+           } elseif ($isFuture) { $status = 'N/A';
             } else {
-                if ($isTuesday) $status = 'WO'; elseif ($isHoliday) $status = 'HO'; else $status = 'A';
+                // 🔥 FIX: $isWeeklyOff use kiya
+                if ($isWeeklyOff) $status = 'WO'; elseif ($isHoliday) $status = 'HO'; else $status = 'A';
             }
 
             if ($status === 'LT') { $lateCount++; if ($lateCount % 3 == 0) $status = 'A'; }
             $rawRecords[$dStr] = $status;
         }
 
-        $stats = ['P' => 0, 'A' => 0, 'HD' => 0, 'L' => 0, 'PL' => 0, 'CL' => 0, 'SL' => 0, 'ED' => 0, 'LT' => 0, 'WO' => 0, 'HO' => 0, 'N/A' => 0];
+        $stats = ['P' => 0, 'A' => 0, 'HD' => 0, 'L' => 0, 'PL' => 0, 'CL' => 0, 'SL' => 0, 'ED' => 0, 'LT' => 0, 'WO' => 0, 'HO' => 0, 'OD' => 0, 'N/A' => 0];
 
         $cl_available = 1; 
         $calculatedRegularSalary = 0;
@@ -199,12 +243,12 @@ class SalaryApiController extends Controller
 
             if (in_array($currStatus, ['P', 'LT', 'CL', 'PL', 'WO', 'HO'])) { $calculatedRegularSalary += $perDayRate;
             } elseif (in_array($currStatus, ['HD', 'SL'])) { $calculatedRegularSalary += ($perDayRate * 0.5); $totalDeductionAmount += ($perDayRate * 0.5);
-            } elseif (in_array($currStatus, ['A', 'L', 'N/A'])) { $totalDeductionAmount += $perDayRate;
+            } elseif (in_array($currStatus, ['A', 'L', 'OD', 'N/A'])) { $totalDeductionAmount += $perDayRate;
             } elseif ($currStatus === 'ED') { $edSalary += $perDayRate; }
         }
 
         $averageMonthlySalary = $totalMonthlyBase / $daysInMonth; 
-        $totalDeductionDays = $stats['A'] + $stats['L'] + $stats['N/A'] + ($stats['HD'] * 0.5) + ($stats['SL'] * 0.5);
+        $totalDeductionDays = $stats['A'] + $stats['L'] + $stats['OD'] + $stats['N/A'] + ($stats['HD'] * 0.5) + ($stats['SL'] * 0.5);
         $finalRegularDays = 30 - $totalDeductionDays;
         if ($finalRegularDays < 0) $finalRegularDays = 0; 
         $payableDays = $finalRegularDays + $stats['ED']; 
@@ -284,6 +328,7 @@ class SalaryApiController extends Controller
                 'week_offs'   => $stats['WO'],
                 'holidays'    => $stats['HO'],
                 'extra_days'  => $stats['ED'],
+                'on_duty'     => $stats['OD'],
                 'payable_days'=> $payableDays
             ],
             'actual_salary'    => round($actualSalary),
@@ -453,6 +498,7 @@ class SalaryApiController extends Controller
                     'wo'             => $calc['attendance']['week_offs'],
                     'h'              => $calc['attendance']['holidays'],
                     'ed'             => $calc['attendance']['extra_days'],
+                    'od'             => $calc['attendance']['on_duty'] ?? 0,
                     'sv_amount'      => $calc['site_visit_amount'] ?? 0,
                     'sv_count'       => $calc['site_visit_count'] ?? 0, // 🔥 FIX: Wizard Wala Count
                     'incentive'      => 0,
@@ -1247,20 +1293,33 @@ class SalaryApiController extends Controller
                     $joinDate = $employee->created_at ? Carbon::parse($employee->created_at)->startOfDay() : Carbon::parse('2000-01-01');
                 }
 
-                $holidaysList = \App\Models\Holiday::where(function ($query) use ($startDate, $endDate) {
-                    $query->whereBetween('start_date', [$startDate->format('Y-m-d'), $endDate->format('Y-m-d')])
-                        ->orWhere(function ($q) use ($startDate, $endDate) {
-                            $q->where('start_date', '<=', $endDate->format('Y-m-d'))->where(function ($subQ) use ($startDate) {
-                                $subQ->whereNull('end_date')->orWhere('end_date', '>=', $startDate->format('Y-m-d'));
-                            });
-                        });
-                })->get();
+              // 🔥 NAYA: Optimized Holiday & Special Working Day Fetcher 🔥
+        $allHolidays = \App\Models\Holiday::all();
+        $holidays = [];
+        foreach ($allHolidays as $holiday) {
+            if ($holiday->is_custom_date == 1 && is_array($holiday->custom_dates)) {
+                foreach ($holiday->custom_dates as $cd) { $holidays[] = $cd; }
+            } elseif ($holiday->start_date) {
+                $period = \Carbon\CarbonPeriod::create($holiday->start_date, $holiday->end_date ?? $holiday->start_date);
+                foreach ($period as $dt) { $holidays[] = $dt->format('Y-m-d'); }
+            }
+        }
 
-                $holidays = [];
-                foreach ($holidaysList as $holiday) {
-                    $period = \Carbon\CarbonPeriod::create($holiday->start_date, $holiday->end_date ?? $holiday->start_date);
-                    foreach ($period as $dt) { $holidays[] = $dt->format('Y-m-d'); }
-                }
+        $allWorkingDays = \App\Models\NoticeWorkingDay::with('notice')->get();
+        $specialWorkingDays = [];
+        foreach ($allWorkingDays as $wd) {
+            if (!$wd->notice || $wd->notice->status !== 'active') continue;
+            $n = $wd->notice;
+            if (!empty($n->target_company_id) && $n->target_company_id != $employee->company_id) continue;
+            if (!empty($n->target_branch_id) && $n->target_branch_id != 'HO' && $n->target_branch_id != $employee->branch_id) continue;
+
+            if ($wd->is_custom_date == 1 && is_array($wd->custom_dates)) {
+                foreach ($wd->custom_dates as $cd) { $specialWorkingDays[] = $cd; }
+            } elseif ($wd->start_date) {
+                $period = \Carbon\CarbonPeriod::create($wd->start_date, $wd->end_date ?? $wd->start_date);
+                foreach ($period as $dt) { $specialWorkingDays[] = $dt->format('Y-m-d'); }
+            }
+        }
 
                 // 🔥 LEAVES FETCH (Including Custom Dates) 🔥
                 $empLeaves = \App\Models\LeaveApplication::where('user_id', $employee->id)
@@ -1283,11 +1342,27 @@ class SalaryApiController extends Controller
                 $lateCount = 0;
 
                 foreach ($dates as $dateObj) {
-                    $dStr = $dateObj->format('Y-m-d');
-                    $isTuesday = $dateObj->isTuesday();
-                    $isHoliday = in_array($dStr, $holidays);
-                    $isFuture = $dStr > $todayStr;
+                   $dStr = $dateObj->format('Y-m-d');
+                
+                // 🔥 Dynamic Week-off Logic 🔥
+                $customOffDay = $employee->weekly_off_day ?: 'Tuesday';
+                $offStart = $employee->weekly_off_start_date;
+                $offEnd = $employee->weekly_off_end_date;
+                $effectiveOffDay = 'Tuesday';
+                $isValidRange = true;
+                if ($offStart && $dStr < $offStart) $isValidRange = false;
+                if ($offEnd && $dStr > $offEnd) $isValidRange = false;
+                if ($isValidRange) $effectiveOffDay = $customOffDay;
 
+                $isWeeklyOff = (strtolower($dateObj->format('l')) === strtolower($effectiveOffDay));
+                $isHoliday = in_array($dStr, $holidays);
+                $isFuture = $dStr > $todayStr;
+
+                // 🔥 OVERRIDE: Agar Special Working Day hai, toh Week-off / Holiday cancel 🔥
+                if (in_array($dStr, $specialWorkingDays)) {
+                    $isWeeklyOff = false;
+                    $isHoliday = false;
+                }
                    $status = 'A';
             $onLeave = false;
             $leaveType = 'L';
@@ -1341,7 +1416,9 @@ class SalaryApiController extends Controller
                     } elseif ($corrections->has($dStr)) { $status = $corrections->get($dStr)->corrected_status;
                     } elseif ($attendances->has($dStr)) {
                         $att = $attendances->get($dStr);
-                        if ($isTuesday || $isHoliday) { $status = 'ED';
+                        if (!empty($att->is_on_duty) && $att->hr_verification_status === 'pending') {
+                            $status = 'OD';
+                        } elseif ($isWeeklyOff || $isHoliday) { $status = 'ED';
                         } elseif (!empty($att->login_time) && empty($att->logout_time)) {
                             if ($dStr === $todayStr) {
                                 $isLateToday = false;
@@ -1382,22 +1459,28 @@ class SalaryApiController extends Controller
                         else $status = ($leaveType === 'SL') ? 'SL' : ($isPaidLeave ? 'PL' : 'L');
                     } elseif ($isFuture) { $status = 'N/A';
                     } else {
-                        if ($isTuesday) $status = 'WO'; elseif ($isHoliday) $status = 'HO'; else $status = 'A';
+                        if ($isWeeklyOff) $status = 'WO'; elseif ($isHoliday) $status = 'HO'; else $status = 'A';
                     }
 
                     if ($status === 'LT') { $lateCount++; if ($lateCount % 3 == 0) $status = 'A'; }
                     
                    // Array me time aur reason dono save kiya
+           $attRow = $attendances->has($dStr) ? $attendances->get($dStr) : null;
             $rawRecords[$dStr] = [
-                'status' => $status,
-                'in' => $inTime,
-                'out' => $outTime,
-                'leave_reason' => $leaveReason // 🔥 YAHAN BHI ADD KIYA
+                'status'       => $status,
+                'in'           => $inTime,
+                'out'          => $outTime,
+                'leave_reason' => $leaveReason,
+                'att_id'       => $attRow ? $attRow->id : null,
+                'od_reason'    => $attRow ? $attRow->punch_reason : null,
+                'od_proofs'    => $attRow ? ($attRow->punch_proof_images ?? []) : [],
+                'in_lat'       => $attRow ? $attRow->latitude : null,
+                'in_lng'       => $attRow ? $attRow->longitude : null,
             ];
                 }
 
                 $categorizedDates = [
-                    'A'  => [], 'HD' => [], 'L'  => [], 'SL' => [], 'ED' => [],
+                    'A'  => [], 'HD' => [], 'L'  => [], 'SL' => [], 'ED' => [], 'OD' => [],
                 ];
 
                 $cl_available = 1;
@@ -1420,9 +1503,15 @@ class SalaryApiController extends Controller
                 }
                 
                 // 🔥 NAYA: Pura Object Return Karenge Frontend ke liye
-                $categorizedDates[$currStatus][] = [
-                    'display' => Carbon::parse($dStr)->format('d-m-Y (l)') . $timeString,
-                    'reason'  => $rawRecords[$dStr]['leave_reason'] ?? 'N/A'
+               $categorizedDates[$currStatus][] = [
+                    'display'   => Carbon::parse($dStr)->format('d-m-Y (l)') . $timeString,
+                    'date'      => $dStr,
+                    'in_time'   => $rawRecords[$dStr]['in'],
+                    'reason'    => $currStatus === 'OD' ? ($rawRecords[$dStr]['od_reason'] ?? 'On Duty Request') : ($rawRecords[$dStr]['leave_reason'] ?? 'N/A'),
+                    'att_id'    => $rawRecords[$dStr]['att_id'],
+                    'od_proofs' => $rawRecords[$dStr]['od_proofs'] ?? [],
+                    'in_lat'    => $rawRecords[$dStr]['in_lat'],
+                    'in_lng'    => $rawRecords[$dStr]['in_lng'],
                 ];
             }
                 }

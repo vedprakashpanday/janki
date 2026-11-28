@@ -106,13 +106,13 @@ class DesignationController extends Controller
         return response()->json(['status' => 'success', 'data' => $query->get()]);
     }
 
-    public function searchDynamic(Request $request)
+   public function searchDynamic(Request $request)
     {
         $q = $request->q;
         $departmentId = $request->department_id;
 
-        // 3 letter check aur department id zaroori hai
-        if (strlen($q) < 3 || empty($departmentId)) {
+        // Sirf department id zaruri hai, 3 letter check hata diya
+        if (empty($departmentId)) {
             return response()->json(['status' => 'success', 'data' => []]);
         }
 
@@ -120,8 +120,12 @@ class DesignationController extends Controller
         
         $query = Designation::with('department')
             ->where('status', 'active')
-            ->where('department_id', $departmentId)
-            ->where('designation_name', 'LIKE', "%{$q}%");
+            ->where('department_id', $departmentId);
+
+        // Agar user text type kare tabhi filter lagayein
+        if (!empty($q)) {
+            $query->where('designation_name', 'LIKE', "%{$q}%");
+        }
 
         // 🛡️ ZERO-TRUST SCOPING VIA DEPARTMENT
         if (!$context->is_god) {

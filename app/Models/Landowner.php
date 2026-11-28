@@ -16,7 +16,7 @@ class Landowner extends Model
         'khesra_no' => 'array',
         'khata' => 'array',
         'rakuwa' => 'array',
-        'chauhaddi' => 'array',
+        'chauhaddi' => 'array', 
     ];
 
     public function branch()
@@ -42,6 +42,12 @@ class Landowner extends Model
     public function phase()
     {
         return $this->belongsTo(Phase::class, 'phase_id');
+    }
+
+    // Multiple Bank Details Relation (Linked via tbl_bank_details.member_id = landowners.land_owner_id)
+    public function bankDetails()
+    {
+        return $this->hasMany(BankDetail::class, 'member_id', 'land_owner_id');
     }
 
 }

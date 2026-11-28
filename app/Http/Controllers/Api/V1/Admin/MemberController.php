@@ -15,10 +15,15 @@ use Illuminate\Support\Facades\Hash;
 
 class MemberController extends Controller
 {
-    private function checkPermission($action)
+   private function checkPermission($action)
     {
         $user = auth()->user();
         if (!$user) return false;
+
+        $context = $this->getGlobalContext();
+        if ($this->hasModuleAdminPower($context, 'member') || $this->hasModuleAdminPower($context, 'members')) {
+            return true;
+        }
 
         $developerEmails = ['admin@jankivilla.com', 'superadmin@example.com', 'vedprakash@infoera.in'];
         if (in_array($user->email, $developerEmails) || (method_exists($user, 'hasRole') && $user->hasRole('Super Admin'))) {
@@ -30,13 +35,41 @@ class MemberController extends Controller
         if ($action === 'add') {
             return in_array("member_add_direct", $livePerms) || in_array("member_add_request", $livePerms);
         }
-        return in_array("member_{$action}", $livePerms);
+        return in_array("member_{$action}", $livePerms) || in_array("mem_dir_{$action}", $livePerms);
+    }
+
+    private function resolveDeletedByName($deletedByCode)
+    {
+        if (empty($deletedByCode)) return null;
+        $code = trim((string) $deletedByCode);
+
+        $emp = \App\Models\Employee::where('member_id', $code)->first();
+        if ($emp) return ($emp->full_name ?? 'N/A') . " ({$emp->member_id})";
+
+        $mem = Member::withTrashed()->where('member_id', $code)->first();
+        if ($mem) return ($mem->member_name ?? 'N/A') . " ({$mem->member_id})";
+
+        $ceo = \App\Models\SuperAdmin::where('ceo_id', $code)->first();
+        if ($ceo) return ($ceo->full_name ?? 'N/A') . " ({$ceo->ceo_id})";
+
+        $dir = \App\Models\Director::where('director_id', $code)->first();
+        if ($dir) return ($dir->full_name ?? 'N/A') . " ({$dir->director_id})";
+        if (is_numeric($code)) {
+            $adminUser = \App\Models\User::find((int) $code);
+            if ($adminUser) return ($adminUser->name ?? 'Admin') . " (Admin)";
+        }
+
+        return $code;
     }
 
     // 🔥 HELPER: Master HO Employee ko full scope dene ke liye
     private function hasFullScope($user)
     {
         if (!$user) return false;
+        $context = $this->getGlobalContext();
+        if ($this->hasModuleAdminPower($context, 'member') || $this->hasModuleAdminPower($context, 'members')) {
+            return true;
+        }
 
         $developerEmails = ['admin@jankivilla.com', 'superadmin@example.com', 'vedprakash@infoera.in'];
         if ($user->hasRole(['CEO', 'Director', 'Branch Manager', 'super_admin', 'Developer']) || in_array(strtolower($user->email ?? ''), $developerEmails)) {
@@ -97,7 +130,7 @@ class MemberController extends Controller
         return response()->json(['status' => 'success', 'data' => $allTransferred]);
     }
 
-public function index(Request $request)
+    public function index(Request $request)
     {
         $hasView = $this->checkPermission('view');
         
@@ -105,11 +138,10 @@ public function index(Request $request)
         $context = $this->getGlobalContext();
         $user = auth()->user();
 
-        // 2. Check करें कि क्या लॉगिन करने वाला Super Admin, CEO या Director है
-        $isSuperUser = $context ? ($context->is_god || in_array($context->role_level, ['ceo', 'director', 'admin'])) : false;
+        // 2. Super Admin, CEO, Director ya Member module par Privileged Admin check
+        $hasAdminPower = $this->hasModuleAdminPower($context, 'member') || $this->hasModuleAdminPower($context, 'members');
+        $isSuperUser = $context ? ($hasAdminPower || $context->is_god || in_array($context->role_level, ['ceo', 'director', 'admin'])) : false;
 
-        // 3. अगर View Permission नहीं है और वो Super User भी नहीं है, तो खाली डेटा भेजें 
-        // (हालांकि Frontend से रिक्वेस्ट आएगी ही नहीं, लेकिन सिक्योरिटी के लिए ये जरूरी है)
         if (!$hasView && !$isSuperUser) {
             return response()->json([
                 "draw" => intval($request->input('draw')),
@@ -119,7 +151,18 @@ public function index(Request $request)
             ]);
         }
 
-        $query = Member::with(['branch.company']);
+        $query = $isSuperUser
+            ? Member::withTrashed()->with(['branch.company'])
+            : Member::with(['branch.company']);
+
+        // Client update: Incomplete 'draft' records Creator aur Approver (ya Admin/Privileged) ko dikhenge
+        $canViewDrafts = $isSuperUser || $this->checkPermission('appr');
+        if (!$canViewDrafts) {
+            $query->where(function ($q) use ($user) {
+                $q->where('members.status', '!=', 'draft')
+                  ->orWhere('members.created_by', $user->id);
+            });
+        }
 
         if (!$this->hasFullScope($user)) {
             $query->where('branch_id', $user->branch_id);
@@ -138,6 +181,19 @@ public function index(Request $request)
             elseif ($context && $context->is_employee) {
                 // Employee: सिर्फ खुद का क्रिएट किया हुआ डेटा
                 $query->where('created_by', $user->id);
+            }
+        }
+
+        if ($request->filled('company_id')) {
+            $query->where('company_id', $request->company_id);
+        }
+
+        if ($request->filled('branch_id')) {
+            $bVal = (string) $request->branch_id;
+            if ($bVal === 'HO' || str_starts_with($bVal, 'HO_')) {
+                $query->whereNull('branch_id');
+            } else {
+                $query->where('branch_id', $bVal);
             }
         }
 
@@ -189,17 +245,28 @@ public function index(Request $request)
 
         if ($length != -1) $query->offset($start)->limit($length);
         // MySQL ki string function se '/' ke baad wala hissa nikal kar number me convert kar rahe hain
-$members = $query->orderByRaw("CAST(SUBSTRING_INDEX(member_id, '/', -1) AS UNSIGNED) DESC")->get();
+        $members = $query->orderByRaw("CAST(SUBSTRING_INDEX(member_id, '/', -1) AS UNSIGNED) DESC")->get();
+        $members->transform(function ($m) {
+            $m->deleted_by_name = $this->resolveDeletedByName($m->deleted_by);
+            return $m;
+        });
 
-        return response()->json([
-            "draw" => intval($request->input('draw')),
-            "recordsTotal" => $totalData,
-            "recordsFiltered" => $totalFiltered,
-            "data" => $members
-        ]);
+                return response()->json([
+                    "draw" => intval($request->input('draw')),
+                    "recordsTotal" => $totalData,
+                    "recordsFiltered" => $totalFiltered,
+                    "data" => $members
+                ]);
     }
-  public function store(Request $request)
+
+    public function store(Request $request)
     {
+                   $request->validate([
+            'nom_signature_photo' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
+        ], [
+            'nom_signature_photo.image' => 'Nominee signature sirf image format me hona chahiye.',
+            'nom_signature_photo.max'   => 'Nominee signature maximum 2 MB tak allow hai.',
+        ]);
         if (!$this->checkPermission('add')) {
             return response()->json(['status' => 'error', 'message' => 'Unauthorized!'], 403);
         }
@@ -207,19 +274,100 @@ $members = $query->orderByRaw("CAST(SUBSTRING_INDEX(member_id, '/', -1) AS UNSIG
         $branchIdRaw = (string) $request->branch_id;
         $isHO = empty($branchIdRaw) || $branchIdRaw === 'null' || str_starts_with($branchIdRaw, 'HO_');
 
-        $rules = [
-            'company_id' => 'required',
-            'department_id' => 'required',
-            'designation' => 'required',
-            'member_name' => 'required',
-            'mobile' => 'required',
-            'doj' => 'required|date'
-        ];
+        $isDraft = filter_var($request->input('is_draft', false), FILTER_VALIDATE_BOOLEAN);
 
-        if (!$isHO) $rules['branch_id'] = 'required|exists:branches,id';
+        if ($isDraft) {
+            $rules = [
+                'company_id'  => 'required',
+                'member_name' => 'required',
+                'mobile'      => 'required',
+            ];
+            if (!$isHO) $rules['branch_id'] = 'required|exists:branches,id';
+        } else {
+            $rules = [
+                'company_id'          => 'required',
+                'department_id'       => 'required',
+                'aadhar_number'       => 'required|digits:12',
+                'member_name'         => 'required',
+                'father_name'         => 'required',
+                'designation'         => 'required',
+                'grade'               => 'required',
+                'gender'              => 'required',
+                'marital_status'      => 'required',
+                'dob'                 => 'required|date',
+                'doj'                 => 'required|date',
+                'mobile'              => 'required|digits:10',
+                'alternate_mobile'    => 'required|digits:10',
+                'comm_mohalla'        => 'required',
+                'comm_district'       => 'required',
+                'comm_state'          => 'required',
+                'comm_pincode'        => 'required|digits:6',
+                'banks'               => 'required|array|min:1',
+                'banks.*.account_name'=> 'required',
+                'banks.*.account_no'  => 'required',
+                'banks.*.account_type'=> 'required',
+                'banks.*.bank_name'   => 'required',
+                'banks.*.branch'      => 'required',
+                'banks.*.ifsc_code'   => 'required',
+                'nominee_name'        => 'required',
+                'nominee_father_name' => 'required',
+                'nominee_mobile'      => 'required|digits:10',
+                'nominee_aadhar'      => 'required|digits:12',
+                'comm_ward_no'        => 'required',
+                'comm_mohalla'        => 'required',
+                'comm_panchayat'      => 'required',
+                'comm_po'             => 'required',
+                'comm_ps'             => 'required',
+                'comm_block'          => 'required',
+                'comm_district'       => 'required',
+                'comm_state'          => 'required',
+                'comm_pincode'        => 'required|digits:6',
+                'comm_landmark'       => 'required',
+                'corr_ward_no'        => 'required',
+                'corr_mohalla'        => 'required',
+                'corr_panchayat'      => 'required',
+                'corr_po'             => 'required',
+                'corr_ps'             => 'required',
+                'corr_block'          => 'required',
+                'corr_district'       => 'required',
+                'corr_state'          => 'required',
+                'corr_pincode'        => 'required|digits:6',
+                'corr_landmark'       => 'required',
+                'nom_comm_ward_no'    => 'required',
+                'nom_comm_mohalla'    => 'required',
+                'nom_comm_panchayat'  => 'required',
+                'nom_comm_po'         => 'required',
+                'nom_comm_ps'         => 'required',
+                'nom_comm_block'      => 'required',
+                'nom_comm_district'   => 'required',
+                'nom_comm_state'      => 'required',
+                'nom_comm_pincode'    => 'required|digits:6',
+                'nom_comm_landmark'   => 'required',
+                'nom_corr_ward_no'    => 'required',
+                'nom_corr_mohalla'    => 'required',
+                'nom_corr_panchayat'  => 'required',
+                'nom_corr_po'         => 'required',
+                'nom_corr_ps'         => 'required',
+                'nom_corr_block'      => 'required',
+                'nom_corr_district'   => 'required',
+                'nom_corr_state'      => 'required',
+                'nom_corr_pincode'    => 'required|digits:6',
+                'nom_corr_landmark'   => 'required',
+            ];
+            if (!$isHO) $rules['branch_id'] = 'required|exists:branches,id';
+        }
         $request->validate($rules);
 
-        $data = $request->except(['_token', 'manual_series', 'member_id', 'banks', 'is_transfer', 'transfer_old_id', 'transfer_source_type']);// member_id bypass
+      // 1. service_code को except में डाल दें ताकि 1054 Error न आए
+      $data = $request->except([
+            '_token', '_method', 'manual_series', 'member_id', 'banks',
+            'is_transfer', 'transfer_old_id', 'transfer_source_type', 'service_code',
+            'is_draft', 'existing_docs',
+            'comm_ward_no', 'comm_mohalla', 'comm_panchayat', 'comm_po', 'comm_ps', 'comm_block', 'comm_district', 'comm_state', 'comm_pincode', 'comm_landmark',
+            'corr_ward_no', 'corr_mohalla', 'corr_panchayat', 'corr_po', 'corr_ps', 'corr_block', 'corr_district', 'corr_state', 'corr_pincode', 'corr_landmark',
+            'nom_comm_ward_no', 'nom_comm_mohalla', 'nom_comm_panchayat', 'nom_comm_po', 'nom_comm_ps', 'nom_comm_block', 'nom_comm_district', 'nom_comm_state', 'nom_comm_pincode', 'nom_comm_landmark',
+            'nom_corr_ward_no', 'nom_corr_mohalla', 'nom_corr_panchayat', 'nom_corr_po', 'nom_corr_ps', 'nom_corr_block', 'nom_corr_district', 'nom_corr_state', 'nom_corr_pincode', 'nom_corr_landmark',
+        ]);
         $user = auth()->user();
 
         // 🔥 NAYA: created_by को लॉगिन करने वाले की ID से सेव करें
@@ -236,9 +384,13 @@ $members = $query->orderByRaw("CAST(SUBSTRING_INDEX(member_id, '/', -1) AS UNSIG
             }
         }
 
-        $livePerms = self::getLiveActivePermissions($user);
-        $hasDirectAdd = in_array("member_add_direct", $livePerms) || $this->hasFullScope($user);
-        $data['status'] = $hasDirectAdd ? 'active' : 'pending';
+       if ($isDraft) {
+            $data['status'] = 'draft';
+        } else {
+            $livePerms = self::getLiveActivePermissions($user);
+            $hasDirectAdd = in_array("member_add_direct", $livePerms) || $this->hasFullScope($user);
+            $data['status'] = $hasDirectAdd ? 'active' : 'pending';
+        }
 
         $branch = null;
         $companyCode = 'CMP';
@@ -308,7 +460,15 @@ $members = $query->orderByRaw("CAST(SUBSTRING_INDEX(member_id, '/', -1) AS UNSIG
         $aadharPart = substr(preg_replace('/\D/', '', $request->aadhar_number ?? '0000'), -4);
         $data['password'] = $namePart . '@' . str_pad($aadharPart, 4, '0', STR_PAD_LEFT);
 
-        $fileFields = ['aadharcard', 'pancard', 'bankpassbook', 'drivinglicense', 'passport', 'passport_photo', 'sign', 'tenthmarksheet', 'twelvethmarksheet', 'graduationcertificate', 'pgcertificate', 'otherdoc', 'nom_aadharcard', 'nom_pancard', 'nom_bankpassbook', 'nom_drivinglicense', 'nom_passport', 'nom_passport_photo', 'nom_tenthmarksheet', 'nom_twelvethmarksheet', 'nom_graduationcertificate', 'nom_pgcertificate', 'nom_otherdoc'];
+        $fileFields = [
+            'aadharcard', 'pancard', 'bankpassbook', 'drivinglicense', 'passport',
+            'passport_photo', 'sign', 'tenthmarksheet', 'twelvethmarksheet',
+            'graduationcertificate', 'pgcertificate', 'otherdoc',
+            'nom_aadharcard', 'nom_pancard', 'nom_bankpassbook', 'nom_drivinglicense',
+            'nom_passport', 'nom_passport_photo', 'nom_signature_photo',
+            'nom_tenthmarksheet', 'nom_twelvethmarksheet', 'nom_graduationcertificate',
+            'nom_pgcertificate', 'nom_otherdoc'
+        ];
         $converter = new MediaConverterService();
         $convertibleExtensions = ['jpg', 'jpeg', 'png', 'webp', 'bmp', 'mp4', 'mov', 'avi', 'mkv', 'webm'];
 
@@ -319,7 +479,13 @@ $members = $query->orderByRaw("CAST(SUBSTRING_INDEX(member_id, '/', -1) AS UNSIG
 
                 if (in_array($extension, $convertibleExtensions)) {
                     $media = $converter->uploadAndConvert($file);
-                    if ($media) $data[$field] = $media->file_path;
+                    if ($media && !empty($media->file_path)) {
+                        $data[$field] = $media->file_path;
+                    } else {
+                        $filename = time() . '_' . uniqid() . '.' . $extension;
+                        $file->move(public_path('uploads/members'), $filename);
+                        $data[$field] = 'uploads/members/' . $filename;
+                    }
                 } else {
                     $filename = time() . '_' . uniqid() . '.' . $extension;
                     $file->move(public_path('uploads/members'), $filename);
@@ -328,6 +494,67 @@ $members = $query->orderByRaw("CAST(SUBSTRING_INDEX(member_id, '/', -1) AS UNSIG
             }
         }
 
+        // store() aur update() dono methods me is line ko update karein:
+
+
+                // 1. Communication Address Build
+                    $commFields = [
+                        'Ward No/House No' => $request->comm_ward_no, 'Mohalla/Village' => $request->comm_mohalla,
+                        'Panchayat' => $request->comm_panchayat, 'Post Office' => $request->comm_po,
+                        'Police Station' => $request->comm_ps, 'Block/Circle' => $request->comm_block,
+                        'District' => $request->comm_district, 'State' => $request->comm_state,
+                        'Pincode' => $request->comm_pincode, 'Landmark' => $request->comm_landmark,
+                    ];
+                    $commArr = [];
+                    foreach ($commFields as $label => $val) {
+                        $cleanVal = trim((string) $val);
+                        $commArr[] = $label . ' :- ' . ($cleanVal !== '' ? $cleanVal : 'N/A');
+                    }
+                    $data['communication_address'] = implode(', ', $commArr);
+
+                    // 2. Correspondence Address Build
+                    $corrFields = [
+                        'Ward No/House No' => $request->corr_ward_no, 'Mohalla/Village' => $request->corr_mohalla,
+                        'Panchayat' => $request->corr_panchayat, 'Post Office' => $request->corr_po,
+                        'Police Station' => $request->corr_ps, 'Block/Circle' => $request->corr_block,
+                        'District' => $request->corr_district, 'State' => $request->corr_state,
+                        'Pincode' => $request->corr_pincode, 'Landmark' => $request->corr_landmark,
+                    ];
+                    $corrArr = [];
+                    foreach ($corrFields as $label => $val) {
+                        $cleanVal = trim((string) $val);
+                        $corrArr[] = $label . ' :- ' . ($cleanVal !== '' ? $cleanVal : 'N/A');
+                    }
+                    $data['correspondence_address'] = implode(', ', $corrArr);
+
+                    // 3. Nominee Communication & Correspondence Address (JSON)
+            $data['nominee_address_json'] = [
+                'communication_address' => [
+                    'Ward No/House No'          => trim((string) $request->nom_comm_ward_no),
+                    'Mohalla/Village'  => trim((string) $request->nom_comm_mohalla),
+                    'Panchayat' => trim((string) $request->nom_comm_panchayat),
+                    'Post Office'               => trim((string) $request->nom_comm_po),
+                    'Police Station'               => trim((string) $request->nom_comm_ps),
+                    'Block/Circle'            => trim((string) $request->nom_comm_block),
+                    'District'         => trim((string) $request->nom_comm_district),
+                    'State'            => trim((string) $request->nom_comm_state),
+                    'Pincode'          => trim((string) $request->nom_comm_pincode),
+                    'Landmark'         => trim((string) $request->nom_comm_landmark),
+                ],
+                'correspondence_address' => [
+                    'Ward No/House No'          => trim((string) $request->nom_corr_ward_no),
+                    'Mohalla/Village'  => trim((string) $request->nom_corr_mohalla),
+                    'Panchayat' => trim((string) $request->nom_corr_panchayat),
+                    'Post Office'               => trim((string) $request->nom_corr_po),
+                    'Police Station'               => trim((string) $request->nom_corr_ps),
+                    'Block/Circle'            => trim((string) $request->nom_corr_block),
+                    'District'         => trim((string) $request->nom_corr_district),
+                    'State'            => trim((string) $request->nom_corr_state),
+                    'Pincode'          => trim((string) $request->nom_corr_pincode),
+                    'Landmark'         => trim((string) $request->nom_corr_landmark),
+                ],
+            ];
+
       DB::beginTransaction();
         try {
             // 🔥 NAYA: Company Row par Lock lagana (FIFO/Mutex)
@@ -335,15 +562,18 @@ $members = $query->orderByRaw("CAST(SUBSTRING_INDEX(member_id, '/', -1) AS UNSIG
             $lockedCompany = \App\Models\Company::where('id', $data['company_id'])->lockForUpdate()->first();
             $companyCode = $lockedCompany ? $lockedCompany->company_code : 'CMP';
 
-            // ==========================================
+            // ========================================== 
             // 1. MEMBER ID GENERATION (Strictly Locked)
             // ==========================================
-            if ($manualSeries >= 1 && $manualSeries <= 7) {
-                // Zone A (Manual 001-007) ke liye frontend se aayi ID use karein
+            // 🔥 NAYA: 1 se 6 tak manual series allow karenge
+            if ($manualSeries >= 1 && $manualSeries <= 6) {
+                // Zone A (Manual 001-006) ke liye frontend se aayi ID use karein
                 $data['member_id'] = $request->member_id; 
             } else {
-                // Zone B (008+) ke liye naya Auto-Increment sequence nikalein
-                $maxMemSeq = 0;
+                // Zone B (007+) ke liye naya Auto-Increment sequence nikalein
+                
+                $maxMemSeq = 6; // 🔥 NAYA FIX: Isko 6 par set kar diya, taaki lowest auto-id 007 bane
+                
                 $allMembers = Member::where('company_id', $data['company_id'])->get();
                 foreach ($allMembers as $m) {
                     $parts = explode('/', $m->member_id);
@@ -351,10 +581,11 @@ $members = $query->orderByRaw("CAST(SUBSTRING_INDEX(member_id, '/', -1) AS UNSIG
                     if (is_numeric($seqPart)) {
                         $seq = (int)$seqPart;
                         if ($seq > $maxMemSeq) {
-                            $maxMemSeq = $seq;
+                            $maxMemSeq = $seq; // Agar 7 ya usse badi id hogi, tabhi update hoga
                         }
                     }
                 }
+                // Agar loop me 6 se bada koi nahi mila, to (6+1 = 7) yaani 007 generate hoga
                 $nextMemSeq = str_pad($maxMemSeq + 1, 3, '0', STR_PAD_LEFT);
                 $data['member_id'] = "{$companyCode}-M/{$nextMemSeq}";
             }
@@ -451,7 +682,7 @@ $members = $query->orderByRaw("CAST(SUBSTRING_INDEX(member_id, '/', -1) AS UNSIG
 
             // Transaction Commit (Lock Release ho jayega)
             DB::commit();
-            return response()->json(['status' => 'success', 'message' => "Member saved! ID: {$finalMemberId}"]);
+            return response()->json(['status' => 'success', 'id' => $member->id, 'member_id' => $finalMemberId, 'message' => "Member saved! ID: {$finalMemberId}"]);
         } catch (\Exception $e) {
             DB::rollBack();
             return response()->json(['status' => 'error', 'message' => $e->getMessage()], 500);
@@ -552,6 +783,12 @@ $members = $query->orderByRaw("CAST(SUBSTRING_INDEX(member_id, '/', -1) AS UNSIG
 
   public function update(Request $request, $id)
     {
+                   $request->validate([
+            'nom_signature_photo' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
+        ], [
+            'nom_signature_photo.image' => 'Nominee signature sirf image format me hona chahiye.',
+            'nom_signature_photo.max'   => 'Nominee signature maximum 2 MB tak allow hai.',
+        ]);
         if (!$this->checkPermission('edit')) {
             return response()->json(['status' => 'error', 'message' => 'Unauthorized!'], 403);
         }
@@ -562,8 +799,109 @@ $members = $query->orderByRaw("CAST(SUBSTRING_INDEX(member_id, '/', -1) AS UNSIG
         $isHO = empty($branchIdRaw) || $branchIdRaw === 'null' || str_starts_with($branchIdRaw, 'HO_');
         $branch = null;
 
-      $data = $request->except(['_token', 'member_id', '_method', 'manual_series', 'banks', 'is_transfer', 'transfer_old_id', 'transfer_source_type']);
+      // 1. service_code को except में डाल दें
+       $isDraft = filter_var($request->input('is_draft', false), FILTER_VALIDATE_BOOLEAN);
 
+        $data = $request->except([
+            '_token', '_method', 'manual_series', 'member_id', 'banks',
+            'is_transfer', 'transfer_old_id', 'transfer_source_type', 'service_code',
+            'is_draft', 'existing_docs',
+            'comm_ward_no', 'comm_mohalla', 'comm_panchayat', 'comm_po', 'comm_ps', 'comm_block', 'comm_district', 'comm_state', 'comm_pincode', 'comm_landmark',
+            'corr_ward_no', 'corr_mohalla', 'corr_panchayat', 'corr_po', 'corr_ps', 'corr_block', 'corr_district', 'corr_state', 'corr_pincode', 'corr_landmark',
+            'nom_comm_ward_no', 'nom_comm_mohalla', 'nom_comm_panchayat', 'nom_comm_po', 'nom_comm_ps', 'nom_comm_block', 'nom_comm_district', 'nom_comm_state', 'nom_comm_pincode', 'nom_comm_landmark',
+            'nom_corr_ward_no', 'nom_corr_mohalla', 'nom_corr_panchayat', 'nom_corr_po', 'nom_corr_ps', 'nom_corr_block', 'nom_corr_district', 'nom_corr_state', 'nom_corr_pincode', 'nom_corr_landmark',
+        ]);
+
+        if (!$isDraft) {
+            $updateRules = [
+                'aadhar_number'       => 'required|digits:12',
+                'member_name'         => 'required',
+                'father_name'         => 'required',
+                'designation'         => 'required',
+                'grade'               => 'required',
+                'gender'              => 'required',
+                'marital_status'      => 'required',
+                'dob'                 => 'required|date',
+                'doj'                 => 'required|date',
+                'mobile'              => 'required|digits:10',
+                'alternate_mobile'    => 'required|digits:10',
+                'comm_mohalla'        => 'required',
+                'comm_district'       => 'required',
+                'comm_state'          => 'required',
+                'comm_pincode'        => 'required|digits:6',
+                'banks'               => 'required|array|min:1',
+                'banks.*.account_name'=> 'required',
+                'banks.*.account_no'  => 'required',
+                'banks.*.account_type'=> 'required',
+                'banks.*.bank_name'   => 'required',
+                'banks.*.branch'      => 'required',
+                'banks.*.ifsc_code'   => 'required',
+                'nominee_name'        => 'required',
+                'nominee_father_name' => 'required',
+                'nominee_mobile'      => 'required|digits:10',
+                'nominee_aadhar'      => 'required|digits:12',
+                'comm_ward_no'        => 'required',
+                'comm_mohalla'        => 'required',
+                'comm_panchayat'      => 'required',
+                'comm_po'             => 'required',
+                'comm_ps'             => 'required',
+                'comm_block'          => 'required',
+                'comm_district'       => 'required',
+                'comm_state'          => 'required',
+                'comm_pincode'        => 'required|digits:6',
+                'comm_landmark'       => 'required',
+                'corr_ward_no'        => 'required',
+                'corr_mohalla'        => 'required',
+                'corr_panchayat'      => 'required',
+                'corr_po'             => 'required',
+                'corr_ps'             => 'required',
+                'corr_block'          => 'required',
+                'corr_district'       => 'required',
+                'corr_state'          => 'required',
+                'corr_pincode'        => 'required|digits:6',
+                'corr_landmark'       => 'required',
+                'nom_comm_ward_no'    => 'required',
+                'nom_comm_mohalla'    => 'required',
+                'nom_comm_panchayat'  => 'required',
+                'nom_comm_po'         => 'required',
+                'nom_comm_ps'         => 'required',
+                'nom_comm_block'      => 'required',
+                'nom_comm_district'   => 'required',
+                'nom_comm_state'      => 'required',
+                'nom_comm_pincode'    => 'required|digits:6',
+                'nom_comm_landmark'   => 'required',
+                'nom_corr_ward_no'    => 'required',
+                'nom_corr_mohalla'    => 'required',
+                'nom_corr_panchayat'  => 'required',
+                'nom_corr_po'         => 'required',
+                'nom_corr_ps'         => 'required',
+                'nom_corr_block'      => 'required',
+                'nom_corr_district'   => 'required',
+                'nom_corr_state'      => 'required',
+                'nom_corr_pincode'    => 'required|digits:6',
+                'nom_corr_landmark'   => 'required',
+            ];
+            $request->validate($updateRules);
+        }
+
+        // 2. अब service_code की वैल्यू को service_id में डाल दें
+        if ($request->filled('service_code')) {
+            $data['service_id'] = $request->service_code;
+        }
+
+        // Agar record abhi tak 'draft' tha aur user ne ab Final Submit (is_draft = false) kiya hai,
+        // tabhi ise Approver ko 'pending' ya Direct Add wale ko 'active' dikhayein
+        if ($isDraft) {
+            if ($member->status === 'draft') {
+                $data['status'] = 'draft';
+            }
+        } else {
+            if ($member->status === 'draft') {
+                $livePerms = self::getLiveActivePermissions($user);
+                $hasDirectAdd = in_array("member_add_direct", $livePerms) || $this->hasFullScope($user);
+                $data['status'] = $hasDirectAdd ? 'active' : 'pending';
+            }
+        }
         // 🔥 NAYA: Unmarried hone par clear data
         if ($request->marital_status !== 'Married') {
             $data['date_of_anniversary'] = null;
@@ -606,31 +944,105 @@ $members = $query->orderByRaw("CAST(SUBSTRING_INDEX(member_id, '/', -1) AS UNSIG
             unset($data['password']);
         }
 
-        $fileFields = ['aadharcard', 'pancard', 'bankpassbook', 'drivinglicense', 'passport', 'passport_photo', 'sign', 'tenthmarksheet', 'twelvethmarksheet', 'graduationcertificate', 'pgcertificate', 'otherdoc', 'nom_aadharcard', 'nom_pancard', 'nom_bankpassbook', 'nom_drivinglicense', 'nom_passport', 'nom_passport_photo', 'nom_tenthmarksheet', 'nom_twelvethmarksheet', 'nom_graduationcertificate', 'nom_pgcertificate', 'nom_otherdoc'];
+        $fileFields = [
+                'aadharcard', 'pancard', 'bankpassbook', 'drivinglicense', 'passport',
+                'passport_photo', 'sign', 'tenthmarksheet', 'twelvethmarksheet',
+                'graduationcertificate', 'pgcertificate', 'otherdoc',
+                'nom_aadharcard', 'nom_pancard', 'nom_bankpassbook', 'nom_drivinglicense',
+                'nom_passport', 'nom_passport_photo', 'nom_signature_photo',
+                'nom_tenthmarksheet', 'nom_twelvethmarksheet', 'nom_graduationcertificate',
+                'nom_pgcertificate', 'nom_otherdoc'
+            ];
         $converter = new MediaConverterService();
         $convertibleExtensions = ['jpg', 'jpeg', 'png', 'webp', 'bmp', 'mp4', 'mov', 'avi', 'mkv', 'webm'];
 
-foreach ($fileFields as $field) {
-    if ($request->hasFile($field)) {
-        
-        // 🔥 NAYA: Purani file ko server se delete karein agar wo exist karti hai
-        if (!empty($member->$field) && \Illuminate\Support\Facades\File::exists(public_path($member->$field))) {
-            \Illuminate\Support\Facades\File::delete(public_path($member->$field));
+        foreach ($fileFields as $field) {
+            if ($request->hasFile($field)) {
+                
+                // 🔥 NAYA: Purani file ko server se delete karein agar wo exist karti hai
+                if (!empty($member->$field) && \Illuminate\Support\Facades\File::exists(public_path($member->$field))) {
+                    \Illuminate\Support\Facades\File::delete(public_path($member->$field));
+                }
+
+                $file = $request->file($field);
+                $extension = strtolower($file->getClientOriginalExtension());
+                
+              if (in_array($extension, $convertibleExtensions)) {
+                    $media = $converter->uploadAndConvert($file);
+                    if ($media && !empty($media->file_path)) {
+                        $data[$field] = $media->file_path;
+                    } else {
+                        $filename = time() . '_' . uniqid() . '.' . $extension;
+                        $file->move(public_path('uploads/members'), $filename);
+                        $data[$field] = 'uploads/members/' . $filename;
+                    }
+                } else {
+                    $filename = time() . '_' . uniqid() . '.' . $extension;
+                    $file->move(public_path('uploads/members'), $filename);
+                    $data[$field] = 'uploads/members/' . $filename;
+                }
+            }
         }
 
-        $file = $request->file($field);
-        $extension = strtolower($file->getClientOriginalExtension());
         
-        if (in_array($extension, $convertibleExtensions)) {
-            $media = $converter->uploadAndConvert($file);
-            if ($media) $data[$field] = $media->file_path;
-        } else {
-            $filename = time() . '_' . uniqid() . '.' . $extension;
-            $file->move(public_path('uploads/members'), $filename);
-            $data[$field] = 'uploads/members/' . $filename;
-        }
-    }
-}
+
+                // 1. Communication Address Build
+                        $commFields = [
+                            'Ward No/House No' => $request->comm_ward_no, 'Mohalla/Village' => $request->comm_mohalla,
+                            'Panchayat' => $request->comm_panchayat, 'Post Office' => $request->comm_po,
+                            'Police Station' => $request->comm_ps, 'Block/Circle' => $request->comm_block,
+                            'District' => $request->comm_district, 'State' => $request->comm_state,
+                            'Pincode' => $request->comm_pincode, 'Landmark' => $request->comm_landmark,
+                        ];
+                        $commArr = [];
+                        foreach ($commFields as $label => $val) {
+                            $cleanVal = trim((string) $val);
+                            $commArr[] = $label . ' :- ' . ($cleanVal !== '' ? $cleanVal : 'N/A');
+                        }
+                        $data['communication_address'] = implode(', ', $commArr);
+
+                        // 2. Correspondence Address Build
+                        $corrFields = [
+                            'Ward No/House No' => $request->corr_ward_no, 'Mohalla/Village' => $request->corr_mohalla,
+                            'Panchayat' => $request->corr_panchayat, 'Post Office' => $request->corr_po,
+                            'Police Station' => $request->corr_ps, 'Block/Circle' => $request->corr_block,
+                            'District' => $request->corr_district, 'State' => $request->corr_state,
+                            'Pincode' => $request->corr_pincode, 'Landmark' => $request->corr_landmark,
+                        ];
+                        $corrArr = [];
+                        foreach ($corrFields as $label => $val) {
+                            $cleanVal = trim((string) $val);
+                            $corrArr[] = $label . ' :- ' . ($cleanVal !== '' ? $cleanVal : 'N/A');
+                        }
+                        $data['correspondence_address'] = implode(', ', $corrArr);
+
+                        // 3. Nominee Communication & Correspondence Address (JSON)
+        $data['nominee_address_json'] = [
+            'communication_address' => [
+                'Ward No/House No'          => trim((string) $request->nom_comm_ward_no),
+                'Mohalla/Village'  => trim((string) $request->nom_comm_mohalla),
+                'Panchayat' => trim((string) $request->nom_comm_panchayat),
+                'Post Office'               => trim((string) $request->nom_comm_po),
+                'Police Station'               => trim((string) $request->nom_comm_ps),
+                'Block/Circle'            => trim((string) $request->nom_comm_block),
+                'District'         => trim((string) $request->nom_comm_district),
+                'State'            => trim((string) $request->nom_comm_state),
+                'Pincode'          => trim((string) $request->nom_comm_pincode),
+                'Landmark'         => trim((string) $request->nom_comm_landmark),
+            ],
+            'correspondence_address' => [
+                'Ward No/House No'          => trim((string) $request->nom_corr_ward_no),
+                'Mohalla/Village'  => trim((string) $request->nom_corr_mohalla),
+                'Panchayat' => trim((string) $request->nom_corr_panchayat),
+                'Post Office'               => trim((string) $request->nom_corr_po),
+                'Police Station'               => trim((string) $request->nom_corr_ps),
+            'Block/Circle'          => trim((string) $request->nom_corr_block),
+                'District'         => trim((string) $request->nom_corr_district),
+                'State'            => trim((string) $request->nom_corr_state),
+                'Pincode'          => trim((string) $request->nom_corr_pincode),
+                'Landmark'         => trim((string) $request->nom_corr_landmark),
+            ],
+        ];
 
        DB::beginTransaction();
         try {
@@ -767,11 +1179,15 @@ foreach ($fileFields as $field) {
             }
         }
 
-        $member->delete();
-        return response()->json(['status' => 'success', 'message' => 'Deleted']);
+        $deletedBy = $user->member_id ?? $user->ceo_id ?? $user->director_id ?? (string) $user->id;
+        $member->deleted_by = $deletedBy;
+        $member->save();
+        $member->delete(); // Soft delete
+
+        return response()->json(['status' => 'success', 'message' => 'Member moved to trash!']);
     }
 
-   public function getNextId(Request $request)
+  public function getNextId(Request $request)
     {
         $companyId = $request->company_id;
         if (!$companyId) return response()->json(['next_id' => '']);
@@ -780,7 +1196,8 @@ foreach ($fileFields as $field) {
         $compCode = $company ? $company->company_code : 'CMP';
 
         $members = Member::where('company_id', $companyId)->get();
-        $maxSeq = 0; // Ab directly 0 se start karenge
+        
+        $maxSeq = 6; // 🔥 NAYA FIX: Ab directly 6 se start karenge (1-6 skip karne ke liye)
 
         foreach ($members as $m) {
             $parts = explode('/', $m->member_id);
@@ -797,7 +1214,7 @@ foreach ($fileFields as $field) {
         return response()->json(['next_id' => "{$compCode}-M/{$nextSeq}"]);
     }
 
-    public function bulkDelete(Request $request)
+   public function bulkDelete(Request $request)
     {
         if (!$this->checkPermission('delete')) {
             return response()->json(['status' => 'error', 'message' => 'Unauthorized!'], 403);
@@ -807,6 +1224,7 @@ foreach ($fileFields as $field) {
         if (empty($ids)) return response()->json(['status' => 'error', 'message' => 'No members selected!'], 400);
 
         $user = auth()->user();
+        $deletedBy = $user->member_id ?? $user->ceo_id ?? $user->director_id ?? (string) $user->id;
 
         DB::beginTransaction();
         try {
@@ -816,21 +1234,80 @@ foreach ($fileFields as $field) {
                 $query->where('branch_id', $user->branch_id);
             }
 
-            $query->delete();
-            DB::commit();
+            $membersToDelete = $query->get();
+            foreach ($membersToDelete as $m) {
+                $m->deleted_by = $deletedBy;
+                $m->save();
+                $m->delete(); // Soft delete
+            }
 
-            return response()->json(['status' => 'success', 'message' => 'Selected members deleted successfully!']);
+            DB::commit();
+            return response()->json(['status' => 'success', 'message' => 'Selected members deleted (soft delete) successfully!']);
         } catch (\Exception $e) {
             DB::rollBack();
             return response()->json(['status' => 'error', 'message' => 'Failed to delete members: ' . $e->getMessage()], 500);
         }
     }
 
-  public function getAvailableDesignations(Request $request)
+    public function bulkDeletePermanent(Request $request)
+    {
+        $context = $this->getGlobalContext();
+        $isAdmin = $context && (
+            $context->is_god ||
+            $this->hasModuleAdminPower($context, 'member') ||
+            $this->hasModuleAdminPower($context, 'members')
+        );
+
+        if (!$isAdmin) {
+            return response()->json(['status' => 'error', 'message' => 'Unauthorized! Only Admins can permanently delete.'], 403);
+        }
+
+        $ids = $request->ids;
+        if (empty($ids)) return response()->json(['status' => 'error', 'message' => 'No members selected!'], 400);
+
+        DB::beginTransaction();
+        try {
+            $members = Member::withTrashed()->whereIn('id', $ids)->get();
+            foreach ($members as $m) {
+                DB::table('tbl_bank_details')->where('member_id', $m->member_id)->delete();
+                MemberServiceRecord::where('member_id_ref', $m->id)->delete();
+                $m->forceDelete();
+            }
+
+            DB::commit();
+            return response()->json(['status' => 'success', 'message' => 'Selected members permanently deleted!']);
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return response()->json(['status' => 'error', 'message' => 'Permanent delete failed: ' . $e->getMessage()], 500);
+        }
+    }
+
+    public function restore($id)
+    {
+        $context = $this->getGlobalContext();
+        $isAdmin = $context && (
+            $context->is_god ||
+            $this->hasModuleAdminPower($context, 'member') ||
+            $this->hasModuleAdminPower($context, 'members')
+        );
+
+        if (!$isAdmin) {
+            return response()->json(['status' => 'error', 'message' => 'Unauthorized! Only Admins can restore.'], 403);
+        }
+
+        $member = Member::withTrashed()->findOrFail($id);
+        $member->deleted_by = null;
+        $member->save();
+        $member->restore();
+
+        return response()->json(['status' => 'success', 'message' => 'Member restored successfully!']);
+    }
+
+public function getAvailableDesignations(Request $request)
     {
         $sponsorId = $request->sponsor_id;
         $departmentId = $request->department_id;
-        $editingMemberId = $request->member_id; // Edit ke waqt frontend se ye ID aani chahiye
+        $editingMemberId = $request->member_id;
 
         if (!$departmentId) return response()->json(['status' => 'success', 'data' => []]);
 
@@ -841,7 +1318,7 @@ foreach ($fileFields as $field) {
             return response()->json(['status' => 'success', 'data' => $query->get()]);
         }
 
-        // 🔥 NAYA RULE: Agar edit hone wala member 001 se 004 hai, toh sab dikhao
+        // Agar edit hone wala member 001 se 004 hai, toh sab dikhao
         if ($editingMemberId) {
             $parts = explode('/', $editingMemberId);
             $seq = (int) end($parts);
@@ -850,21 +1327,14 @@ foreach ($fileFields as $field) {
             }
         }
 
-        // 🔥 NAYA RULE: Agar sponsor 001 se 004 hai, toh sab dikhao
-        $isRootSponsor = false;
-        if ($sponsorId) {
-            $parts = explode('/', $sponsorId);
-            $seq = (int) end($parts);
-            if ($seq >= 1 && $seq <= 4) {
-                $isRootSponsor = true;
-            }
-        }
-
-        if (!$sponsorId || $sponsorId === 'SYSTEM ROOT' || str_starts_with($sponsorId, 'TEMP') || $isRootSponsor) {
+        // 🔥 YAHAN SE ROOT SPONSOR WALA BYPASS HATA DIYA GAYA HAI 🔥
+        
+        // Agar sponsor blank hai ya SYSTEM ROOT hai tabhi sab dikhega
+        if (!$sponsorId || $sponsorId === 'SYSTEM ROOT' || str_starts_with($sponsorId, 'TEMP')) {
             return response()->json(['status' => 'success', 'data' => $query->orderBy('position', 'asc')->get()]);
         }
 
-        // Normal Hierarchy Logic
+        // Normal Hierarchy Logic (Strict Downline)
         $sponsor = \App\Models\Member::where('member_id', $sponsorId)->first();
         if (!$sponsor || !$sponsor->designation_id) {
             return response()->json(['status' => 'success', 'data' => []]);
@@ -877,11 +1347,8 @@ foreach ($fileFields as $field) {
 
         $sponsorPosition = (int) $sponsorDesignation->position;
 
-        if ($sponsorPosition === 1) {
-            $query->where('position', 1);
-        } else {
-            $query->where('position', '<', $sponsorPosition); // Strict Downline logic
-        }
+        // 🔥 STRICT DOWNLINE LOGIC (Same position walo ko rokenge)
+        $query->where('position', '<', $sponsorPosition); 
 
         $filteredDesignations = $query->orderBy('position', 'asc')->get();
 
@@ -890,13 +1357,19 @@ foreach ($fileFields as $field) {
     // ====================================================================
     // 🔥 NAYA: APPROVE & REJECT LOGIC 🔥
     // ====================================================================
-    public function approve($id)
+  public function approve($id)
     {
         if (!$this->checkPermission('appr')) {
             return response()->json(['status' => 'error', 'message' => 'Unauthorized!'], 403);
         }
+        $user = auth()->user();
+        $approverId = $user->member_id ?? $user->ceo_id ?? $user->director_id ?? (string) $user->id;
+
         $member = Member::findOrFail($id);
-        $member->update(['status' => 'active']);
+        $member->update([
+            'status'      => 'active',
+            'approved_by' => $approverId,
+        ]);
         return response()->json(['status' => 'success', 'message' => 'Member Approved & Activated!']);
     }
 
@@ -913,18 +1386,53 @@ foreach ($fileFields as $field) {
 
    public function exportExcel(Request $request)
     {
-        $query = Member::with(['branch', 'company', 'department', 'designation']);
-
-        if ($request->filled('ids')) {
-            $ids = explode(',', $request->ids);
-            $query->whereIn('id', $ids);
-        } else {
-            if ($request->filled('company_id')) $query->where('company_id', $request->company_id);
-            if ($request->filled('branch_id')) $query->where('branch_id', $request->branch_id);
-            if ($request->filled('status')) $query->where('status', $request->status);
+        if (!auth()->check() && $request->has('token')) {
+            $accessToken = \Laravel\Sanctum\PersonalAccessToken::findToken($request->token);
+            if ($accessToken) auth()->login($accessToken->tokenable);
         }
 
-        $members = $query->get();
+        $context = $this->getGlobalContext();
+        $user = auth()->user();
+        $hasAdminPower = $context && (
+            $context->is_god ||
+            $this->hasModuleAdminPower($context, 'member') ||
+            $this->hasModuleAdminPower($context, 'members')
+        );
+
+        $query = Member::with(['branch', 'company', 'department', 'designation']);
+
+        // Non-admin Employee sirf apna enter kiya hua data export kar payega
+        if (!$hasAdminPower && $user) {
+            if ($context && $context->is_director) {
+                $query->where('company_id', $user->company_id);
+            } elseif ($context && $context->is_member) {
+                $memberId = $user->member_id ?? $context->profile_id;
+                $query->where('sponsor_id', $memberId);
+            } else {
+                $query->where('created_by', $user->id);
+            }
+        }
+
+        if ($request->filled('ids')) {
+            $query->whereIn('id', explode(',', $request->ids));
+        } else {
+            if ($request->filled('company_id')) {
+                $query->where('company_id', $request->company_id);
+            }
+            if ($request->filled('branch_id')) {
+                $bVal = (string) $request->branch_id;
+                if ($bVal === 'HO' || str_starts_with($bVal, 'HO_')) {
+                    $query->whereNull('branch_id');
+                } else {
+                    $query->where('branch_id', $bVal);
+                }
+            }
+            if ($request->filled('status')) {
+                $query->where('status', $request->status);
+            }
+        }
+
+        $members = $query->orderByRaw("CAST(SUBSTRING_INDEX(member_id, '/', -1) AS UNSIGNED) DESC")->get();
         $fileName = 'Members_Export_' . date('Y-m-d_H-i-s') . '.csv';
 
         return response()->streamDownload(function() use ($members) {
@@ -972,17 +1480,50 @@ foreach ($fileFields as $field) {
     // ==========================================
     public function printMembers(Request $request)
     {
-        $query = Member::with(['branch', 'company', 'department', 'designation']);
-
-        if ($request->filled('ids')) {
-            $ids = explode(',', $request->ids);
-            $query->whereIn('id', $ids);
-        } else {
-            if ($request->filled('company_id')) $query->where('company_id', $request->company_id);
-            if ($request->filled('branch_id')) $query->where('branch_id', $request->branch_id);
+       if (!auth()->check() && $request->has('token')) {
+            $accessToken = \Laravel\Sanctum\PersonalAccessToken::findToken($request->token);
+            if ($accessToken) auth()->login($accessToken->tokenable);
         }
 
-        $members = $query->get();
+        $context = $this->getGlobalContext();
+        $user = auth()->user();
+        $hasAdminPower = $context && (
+            $context->is_god ||
+            $this->hasModuleAdminPower($context, 'member') ||
+            $this->hasModuleAdminPower($context, 'members')
+        );
+
+        $query = Member::with(['branch', 'company', 'department', 'designation']);
+
+        // Non-admin Employee sirf apna enter kiya hua data print kar payega
+        if (!$hasAdminPower && $user) {
+            if ($context && $context->is_director) {
+                $query->where('company_id', $user->company_id);
+            } elseif ($context && $context->is_member) {
+                $memberId = $user->member_id ?? $context->profile_id;
+                $query->where('sponsor_id', $memberId);
+            } else {
+                $query->where('created_by', $user->id);
+            }
+        }
+
+        if ($request->filled('ids')) {
+            $query->whereIn('id', explode(',', $request->ids));
+        } else {
+            if ($request->filled('company_id')) {
+                $query->where('company_id', $request->company_id);
+            }
+            if ($request->filled('branch_id')) {
+                $bVal = (string) $request->branch_id;
+                if ($bVal === 'HO' || str_starts_with($bVal, 'HO_')) {
+                    $query->whereNull('branch_id');
+                } else {
+                    $query->where('branch_id', $bVal);
+                }
+            }
+        }
+
+        $members = $query->orderByRaw("CAST(SUBSTRING_INDEX(member_id, '/', -1) AS UNSIGNED) DESC")->get();
 
         // Header aur Watermark ke liye Company aur Branch nikalna
         // Default admin company le lenge agar specific filter nahi hai
@@ -1056,15 +1597,35 @@ public function updateProfile(Request $request)
         return response()->json(['status' => 'success', 'data' => $members]);
     }
 
-  public function searchSponsorDynamic(Request $request) {
-        $q = trim($request->q); // 🔥 Naya: Trim whitespaces
-        if (strlen($q) < 3) return response()->json(['status' => 'success', 'data' => []]);
+
+
+
+    public function searchSponsorDynamic(Request $request) 
+    {
+        $q = trim($request->q);
+        // 🔥 NAYA: Request se company aur branch catch karein
+        $companyId = $request->company_id;
+        $branchId = $request->branch_id;
 
         $query = \App\Models\Member::where('status', 'active');
         $query->where(function($sq) use ($q) {
             $sq->where('member_name', 'LIKE', "%{$q}%")
                ->orWhere('member_id', 'LIKE', "%{$q}%");
         });
+
+        // 🔥 NAYA: Selected Company ke sponsors filter karein
+        if (!empty($companyId)) {
+            $query->where('company_id', $companyId);
+        }
+
+        // 🔥 NAYA: Selected Branch ke sponsors filter karein
+        if (!empty($branchId)) {
+            if (str_starts_with($branchId, 'HO_')) {
+                $query->whereNull('branch_id'); // Head Office logic
+            } else {
+                $query->where('branch_id', $branchId);
+            }
+        }
 
         if (!$this->hasFullScope(auth()->user())) {
              $query->where('branch_id', auth()->user()->branch_id);
@@ -1078,11 +1639,23 @@ public function updateProfile(Request $request)
     {
         $context = $this->getGlobalContext();
         $user = auth()->user();
-        
-        $query = Member::with(['branch.company']); 
 
-        // Check Admin / God
-        $isSuperUser = $context ? ($context->is_god || in_array($context->role_level, ['ceo', 'director', 'admin'])) : false;
+        // Check Admin / God / Privileged Member Admin
+        $hasAdminPower = $this->hasModuleAdminPower($context, 'member') || $this->hasModuleAdminPower($context, 'members');
+        $isSuperUser = $context ? ($hasAdminPower || $context->is_god || in_array($context->role_level, ['ceo', 'director', 'admin'])) : false;
+
+        $query = $isSuperUser
+            ? Member::withTrashed()->with(['branch.company'])
+            : Member::with(['branch.company']);
+
+        // Client update: Incomplete 'draft' records Creator aur Approver (ya Admin/Privileged) ko dikhenge
+        $canViewDrafts = $isSuperUser || $this->checkPermission('appr');
+        if (!$canViewDrafts) {
+            $query->where(function ($q) use ($user) {
+                $q->where('members.status', '!=', 'draft')
+                  ->orWhere('members.created_by', $user->id);
+            });
+        }
 
         // STRICT FILTER LOGIC
         if (!$isSuperUser) {
@@ -1095,6 +1668,19 @@ public function updateProfile(Request $request)
             }
         } elseif ($context->is_director) {
             $query->where('company_id', $user->company_id);
+        }
+
+        if ($request->filled('company_id')) {
+            $query->where('company_id', $request->company_id);
+        }
+
+        if ($request->filled('branch_id')) {
+            $bVal = (string) $request->branch_id;
+            if ($bVal === 'HO' || str_starts_with($bVal, 'HO_')) {
+                $query->whereNull('branch_id');
+            } else {
+                $query->where('branch_id', $bVal);
+            }
         }
 
         // 🔥 FIX 1: SEARCH LOGIC YAHAN ADD KIYA GAYA HAI 🔥
@@ -1114,21 +1700,26 @@ public function updateProfile(Request $request)
 
         if ($length != -1) $query->offset($start)->limit($length);
        // MySQL ki string function se '/' ke baad wala hissa nikal kar number me convert kar rahe hain
-$members = $query->orderByRaw("CAST(SUBSTRING_INDEX(member_id, '/', -1) AS UNSIGNED) DESC")->get();
-        return response()->json([
-            "draw" => intval($request->input('draw')),
-            "recordsTotal" => $totalData,
-            "recordsFiltered" => $totalFiltered,
-            "data" => $members
-        ]);
+        $members = $query->orderByRaw("CAST(SUBSTRING_INDEX(member_id, '/', -1) AS UNSIGNED) DESC")->get();
+        $members->transform(function ($m) {
+            $m->deleted_by_name = $this->resolveDeletedByName($m->deleted_by);
+            return $m;
+        });
+                return response()->json([
+                    "draw" => intval($request->input('draw')),
+                    "recordsTotal" => $totalData,
+                    "recordsFiltered" => $totalFiltered,
+                    "data" => $members
+                ]);
     }
 
     // ====================================================
     // 🔥 UNIFIED DEPENDENCY SEARCH API'S (No Conflicts) 🔥
     // ====================================================
-    public function searchCompanies(Request $request) {
+    public function searchCompanies(Request $request) 
+    {
         $q = $request->q;
-        if (strlen($q) < 3) return response()->json(['status' => 'success', 'data' => []]);
+        //if (strlen($q) < 3) return response()->json(['status' => 'success', 'data' => []]);
 
         $context = $this->getGlobalContext();
         $query = \App\Models\Company::where('status', 'active')
@@ -1144,12 +1735,13 @@ $members = $query->orderByRaw("CAST(SUBSTRING_INDEX(member_id, '/', -1) AS UNSIG
         return response()->json(['status' => 'success', 'data' => $query->limit(20)->get(['id', 'company_name', 'company_code'])]);
     }
 
-   public function searchBranches(Request $request) {
+   public function searchBranches(Request $request) 
+   {
        $q = trim($request->q);
         $companyId = $request->company_id;
         
         // Relax strict requirement for companyId if searching broadly, but usually it's needed
-        if (strlen($q) < 3) return response()->json(['status' => 'success', 'data' => []]);
+        //if (strlen($q) < 3) return response()->json(['status' => 'success', 'data' => []]);
 
         $context = $this->getGlobalContext();
         $query = \App\Models\Branch::where('branch_status', 'active')
@@ -1168,10 +1760,13 @@ $members = $query->orderByRaw("CAST(SUBSTRING_INDEX(member_id, '/', -1) AS UNSIG
 
         return response()->json(['status' => 'success', 'data' => $query->limit(20)->get(['id', 'branch_name', 'branch_id'])]);
     }
-    public function searchDepartments(Request $request) {
+
+
+    public function searchDepartments(Request $request) 
+    {
         $q = $request->q;
         $companyId = $request->company_id;
-        if (strlen($q) < 3) return response()->json(['status' => 'success', 'data' => []]);
+        //if (strlen($q) < 3) return response()->json(['status' => 'success', 'data' => []]);
 
         $query = \App\Models\Department::where('status', 'active')
             ->where('department_name', 'LIKE', "%{$q}%")
@@ -1231,5 +1826,102 @@ $members = $query->orderByRaw("CAST(SUBSTRING_INDEX(member_id, '/', -1) AS UNSIG
             'data' => $downline
         ]);
     }
+
+  public function checkAadhar(Request $request)
+{
+    $aadhar = trim($request->aadhar);
+
+    if (empty($aadhar) || strlen($aadhar) !== 12) {
+        return response()->json(['status' => 'error', 'message' => 'Invalid Aadhar'], 400);
+    }
+
+    $member = \App\Models\Member::with('serviceRecords')
+        ->where('aadhar_number', $aadhar)
+        ->first();
+
+    if ($member) {
+        $latestRecord = $member->serviceRecords()->orderBy('id', 'desc')->first();
+        $serviceCode = $latestRecord ? $latestRecord->service_id : ($member->service_id ?? null);
+
+        $data = $member->toArray();
+        $data['service_code'] = $serviceCode;
+
+        // 🔥 FIX: Aadhar auto-fill के लिए Bank Details fetch करें
+        $data['banks'] = \Illuminate\Support\Facades\DB::table('tbl_bank_details')
+                            ->where('member_id', $member->member_id)
+                            ->get()
+                            ->toArray();
+
+        return response()->json([
+            'status' => 'success',
+            'source_type' => 'member',
+            'data' => $data
+        ]);
+    }
+
+    return response()->json(['status' => 'not_found', 'data' => null]);
+}
+
+// ==========================================
+    // ASSOCIATE MEMBER REGISTRATION / KYC VIEW
+    // ==========================================
+   public function kycView(Request $request,$id)
+    {
+        if (!auth()->check() && $request->has('token')) {
+            $accessToken = \Laravel\Sanctum\PersonalAccessToken::findToken($request->token);
+            if ($accessToken) {
+                auth()->login($accessToken->tokenable);
+            }
+        }
+
+        $context = $this->getGlobalContext();$canViewKyc = $context && ($context->is_god ||
+            $this->hasModuleAdminPower($context, 'member') ||
+            $this->hasModuleAdminPower($context, 'members')
+        );
+
+        if (!$canViewKyc) {
+            return response("Unauthorized Access! Only Admins can view/download Member Registration Form.", 401);
+        }
+
+        $member = Member::with([ 'company', 'branch', 'department', 'designation' ])->findOrFail($id);
+
+        // Bank details tbl_bank_details se fetch karein
+        $member->banks = DB::table('tbl_bank_details')
+            ->where('member_id', $member->member_id)
+            ->get();
+
+        // Approved By lookup: Employee (adm_regist) -> SuperAdmin (ceo_id) -> Director (director_id)
+        $approvedByDisplay = 'N/A';
+        if (!empty($member->approved_by)) {
+            $approverCode = trim((string)$member->approved_by);
+
+            $empApprover = \App\Models\Employee::where('member_id',$approverCode)->first();
+            if ($empApprover) {$name = $empApprover->full_name ?? $empApprover->name ?? 'N/A';
+                $approvedByDisplay = "{$name} ({$empApprover->member_id})";
+            } else {
+                $ceoApprover = \App\Models\SuperAdmin::where('ceo_id',$approverCode)->first();
+                if ($ceoApprover) {$name = $ceoApprover->full_name ?? $ceoApprover->name ?? 'N/A';
+                    $approvedByDisplay = "{$name} ({$ceoApprover->ceo_id})";
+                } else {
+                    $dirApprover = \App\Models\Director::where('director_id',$approverCode)->first();
+                    if ($dirApprover) {$name = $dirApprover->full_name ?? $dirApprover->name ?? 'N/A';
+                        $approvedByDisplay = "{$name} ({$dirApprover->director_id})";
+                    } else {
+                        $approvedByDisplay =$approverCode;
+                    }
+                }
+            }
+        }
+
+        // Team Head / Sponsor lookup for signature & label
+        $teamHead = null;
+        if (!empty($member->sponsor_id)) {
+            $teamHead = Member::where('member_id',$member->sponsor_id)->first();
+        }
+
+        return view('members.kyc', compact('member', 'approvedByDisplay', 'teamHead'));
+    }
+
+
 
 }

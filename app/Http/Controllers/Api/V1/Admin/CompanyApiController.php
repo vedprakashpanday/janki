@@ -13,21 +13,18 @@ class CompanyApiController extends Controller
 {
    public function index(Request $request)
     {
-        $query = Company::with(['parent', 'directors', 'ceos']);
+        $isDropdown = !$request->has('draw');
+      $query = $isDropdown ? Company::query() : Company::with(['parent', 'directors', 'ceos']);
 
-        $user = auth()->user();
-        $developerEmails = ['admin@jankivilla.com', 'superadmin@example.com', 'vedprakash@infoera.in'];
-        
-        // 🔥 NAYA: GOD-MODE CHECK (Master Emails OR CEO Model)
-        $isGodMode = false;
-        if ($user && (in_array($user->email, $developerEmails) || class_basename($user) === 'SuperAdmin')) {
-            $isGodMode = true;
-        }
+        $context = $this->getGlobalContext();
+      $user = auth()->user();
+      $isGodMode = $context && ($context->is_god || $context->can_select_all_companies);
+      $perms = $context->permissions ?? [];
 
-        // Agar user ke paas 'company_view' nahi hai aur wo God Mode me nahi hai, toh sirf apni company dikhao
-        if (!$isGodMode && (!$user || !$user->can('company_view'))) {
-            $query->where('id', $user->company_id ?? 0);
-        }
+      // Agar user ke paas 'company_view' nahi hai aur wo God Mode me nahi hai, toh sirf apni company dikhao
+      if (!$isGodMode && !in_array('company_view', $perms)) {
+          $query->where('id', $user->company_id ?? 0);
+      }
 
         if ($request->has('search') && $request->input('search.value')) {
             $search = $request->input('search.value');
@@ -72,14 +69,14 @@ class CompanyApiController extends Controller
         });
 
         // 🔥 NAYA: GOD MODE WILL OVERRIDE ALL PERMISSIONS
-        $permissions = [
-            'can_add_direct'  => $isGodMode ? true : ($user ? $user->can('company_add_direct') : false),
-            'can_add_request' => $isGodMode ? true : ($user ? $user->can('company_add_request') : false),
-            'can_edit'        => $isGodMode ? true : ($user ? $user->can('company_edit') : false),
-            'can_delete'      => $isGodMode ? true : ($user ? $user->can('company_delete') : false),
-            'can_print'       => $isGodMode ? true : ($user ? $user->can('company_print') : false),
-            'can_export'      => $isGodMode ? true : ($user ? $user->can('company_export') : false), // Excel Permission
-        ];
+      $permissions = [
+          'can_add_direct'  => $isGodMode || in_array('company_add_direct', $perms),
+          'can_add_request' => $isGodMode || in_array('company_add_request', $perms),
+          'can_edit'        => $isGodMode || in_array('company_edit', $perms),
+          'can_delete'      => $isGodMode || in_array('company_delete', $perms),
+          'can_print'       => $isGodMode || in_array('company_print', $perms),
+          'can_export'      => $isGodMode || in_array('company_export', $perms), // Excel Permission
+      ];
 
         return response()->json([
             "draw" => intval($request->input('draw', 0)), 
@@ -131,6 +128,11 @@ class CompanyApiController extends Controller
         // 🔥 NAYA: Extract Location
         $mapData = $this->extractLatLng($request->map_url);
 
+        $isHead = ($request->has('is_head') && $request->is_head == '1') ? 1 : 0;
+        if ($isHead == 1) {
+            Company::query()->update(['is_head' => 0]);
+        }
+
         $company = Company::create([
             'company_name'  => $request->company_name,
             'company_code'  => strtoupper($request->company_code),
@@ -140,6 +142,7 @@ class CompanyApiController extends Controller
             'trademark'     => $request->trademark,
             'logo_reg_no'   => $request->logo_reg_no,
             'parent_id'     => $request->parent_id ?: null,
+            'is_head'       => $isHead,
             'phone'         => $request->phone,
             'whatsapp_no'   => $request->whatsapp_no,
             'email'         => $request->email,
@@ -217,13 +220,13 @@ class CompanyApiController extends Controller
 
        $user = auth()->user();
 
-// Pehle permission check karein
-if (!$user->can('company_edit')) {
-    // Agar edit permission nahi hai, toh check karein ki kya wo apni khud ki company update kar raha hai?
-    if ($company->id != $user->company_id) {
-        return response()->json(['status' => 'error', 'message' => 'Unauthorized Scope! You can only access your own company.'], 403);
-    }
-}
+            // Pehle permission check karein
+            if (!$user->can('company_edit')) {
+                // Agar edit permission nahi hai, toh check karein ki kya wo apni khud ki company update kar raha hai?
+                if ($company->id != $user->company_id) {
+                    return response()->json(['status' => 'error', 'message' => 'Unauthorized Scope! You can only access your own company.'], 403);
+                }
+            }
 
         $request->validate([
             'company_name' => 'required|string|max:255',
@@ -261,6 +264,10 @@ if (!$user->can('company_edit')) {
 
         // 🔥 NAYA: Extract Location for Update
         $mapData = $this->extractLatLng($request->map_url);
+        $isHead = ($request->has('is_head') && $request->is_head == '1') ? 1 : 0;
+        if ($isHead == 1) {
+            Company::where('id', '!=', $id)->update(['is_head' => 0]);
+        }
 
         $company->update([
             'company_name'  => $request->company_name,
@@ -270,6 +277,7 @@ if (!$user->can('company_edit')) {
             'trademark'     => $request->trademark,
             'logo_reg_no'   => $request->logo_reg_no,
             'parent_id'     => $request->parent_id ?: null,
+            'is_head'       => $isHead,
             'phone'         => $request->phone,
             'whatsapp_no'   => $request->whatsapp_no,
             'email'         => $request->email,
@@ -305,7 +313,7 @@ if (!$user->can('company_edit')) {
                     'role'        => $board['role'],
                     'created_at'  => now(),
                     'updated_at'  => now(),
-                ];
+                ];  
 
                 // 🔥 NAYA: Director table me company_id update (Update ke waqt bhi)
                 if (!empty($board['director_id']) && $board['role'] === 'Director') {
@@ -335,9 +343,9 @@ if (!$user->can('company_edit')) {
         }
 
         $user = auth()->user();
-if (!$user->can('company_delete')) {
-    return response()->json(['status' => 'error', 'message' => 'Unauthorized! You do not have permission to delete companies.'], 403);
-}
+            if (!$user->can('company_delete')) {
+                return response()->json(['status' => 'error', 'message' => 'Unauthorized! You do not have permission to delete companies.'], 403);
+            }
 
         Company::destroy($id);
 
@@ -347,19 +355,14 @@ if (!$user->can('company_delete')) {
     public function getActiveCompanies()
     {
         $query = Company::where('status', 'active');
+        $context = $this->getGlobalContext();
 
-        // 🛡️ DATA FILTER LOGIC
-        $user = auth()->user();
-        $developerEmails = ['admin@jankivilla.com', 'superadmin@example.com', 'vedprakash@infoera.in'];
-
-        if (!in_array($user->email, $developerEmails)) {
-            $query->where('id', $user->company_id);
+        // Sirf Real Admin/CEO ya is_head=1 Company ke Privileged HO employee ko saari companies dikhengi
+        if (!$context || !$context->can_select_all_companies) {
+            $query->where('id', auth()->user()->company_id ?? 0);
         }
 
-        
-
-        $companies = $query->get();
-        return response()->json(['status' => 'success', 'data' => $companies]);
+        return response()->json(['status' => 'success', 'data' => $query->get()]);
     }
 
     // 🔥 NAYA: Google Map Link/Iframe se Lat-Lng extract karne ka function
@@ -393,33 +396,22 @@ if (!$user->can('company_delete')) {
         return ['latitude' => null, 'longitude' => null];
     }
 
-  public function searchDynamic(Request $request)
-    {
-        $q = $request->q;
-        if (strlen($q) < 3) return response()->json(['status' => 'success', 'data' => []]);
+ public function searchDynamic(Request $request)
+{
+    $q = $request->q;
+    $query = Company::where('status', 'active');
 
-        $context = $this->getGlobalContext();
-        $query = \App\Models\Company::where('status', 'active')
-            ->where(function($sq) use ($q) {
-                $sq->where('company_name', 'LIKE', "%{$q}%")
-                   ->orWhere('company_code', 'LIKE', "%{$q}%");
-            });
-
-        // 🔥 Master HO Bypass Logic
-        $isMasterHO = false;
-        if ($context->is_employee && empty($context->branch_id) && !empty($context->company_id)) {
-            $comp = \App\Models\Company::find($context->company_id);
-            if ($comp && empty($comp->parent_id)) $isMasterHO = true;
-        }
-
-        if (!$context->is_god && !$context->is_director && !$isMasterHO && $context->company_id) {
-            $query->where('id', $context->company_id);
-        }
-
-        $companies = $query->limit(20)->get(['id', 'company_name', 'company_code']);
-        return response()->json(['status' => 'success', 'data' => $companies]);
+    // Agar 3 letter se kam hai ya khali hai, tab bhi top 20 active companies bhej do
+    if (!empty($q) && strlen($q) >= 1) {
+        $query->where(function($sub) use ($q) {
+            $sub->where('company_name', 'LIKE', "%{$q}%")
+                ->orWhere('company_code', 'LIKE', "%{$q}%");
+        });
     }
 
+    $companies = $query->limit(20)->get(['id', 'company_name', 'company_code']);
+    return response()->json(['status' => 'success', 'data' => $companies]);
+}
 
 
 }

@@ -9,13 +9,22 @@ class PropertyRate extends Model
 {
     use HasFactory;
 
-    // 🔥 FIX: $fillable hata kar $guarded = [] kar diya gaya hai
+    // Mass assignment azaad kar diya gaya hai
     protected $guarded = [];
 
-    // File: app/Models/PropertyRate.php me add karein
-    public function project() { return $this->belongsTo(Project::class, 'project_id'); }
+    // Relationships
     public function company() { return $this->belongsTo(Company::class, 'company_id'); }
     public function branch() { return $this->belongsTo(Branch::class, 'branch_id'); }
-    
-    public function area() { return $this->belongsTo(PropertyArea::class, 'property_area_id'); }
+    public function project() { return $this->belongsTo(Project::class, 'project_id'); }
+
+    // 🔥 NAYI DECOUPLED RELATIONSHIPS 🔥
+    public function propertyType() { 
+        return $this->belongsTo(PropertyType::class, 'property_type_id'); 
+    }
+    public function category() { 
+        return $this->belongsTo(PropertyCategory::class, 'property_category_id'); 
+    }
+    public function subType() { 
+        return $this->belongsTo(PropertySubType::class, 'property_sub_type_id'); 
+    }
 }

@@ -1,3 +1,57 @@
+@php
+    // Component Class bypass hone par fallback
+    if (!isset($company) || empty($company)) {
+        $user = auth()->user();
+        $company = \App\Models\Company::find($user->company_id ?? 1);
+    }
+    
+    if (!isset($branch)) {
+        $branch = null;
+    }
+
+    // 🔥 CHAIN WISE LOGIC (H.O. & B.O.) 🔥
+    $topCompany = $company;
+    
+    if ($topCompany) {
+        while ($topCompany->parent_id) {
+            $parent = \App\Models\Company::find($topCompany->parent_id);
+            if ($parent) {
+                $topCompany = $parent;
+            } else {
+                break;
+            }
+        }
+    }
+
+    $boAddress = null;
+    if ($branch) {
+        $boAddress = $branch->branch_location;
+    } elseif ($company && $topCompany && $company->id !== $topCompany->id) {
+        $boAddress = $company->address;
+    }
+
+    // 🔥 AMITABH BUILDERS LOGIC (Ignore spaces/special chars) 🔥
+    if ($company) {
+        $cleanCompanyName = strtolower(preg_replace('/[^a-z0-9]/i', '', $company->company_name));
+        $targetName = strtolower(preg_replace('/[^a-z0-9]/i', '', 'AMITABH BUILDERS & DEVELOPERS PVT. LTD.'));
+
+        // Agar company match hoti hai aur branch null hai, toh B.O hide kar do
+        if ($cleanCompanyName === $targetName && empty($branch)) {
+            $boAddress = null;
+        }
+    }
+@endphp
+
+<!-- 🔥 FontAwesome Dynamic Loader 🔥 -->
+<script>
+    if (!document.querySelector('link[href*="fontawesome"]') && !document.querySelector('link[href*="font-awesome"]')) {
+        var faLink = document.createElement('link');
+        faLink.rel = 'stylesheet';
+        faLink.href = 'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css';
+        document.head.appendChild(faLink);
+    }
+</script>
+
 <style>
     /* 🌟 DEFAULT DESKTOP & TABLET VIEW 🌟 */
     .header-wrap {
@@ -159,8 +213,6 @@
         }
         .landscape-mode .company-title {
             font-size: 28px !important; 
-           
-            
             padding: 4px 12px !important;
         }
         .landscape-mode .small-text {
@@ -174,6 +226,7 @@
         }
     }
 </style>
+
 <div class="header-wrap">
     <div class="header-logo">
         @if ($company && !empty($company->company_logo))
@@ -183,9 +236,12 @@
                 class="logo-image" alt="Default Logo">
         @endif
 
-        <div class="iso text-danger">
+        @if ($company->iso_no)
+            <div class="iso text-danger">
             {{ '(An ISO ' . ($company->iso_no ?? '9001:2015') . ' Certified)' }}
         </div>
+        @endif
+        
     </div>
 
     <div class="header-text">
@@ -199,10 +255,10 @@
 
         <div class="small-text">
             <strong>H.O. :</strong>
-            {{ $company->address ?? '1st Floor, Pappu Yadav Building, South of NH-27, Kakarghati Chowk, Darbhanga-846007' }}
+            {{ $topCompany->address ?? '1st Floor, Pappu Yadav Building, South of NH-27, Kakarghati Chowk, Darbhanga-846007' }}
 
-            @if ($branch && $branch->branch_location)
-                <br><strong>B.O. :</strong> {{ $branch->branch_location }}
+            @if (!empty($boAddress))
+                <br><strong>B.O. :</strong> {{ $boAddress }}
             @endif
 
             <br>

@@ -376,6 +376,21 @@
                                             <input type="number" class="form-control form-control-sm target-count-input"
                                                 value="0" min="0">
                                         </div>
+
+                                         <!-- 🔥 NAYA: SPECIFIC CUSTOMERS (Target Based) 🔥 -->
+                                        <div class="col-md-3 specific-customers-section d-none">
+                                            <div class="d-flex justify-content-between align-items-end mb-1">
+                                                <label class="small fw-bold text-dark mb-0">Select Customers</label>
+                                                <div class="filter-actions">
+                                                    <a class="text-primary btn-all" data-target="customerSelect">All</a> |
+                                                    <a class="text-danger btn-clear" data-target="customerSelect">Clear</a>
+                                                </div>
+                                            </div>
+                                            <select class="select2-multiple task-specific-customers border-primary"
+                                                name="specific_customer_ids[]" multiple data-placeholder="Choose customers..."
+                                                style="width: 100%;"></select>
+                                        </div>
+
                                         <!-- Remove Btn -->
                                         <div class="col-md-1 text-center">
                                             <button type="button"
@@ -385,10 +400,14 @@
 
                                         <!-- 🔥 NAYA: STRICT MY DATA TOGGLE 🔥 -->
                                         <div class="col-md-12 mt-2">
-                                            <div class="form-check form-switch bg-warning bg-opacity-10 p-2 rounded border border-warning">
-                                                <input class="form-check-input strict-my-data-toggle ms-0 me-2" type="checkbox" style="cursor: pointer;">
-                                                <label class="form-check-label small fw-bold text-dark" style="cursor: pointer;">
-                                                    <i class="fas fa-lock text-warning"></i> Strict My Data Only (Assign only their explicitly mapped data)
+                                            <div
+                                                class="form-check form-switch bg-warning bg-opacity-10 p-2 rounded border border-warning">
+                                                <input class="form-check-input strict-my-data-toggle ms-0 me-2"
+                                                    type="checkbox" style="cursor: pointer;">
+                                                <label class="form-check-label small fw-bold text-dark"
+                                                    style="cursor: pointer;">
+                                                    <i class="fas fa-lock text-warning"></i> Strict My Data Only (Assign
+                                                    only their explicitly mapped data)
                                                 </label>
                                             </div>
                                         </div>
@@ -436,6 +455,152 @@
                                                 </div>
                                             </div>
                                         </div>
+
+                                        <!-- 🔥 NAYA: REASSIGN TELECALLER TOGGLE 🔥 -->
+                                        <div class="col-md-12 mt-2">
+                                            <div class="form-check form-switch bg-info bg-opacity-10 p-2 rounded border border-info">
+                                                <input class="form-check-input reassign-telecaller-toggle ms-0 me-2" type="checkbox" style="cursor: pointer;">
+                                                <label class="form-check-label small fw-bold text-dark" style="cursor: pointer;">
+                                                    <i class="fas fa-exchange-alt text-info"></i> Reassign Data from Another Telecaller
+                                                </label>
+                                            </div>
+                                        </div>
+
+                                        <!-- REASSIGN SECTION (Hidden by default) -->
+                                        <div class="col-md-12 mt-2 reassign-section d-none bg-info bg-opacity-10 p-3 rounded border border-info">
+                                            <div class="row align-items-end g-2">
+                                                <div class="col-md-4 position-relative">
+                                                    <label class="small fw-bold text-dark mb-1">Select Old Telecaller</label>
+                                                    <select class="form-select form-select-sm task-reassign-telecaller border-info" style="width: 100%;">
+                                                        <option value="">Loading Telecallers...</option>
+                                                    </select>
+                                                </div>
+                                                <div class="col-md-4">
+                                                    <label class="small fw-bold text-dark mb-1">Date Range (Optional)</label>
+                                                    <div class="d-flex gap-1">
+                                                        <input type="date" class="form-control form-control-sm task-reassign-start border-info" title="Start Date">
+                                                        <input type="date" class="form-control form-control-sm task-reassign-end border-info" title="End Date">
+                                                    </div>
+                                                </div>
+                                                <div class="col-md-4">
+                                                    <label class="small fw-bold text-dark mb-1">OR Month</label>
+                                                    <input type="month" class="form-control form-control-sm task-reassign-month border-info">
+                                                </div>
+                                                <div class="col-md-4">
+                                                    <label class="small fw-bold text-dark mb-1">Call Status</label>
+                                                    <select class="form-select form-select-sm task-reassign-status border-info">
+                                                        <option value="Pending">22. Pending status</option>
+                                                        <option value="Connected">1. Connected Call</option>
+                                                        <option value="Interested">2. Interested Call</option>
+                                                        <option value="Not Interested">3. Not Interested Call</option>
+                                                        <option value="Not Answering Call">4. Not Answering Call</option>
+                                                        <option value="Not Reachable">5. Not Reachable call</option>
+                                                        <option value="Number Doesn't Exists call">6. Number Doesn't Exists call</option>
+                                                        <option value="Site visit Scheduled">7. Site visit Scheduled Call</option>
+                                                        <option value="Site Visit Done Call">8. Site Visit Done Call</option>
+                                                        <option value="Booking Done">9. Booking Done</option>
+                                                        <option value="Lost Lead">10. Lost Lead</option>
+                                                        <option value="Booking Confirm">11. Booking Confirm</option>
+                                                        <option value="Follow Up">12. FollowUp Required</option>
+                                                        <option value="Registry Completed">13. Registry Completed</option>
+                                                        <option value="On Hold">14. On Hold</option>
+                                                        <option value="Highly Interested">15. Highly Interested</option>
+                                                        <option value="Call Back Requested">16. Call Back Requested</option>
+                                                        <option value="Busy">17. Busy</option>
+                                                        <option value="Switched Off">18. Switched Off</option>
+                                                        <option value="DND/Call Rejected">19. DND/Call Rejected</option>
+                                                        <option value="Price Discussion">20. Price Discussion</option>
+                                                        <option value="Incoming Call Not Available">23. Incoming Call Not Available</option>
+                                                    </select>
+                                                </div>
+                                               <div class="col-md-2">
+                                                    <label class="small fw-bold text-dark mb-1">Actions</label>
+                                                    <div class="d-flex gap-1">
+                                                        <button type="button" class="btn btn-sm btn-info flex-fill check-reassign-stats-btn fw-bold text-white shadow-sm" title="Check Stats">
+                                                            <i class="fas fa-search"></i>
+                                                        </button>
+                                                        <button type="button" class="btn btn-sm btn-danger flex-fill reset-reassign-data-btn fw-bold text-white shadow-sm" title="Unlock & Reset Leads">
+                                                            <i class="fas fa-unlock-alt"></i> Reset
+                                                        </button>
+                                                    </div>
+                                                </div>
+
+                                                <!-- LIVE STATS ROW -->
+                                                <div class="col-md-12 mt-3 reassign-stats-container d-none">
+                                                    <div class="d-flex gap-3 text-center">
+                                                        <div class="flex-fill bg-white p-2 rounded border shadow-sm">
+                                                            <small class="d-block text-muted fw-bold" style="font-size: 10px;">TOTAL ASSIGNED</small>
+                                                            <span class="fs-5 fw-bold text-primary stat-total-assigned">0</span>
+                                                        </div>
+                                                        <div class="flex-fill bg-white p-2 rounded border shadow-sm">
+                                                            <small class="d-block text-muted fw-bold" style="font-size: 10px;">TOTAL <span class="stat-status-name text-uppercase">STATUS</span></small>
+                                                            <span class="fs-5 fw-bold text-warning stat-total-status">0</span>
+                                                        </div>
+                                                        <div class="flex-fill bg-white p-2 rounded border shadow-sm border-success border-opacity-50">
+                                                            <small class="d-block text-muted fw-bold" style="font-size: 10px;">AVAILABLE TO REASSIGN</small>
+                                                            <span class="fs-5 fw-bold text-success stat-total-left">0</span>
+                                                        </div>
+                                                    </div>
+                                                    <small class="text-danger mt-2 d-block fw-bold"><i class="fas fa-info-circle"></i> Input the Target Count above based on 'Available to Reassign'.</small>
+                                                </div>
+                                            </div>
+                                        </div>
+
+
+                                        <!-- 🔥 NAYA: ADVANCED REASSIGN (TARGET & PROVIDER BASED) TOGGLE 🔥 -->
+                                        <div class="col-md-12 mt-2">
+                                            <div class="form-check form-switch bg-primary bg-opacity-10 p-2 rounded border border-primary">
+                                                <input class="form-check-input advanced-reassign-toggle ms-0 me-2" type="checkbox" style="cursor: pointer;">
+                                                <label class="form-check-label small fw-bold text-dark" style="cursor: pointer;">
+                                                    <i class="fas fa-filter text-primary"></i> Advanced Reassign (By Date Range & Providers)
+                                                </label>
+                                            </div>
+                                        </div>
+
+                                        <!-- ADVANCED REASSIGN SECTION (Hidden by default) -->
+                                        <div class="col-md-12 mt-2 advanced-reassign-section d-none bg-primary bg-opacity-10 p-3 rounded border border-primary">
+                                            <div class="row align-items-end g-2">
+                                                <div class="col-md-3 position-relative">
+                                                    <label class="small fw-bold text-dark mb-1">Select Old Telecaller</label>
+                                                    <select class="form-select form-select-sm task-adv-reassign-telecaller border-primary" style="width: 100%;">
+                                                        <option value="">Loading Telecallers...</option>
+                                                    </select>
+                                                </div>
+                                                <div class="col-md-4">
+                                                    <label class="small fw-bold text-dark mb-1">Date Range (Required)</label>
+                                                    <div class="d-flex gap-1">
+                                                        <input type="date" class="form-control form-control-sm task-adv-reassign-start border-primary" title="Start Date">
+                                                        <input type="date" class="form-control form-control-sm task-adv-reassign-end border-primary" title="End Date">
+                                                    </div>
+                                                </div>
+                                                <div class="col-md-3">
+                                                    <label class="small fw-bold text-dark mb-1">OR Month</label>
+                                                    <input type="month" class="form-control form-control-sm task-adv-reassign-month border-primary">
+                                                </div>
+                                                <div class="col-md-2">
+                                                    <button type="button" class="btn btn-sm btn-primary w-100 fetch-adv-providers-btn fw-bold shadow-sm">
+                                                        <i class="fas fa-search me-1"></i> Fetch
+                                                    </button>
+                                                </div>
+                                            </div>
+
+                                            <!-- PROVIDERS & STATS ROW (Appears after fetch) -->
+                                            <div class="row align-items-end g-2 mt-3 adv-providers-container d-none bg-white p-2 border border-primary rounded">
+                                                <div class="col-md-3 text-center border-end">
+                                                    <small class="d-block text-muted fw-bold" style="font-size: 10px;">TOTAL DATA IN RANGE</small>
+                                                    <span class="fs-5 fw-bold text-primary stat-adv-total-data">0</span>
+                                                </div>
+                                                <div class="col-md-9 position-relative">
+                                                    <label class="small fw-bold text-dark mb-1">Filter by Providers (Optional)</label>
+                                                    <select class="select2-multiple task-adv-reassign-providers border-primary" multiple="multiple" style="width: 100%;" data-placeholder="Select Providers to extract..."></select>
+                                                </div>
+                                            </div>
+                                            <small class="text-danger mt-2 d-block fw-bold"><i class="fas fa-info-circle"></i> System will auto-assign selected Providers first, then fallback to strict priority queue.</small>
+                                        </div>
+
+
+
+
 
                                     </div>
                                 </div>
@@ -681,11 +846,28 @@
                                     class="form-control form-control-sm border-primary" min="0">
                             </div>
 
+                            <!-- 🔥 NAYA: SPECIFIC CUSTOMERS (Target Based) 🔥 -->
+                            <div class="col-md-3 specific-customers-section d-none">
+                                <div class="d-flex justify-content-between align-items-end mb-1">
+                                    <label class="small fw-bold text-dark mb-0">Select Customers</label>
+                                    <div class="filter-actions">
+                                        <a class="text-primary btn-all" data-target="customerSelect">All</a> |
+                                        <a class="text-danger btn-clear" data-target="customerSelect">Clear</a>
+                                    </div>
+                                </div>
+                                <select class="select2-multiple task-specific-customers border-primary"
+                                    name="specific_customer_ids[]" multiple data-placeholder="Choose customers..."
+                                    style="width: 100%;"></select>
+                            </div>
+
                             <!-- 🔥 NAYA: EDIT STRICT MY DATA TOGGLE 🔥 -->
                             <div class="col-md-12 mt-3">
-                                <div class="form-check form-switch bg-warning bg-opacity-10 p-2 rounded border border-warning d-inline-block">
-                                    <input class="form-check-input ms-0 me-2" type="checkbox" name="is_strict_my_data" id="editStrictMyData" value="1" style="cursor: pointer;">
-                                    <label class="form-check-label small fw-bold text-dark" for="editStrictMyData" style="cursor: pointer;">
+                                <div
+                                    class="form-check form-switch bg-warning bg-opacity-10 p-2 rounded border border-warning d-inline-block">
+                                    <input class="form-check-input ms-0 me-2" type="checkbox" name="is_strict_my_data"
+                                        id="editStrictMyData" value="1" style="cursor: pointer;">
+                                    <label class="form-check-label small fw-bold text-dark" for="editStrictMyData"
+                                        style="cursor: pointer;">
                                         <i class="fas fa-lock text-warning"></i> Strict My Data Only
                                     </label>
                                 </div>
@@ -725,7 +907,10 @@
     </div>
 @endsection
 @push('scripts')
+   <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <script>
         $(document).ready(function() {
             let apiPrefix = '/api/v1';
@@ -733,9 +918,9 @@
             let globalContext = null;
 
             let btnHtml = `
-            <button class="btn btn-primary fw-bold shadow-sm open-assign-modal secured-item" data-permission="task_add_direct">
-                <i class="fas fa-user-tie me-1"></i> Give Task to Staff
-            </button>`;
+    <button class="btn btn-primary fw-bold shadow-sm open-assign-modal secured-item" data-permission="task_add_direct">
+        <i class="fas fa-user-tie me-1"></i> Give Task to Staff
+    </button>`;
             $('#dynamicTaskButtons').html(btnHtml);
 
             let checkPermsInterval = setInterval(function() {
@@ -802,7 +987,6 @@
 
             $.get(apiPrefix + '/context', function(res) {
                 globalContext = res;
-                console.log("Global Context Loaded:", globalContext);
             });
 
             $(document).on('click', '.open-assign-modal', function() {
@@ -1087,6 +1271,7 @@
             loadTaskPhases();
 
             initSelect2($('.task-specific-users').first());
+
             $('#addTaskRowBtn').on('click', function() {
                 let firstRow = $('.task-row').first();
                 let specificSelectFirst = firstRow.find('.task-specific-users');
@@ -1106,6 +1291,31 @@
                 newRow.find('.provider-percent-input').val('50');
                 newRow.find('.task-allocation-mode').val('mixed');
                 newRow.find('.strict-my-data-toggle').prop('checked', false);
+                newRow.find('.reassign-telecaller-toggle').prop('checked', false);
+                newRow.find('.task-reassign-telecaller').val(null);
+                newRow.find('.reassign-section').addClass('d-none');
+                newRow.find('.reassign-stats-container').addClass('d-none');
+                // Reset Advanced UI
+                newRow.find('.advanced-reassign-toggle').prop('checked', false);
+                newRow.find('.task-adv-reassign-telecaller').val(null);
+                newRow.find('.advanced-reassign-section').addClass('d-none');
+                newRow.find('.adv-providers-container').addClass('d-none');
+                
+                let newAdvProvSelect = newRow.find('.task-adv-reassign-providers');
+                newAdvProvSelect.empty().val(null);
+                if (newAdvProvSelect.hasClass('select2-hidden-accessible')) {
+                    newAdvProvSelect.select2('destroy');
+                    newAdvProvSelect.removeClass('select2-hidden-accessible').removeAttr('data-select2-id tabindex aria-hidden');
+                }
+
+
+
+                // 🔥 FIX 1: Naye row me customer dropdown ko proper reset karna hai 🔥
+                let newCustSelect = newRow.find('.task-specific-customers');
+                newCustSelect.empty().val(null);
+                newCustSelect.removeClass('select2-hidden-accessible').removeAttr(
+                    'data-select2-id tabindex aria-hidden');
+                newRow.find('.specific-customers-section').addClass('d-none');
 
                 let newSpecificSelect = newRow.find('.task-specific-users');
                 newSpecificSelect.empty().val(null);
@@ -1158,6 +1368,25 @@
                     let count = row.find('.target-count-input').val();
                     let specificUsers = row.find('.task-specific-users').val();
 
+                    // 🔥 FIX 2: Values extract karna 🔥
+                    let specificCustomers = row.find('.task-specific-customers').val();
+
+                    // 🔥 NAYA: Reassign Variables
+                    let isReassign = row.find('.reassign-telecaller-toggle').is(':checked') ? 1 : 0;
+                    let reassignTelecaller = row.find('.task-reassign-telecaller').val() || '';
+                    let reassignStatus = row.find('.task-reassign-status').val() || '';
+                    let reassignStartDate = row.find('.task-reassign-start').val() || '';
+                    let reassignEndDate = row.find('.task-reassign-end').val() || '';
+                    let reassignMonth = row.find('.task-reassign-month').val() || '';
+
+                    // 🔥 NAYA: Advanced Reassign Variables
+                    let isAdvReassign = row.find('.advanced-reassign-toggle').is(':checked') ? 1 : 0;
+                    let advReassignTelecaller = row.find('.task-adv-reassign-telecaller').val() || '';
+                    let advReassignStartDate = row.find('.task-adv-reassign-start').val() || '';
+                    let advReassignEndDate = row.find('.task-adv-reassign-end').val() || '';
+                    let advReassignMonth = row.find('.task-adv-reassign-month').val() || '';
+                    let advReassignProviders = row.find('.task-adv-reassign-providers').val() || [];
+
                     let isOverride = row.find('.override-member-toggle').is(':checked') ? 1 : 0;
                     let isStrictData = row.find('.strict-my-data-toggle').is(':checked') ? 1 : 0;
                     let overMemberId = row.find('.task-override-member').val();
@@ -1174,7 +1403,7 @@
                         };
                     }
 
-                    requestGroups[groupKey].tasks.push({
+                   requestGroups[groupKey].tasks.push({
                         title: title,
                         tracking_module_id: trackId,
                         phase_id: phaseId,
@@ -1182,10 +1411,27 @@
                         provider_percent: provPercent,
                         allocation_mode: allocationMode,
                         target_count: count,
+                        specific_customer_ids: specificCustomers,
                         is_member_override: isOverride,
                         override_member_id: overMemberId,
                         is_strict_my_data: isStrictData,
-                        override_status: overStatus
+                        override_status: overStatus,
+                        
+                        // Added Reassign params
+                        is_reassign: isReassign,
+                        reassign_telecaller: reassignTelecaller,
+                        reassign_status: reassignStatus,
+                        reassign_start_date: reassignStartDate,
+                        reassign_end_date: reassignEndDate,
+                        reassign_month: reassignMonth,
+
+                        // Advanced Reassign Params
+                        is_adv_reassign: isAdvReassign,
+                        adv_reassign_telecaller: advReassignTelecaller,
+                        adv_reassign_start_date: advReassignStartDate,
+                        adv_reassign_end_date: advReassignEndDate,
+                        adv_reassign_month: advReassignMonth,
+                        adv_reassign_providers: advReassignProviders
                     });
                 });
 
@@ -1213,6 +1459,15 @@
                             .allocation_mode);
                         fd.append(`tasks[${i}][target_count]`, t.target_count);
 
+                        // 🔥 FIX 3: Backend me specific customers ki array bhejna 🔥
+                        if (t.specific_customer_ids && t.specific_customer_ids.length > 0) {
+                            t.specific_customer_ids.forEach((cId, cIdx) => {
+                                fd.append(
+                                    `tasks[${i}][specific_customer_ids][${cIdx}]`,
+                                    cId);
+                            });
+                        }
+
                         if (t.is_member_override) {
                             fd.append(`tasks[${i}][is_member_override]`, t
                                 .is_member_override);
@@ -1220,7 +1475,35 @@
                                 .override_member_id);
                             fd.append(`tasks[${i}][override_status]`, t.override_status);
                         }
-                        if (t.is_strict_my_data !== undefined) fd.append(`tasks[${i}][is_strict_my_data]`, t.is_strict_my_data);
+                        if (t.is_strict_my_data !== undefined) fd.append(
+                            `tasks[${i}][is_strict_my_data]`, t.is_strict_my_data);
+
+                            // Reassign Form Appends
+                        if (t.is_reassign) {
+                            fd.append(`tasks[${i}][is_reassign]`, t.is_reassign);
+                            fd.append(`tasks[${i}][reassign_telecaller]`, t.reassign_telecaller);
+                            fd.append(`tasks[${i}][reassign_status]`, t.reassign_status);
+                            fd.append(`tasks[${i}][reassign_start_date]`, t.reassign_start_date);
+                            fd.append(`tasks[${i}][reassign_end_date]`, t.reassign_end_date);
+                            fd.append(`tasks[${i}][reassign_month]`, t.reassign_month);
+                        }
+
+                        // Advanced Reassign Form Appends
+                        if (t.is_adv_reassign) {
+                            fd.append(`tasks[${i}][is_adv_reassign]`, t.is_adv_reassign);
+                            fd.append(`tasks[${i}][adv_reassign_telecaller]`, t.adv_reassign_telecaller);
+                            fd.append(`tasks[${i}][adv_reassign_start_date]`, t.adv_reassign_start_date);
+                            fd.append(`tasks[${i}][adv_reassign_end_date]`, t.adv_reassign_end_date);
+                            fd.append(`tasks[${i}][adv_reassign_month]`, t.adv_reassign_month);
+                            
+                            if (t.adv_reassign_providers && t.adv_reassign_providers.length > 0) {
+                                t.adv_reassign_providers.forEach((p, pIdx) => {
+                                    fd.append(`tasks[${i}][adv_reassign_providers][${pIdx}]`, p);
+                                });
+                            }
+                        }
+
+
                     });
 
                     if (fileInput.files.length > 0) {
@@ -1247,19 +1530,6 @@
                         showConfirmButton: false
                     });
                     bootstrap.Modal.getInstance(document.getElementById('assignTaskModal')).hide();
-
-                    $('.task-provider-dropdown').each(function() {
-                        let dropdown = $(this);
-                        let providerId = dropdown.val();
-                        if (providerId) {
-                            let row = dropdown.closest('.row, form, .modal-body');
-                            let statsContainer = row.find('.provider-stats-hint');
-                            if (statsContainer.length > 0) {
-                                fetchProviderStats(providerId, statsContainer);
-                            }
-                        }
-                    });
-
                     renderTasks();
                 }).catch(err => {
                     Swal.fire('Error', 'Some tasks failed to assign. Please check your data.',
@@ -1269,210 +1539,271 @@
                 });
             });
 
-            // 🔥 FULLY RESPONSIVE RENDER TASKS UI 🔥
-         // 🔥 NAYA: isSilent parameter add kiya taaki UI disturb na ho
-        window.renderTasks = function(isSilent = false) {
-            
-            // 1. Silent mode me khule hue tabs (collapses) ki ID save kar lo
-            let openCollapses = [];
-            if (isSilent) {
-                $('.task-collapse.show').each(function() {
-                    openCollapses.push($(this).attr('id'));
-                });
-            } else {
-                $('#taskBoard').html('<div class="col-12 text-center py-5"><i class="fas fa-spinner fa-spin fa-3x text-muted mb-3"></i><p class="text-muted fw-bold" id="loadingText">Syncing latest tasks...</p></div>');
-            }
+            window.renderTasks = function(isSilent = false) {
+                let openCollapses = [];
+                if (isSilent) {
+                    $('.task-collapse.show').each(function() {
+                        openCollapses.push($(this).attr('id'));
+                    });
+                } else {
+                    $('#taskBoard').html(
+                        '<div class="col-12 text-center py-5"><i class="fas fa-spinner fa-spin fa-3x text-muted mb-3"></i><p class="text-muted fw-bold" id="loadingText">Syncing latest tasks...</p></div>'
+                        );
+                }
 
-            let apiUrl = apiPrefix + '/tasks?type=App\\Models\\Employee';
+                let apiUrl = apiPrefix + '/tasks?type=App\\Models\\Employee';
 
-            $.ajax({
-                url: apiUrl,
-                type: 'GET',
-                dataType: 'json',
-                success: function(res) {
-                    try {
-                        if (!res || !res.data || !Array.isArray(res.data) || res.data.length === 0) {
-                            $('#taskBoard').html('<div class="col-12 text-center text-muted py-5"><i class="fas fa-check-circle fa-3x mb-3 text-success"></i><h5>No active tasks found today!</h5></div>');
-                            return;
-                        }
-
-                        let html = `
-                        <div class="col-12 mb-3 text-end">
-                            <button class="btn btn-sm btn-outline-primary fw-bold shadow-sm me-2" id="expandAllBtn"><i class="fas fa-expand-arrows-alt me-1"></i> Expand All</button>
-                            <button class="btn btn-sm btn-outline-secondary fw-bold shadow-sm" id="collapseAllBtn"><i class="fas fa-compress-arrows-alt me-1"></i> Collapse All</button>
-                        </div>`;
-
-                        let groupedTasks = {};
-                        res.data.forEach(task => {
-                            let assigneeId = task.assignee_id || 'unassigned';
-                            let assigneeName = 'Unassigned';
-                            let cId = '', bId = '', dId = '', dsId = '';
-
-                            if (task.assignee) {
-                                assigneeName = task.assignee.full_name || task.assignee.name || 'Unknown User';
-                                cId = task.assignee.company_id || '';
-                                bId = task.assignee.branch_id || '';
-                                dId = task.assignee.department_id || '';
-                                dsId = task.assignee.designation_id || '';
+                $.ajax({
+                    url: apiUrl,
+                    type: 'GET',
+                    dataType: 'json',
+                    success: function(res) {
+                        try {
+                            if (!res || !res.data || !Array.isArray(res.data) || res.data.length ===
+                                0) {
+                                $('#taskBoard').html(
+                                    '<div class="col-12 text-center text-muted py-5"><i class="fas fa-check-circle fa-3x mb-3 text-success"></i><h5>No active tasks found today!</h5></div>'
+                                    );
+                                return;
                             }
-                            if (!groupedTasks[assigneeId]) {
-                                groupedTasks[assigneeId] = { name: assigneeName, tasks: [], unreadCount: 0, cId: cId, bId: bId, dId: dId, dsId: dsId };
-                            }
-                            groupedTasks[assigneeId].tasks.push(task);
-                        });
 
-                        // Employess ko latest activity ke hisab se sort karna
-                        for (let empId in groupedTasks) {
-                            let maxTime = 0;
-                            groupedTasks[empId].tasks.forEach(t => {
-                                let time = t.updated_at ? new Date(t.updated_at).getTime() : 0;
-                                if (time > maxTime) maxTime = time;
+                            let html = `
+                    <div class="col-12 mb-3 text-end">
+                        <button class="btn btn-sm btn-outline-primary fw-bold shadow-sm me-2" id="expandAllBtn"><i class="fas fa-expand-arrows-alt me-1"></i> Expand All</button>
+                        <button class="btn btn-sm btn-outline-secondary fw-bold shadow-sm" id="collapseAllBtn"><i class="fas fa-compress-arrows-alt me-1"></i> Collapse All</button>
+                    </div>`;
+
+                            let groupedTasks = {};
+                            res.data.forEach(task => {
+                                let assigneeId = task.assignee_id || 'unassigned';
+                                let assigneeName = 'Unassigned';
+                                let cId = '',
+                                    bId = '',
+                                    dId = '',
+                                    dsId = '';
+
+                                if (task.assignee) {
+                                    assigneeName = task.assignee.full_name || task.assignee
+                                        .name || 'Unknown User';
+                                    cId = task.assignee.company_id || '';
+                                    bId = task.assignee.branch_id || '';
+                                    dId = task.assignee.department_id || '';
+                                    dsId = task.assignee.designation_id || '';
+                                }
+                                if (!groupedTasks[assigneeId]) {
+                                    groupedTasks[assigneeId] = {
+                                        name: assigneeName,
+                                        tasks: [],
+                                        unreadCount: 0,
+                                        cId: cId,
+                                        bId: bId,
+                                        dId: dId,
+                                        dsId: dsId
+                                    };
+                                }
+                                groupedTasks[assigneeId].tasks.push(task);
                             });
-                            groupedTasks[empId].latest_activity = maxTime;
-                        }
 
-                        let sortedEmpIds = Object.keys(groupedTasks).sort((a, b) => groupedTasks[b].latest_activity - groupedTasks[a].latest_activity);
+                            for (let empId in groupedTasks) {
+                                let maxTime = 0;
+                                groupedTasks[empId].tasks.forEach(t => {
+                                    let time = t.updated_at ? new Date(t.updated_at)
+                                        .getTime() : 0;
+                                    if (time > maxTime) maxTime = time;
+                                });
+                                groupedTasks[empId].latest_activity = maxTime;
+                            }
 
-                        sortedEmpIds.forEach(empId => {
-                            let emp = groupedTasks[empId];
-                            let taskRowsHtml = '';
-                            let collapseId = `collapse-emp-${empId}`;
-                            let activeCount = emp.tasks.filter(t => t.status !== 'Completed').length;
+                            let sortedEmpIds = Object.keys(groupedTasks).sort((a, b) =>
+                                groupedTasks[b].latest_activity - groupedTasks[a]
+                                .latest_activity);
 
-                            let isDeletePermitted = window.userGodMode || (window.userPerms && (window.userPerms.includes('task_delete') || window.userPerms.includes('task_mem_delete')));
-                            let empSelectAllHtml = isDeletePermitted ? `<input type="checkbox" class="form-check-input emp-select-all" data-emp="${empId}" style="cursor:pointer; width:18px; height:18px;" onclick="event.stopPropagation();">` : '';
+                            sortedEmpIds.forEach(empId => {
+                                let emp = groupedTasks[empId];
+                                let taskRowsHtml = '';
+                                let collapseId = `collapse-emp-${empId}`;
+                                let activeCount = emp.tasks.filter(t => t.status !==
+                                    'Completed').length;
 
-                            emp.tasks.forEach(task => {
-                                let isUnread = false;
-                                let unreadMsgCount = 0;
+                                let isDeletePermitted = window.userGodMode || (window
+                                    .userPerms && (window.userPerms.includes(
+                                        'task_delete') || window.userPerms.includes(
+                                        'task_mem_delete')));
+                                let empSelectAllHtml = isDeletePermitted ?
+                                    `<input type="checkbox" class="form-check-input emp-select-all" data-emp="${empId}" style="cursor:pointer; width:18px; height:18px;" onclick="event.stopPropagation();">` :
+                                    '';
 
-                                if (task.progress_logs && task.progress_logs.length > 0) {
-                                    let lastLog = task.progress_logs[0];
-                                    let actorName = lastLog.actor ? (lastLog.actor.full_name || lastLog.actor.name) : 'System';
-                                    if (actorName !== 'System' && actorName !== 'System/Admin' && actorName !== loggedInUserName) {
-                                        let lastReadLogId = localStorage.getItem('task_read_' + task.id);
-                                        if (lastReadLogId != lastLog.id) {
-                                            isUnread = true; unreadMsgCount = 1; emp.unreadCount += 1;
+                                emp.tasks.forEach(task => {
+                                    let isUnread = false;
+                                    let unreadMsgCount = 0;
+
+                                    if (task.progress_logs && task.progress_logs
+                                        .length > 0) {
+                                        let lastLog = task.progress_logs[0];
+                                        let actorName = lastLog.actor ? (lastLog
+                                            .actor.full_name || lastLog.actor
+                                            .name) : 'System';
+                                        if (actorName !== 'System' && actorName !==
+                                            'System/Admin' && actorName !==
+                                            loggedInUserName) {
+                                            let lastReadLogId = localStorage
+                                                .getItem('task_read_' + task.id);
+                                            if (lastReadLogId != lastLog.id) {
+                                                isUnread = true;
+                                                unreadMsgCount = 1;
+                                                emp.unreadCount += 1;
+                                            }
                                         }
                                     }
-                                }
 
-                                let unreadRowClass = isUnread ? 'unread-task-row' : '';
-                                let badgeClass = isUnread ? 'blink-anim' : 'd-none';
-                                let msgText = isUnread ? '1 New Msg' : '0 Msg';
+                                    let unreadRowClass = isUnread ?
+                                        'unread-task-row' : '';
+                                    let badgeClass = isUnread ? 'blink-anim' :
+                                        'd-none';
+                                    let msgText = isUnread ? '1 New Msg' : '0 Msg';
 
-                                let targetCount = parseInt(task.target_count) || 0;
-                                let achievedCount = parseInt(task.achieved_count) || 0;
-                                let progress = targetCount > 0 ? Math.min((achievedCount / targetCount) * 100, 100).toFixed(0) : 0;
+                                    let targetCount = parseInt(task.target_count) ||
+                                        0;
+                                    let achievedCount = parseInt(task
+                                        .achieved_count) || 0;
+                                    let progress = targetCount > 0 ? Math.min((
+                                            achievedCount / targetCount) * 100,
+                                        100).toFixed(0) : 0;
 
-                                let statusColor = task.status === 'Completed' ? 'success' : (task.status === 'In-Progress' ? 'primary' : 'warning');
-                                let priorityColor = task.priority === 'Urgent' ? 'danger' : (task.priority === 'High' ? 'warning' : 'info');
+                                    let statusColor = task.status === 'Completed' ?
+                                        'success' : (task.status === 'In-Progress' ?
+                                            'primary' : 'warning');
+                                    let priorityColor = task.priority === 'Urgent' ?
+                                        'danger' : (task.priority === 'High' ?
+                                            'warning' : 'info');
 
-                                let targetText = targetCount > 0 ? `<span id="card-target-count-${task.id}">${achievedCount}</span>/${targetCount}` : 'Manual Task';
-                                if (task.phase) { targetText += ` &nbsp;|&nbsp; <i class="fas fa-building text-info"></i> ${task.phase.phase_name}`; }
+                                    let targetText = targetCount > 0 ?
+                                        `<span id="card-target-count-${task.id}">${achievedCount}</span>/${targetCount}` :
+                                        'Manual Task';
+                                    if (task.phase) {
+                                        targetText +=
+                                            ` &nbsp;|&nbsp; <i class="fas fa-building text-info"></i> ${task.phase.phase_name}`;
+                                    }
 
-                                let assignedDateText = task.created_at ? new Date(task.created_at).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : 'Unknown';
-                                let dueDateText = task.due_datetime ? new Date(task.due_datetime).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : 'No Due Date';
+                                    let assignedDateText = task.created_at ?
+                                        new Date(task.created_at)
+                                        .toLocaleDateString('en-GB', {
+                                            day: '2-digit',
+                                            month: 'short',
+                                            year: 'numeric'
+                                        }) : 'Unknown';
+                                    let dueDateText = task.due_datetime ? new Date(
+                                        task.due_datetime).toLocaleDateString(
+                                        'en-GB', {
+                                            day: '2-digit',
+                                            month: 'short',
+                                            year: 'numeric'
+                                        }) : 'No Due Date';
 
-                                let checkboxHtml = isDeletePermitted ? `<input type="checkbox" class="form-check-input mt-1 task-checkbox emp-${empId}-task" value="${task.id}" data-emp="${empId}" style="cursor:pointer;">` : '';
+                                    let checkboxHtml = isDeletePermitted ?
+                                        `<input type="checkbox" class="form-check-input mt-1 task-checkbox emp-${empId}-task" value="${task.id}" data-emp="${empId}" style="cursor:pointer;">` :
+                                        '';
 
-                                taskRowsHtml += `
-                                <div class="row align-items-center border-bottom p-3 m-0 task-row-hover task-row-item ${unreadRowClass}">
-                                    
-                                    <div class="col-12 col-lg-5 mb-3 mb-lg-0 d-flex align-items-start gap-2">
-                                        <div class="mt-1">${checkboxHtml}</div>
-                                        <div class="flex-grow-1" style="min-width: 0;">
-                                            <div class="d-flex align-items-center flex-wrap gap-2 mb-2">
-                                                <h6 class="fw-bold text-dark mb-0 text-truncate task-title-text" style="max-width: 100%;" title="${task.title}">
-                                                    ${task.title}
-                                                </h6>
-                                                <span class="badge bg-danger rounded-pill shadow-sm ${badgeClass} unread-msg-badge" id="unread-badge-${task.id}" data-emp="${empId}" data-count="${unreadMsgCount}">${msgText}</span>
-                                            </div>
-                                            
-                                            <div class="d-flex flex-wrap gap-2 text-muted" style="font-size: 11.5px;">
-                                                <span class="bg-light border rounded px-2 py-1 shadow-sm"><i class="fas fa-bullseye text-primary me-1"></i>${targetText}</span>
-                                                <span class="bg-light border rounded px-2 py-1 shadow-sm"><i class="fas fa-calendar-plus text-success me-1"></i>Assigned: ${assignedDateText}</span>
-                                                <span class="bg-light border rounded px-2 py-1 shadow-sm"><i class="fas fa-clock text-warning me-1"></i>Due: ${dueDateText}</span>
-                                            </div>
+                                    taskRowsHtml += `
+                            <div class="row align-items-center border-bottom p-3 m-0 task-row-hover task-row-item ${unreadRowClass}">
+                                <div class="col-12 col-lg-5 mb-3 mb-lg-0 d-flex align-items-start gap-2">
+                                    <div class="mt-1">${checkboxHtml}</div>
+                                    <div class="flex-grow-1" style="min-width: 0;">
+                                        <div class="d-flex align-items-center flex-wrap gap-2 mb-2">
+                                            <h6 class="fw-bold text-dark mb-0 text-truncate task-title-text" style="max-width: 100%;" title="${task.title}">${task.title}</h6>
+                                            <span class="badge bg-danger rounded-pill shadow-sm ${badgeClass} unread-msg-badge" id="unread-badge-${task.id}" data-emp="${empId}" data-count="${unreadMsgCount}">${msgText}</span>
+                                        </div>
+                                        <div class="d-flex flex-wrap gap-2 text-muted" style="font-size: 11.5px;">
+                                            <span class="bg-light border rounded px-2 py-1 shadow-sm"><i class="fas fa-bullseye text-primary me-1"></i>${targetText}</span>
+                                            <span class="bg-light border rounded px-2 py-1 shadow-sm"><i class="fas fa-calendar-plus text-success me-1"></i>Assigned: ${assignedDateText}</span>
+                                            <span class="bg-light border rounded px-2 py-1 shadow-sm"><i class="fas fa-clock text-warning me-1"></i>Due: ${dueDateText}</span>
                                         </div>
                                     </div>
+                                </div>
 
-                                    <div class="col-6 col-md-4 col-lg-2 mb-3 mb-md-0 d-flex flex-column gap-2">
-                                        <span class="badge bg-${priorityColor} bg-opacity-10 text-${priorityColor} border border-${priorityColor} border-opacity-25 py-1 px-2 text-start shadow-sm"><i class="fas fa-flag me-1"></i> ${task.priority}</span>
-                                        <span class="badge bg-${statusColor} text-white shadow-sm py-1 px-2 text-start"><i class="fas fa-info-circle me-1"></i> ${task.status}</span>
+                                <div class="col-6 col-md-4 col-lg-2 mb-3 mb-md-0 d-flex flex-column gap-2">
+                                    <span class="badge bg-${priorityColor} bg-opacity-10 text-${priorityColor} border border-${priorityColor} border-opacity-25 py-1 px-2 text-start shadow-sm"><i class="fas fa-flag me-1"></i> ${task.priority}</span>
+                                    <span class="badge bg-${statusColor} text-white shadow-sm py-1 px-2 text-start"><i class="fas fa-info-circle me-1"></i> ${task.status}</span>
+                                </div>
+
+                                <div class="col-6 col-md-4 col-lg-3 mb-3 mb-md-0" ${targetCount === 0 ? 'style="visibility:hidden;"' : ''}>
+                                    <div class="d-flex justify-content-between small text-muted fw-bold mb-1" style="font-size: 11.5px;">
+                                        <span>Progress</span><span class="text-${statusColor} card-progress-percent-${task.id}">${progress}%</span>
                                     </div>
-
-                                    <div class="col-6 col-md-4 col-lg-3 mb-3 mb-md-0" ${targetCount === 0 ? 'style="visibility:hidden;"' : ''}>
-                                        <div class="d-flex justify-content-between small text-muted fw-bold mb-1" style="font-size: 11.5px;">
-                                            <span>Progress</span><span class="text-${statusColor} card-progress-percent-${task.id}">${progress}%</span>
-                                        </div>
-                                        <div class="progress shadow-sm rounded-pill" style="height: 6px;">
-                                            <div class="progress-bar bg-${statusColor} rounded-pill card-progress-bar-${task.id}" role="progressbar" style="width: ${progress}%;"></div>
-                                        </div>
+                                    <div class="progress shadow-sm rounded-pill" style="height: 6px;">
+                                        <div class="progress-bar bg-${statusColor} rounded-pill card-progress-bar-${task.id}" role="progressbar" style="width: ${progress}%;"></div>
                                     </div>
+                                </div>
 
-                                    <div class="col-12 col-md-4 col-lg-2 text-md-end d-flex gap-2 justify-content-start justify-content-md-end align-items-center">
-                                        <button class="btn btn-sm btn-light border text-primary shadow-sm view-task-btn rounded-circle d-flex align-items-center justify-content-center" style="width: 34px; height: 34px;" data-id="${task.id}" title="View Details"><i class="fas fa-eye"></i></button>
-                                        <button class="btn btn-sm btn-light border text-success shadow-sm edit-task-btn secured-item rounded-circle d-flex align-items-center justify-content-center" style="width: 34px; height: 34px;" data-permission="task_edit" data-id="${task.id}" title="Edit Task"><i class="fas fa-edit"></i></button>
-                                        <button class="btn btn-sm btn-light border text-danger shadow-sm delete-task-btn secured-item rounded-circle d-flex align-items-center justify-content-center" style="width: 34px; height: 34px;" data-permission="task_delete" data-id="${task.id}" title="Delete Task"><i class="fas fa-trash-alt"></i></button>
-                                    </div>
-                                </div>`;
-                            });
-
-                            let empBadgeClass = emp.unreadCount > 0 ? 'blink-anim' : 'd-none';
-                            let empBadgeText = emp.unreadCount > 0 ? `${emp.unreadCount} New Msg` : '0 Msg';
-
-                            html += `
-                            <div class="col-12 mb-4 emp-card-wrapper" data-company="${emp.cId}" data-branch="${emp.bId}" data-dept="${emp.dId}" data-desig="${emp.dsId}">
-                                <div class="card border-0 shadow-sm overflow-hidden" style="border-top: 4px solid #1A365D;">
-                                    <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center collapse-trigger collapsed" data-bs-toggle="collapse" data-bs-target="#${collapseId}" aria-expanded="false" style="cursor:pointer;">
-                                        <div class="d-flex align-items-center gap-2">
-                                            ${empSelectAllHtml}
-                                            <h6 class="fw-bold text-dark mb-0 emp-name-text">
-                                                <i class="fas fa-user-circle text-primary fs-5 mx-1 align-middle"></i> <span class="align-middle">${emp.name}</span>
-                                                <span class="badge bg-danger rounded-pill ms-2 ${empBadgeClass} unread-emp-badge" id="unread-emp-${empId}" data-count="${emp.unreadCount}">${empBadgeText}</span>
-                                            </h6>
-                                        </div>
-                                        <div>
-                                            <span class="badge bg-secondary rounded-pill shadow-sm me-3">${activeCount} Active Tasks</span>
-                                            <i class="fas fa-chevron-up text-muted toggle-icon fs-5 align-middle"></i>
-                                        </div>
-                                    </div>
-                                    <div id="${collapseId}" class="collapse task-collapse"><div class="card-body p-0">${taskRowsHtml}</div></div>
+                                <div class="col-12 col-md-4 col-lg-2 text-md-end d-flex gap-2 justify-content-start justify-content-md-end align-items-center">
+                                    <button class="btn btn-sm btn-light border text-primary shadow-sm view-task-btn rounded-circle d-flex align-items-center justify-content-center" style="width: 34px; height: 34px;" data-id="${task.id}" title="View Details"><i class="fas fa-eye"></i></button>
+                                    <button class="btn btn-sm btn-light border text-success shadow-sm edit-task-btn secured-item rounded-circle d-flex align-items-center justify-content-center" style="width: 34px; height: 34px;" data-permission="task_edit" data-id="${task.id}" title="Edit Task"><i class="fas fa-edit"></i></button>
+                                    <button class="btn btn-sm btn-light border text-danger shadow-sm delete-task-btn secured-item rounded-circle d-flex align-items-center justify-content-center" style="width: 34px; height: 34px;" data-permission="task_delete" data-id="${task.id}" title="Delete Task"><i class="fas fa-trash-alt"></i></button>
                                 </div>
                             </div>`;
-                        });
+                                });
 
-                        $('#taskBoard').html(html);
+                                let empBadgeClass = emp.unreadCount > 0 ? 'blink-anim' :
+                                    'd-none';
+                                let empBadgeText = emp.unreadCount > 0 ?
+                                    `${emp.unreadCount} New Msg` : '0 Msg';
 
-                        // 2. Silent update ke baad, jo tabs pehle khule the unhe wapas khol do!
-                        if (isSilent && openCollapses.length > 0) {
-                            openCollapses.forEach(function(id) {
-                                $('#' + id).addClass('show');
-                                $('[data-bs-target="#' + id + '"]').removeClass('collapsed').attr('aria-expanded', 'true');
+                                html += `
+                        <div class="col-12 mb-4 emp-card-wrapper" data-company="${emp.cId}" data-branch="${emp.bId}" data-dept="${emp.dId}" data-desig="${emp.dsId}">
+                            <div class="card border-0 shadow-sm overflow-hidden" style="border-top: 4px solid #1A365D;">
+                                <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center collapse-trigger collapsed" data-bs-toggle="collapse" data-bs-target="#${collapseId}" aria-expanded="false" style="cursor:pointer;">
+                                    <div class="d-flex align-items-center gap-2">
+                                        ${empSelectAllHtml}
+                                        <h6 class="fw-bold text-dark mb-0 emp-name-text">
+                                            <i class="fas fa-user-circle text-primary fs-5 mx-1 align-middle"></i> <span class="align-middle">${emp.name}</span>
+                                            <span class="badge bg-danger rounded-pill ms-2 ${empBadgeClass} unread-emp-badge" id="unread-emp-${empId}" data-count="${emp.unreadCount}">${empBadgeText}</span>
+                                        </h6>
+                                    </div>
+                                    <div>
+                                        <span class="badge bg-secondary rounded-pill shadow-sm me-3">${activeCount} Active Tasks</span>
+                                        <i class="fas fa-chevron-up text-muted toggle-icon fs-5 align-middle"></i>
+                                    </div>
+                                </div>
+                                <div id="${collapseId}" class="collapse task-collapse"><div class="card-body p-0">${taskRowsHtml}</div></div>
+                            </div>
+                        </div>`;
                             });
+
+                            $('#taskBoard').html(html);
+
+                            if (isSilent && openCollapses.length > 0) {
+                                openCollapses.forEach(function(id) {
+                                    $('#' + id).addClass('show');
+                                    $('[data-bs-target="#' + id + '"]').removeClass(
+                                        'collapsed').attr('aria-expanded', 'true');
+                                });
+                            }
+
+                            let searchBox = $('#liveSearchTasks');
+                            if (searchBox.length > 0 && searchBox.val() !== undefined && searchBox
+                                .val().trim() !== '') {
+                                searchBox.trigger('keyup');
+                            }
+
+                            $('#filterCompany').trigger('change');
+
+                            if (typeof window.applyPermissions === 'function') window
+                                .applyPermissions();
+
+                        } catch (jsError) {
+                            if (!isSilent) $('#taskBoard').html(
+                                `<div class="col-12 text-center py-5 text-danger"><h5>Frontend Rendering Crashed!</h5><p>${jsError.message}</p></div>`
+                                );
                         }
-
-                       // 3. Agar search box me kuch typed tha, toh use bhi wapas apply kardo (Safe Check ke sath)
-                        let searchBox = $('#liveSearchTasks');
-                        if (searchBox.length > 0 && searchBox.val() !== undefined && searchBox.val().trim() !== '') {
-                            searchBox.trigger('keyup');
-                        } 
-                        
-                        // 4. Filters bhi re-apply kardo
-                        $('#filterCompany').trigger('change');
-
-                        if (typeof window.applyPermissions === 'function') window.applyPermissions();
-
-                    } catch (jsError) {
-                        if (!isSilent) $('#taskBoard').html(`<div class="col-12 text-center py-5 text-danger"><h5>Frontend Rendering Crashed!</h5><p>${jsError.message}</p></div>`);
+                    },
+                    error: function(xhr, status, error) {
+                        if (!isSilent) $('#taskBoard').html(
+                            `<div class="col-12 text-center py-5 text-danger"><i class="fas fa-wifi fa-3x mb-3"></i><h5>Failed to load tasks!</h5><button class="btn btn-sm btn-outline-secondary mt-2" onclick="location.reload()">Refresh Page</button></div>`
+                            );
                     }
-                },
-                error: function(xhr, status, error) {
-                    if (!isSilent) $('#taskBoard').html(`<div class="col-12 text-center py-5 text-danger"><i class="fas fa-wifi fa-3x mb-3"></i><h5>Failed to load tasks!</h5><button class="btn btn-sm btn-outline-secondary mt-2" onclick="location.reload()">Refresh Page</button></div>`);
-                }
-            });
-        }
+                });
+            }
+
             $(document).on('click', '#expandAllBtn', function() {
                 $('.task-collapse').collapse('show');
             });
@@ -1621,7 +1952,6 @@
                         let cardDs = String($(this).data('desig') || '');
 
                         if (cId && cardC !== String(cId)) match = false;
-
                         if (bId) {
                             if (String(bId).startsWith('HO_')) {
                                 if (cardB !== '' && cardB !== 'null' && cardB !== '0') match =
@@ -1630,7 +1960,6 @@
                                 if (cardB !== String(bId)) match = false;
                             }
                         }
-
                         if (dId && cardD !== String(dId)) match = false;
                         if (dsId && cardDs !== String(dsId)) match = false;
 
@@ -1679,14 +2008,11 @@
 
             function forceScrollToBottom() {
                 let scrollArea = document.getElementById('taskModalScrollArea');
-                if (scrollArea) {
-                    scrollArea.scrollTop = scrollArea.scrollHeight;
-                }
+                if (scrollArea) scrollArea.scrollTop = scrollArea.scrollHeight;
             }
 
             $('#taskDetailsModal').on('shown.bs.modal', function() {
                 forceScrollToBottom();
-
                 let descEl = document.getElementById('detailTaskDesc');
                 if (descEl) {
                     if (descEl.scrollHeight > 80) {
@@ -1759,9 +2085,8 @@
                     let total = 0;
                     if (res.data && res.data.length > 0) {
                         res.data.forEach(item => {
-                            html += `<li class="list-group-item d-flex justify-content-between align-items-center">
-                                    ${item.status} <span class="badge bg-primary rounded-pill">${item.total}</span>
-                                </li>`;
+                            html +=
+                                `<li class="list-group-item d-flex justify-content-between align-items-center">${item.status} <span class="badge bg-primary rounded-pill">${item.total}</span></li>`;
                             total += item.total;
                         });
                     } else {
@@ -1770,7 +2095,6 @@
                     }
                     html +=
                     `</ul><h5 class="mt-3 text-dark fw-bold">Total Available: ${total}</h5>`;
-
                     Swal.fire({
                         title: 'Lead Summary',
                         html: html,
@@ -1783,7 +2107,6 @@
 
             function renderTimelineToModal(task) {
                 let timelineHtml = '<div class="chat-container">';
-
                 let myModelClass = 'App\\Models\\Employee';
                 let isSuperUser = window.userGodMode || false;
 
@@ -1824,7 +2147,6 @@
                         });
 
                         let diffMinutes = (currentTime - logDateObj.getTime()) / 60000;
-
                         let bubbleClass = isMe ? 'right' : 'left';
                         let messageContent = log.message_or_remark;
                         let attachmentsHtml = '';
@@ -1860,7 +2182,6 @@
                             let deleteEveryoneOption = (isMe || isSuperUser) ?
                                 `<li><a class="dropdown-item delete-chat-btn" href="#" data-id="${log.id}" data-type="for_everyone"><i class="fas fa-trash-alt me-2 text-danger"></i> Delete for Everyone</a></li>` :
                                 '';
-
                             let editOption = '';
                             if (isMe) {
                                 if (isSuperUser || diffMinutes <= 5) {
@@ -1871,29 +2192,29 @@
 
                             if (!isSystem) {
                                 actionMenu = `
-                            <div class="dropdown position-absolute" style="top: 8px; right: 8px;">
-                                <a href="#" class="text-muted text-decoration-none" data-bs-toggle="dropdown"><i class="fas fa-ellipsis-v px-2"></i></a>
-                                <ul class="dropdown-menu dropdown-menu-end shadow-sm" style="font-size: 12px; min-width: 140px;">
-                                    <li><a class="dropdown-item reply-chat-btn" href="#" data-actor="${actorName}" data-msg="${log.message_or_remark.replace(/"/g, '&quot;')}"><i class="fas fa-reply me-2 text-info"></i> Reply</a></li>
-                                    ${editOption}
-                                    ${(isMe || isSuperUser) ? `<li><hr class="dropdown-divider m-1"></li>` : ''}
-                                    ${isMe ? `<li><a class="dropdown-item delete-chat-btn" href="#" data-id="${log.id}" data-type="for_me"><i class="fas fa-trash me-2 text-warning"></i> Delete for Me</a></li>` : ''}
-                                    ${deleteEveryoneOption}
-                                </ul>
-                            </div>`;
+                        <div class="dropdown position-absolute" style="top: 8px; right: 8px;">
+                            <a href="#" class="text-muted text-decoration-none" data-bs-toggle="dropdown"><i class="fas fa-ellipsis-v px-2"></i></a>
+                            <ul class="dropdown-menu dropdown-menu-end shadow-sm" style="font-size: 12px; min-width: 140px;">
+                                <li><a class="dropdown-item reply-chat-btn" href="#" data-actor="${actorName}" data-msg="${log.message_or_remark.replace(/"/g, '&quot;')}"><i class="fas fa-reply me-2 text-info"></i> Reply</a></li>
+                                ${editOption}
+                                ${(isMe || isSuperUser) ? `<li><hr class="dropdown-divider m-1"></li>` : ''}
+                                ${isMe ? `<li><a class="dropdown-item delete-chat-btn" href="#" data-id="${log.id}" data-type="for_me"><i class="fas fa-trash me-2 text-warning"></i> Delete for Me</a></li>` : ''}
+                                ${deleteEveryoneOption}
+                            </ul>
+                        </div>`;
                             }
                         }
 
                         timelineHtml += `
-                    <div class="chat-bubble ${bubbleClass} pr-4">
-                        ${actionMenu}
-                        <div class="d-flex justify-content-between mb-1">
-                            <strong class="small" style="color: #1A365D;"><i class="fas fa-user-circle me-1"></i> ${actorName}</strong>
-                        </div>
-                        <p class="small text-dark fw-medium mb-1">${messageContent}</p>
-                        ${attachmentsHtml}
-                        <div class="text-end mt-1"><small class="text-muted" style="font-size: 10px;">${logDate} &nbsp; <span class="badge bg-light text-dark border p-1" style="font-size: 8px;">${log.log_type}</span></small></div>
-                    </div>`;
+                <div class="chat-bubble ${bubbleClass} pr-4">
+                    ${actionMenu}
+                    <div class="d-flex justify-content-between mb-1">
+                        <strong class="small" style="color: #1A365D;"><i class="fas fa-user-circle me-1"></i> ${actorName}</strong>
+                    </div>
+                    <p class="small text-dark fw-medium mb-1">${messageContent}</p>
+                    ${attachmentsHtml}
+                    <div class="text-end mt-1"><small class="text-muted" style="font-size: 10px;">${logDate} &nbsp; <span class="badge bg-light text-dark border p-1" style="font-size: 8px;">${log.log_type}</span></small></div>
+                </div>`;
                     });
                 } else {
                     timelineHtml +=
@@ -1934,12 +2255,12 @@
 
                 btn.html('<i class="fas fa-spinner fa-spin"></i>').prop('disabled', true);
 
-               $.get(apiPrefix + '/tasks/' + taskId, function(res) {
+                $.get(apiPrefix + '/tasks/' + taskId, function(res) {
                     let task = res.data;
 
-                    // 🔥 LIVE UPDATE BACKGROUND CARD INSTANTLY 🔥
                     if (task.target_count > 0) {
-                        let percent = Math.min((task.achieved_count / task.target_count) * 100, 100).toFixed(0);
+                        let percent = Math.min((task.achieved_count / task.target_count) * 100, 100)
+                            .toFixed(0);
                         $(`#card-target-count-${task.id}`).text(task.achieved_count);
                         $(`.card-progress-percent-${task.id}`).text(`${percent}%`);
                         $(`.card-progress-bar-${task.id}`).css('width', `${percent}%`);
@@ -2024,7 +2345,6 @@
                             e) => {
                                 $.get(apiPrefix + '/tasks/' + task.id, function(freshRes) {
                                     renderTimelineToModal(freshRes.data);
-
                                     if ($('#taskDetailsModal').hasClass('show') && $(
                                             '#replyTaskId').val() == task.id) {
                                         if (freshRes.data.progress_logs && freshRes.data
@@ -2062,7 +2382,6 @@
                 let msg = $(this).data('msg') || '';
                 let shortMsg = msg.length > 50 ? msg.substring(0, 50) + "..." : msg;
                 let quoteText = `[Replying to @${actor}: "${shortMsg}"]\n\n`;
-
                 let inputField = $('#chatMessageInput');
                 inputField.val(quoteText + inputField.val()).focus().trigger('input');
             });
@@ -2071,7 +2390,6 @@
                 e.preventDefault();
                 let logId = $(this).data('id');
                 let oldMsg = $(this).data('msg');
-
                 $('#taskDetailsModal').removeAttr('tabindex');
 
                 Swal.fire({
@@ -2095,7 +2413,6 @@
                         }
                         let socketId = (typeof window.Echo !== 'undefined' && window.Echo
                             .socketId()) ? window.Echo.socketId() : '';
-
                         return new Promise((resolve, reject) => {
                             $.ajax({
                                 url: apiPrefix + `/tasks/logs/${logId}/edit`,
@@ -2151,7 +2468,6 @@
                                 Swal.showLoading();
                             }
                         });
-
                         let socketId = (typeof window.Echo !== 'undefined' && window.Echo
                         .socketId()) ? window.Echo.socketId() : '';
 
@@ -2196,7 +2512,6 @@
 
                 let formData = new FormData(this);
                 btn.html('<i class="fas fa-spinner fa-spin"></i>').prop('disabled', true);
-
                 let socketId = (typeof window.Echo !== 'undefined' && window.Echo.socketId()) ? window.Echo
                     .socketId() : '';
 
@@ -2365,14 +2680,13 @@
                     confirmButtonText: 'Yes, delete all!'
                 }).then((result) => {
                     if (result.isConfirmed) {
-                        
                         Swal.fire({
                             title: 'Deleting Tasks & Releasing Leads...',
                             allowOutsideClick: false,
-                            didOpen: () => { Swal.showLoading(); }
+                            didOpen: () => {
+                                Swal.showLoading();
+                            }
                         });
-
-                        // 🔥 NAYA LOGIC: Bypass ki jagah har task ka proper route call hoga
                         async function processDeletions() {
                             try {
                                 for (let id of selectedIds) {
@@ -2382,37 +2696,35 @@
                                     });
                                 }
                                 $('#bulkDeleteZone').attr('style', 'display: none !important;');
-                                Swal.fire('Deleted!', 'Tasks deleted and leads released successfully.', 'success');
+                                Swal.fire('Deleted!',
+                                    'Tasks deleted and leads released successfully.',
+                                    'success');
                                 renderTasks();
                             } catch (e) {
-                                Swal.fire('Error', 'Something went wrong while deleting.', 'error');
+                                Swal.fire('Error', 'Something went wrong while deleting.',
+                                    'error');
                             }
                         }
-
                         processDeletions();
                     }
                 });
-            });  
+            });
 
             function fetchProviderStats(providerId, container) {
                 if (!providerId) {
                     container.html('');
                     return;
                 }
-
                 container.html(`<i class="fas fa-spinner fa-spin"></i> Loading stats...`);
-
                 $.ajax({
                     url: apiPrefix + '/provider-stats/' + providerId,
                     type: 'GET',
                     success: function(res) {
                         if (res.success) {
                             let d = res.data;
-                            container.html(`
-                            <span class="text-dark fw-bold">Total:</span> ${d.total} | 
-                            <span class="text-success fw-bold">Assigned:</span> ${d.assigned} | 
-                            <span class="text-danger fw-bold">Remaining:</span> ${d.remaining}
-                        `);
+                            container.html(
+                                `<span class="text-dark fw-bold">Total:</span> ${d.total} | <span class="text-success fw-bold">Assigned:</span> ${d.assigned} | <span class="text-danger fw-bold">Remaining:</span> ${d.remaining}`
+                                );
                         } else {
                             container.text('Failed to load stats');
                         }
@@ -2429,27 +2741,329 @@
                 let statsContainer = row.find('.provider-stats-hint');
 
                 if (statsContainer.length === 0) {
-                    $(this).closest('.input-group, .col-md-2, .col-md-3').append(`
-                    <div class="provider-stats-hint small text-muted mt-1" style="font-size: 11px;"></div>
-                `);
+                    $(this).closest('.input-group, .col-md-2, .col-md-3').append(
+                        `<div class="provider-stats-hint small text-muted mt-1" style="font-size: 11px;"></div>`
+                        );
                     statsContainer = row.find('.provider-stats-hint');
                 }
-
                 fetchProviderStats(providerId, statsContainer);
             });
 
-           // Initial call page load par
+          // ==============================================================
+            // 🔥 TARGET BASE WORK: SPECIFIC CUSTOMERS LOAD LOGIC (DEBUGGED) 🔥
+            // ==============================================================
+
+            function initSpecificCustomersSelect(custSelect, row) {
+                if (custSelect.hasClass('select2-hidden-accessible')) {
+                    custSelect.select2('destroy');
+                    custSelect.empty();
+                }
+
+                let compId = $('#companySelect').val();
+
+                custSelect.select2({
+                    theme: 'bootstrap-5',
+                    width: '100%',
+                    dropdownParent: row, // Ensure it opens within the modal/row
+                    ajax: {
+                        url: '/api/v1/customers/search-old',
+                        dataType: 'json',
+                        delay: 250,
+                        data: function(params) {
+                            return {
+                                q: params.term,
+                                company_id: (compId && compId.length > 0) ? compId[0] : ''
+                            };
+                        },
+                        processResults: function(res) {
+                            if (res.status === 'success' && res.data) {
+                                return {
+                                    results: $.map(res.data, function(item) {
+                                        return {
+                                            id: item.id,
+                                            text: item.display_text
+                                        };
+                                    })
+                                };
+                            }
+                            return {
+                                results: []
+                            };
+                        }
+                    }
+                });
+            }
+
+            // Event listener for Target Base Work dropdown
+            $(document).on('change', '.tracking-module-dropdown', function() {
+                let row = $(this).closest('.task-row');
+                let val = $(this).val();
+                let custSection = row.find('.specific-customers-section');
+                let custSelect = row.find('.task-specific-customers');
+
+                // DEBUG LOG: Check if event is firing and what value is selected
+                console.log('Tracking Module Changed. Value:', val);
+
+                if (val && val !== "") {
+                    // Forcefully remove d-none and show the container
+                    custSection.removeClass('d-none').show();
+                    console.log('Customer Section should be visible now.');
+
+                    initSpecificCustomersSelect(custSelect, row);
+                } else {
+                    custSection.addClass('d-none').hide();
+                    console.log('Customer Section hidden.');
+                    
+                    if (custSelect.hasClass('select2-hidden-accessible')) {
+                        custSelect.select2('destroy');
+                        custSelect.empty();
+                    }
+                }
+            });
+
+            // Make sure the event binds to the very first row on load as well
+            $('.tracking-module-dropdown').trigger('change');
+
             renderTasks();
 
-            // 🔥 BACKGROUND LIVE SYNC ENGINE 🔥
-            // Har 10 seconds me background me data update karega aur sort karke lagayega
             setInterval(function() {
-                // Agar user chat kar raha hai ya koi form fill kar raha hai (modal open hai), toh UI change mat karo taaki type karte waqt gaayab na ho.
                 if (!$('.modal.show').length) {
-                    renderTasks(true); // 'true' ka matlab bina reload logo dikhaye silent background update
+                    renderTasks(true);
                 }
-            }, 10000); // 10 seconds interval
+            }, 10000);
+
+
+            // ==============================================================
+            // 🔥 REASSIGN TELECALLER LOGIC 🔥
+            // ==============================================================
+            let cachedTelecallersHtml = '<option value="">Select Telecaller...</option>';
+
+            // Pehle list fetch kar lo
+            $.get(apiPrefix + '/telecalling/allocated-telecallers', function(res) {
+                if(res.success && res.data) {
+                    res.data.forEach(t => {
+                        cachedTelecallersHtml += `<option value="${t.type}_${t.id}">${t.name}</option>`;
+                    });
+                    $('.task-reassign-telecaller').html(cachedTelecallersHtml);
+                    $('.task-adv-reassign-telecaller').html(cachedTelecallersHtml); // 🔥 NAYA DROPDOWN BHI BHAR DIYA
+                }
+            });
+
+
+            // ==============================================================
+            // 🔥 ADVANCED REASSIGN TELECALLER LOGIC 🔥
+            // ==============================================================
+            $(document).on('change', '.advanced-reassign-toggle', function() {
+                let row = $(this).closest('.task-row');
+                if ($(this).is(':checked')) {
+                    row.find('.advanced-reassign-section').removeClass('d-none').hide().slideDown(200);
+                    let selectEl = row.find('.task-adv-reassign-telecaller');
+                    if (!selectEl.hasClass('select2-hidden-accessible')) {
+                        selectEl.select2({ theme: 'bootstrap-5', width: '100%', dropdownParent: row });
+                    }
+                    // Optional: Purane reassign ko band kar do taaki conflict na ho
+                    row.find('.reassign-telecaller-toggle').prop('checked', false).trigger('change');
+                } else {
+                    row.find('.advanced-reassign-section').slideUp(200, function() {
+                        $(this).addClass('d-none');
+                        row.find('.adv-providers-container').addClass('d-none');
+                    });
+                    row.find('.task-adv-reassign-telecaller').val(null).trigger('change');
+                }
+            });
+
+            // Fetch Data Button Click
+            $(document).on('click', '.fetch-adv-providers-btn', function() {
+                let row = $(this).closest('.task-row');
+                let telecallerVal = row.find('.task-adv-reassign-telecaller').val();
+                let startDate = row.find('.task-adv-reassign-start').val();
+                let endDate = row.find('.task-adv-reassign-end').val();
+                let month = row.find('.task-adv-reassign-month').val();
+
+                if (!telecallerVal) {
+                    Swal.fire('Error', 'Please select a Telecaller first.', 'warning');
+                    return;
+                }
+
+                let parts = telecallerVal.split('_');
+                let type = parts[0];
+                let id = parts[1];
+
+                let btn = $(this);
+                let ogText = btn.html();
+                btn.html('<i class="fas fa-spinner fa-spin"></i>').prop('disabled', true);
+
+                $.ajax({
+                    url: apiPrefix + '/telecalling/reassign-date-stats',
+                    type: 'POST',
+                    data: {
+                        old_assignee_id: id,
+                        old_assignee_type: type,
+                        start_date: startDate,
+                        end_date: endDate,
+                        month: month
+                    },
+                    success: function(res) {
+                        if(res.success) {
+                            row.find('.stat-adv-total-data').text(res.data.total_assigned);
+                            
+                            let providerSelect = row.find('.task-adv-reassign-providers');
+                            providerSelect.empty(); 
+                            
+                            if(res.data.providers && res.data.providers.length > 0) {
+                                res.data.providers.forEach(p => {
+                                    providerSelect.append(new Option(p, p, false, false));
+                                });
+                            }
+                            
+                            if (providerSelect.hasClass('select2-hidden-accessible')) {
+                                providerSelect.select2('destroy');
+                            }
+                            providerSelect.select2({ theme: 'bootstrap-5', width: '100%', dropdownParent: row });
+
+                            row.find('.adv-providers-container').removeClass('d-none').hide().fadeIn(300);
+                        }
+                    },
+                    complete: function() {
+                        btn.html(ogText).prop('disabled', false);
+                    }
+                });
+            });
+
+
+            // Toggle show/hide
+            $(document).on('change', '.reassign-telecaller-toggle', function() {
+                let row = $(this).closest('.task-row');
+                if ($(this).is(':checked')) {
+                    row.find('.reassign-section').removeClass('d-none').hide().slideDown(200);
+                    // Initialize select2
+                    let selectEl = row.find('.task-reassign-telecaller');
+                    if (!selectEl.hasClass('select2-hidden-accessible')) {
+                        selectEl.select2({ theme: 'bootstrap-5', width: '100%', dropdownParent: row });
+                    }
+                } else {
+                    row.find('.reassign-section').slideUp(200, function() {
+                        $(this).addClass('d-none');
+                        row.find('.reassign-stats-container').addClass('d-none');
+                    });
+                    row.find('.task-reassign-telecaller').val(null).trigger('change');
+                }
+            });
+
+            // Check Stats Button Click
+            $(document).on('click', '.check-reassign-stats-btn', function() {
+                let row = $(this).closest('.task-row');
+                let telecallerVal = row.find('.task-reassign-telecaller').val();
+                let status = row.find('.task-reassign-status').val();
+                let startDate = row.find('.task-reassign-start').val();
+                let endDate = row.find('.task-reassign-end').val();
+                let month = row.find('.task-reassign-month').val();
+
+                if (!telecallerVal) {
+                    Swal.fire('Error', 'Please select a Telecaller first.', 'warning');
+                    return;
+                }
+
+                let parts = telecallerVal.split('_');
+                let type = parts[0];
+                let id = parts[1];
+
+                let btn = $(this);
+                let ogText = btn.html();
+                btn.html('<i class="fas fa-spinner fa-spin"></i>').prop('disabled', true);
+
+                $.ajax({
+                    url: apiPrefix + '/telecalling/reassign-stats',
+                    type: 'POST',
+                    data: {
+                        old_assignee_id: id,
+                        old_assignee_type: type,
+                        status: status,
+                        start_date: startDate,
+                        end_date: endDate,
+                        month: month
+                    },
+                    success: function(res) {
+                        if(res.success) {
+                            row.find('.stat-total-assigned').text(res.data.total_assigned);
+                            row.find('.stat-total-status').text(res.data.total_status_data);
+                            row.find('.stat-total-left').text(res.data.total_left_data);
+                            row.find('.stat-status-name').text(status);
+                            
+                            row.find('.reassign-stats-container').removeClass('d-none').hide().fadeIn(300);
+                        }
+                    },
+                    complete: function() {
+                        btn.html(ogText).prop('disabled', false);
+                    }
+                });
+            });
+
+            // ==============================================================
+            // 🔥 RESET & FREE UP REASSIGNMENT DATA 🔥
+            // ==============================================================
+            $(document).on('click', '.reset-reassign-data-btn', function() {
+                let row = $(this).closest('.task-row');
+                let telecallerVal = row.find('.task-reassign-telecaller').val();
+                let status = row.find('.task-reassign-status').val();
+                let startDate = row.find('.task-reassign-start').val();
+                let endDate = row.find('.task-reassign-end').val();
+                let month = row.find('.task-reassign-month').val();
+
+                if (!telecallerVal) {
+                    Swal.fire('Error', 'Please select a Telecaller first.', 'warning');
+                    return;
+                }
+
+                Swal.fire({
+                    title: 'Unlock Leads?',
+                    text: `This will release all '${status}' leads for this telecaller in the selected date range. They will become 100% Available to reassign!`,
+                    icon: 'warning',
+                    showCancelButton: true,
+                    confirmButtonColor: '#d33',
+                    cancelButtonColor: '#3085d6',
+                    confirmButtonText: 'Yes, Unlock Leads!'
+                }).then((result) => {
+                    if (result.isConfirmed) {
+                        let parts = telecallerVal.split('_');
+                        let type = parts[0];
+                        let id = parts[1];
+
+                        let btn = $(this);
+                        let ogText = btn.html();
+                        btn.html('<i class="fas fa-spinner fa-spin"></i>').prop('disabled', true);
+
+                        $.ajax({
+                            url: apiPrefix + '/telecalling/reset-reassign-data',
+                            type: 'POST',
+                            data: {
+                                old_assignee_id: id,
+                                old_assignee_type: type,
+                                status: status,
+                                start_date: startDate,
+                                end_date: endDate,
+                                month: month
+                            },
+                            success: function(res) {
+                                if(res.success) {
+                                    // BINA REFRESH KIYE UI UPDATE!
+                                    row.find('.stat-total-assigned').text(res.data.total_assigned);
+                                    row.find('.stat-total-status').text(res.data.total_status_data);
+                                    // Ab "Available" sidha badh kar Total Status Count ke barabar ho jayega!
+                                    row.find('.stat-total-left').text(res.data.total_left_data).addClass('text-danger blink-anim');
+                                    
+                                    setTimeout(() => row.find('.stat-total-left').removeClass('text-danger blink-anim'), 2000);
+
+                                    Swal.fire('Unlocked!', 'Leads have been successfully released for reassignment.', 'success');
+                                }
+                            },
+                            complete: function() {
+                                btn.html(ogText).prop('disabled', false);
+                            }
+                        });
+                    }
+                });
+            });
 
         });
     </script>
-@endpush

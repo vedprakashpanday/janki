@@ -15,7 +15,7 @@ class SignatoryMasterApiController extends Controller
     {
         $companyId = $request->company_id;
         $branchId = $request->branch_id; 
-
+ 
         $query = DB::table('departments')
             ->where('department_name', 'NOT LIKE', '%Associate%')
             ->where('status', 'active');

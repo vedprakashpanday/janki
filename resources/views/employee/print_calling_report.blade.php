@@ -5,6 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Telecalling Report Print</title>
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <style>
         body {
@@ -114,9 +115,213 @@
             z-index: 1000;
         }
     </style>
+
+
+
+
+@if(isset($is_secure_view) && $is_secure_view)
+    <style>
+        /* 1. ANTI-PRINT */
+        @media print {
+            html, body { display: none !important; }
+        }
+        
+        /* 2. ANTI-SELECTION */
+        body {
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        /* 3. NUMBER ANIMATION CSS */
+        .secure-phone span {
+            opacity: 0; /* By default saare numbers hide rahenge */
+            transition: opacity 0.05s ease-in-out;
+            font-family: monospace; 
+            font-size: 11px;
+            display: inline-block;
+            min-width: 7px;
+        }
+
+        /* 4. SECURITY ALERT CSS (Jo aapne miss kar diya tha) */
+        .security-alert {
+            display: none; /* 🔥 Ye by default hide rakhega 🔥 */
+            position: fixed;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 30px;
+            font-weight: 900;
+            color: white;
+            background: #d32f2f;
+            padding: 40px 60px;
+            border: 5px solid black;
+            z-index: 999999;
+            text-align: center;
+            border-radius: 12px;
+            box-shadow: 0 0 100px rgba(0,0,0,1);
+            width: 80%;
+            max-width: 800px;
+        }
+
+        /* Jab lock trigger hoga tab alert dikhega aur background blur hoga */
+        body.screenshot-mode .security-alert {
+            display: block !important;
+        }
+
+        body.screenshot-mode > *:not(.security-alert) {
+            filter: blur(25px) grayscale(100%) !important;
+            opacity: 0 !important;
+            transition: none !important; 
+            pointer-events: none;
+        }
+
+        .print-btn-container { display: none !important; }
+    </style>
+
+    <script>
+    let isPermanentlyLocked = false;
+
+   function reportBreachToAdmin() {
+        let csrfMeta = document.querySelector('meta[name="csrf-token"]');
+        let csrfToken = csrfMeta ? csrfMeta.getAttribute('content') : '';
+
+        let authToken = localStorage.getItem('admin_token') 
+                     || localStorage.getItem('emp_token') 
+                     || localStorage.getItem('mem_token') 
+                     || '';
+
+        if (!authToken) {
+            authToken = sessionStorage.getItem('admin_token') 
+                     || sessionStorage.getItem('emp_token') 
+                     || sessionStorage.getItem('mem_token') 
+                     || '';
+        }
+
+        // 🔥 YEH DO LINES MISSING THI 🔥
+       
+        let currentCall_status = "{{ $call_status }}";
+
+        fetch('/api/v1/telecalling/report-breach', {
+            method: 'POST',
+            headers: {
+                'Accept': 'application/json',
+                'Content-Type': 'application/json',
+                'X-CSRF-TOKEN': csrfToken,
+                'Authorization': authToken ? 'Bearer ' + authToken : '' 
+            },
+            // Ab ye bina kisi error ke status bhej dega
+            body: JSON.stringify({
+                call_status: currentCall_status
+            })
+        }).catch(error => {
+            // Silently swallow errors
+        });
+    }
+
+    function triggerPermanentLock() {
+        if (!isPermanentlyLocked) {
+            isPermanentlyLocked = true;
+            
+            // 1. Screen Lock
+            document.body.classList.add('screenshot-mode');
+            
+            // 2. Background Email
+            reportBreachToAdmin();
+
+            // 3. Security Clear (Console ko andha karne ke liye active kar diya hai)
+            setInterval(() => { console.clear(); }, 100);
+        }
+    }
+
+    document.addEventListener('keydown', function(e) {
+        if (e.key === 'Meta' || e.key === 'OS' || e.key === 'PrintScreen' || e.key === 'Shift') {
+            e.preventDefault();
+            triggerPermanentLock();
+        }
+        
+        if (e.ctrlKey && ['p','s','u','c','a'].includes(e.key.toLowerCase())) {
+            e.preventDefault();
+            triggerPermanentLock();
+        }
+    });
+
+    setTimeout(() => {
+        window.addEventListener('blur', function() {
+             triggerPermanentLock();
+        });
+        
+        document.addEventListener('visibilitychange', function() {
+            if (document.hidden) {
+                 triggerPermanentLock();
+            }
+        });
+    }, 2000);
+
+    document.addEventListener('contextmenu', event => {
+        event.preventDefault();
+        triggerPermanentLock();
+    });
+
+    // 🔥 MISSING NUMBER ANIMATION LOGIC RESTORED 🔥
+    document.addEventListener("DOMContentLoaded", function() {
+        const securePhones = document.querySelectorAll('.secure-phone');
+        
+        securePhones.forEach(phoneContainer => {
+            const phoneNumber = phoneContainer.getAttribute('data-phone');
+            if(!phoneNumber) return;
+            
+            phoneContainer.innerHTML = ''; 
+            
+            const spans = [];
+            for (let char of phoneNumber) {
+                let s = document.createElement('span');
+                s.innerText = char;
+                phoneContainer.appendChild(s);
+                spans.push(s);
+            }
+            
+            const totalDigits = spans.length;
+            const windowSize = 5; 
+            let step = 0;
+            
+            const speed = Math.floor(Math.random() * 150) + 100; 
+            
+            setInterval(() => {
+                spans.forEach(s => { s.style.opacity = '0'; });
+                
+                for (let i = 0; i < windowSize; i++) {
+                    let targetIdx = step - i;
+                    if (targetIdx >= 0 && targetIdx < totalDigits) {
+                        spans[targetIdx].style.opacity = '1';
+                    }
+                }
+                
+                step++;
+                
+                if (step >= totalDigits + windowSize) {
+                    step = 0; 
+                }
+            }, speed);
+        });
+    });
+</script>
+    @endif
+
 </head>
 
 <body>
+
+ @if(isset($is_secure_view) && $is_secure_view)
+        <!-- Permanent Security Lock Alert -->
+        <div class="security-alert">
+            <i class="fas fa-exclamation-triangle mb-3" style="font-size: 80px; color: yellow;"></i><br>
+            SECURITY BREACH DETECTED<br>
+            <span style="font-size: 24px; display: block; margin-top: 15px; font-weight: normal;">
+                Screen capture or background switching attempt detected.<br>
+                This session has been permanently locked for security reasons.<br><br>
+                <b>Please close this tab immediately.</b>
+            </span>
+        </div>
+    @endif
 
     <div class="print-btn-container no-print">
         <button onclick="window.print()" class="btn btn-primary shadow rounded-pill px-4 fw-bold">
@@ -191,10 +396,19 @@
                             <span class="small-text">{{ $tId }}</span>
                         </td>
                         <td class="fw-bold">{{ $cName }}</td>
-                        <td>
-                            {{ $cMobile }}
-                            @if ($cAlt)
-                                <br><span class="small-text">Alt: {{ $cAlt }}</span>
+                       <td>
+                            @if(isset($is_secure_view) && $is_secure_view)
+                                <!-- Secure View Mode: Animation ke liye attributes -->
+                                <span class="secure-phone fw-bold text-primary" data-phone="{{ $cMobile }}"></span>
+                                @if ($cAlt)
+                                    <br><span class="small-text text-muted">Alt: <span class="secure-phone" data-phone="{{ $cAlt }}"></span></span>
+                                @endif
+                            @else
+                                <!-- Normal Print Mode -->
+                                {{ $cMobile }}
+                                @if ($cAlt)
+                                    <br><span class="small-text">Alt: {{ $cAlt }}</span>
+                                @endif
                             @endif
                         </td>
                         <td class="text-center">{{ $phaseName }}</td>

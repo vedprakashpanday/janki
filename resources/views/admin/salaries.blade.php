@@ -154,6 +154,7 @@
                                 <th class="text-secondary">L</th>
                                 <th class="text-primary">SL</th>
                                 <th class="text-dark">ED</th>
+                                <th style="color: #6b21a8;">OD</th>
                                 <th>Actual(₹)</th>
                                 <th class="text-success">S.V.(₹)</th>
                                 <th class="text-info">Inc.(₹)</th>
@@ -610,6 +611,72 @@
             </div>
         </div>
     </div>
+
+<!-- 🌟 NESTED MODAL 4: LIVE OD PROOF VERIFICATION 🌟 -->
+    <div class="modal fade" id="salaryOdVerifyModal" tabindex="-1" style="z-index: 1065;">
+        <div class="modal-dialog modal-lg modal-dialog-centered">
+            <div class="modal-content border-0 shadow-lg">
+                <div class="modal-header bg-warning text-dark">
+                    <h6 class="modal-title fw-bold"><i class="fas fa-briefcase me-2"></i> Verify On Duty (OD) Request</h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <form id="salaryOdVerifyForm">
+                    <div class="modal-body p-4 bg-light">
+                        <input type="hidden" id="sal_od_att_id">
+                        <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+                            <div>
+                                <h6 class="fw-bold text-primary mb-0" id="sal_od_emp_name"></h6>
+                                <small class="text-muted fw-bold">Date: <span id="sal_od_date" class="text-danger"></span> | Time: <span id="sal_od_time"></span></small>
+                            </div>
+                            <a id="sal_od_map_link" href="#" target="_blank" class="btn btn-sm btn-success fw-bold d-none">
+                                <i class="fas fa-map-marker-alt me-1"></i> View GPS Location
+                            </a>
+                        </div>
+
+                        <div class="bg-white p-3 border rounded shadow-sm mb-3">
+                            <span class="badge bg-purple text-white mb-1" style="background-color: #6b21a8;">Duty Description</span>
+                            <p class="mb-0 small fw-bold text-dark" id="sal_od_reason"></p>
+                        </div>
+
+                        <div class="mb-3">
+                            <span class="badge bg-secondary mb-2">Attached Proof Photo(s)</span>
+                            <div id="sal_od_proof_gallery" class="d-flex flex-wrap gap-2 p-2 border rounded bg-white"></div>
+                        </div>
+
+                        <hr>
+                        <div class="row g-2">
+                            <div class="col-md-6">
+                                <label class="form-label small fw-bold">Action *</label>
+                                <select class="form-select form-select-sm border-warning fw-bold" id="sal_od_action" required>
+                                    <option value="approved">Approve (Valid Duty)</option>
+                                    <option value="rejected">Reject (Invalid)</option>
+                                </select>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-bold">Final Attendance Status *</label>
+                                <select class="form-select form-select-sm border-primary fw-bold" id="sal_od_final_status" required>
+                                    <option value="P">Present (P)</option>
+                                    <option value="HD">Half Day (HD)</option>
+                                    <option value="A">Absent (A)</option>
+                                </select>
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label small fw-bold">HR Remark *</label>
+                                <textarea class="form-control form-control-sm" id="sal_od_hr_remark" rows="2" placeholder="e.g. Verified branch visit proof..." required></textarea>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-footer bg-white border-top-0">
+                        <button type="submit" class="btn btn-warning fw-bold px-4 shadow-sm" id="btnSalOdSubmit">
+                            <i class="fas fa-check-circle me-1"></i> Confirm &amp; Recalculate Salary
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+
 @endsection
 
 @push('scripts')
@@ -773,7 +840,7 @@
 
        // 🌟 API CALL: MODAL ME DATES DIKHANA 🌟
             window.viewAttendanceDates = function(empId, month, type, empName) {
-                let typeNames = { 'A': 'Absent Dates', 'HD': 'Half Days', 'L': 'Unpaid Leaves', 'SL': 'Short Leaves', 'ED': 'Extra Days' };
+                let typeNames = { 'A': 'Absent Dates', 'HD': 'Half Days', 'L': 'Unpaid Leaves', 'SL': 'Short Leaves', 'ED': 'Extra Days', 'OD': 'Pending On Duty (OD)' };
                 
                 $('#attModalTitle').text(typeNames[type] + ' - ' + empName);
                 $('#attModalList').html('<li class="list-group-item text-center py-3"><i class="fas fa-spinner fa-spin text-primary"></i> Loading...</li>');
@@ -799,6 +866,10 @@
                                             let encodedReason = encodeURIComponent(rawReason).replace(/'/g, "%27");
                                             
                                             reasonBtn = `<button class="btn btn-sm btn-outline-info ms-2 py-0 px-2 shadow-sm" onclick="showLeaveReason('${encodedReason}')" style="font-size:11px;"><i class="fas fa-eye"></i> Reason</button>`;
+                                       } else if (type === 'OD' && d.att_id) {
+                                            let encodedItem = encodeURIComponent(JSON.stringify(d)).replace(/'/g, "%27");
+                                            let encodedName = encodeURIComponent(empName).replace(/'/g, "%27");
+                                            reasonBtn = `<button class="btn btn-sm btn-warning text-dark fw-bold ms-2 py-0 px-2 shadow-sm" onclick="openSalaryOdVerifyModal('${encodedItem}', '${encodedName}')" style="font-size:11px;"><i class="fas fa-clipboard-check me-1"></i> Verify Proof</button>`;
                                         }
                                         html += `<li class="list-group-item d-flex justify-content-between align-items-center small fw-medium text-dark">
                                                     <span><i class="fas fa-calendar-day text-secondary me-2"></i> ${d.display}</span>
@@ -827,6 +898,70 @@
                 $('#leaveReasonText').text(decodedReason); 
                 $('#leaveReasonModal').modal('show');
             };
+
+            // 🌟 LIVE OD VERIFY MODAL (FROM SALARY PAGE) 🌟
+            window.openSalaryOdVerifyModal = function(encodedItem, encodedEmpName) {
+                let d = JSON.parse(decodeURIComponent(encodedItem));
+                let empName = decodeURIComponent(encodedEmpName);
+
+                $('#salaryOdVerifyForm')[0].reset();
+                $('#sal_od_att_id').val(d.att_id);
+                $('#sal_od_emp_name').text(empName);
+                $('#sal_od_date').text(d.date || '');
+                $('#sal_od_time').text(d.in_time || '--:--');
+                $('#sal_od_reason').text(d.reason || 'On Duty Request');
+
+                if (d.in_lat && d.in_lng && d.in_lat !== 'null') {
+                    $('#sal_od_map_link').attr('href', `https://www.google.com/maps?q=${d.in_lat},${d.in_lng}`).removeClass('d-none');
+                } else {
+                    $('#sal_od_map_link').addClass('d-none');
+                }
+
+                let gallery = $('#sal_od_proof_gallery').empty();
+                let proofs = Array.isArray(d.od_proofs) ? d.od_proofs : [];
+                if (proofs.length > 0) {
+                    proofs.forEach(img => {
+                        gallery.append(`<a href="/${img}" target="_blank"><img src="/${img}" class="border rounded shadow-sm" style="width:85px; height:85px; object-fit:cover;"></a>`);
+                    });
+                } else {
+                    gallery.html('<small class="text-muted">No proof images attached.</small>');
+                }
+
+                $('#salaryOdVerifyModal').modal('show');
+            };
+
+            $('#salaryOdVerifyForm').submit(function(e) {
+                e.preventDefault();
+                let btn = $('#btnSalOdSubmit'), orig = btn.html();
+                btn.html('<i class="fas fa-spinner fa-spin me-1"></i> Saving...').prop('disabled', true);
+
+                $.ajax({
+                    url: '/api/v1/attendance-verify-punch',
+                    type: 'POST',
+                    headers: { 'Authorization': 'Bearer ' + adminToken },
+                    data: {
+                        attendance_id: $('#sal_od_att_id').val(),
+                        action_status: $('#sal_od_action').val(),
+                        final_attendance_status: $('#sal_od_final_status').val(),
+                        hr_remark: $('#sal_od_hr_remark').val()
+                    },
+                    success: function(res) {
+                        $('#salaryOdVerifyModal').modal('hide');
+                        $('#attendanceDatesModal').modal('hide');
+                        Swal.fire({ icon: 'success', title: 'Verified!', text: res.message, timer: 1500, showConfirmButton: false });
+                        // Live Temp Salary Register Recalculate karein
+                        $('#btnInitiateCalculation').click();
+                    },
+                    error: function(xhr) {
+                        Swal.fire('Error', xhr.responseJSON?.message || 'Verification failed.', 'error');
+                    },
+                    complete: function() { btn.html(orig).prop('disabled', false); }
+                });
+            });
+
+            $('#salaryOdVerifyModal').on('hidden.bs.modal', function() {
+                if ($('#attendanceDatesModal').hasClass('show')) { $('body').addClass('modal-open'); }
+            });
 
             // 🌟 HELPER: FINANCIAL NUMBERS KO CLICKABLE LINK BANANA 🌟
             function formatFinLink(amount, type, empId, month, empName) {
@@ -1008,6 +1143,7 @@
                         let lLink = formatAttLink(row.l, 'L', row.employee_id, currentMonth, row.name);
                         let slLink = formatAttLink(row.sl, 'SL', row.employee_id, currentMonth, row.name);
                         let edLink = formatAttLink(row.ed, 'ED', row.employee_id, currentMonth, row.name);
+                        let odLink = formatAttLink(row.od || 0, 'OD', row.employee_id, currentMonth, row.name);
                         let svLink = formatFinLink(row.sv_amount, 'sv', row.employee_id, currentMonth, row.name);
                         let taLink = formatFinLink(row.ta, 'ta', row.employee_id, currentMonth, row.name);
                         let incLink = formatFinLink(row.incentive, 'inc', row.employee_id, currentMonth, row.name);
@@ -1023,6 +1159,7 @@
                             <td class="text-secondary">${lLink}</td>
                             <td class="text-primary">${slLink}</td>
                             <td class="text-dark">${edLink}</td>
+                            <td style="color: #6b21a8;">${odLink}</td>
                             <td>${row.actual_salary}</td>
                             <td class="text-success fw-bold">${svLink}</td>
                             <td class="text-info">${incLink}</td>
@@ -1048,6 +1185,7 @@
                                     <div class="col-2"><strong>L:</strong> <span class="text-secondary">${lLink}</span></div>
                                     <div class="col-2"><strong>SL:</strong> <span class="text-primary">${slLink}</span></div>
                                     <div class="col-2"><strong>ED:</strong> <span class="text-dark">${edLink}</span></div>
+                                    <div class="mb-2 text-center"><span class="badge" style="background:#f3e8ff; color:#6b21a8; border:1px solid #9333ea;">Pending OD: ${odLink}</span></div>
                                 </div>
                                 <div class="text-end">${actionBtn}</div>
                             </div>

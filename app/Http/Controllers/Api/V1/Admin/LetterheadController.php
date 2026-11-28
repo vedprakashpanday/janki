@@ -7,6 +7,8 @@ use App\Models\Letterhead;
 use App\Models\Company;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Spatie\Browsershot\Browsershot;
+use App\Jobs\SendLetterheadEmailJob;
 
 class LetterheadController extends Controller
 {
@@ -48,7 +50,7 @@ class LetterheadController extends Controller
     public function store(Request $request)
     {
         $context = $this->getGlobalContext();
-        
+
         $request->validate([
             'ref_no' => 'required',
             'ref_year' => 'required',
@@ -72,7 +74,9 @@ class LetterheadController extends Controller
         if (!$company) $company = Company::find(1);
 
         $compCode = $company ? strtoupper($company->company_code) : 'COMP';
-        $stateCode = 'ST'; $distCode = 'DIST'; $branchSeq = 'HO';
+        $stateCode = 'ST';
+        $distCode = 'DIST';
+        $branchSeq = 'HO';
 
         if ($branchId) {
             $branch = \App\Models\Branch::find($branchId);
@@ -105,7 +109,7 @@ class LetterheadController extends Controller
         }
 
         $data = $request->except(['_token', 'company_id', 'branch_id']);
-        $data['ref_no'] = $fullRefNo; 
+        $data['ref_no'] = $fullRefNo;
         $data['company_id'] = $companyId;
         $data['branch_id'] = $branchId;
         $data['status'] = $hasDirect ? 'active' : 'pending';
@@ -115,7 +119,7 @@ class LetterheadController extends Controller
         }
 
         $letterhead = Letterhead::create($data);
-        
+
         $msg = $hasDirect ? "Letterhead Saved Successfully!" : "Letterhead Request Sent for Approval!";
         return response()->json(['status' => 'success', 'message' => $msg]);
     }
@@ -154,7 +158,7 @@ class LetterheadController extends Controller
         }
 
         if ($request->company_id === 'global') $request->merge(['company_id' => null]);
-        if ($request->branch_id === 'all' || empty($request->branch_id)) $request->merge(['branch_id' => null]); 
+        if ($request->branch_id === 'all' || empty($request->branch_id)) $request->merge(['branch_id' => null]);
 
         if (!$hasDirect) {
             $data['status'] = 'pending';
@@ -181,19 +185,19 @@ class LetterheadController extends Controller
         return response()->json(['status' => 'success', 'message' => 'Letterhead Rejected!']);
     }
 
-  // ========================================================
+    // ========================================================
     // 🔥 APPROVE / REJECT / BULK DELETE (WITH NOTICE SYNC FIX)
     // ========================================================
-    
+
     public function destroy($id)
     {
         $letterhead = Letterhead::findOrFail($id);
-        
+
         // 🔥 NAYA FIX: Letterhead delete hone par uska Notice bhi automatically delete hoga
         if ($letterhead->ref_no) {
             \App\Models\Notice::where('content', 'LIKE', '%' . $letterhead->ref_no . '%')->delete();
         }
-        
+
         $letterhead->delete();
         return response()->json(['status' => 'success', 'message' => 'Deleted successfully from Letterheads & Notice Board']);
     }
@@ -240,7 +244,7 @@ class LetterheadController extends Controller
             ->select('ceo_id as id', 'full_name as name', DB::raw("'CEO' as type"))->get();
 
         $all = $emps->concat($mems)->concat($custs)->concat($vens)->concat($lands)->concat($dirs)->concat($ceos);
-        $formatted = $all->map(function($item) {
+        $formatted = $all->map(function ($item) {
             return ['id' => $item->id, 'text' => $item->name . ' (' . $item->id . ') - [' . $item->type . ']'];
         });
 
@@ -261,12 +265,12 @@ class LetterheadController extends Controller
     public function getNextRefNo()
     {
         $lastRecord = Letterhead::orderBy('id', 'desc')->first();
-        $nextRef = 53; 
+        $nextRef = 53;
 
         if ($lastRecord && $lastRecord->ref_no) {
             $parts = explode('/', $lastRecord->ref_no);
             if (count($parts) >= 5) {
-                $seriesPart = $parts[count($parts) - 2]; 
+                $seriesPart = $parts[count($parts) - 2];
                 if (is_numeric($seriesPart)) $nextRef = intval($seriesPart) + 1;
             } elseif (is_numeric($lastRecord->ref_no)) {
                 $nextRef = intval($lastRecord->ref_no) + 1;
@@ -275,14 +279,14 @@ class LetterheadController extends Controller
         return response()->json(['status' => 'success', 'next_ref_no' => $nextRef]);
     }
 
-  // ========================================================
+    // ========================================================
     // 🔥 SEND TO NOTICE BOARD (WITH DUAL FORMAT FORMATTER)
     // ========================================================
     public function sendToNoticeBoard(Request $request)
     {
         try {
             $ids = $request->ids;
-            $requiresReply = $request->input('requires_reply', 0); 
+            $requiresReply = $request->input('requires_reply', 0);
             $sendType = $request->input('send_type', 'digital'); // 'digital' or 'uploaded'
 
             if (empty($ids)) {
@@ -302,10 +306,10 @@ class LetterheadController extends Controller
                     if (empty($letterhead->signed_file_path)) {
                         return response()->json(['status' => 'error', 'message' => "No signed copy uploaded for Ref: {$letterhead->ref_no}. Please upload it first."], 400);
                     }
-                    
+
                     $fileUrl = asset($letterhead->signed_file_path);
                     $ext = strtolower(pathinfo($letterhead->signed_file_path, PATHINFO_EXTENSION));
-                    
+
                     if ($ext === 'pdf') {
                         $noticeContent = '<iframe src="' . $fileUrl . '" style="width: 100%; height: 75vh; border: none; border-radius: 8px;"></iframe>';
                     } else {
@@ -313,10 +317,10 @@ class LetterheadController extends Controller
                     }
                 } else {
                     // DIGITAL HTML FORMAT (With Ref No, Date, and Note)
-                   // DIGITAL HTML FORMAT (Perfect Alignment for Letterhead)
+                    // DIGITAL HTML FORMAT (Perfect Alignment for Letterhead)
                     $formattedDate = \Carbon\Carbon::parse($letterhead->letter_date)->format('d/m/Y');
                     $subjectText = strtoupper($letterhead->subject ?: 'OFFICIAL COMMUNICATION');
-                    
+
                     $header = '<div class="letterhead-wrapper">
                                 <div style="display: flex; justify-content: space-between; margin-bottom: 25px; font-family: Arial, sans-serif; font-weight: bold; font-size: 15px; color: #000;">
                                     <div>Ref No : ' . $letterhead->ref_no . '</div>
@@ -326,11 +330,11 @@ class LetterheadController extends Controller
                                     <h3 style="text-decoration: underline; font-weight: bold; color: #000; margin: 0; display: inline-block;">' . $subjectText . '</h3>
                                 </div>
                                </div>';
-                    
+
                     $footer = '<div style="margin-top: 50px; padding-top: 15px; border-top: 2px dashed #cbd5e1; font-size: 13px; color: #64748b; text-align: justify; font-family: Arial, sans-serif;">
                                 <strong>Note:</strong> This document is issued strictly for the use of authorized company employees/members only. It shall not be deemed legally valid or enforceable without the physical signature of an authorized signatory and the official company seal.
                                </div>';
-                    
+
                     $noticeContent = $header . $letterhead->message . $footer;
                 }
 
@@ -350,7 +354,7 @@ class LetterheadController extends Controller
                     $targetAudience = 'member';
                     $notifyUsers = \App\Models\Member::where('status', 'active')->get();
                 } elseif ($empCode === 'all directors') {
-                    $targetAudience = 'director'; 
+                    $targetAudience = 'director';
                     $notifyUsers = \App\Models\Director::where('status', 'active')->get();
                 } elseif ($empCode === 'all ceos') {
                     $targetAudience = 'super_admin';
@@ -358,21 +362,32 @@ class LetterheadController extends Controller
                 } else {
                     $targetAudience = 'individual';
                     $entityId = $letterhead->emp_code;
-                    
+
                     $user = \App\Models\Employee::where('member_id', $letterhead->emp_code)->first();
-                    if ($user) { $entityType = 'employee'; $notifyUsers->push($user); }
-                    else {
+                    if ($user) {
+                        $entityType = 'employee';
+                        $notifyUsers->push($user);
+                    } else {
                         $user = \App\Models\Member::where('member_id', $letterhead->emp_code)->first();
-                        if ($user) { $entityType = 'member'; $notifyUsers->push($user); }
-                        else {
+                        if ($user) {
+                            $entityType = 'member';
+                            $notifyUsers->push($user);
+                        } else {
                             $user = \App\Models\Customer::where('customer_id', $letterhead->emp_code)->first();
-                            if ($user) { $entityType = 'customer'; $notifyUsers->push($user); }
-                            else {
+                            if ($user) {
+                                $entityType = 'customer';
+                                $notifyUsers->push($user);
+                            } else {
                                 $user = \App\Models\Director::where('director_id', $letterhead->emp_code)->first();
-                                if ($user) { $entityType = 'director'; $notifyUsers->push($user); }
-                                else {
+                                if ($user) {
+                                    $entityType = 'director';
+                                    $notifyUsers->push($user);
+                                } else {
                                     $user = \App\Models\SuperAdmin::where('ceo_id', $letterhead->emp_code)->first();
-                                    if ($user) { $entityType = 'super_admin'; $notifyUsers->push($user); }
+                                    if ($user) {
+                                        $entityType = 'super_admin';
+                                        $notifyUsers->push($user);
+                                    }
                                 }
                             }
                         }
@@ -392,7 +407,7 @@ class LetterheadController extends Controller
                     'target_branch_id' => $letterhead->branch_id,
                     'status' => 'active',
                     'created_by' => auth()->id() ?? 1,
-                    'requires_reply' => $requiresReply 
+                    'requires_reply' => $requiresReply
                 ]);
 
                 // Notification Dispatcher
@@ -401,7 +416,7 @@ class LetterheadController extends Controller
 
                 foreach ($notifyUsers as $nu) {
                     $modelType = get_class($nu);
-                    $userPortalUrl = '/admin/my-notices'; 
+                    $userPortalUrl = '/admin/my-notices';
                     if ($modelType === 'App\Models\Employee') $userPortalUrl = '/employee/my-notices';
                     elseif ($modelType === 'App\Models\Member') $userPortalUrl = '/member/my-notices';
                     elseif ($modelType === 'App\Models\Customer') $userPortalUrl = '/customer/my-notices';
@@ -435,10 +450,9 @@ class LetterheadController extends Controller
             }
 
             return response()->json([
-                'status' => 'success', 
+                'status' => 'success',
                 'message' => "Successfully dispatched {$sentCount} letterhead(s) to the Notice Board!"
             ]);
-
         } catch (\Exception $e) {
             return response()->json([
                 'status' => 'error',
@@ -447,10 +461,10 @@ class LetterheadController extends Controller
         }
     }
 
-    public function printPreview($id)
+  public function printPreview($id)
     {
         $letterhead = \App\Models\Letterhead::with('branch', 'company')->findOrFail($id);
-        
+
         $authUser = auth('sanctum')->user() ?? auth()->user();
         $developerEmails = ['admin@jankivilla.com', 'superadmin@example.com', 'vedprakash@infoera.in'];
 
@@ -459,32 +473,44 @@ class LetterheadController extends Controller
                 abort(403, 'Strict Security: You are not authorized to view or print letterheads of other branches.');
             }
         }
-        
+
         $empCode = $letterhead->emp_code;
         $paid_to_name = null;
         $paid_to_id = null;
         $paid_to_mobile = null;
         $paid_to_address = null;
         $paid_to_relation = null;
+        $paid_to_relation_label = "Father's Name"; // 🔥 NAYA: Default label
         $paid_to_doj = '-';
         $paid_to_designation = null;
 
         if ($empCode && strtolower($empCode) !== 'all') {
+            // 1. Check Employee
             $emp = \Illuminate\Support\Facades\DB::table('adm_regist')->where('member_id', $empCode)->first();
             if ($emp) {
                 $paid_to_name = $emp->full_name ?? null;
                 $paid_to_id = $emp->member_id;
                 $paid_to_mobile = $emp->contact_no ?? $emp->mobile ?? null;
                 $paid_to_address = $emp->communication_address ?? $emp->address ?? null;
-                $paid_to_relation = $emp->father_spouse_name ?? null;
                 $paid_to_doj = $emp->doj ?? '-';
                 
-                $paid_to_designation = 'Employee'; 
+                // 🔥 NAYA FIX: Marital Status Check for Employee
+                $marital_status = $emp->marital_status ?? 'Unmarried';
+                if (strtolower(trim($marital_status)) === 'married' && !empty($emp->spouse_name)) {
+                    $paid_to_relation_label = "Spouse's Name";
+                    $paid_to_relation = $emp->spouse_name;
+                } else {
+                    $paid_to_relation_label = "Father's Name";
+                    $paid_to_relation = $emp->father_name ?? null;
+                }
+
+                $paid_to_designation = 'Employee';
                 if (!empty($emp->designation_id)) {
                     $desg = \Illuminate\Support\Facades\DB::table('designations')->where('id', $emp->designation_id)->first();
                     if ($desg) $paid_to_designation = $desg->designation_name;
                 }
             }
+            // 2. Check Member
             if (!$paid_to_name) {
                 $mem = \Illuminate\Support\Facades\DB::table('members')->where('member_id', $empCode)->first();
                 if ($mem) {
@@ -492,11 +518,21 @@ class LetterheadController extends Controller
                     $paid_to_id = $mem->member_id;
                     $paid_to_mobile = $mem->mobile ?? null;
                     $paid_to_address = $mem->address ?? null;
-                    $paid_to_relation = $mem->so_do_name ?? $mem->father_spouse_name ?? null;
                     $paid_to_doj = $mem->doj ?? '-';
                     $paid_to_designation = $mem->designation ?? 'Member';
+
+                    // 🔥 NAYA FIX: Marital Status Check for Member
+                    $marital_status = $mem->marital_status ?? 'Unmarried';
+                    if (strtolower(trim($marital_status)) === 'married' && !empty($mem->spouse_name)) {
+                        $paid_to_relation_label = "Spouse's Name";
+                        $paid_to_relation = $mem->spouse_name;
+                    } else {
+                        $paid_to_relation_label = "Father's Name";
+                        $paid_to_relation = $mem->father_name ?? null;
+                    }
                 }
             }
+            // 3. Check Customer
             if (!$paid_to_name) {
                 $cust = \Illuminate\Support\Facades\DB::table('customers')->where('customer_id', $empCode)->first();
                 if ($cust) {
@@ -504,11 +540,21 @@ class LetterheadController extends Controller
                     $paid_to_id = $cust->customer_id;
                     $paid_to_mobile = $cust->mobile ?? $cust->customer_mobile ?? null;
                     $paid_to_address = $cust->address ?? null;
-                    $paid_to_relation = $cust->so_do_wo ?? null;
                     $paid_to_doj = $cust->booking_date ?? '-';
                     $paid_to_designation = 'Customer';
+
+                    // 🔥 NAYA FIX: Marital Status Check for Customer
+                    $marital_status = $cust->marital_status ?? 'Unmarried';
+                    if (strtolower(trim($marital_status)) === 'married' && !empty($cust->spouse_name)) {
+                        $paid_to_relation_label = "Spouse's Name";
+                        $paid_to_relation = $cust->spouse_name;
+                    } else {
+                        $paid_to_relation_label = "Father's Name";
+                        $paid_to_relation = $cust->father_name ?? null;
+                    }
                 }
             }
+            // 4. Check Vendor
             if (!$paid_to_name) {
                 $ven = \Illuminate\Support\Facades\DB::table('vendors')->where('vendor_id', $empCode)->first();
                 if ($ven) {
@@ -516,10 +562,20 @@ class LetterheadController extends Controller
                     $paid_to_id = $ven->vendor_id;
                     $paid_to_mobile = $ven->contact_no ?? $ven->mobile ?? null;
                     $paid_to_address = $ven->communication_address ?? $ven->address ?? null;
-                    $paid_to_relation = $ven->father_spouse_name ?? null;
                     $paid_to_designation = $ven->vendor_type ?? 'Vendor';
+
+                    // 🔥 NAYA FIX: Marital Status Check for Vendor
+                    $marital_status = $ven->marital_status ?? 'Unmarried';
+                    if (strtolower(trim($marital_status)) === 'married' && !empty($ven->spouse_name)) {
+                        $paid_to_relation_label = "Spouse's Name";
+                        $paid_to_relation = $ven->spouse_name;
+                    } else {
+                        $paid_to_relation_label = "Father's Name";
+                        $paid_to_relation = $ven->father_name ?? null;
+                    }
                 }
             }
+            // 5. Check Land Owner
             if (!$paid_to_name) {
                 $land = \Illuminate\Support\Facades\DB::table('landowners')
                     ->where('land_owner_id', $empCode)
@@ -529,8 +585,17 @@ class LetterheadController extends Controller
                     $paid_to_id = $land->landowner_id ?? $land->land_owner_id ?? null;
                     $paid_to_mobile = $land->mobile1 ?? $land->mobile ?? null;
                     $paid_to_address = $land->address ?? null;
-                    $paid_to_relation = $land->relation_name ?? null;
                     $paid_to_designation = 'Land Owner';
+
+                    // 🔥 NAYA FIX: Marital Status Check for Land Owner
+                    $marital_status = $land->marital_status ?? 'Unmarried';
+                    if (strtolower(trim($marital_status)) === 'married' && !empty($land->spouse_name)) {
+                        $paid_to_relation_label = "Spouse's Name";
+                        $paid_to_relation = $land->spouse_name;
+                    } else {
+                        $paid_to_relation_label = "Father's Name";
+                        $paid_to_relation = $land->father_name ?? null;
+                    }
                 }
             }
         }
@@ -541,12 +606,12 @@ class LetterheadController extends Controller
             'letter_title' => $letterhead->subject ?? 'LETTERHEAD',
             'message' => $letterhead->message,
             'emp_code' => $letterhead->emp_code,
-
             'paid_to_name' => $paid_to_name ?: $letterhead->paid_to,
             'paid_to_id' => $paid_to_id,
             'paid_to_mobile' => $paid_to_mobile,
             'paid_to_address' => $paid_to_address ?: $letterhead->paid_to_address,
             'paid_to_relation' => $paid_to_relation,
+            'paid_to_relation_label' => $paid_to_relation_label, // 🔥 NAYA: Dynamic label pass kar diya
             'paid_to_doj' => $paid_to_doj,
             'paid_to_designation' => $paid_to_designation
         ];
@@ -556,7 +621,6 @@ class LetterheadController extends Controller
 
         return view('admin.print_letterhead', compact('records', 'companyForHeader', 'branchForHeader'));
     }
-
     // ========================================================
     // 🔥 UPLOAD SIGNED COPY (PDF/JPG/PNG) - MAX 500KB
     // ========================================================
@@ -564,7 +628,7 @@ class LetterheadController extends Controller
     {
         // 512 KB = approx 500KB limit
         $request->validate([
-            'signed_file' => 'required|mimes:pdf,jpg,jpeg,png|max:512', 
+            'signed_file' => 'required|mimes:pdf,jpg,jpeg,png|max:512',
         ], [
             'signed_file.max' => 'File size must not exceed 500 KB.',
             'signed_file.mimes' => 'Only PDF, JPG, or PNG files are allowed.'
@@ -575,7 +639,7 @@ class LetterheadController extends Controller
         if ($request->hasFile('signed_file')) {
             $file = $request->file('signed_file');
             $filename = 'signed_' . $id . '_' . time() . '.' . $file->getClientOriginalExtension();
-            
+
             // Create folder if not exists
             $destinationPath = public_path('uploads/letterheads/signed');
             if (!file_exists($destinationPath)) {
@@ -583,13 +647,13 @@ class LetterheadController extends Controller
             }
 
             $file->move($destinationPath, $filename);
-            
+
             // DB Update
             $letterhead->update(['signed_file_path' => 'uploads/letterheads/signed/' . $filename]);
 
             return response()->json([
-                'status' => 'success', 
-                'message' => 'Signed copy uploaded successfully!', 
+                'status' => 'success',
+                'message' => 'Signed copy uploaded successfully!',
                 'path' => asset($letterhead->signed_file_path)
             ]);
         }
@@ -597,7 +661,60 @@ class LetterheadController extends Controller
         return response()->json(['status' => 'error', 'message' => 'No file selected!'], 400);
     }
 
+    // ========================================================
+    // 🔥 SEND LETTERHEAD VIA EMAIL (VIA QUEUE JOB)
+    // ========================================================
+    public function sendEmail(Request $request)
+    {
+        $request->validate([
+            'letterhead_id'   => 'required|exists:letterheads,id',
+            'to_email'        => 'required|email',
+            'message'         => 'required|string',
+            'attachment_type' => 'required|in:only_lh,lh_with_other',
+            'other_files.*'   => 'nullable|file|max:5120', // Max 5MB per file
+        ]);
 
+        try {
+            $letterhead = Letterhead::findOrFail($request->letterhead_id);
+            $attachmentPaths = [];
 
+            // Agar form me "other files" attach ki hain, toh unhe pehle temporary save karna hoga
+            // Kyunki Jobs background me run hote hain aur tab tak form ka $request data destroy ho chuka hota hai
+            if ($request->attachment_type === 'lh_with_other' && $request->hasFile('other_files')) {
+                $destinationPath = public_path('uploads/letterheads/temp_emails');
 
+                if (!file_exists($destinationPath)) {
+                    mkdir($destinationPath, 0777, true);
+                }
+
+                foreach ($request->file('other_files') as $file) {
+                    $filename = time() . '_' . uniqid() . '.' . $file->getClientOriginalExtension();
+                    $file->move($destinationPath, $filename);
+                    $attachmentPaths[] = $destinationPath . '/' . $filename;
+                }
+            }
+
+            // Job ko bhejne ke liye email data pack kar rahe hain
+            $emailData = [
+                'to_email' => $request->to_email,
+                'cc_email' => $request->cc_email,
+                'bcc_email' => $request->bcc_email,
+                'subject' => $letterhead->subject ?: $letterhead->ref_no,
+                'message' => $request->message
+            ];
+
+            // 🔥 Yahan par process Queue me dispatch ho jayega, user ko wait nahi karna padega
+            SendLetterheadEmailJob::dispatch($letterhead->id, $emailData, $attachmentPaths);
+
+            return response()->json([
+                'status' => 'success',
+                'message' => 'Email sent to background queue successfully! It will be dispatched shortly.'
+            ]);
+        } catch (\Exception $e) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Failed to queue email: ' . $e->getMessage()
+            ], 500);
+        }
+    }
 }

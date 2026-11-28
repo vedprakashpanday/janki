@@ -49,11 +49,11 @@
         <div class="d-flex justify-content-between align-items-center mb-4">
             <h4 class="fw-bold mb-0" style="color: var(--sidebar-bg);">Letterhead (Today's Data)</h4>
             <div>
-                <!-- 🛡️ Add Permission (Direct or Request) -->
-                <button type="button" class="btn text-white px-3 py-2 shadow-sm secured-item" data-permission="letterhead_add_direct,letterhead_add_request"
-                    style="background-color: var(--brand-primary);" onclick="openModal('add')">
-                    <i class="fas fa-plus-circle me-1"></i> Create Letterhead
-                </button>
+               <!-- 🛡️ Add Permission (Direct or Request) -->
+<button type="button" class="btn text-white px-3 py-2 shadow-sm" id="btnCreateLetterhead"
+    style="background-color: var(--brand-primary); display: none;" onclick="openModal('add')">
+    <i class="fas fa-plus-circle me-1"></i> Create Letterhead
+</button>
             </div>
         </div>
 
@@ -223,7 +223,81 @@
         </div>
     </div>
 
+<!-- 🔥 NAYA: SEND EMAIL MODAL -->
+<div class="modal fade" id="sendEmailModal" tabindex="-1" data-bs-backdrop="static">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content shadow border-0">
+            <div class="modal-header bg-light">
+                <h5 class="modal-title fw-bold text-dark">
+                    <i class="fas fa-envelope text-primary me-2"></i> Send Letterhead via Email
+                </h5>
+                <button type="button" class="btn-close shadow-none" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-4">
+                <form id="sendEmailForm" enctype="multipart/form-data">
+                    <input type="hidden" id="email_letterhead_id" name="letterhead_id">
 
+                    <!-- To Email -->
+                    <div class="mb-3">
+                        <label class="form-label fw-bold small text-muted">Recipient Email (To) <span class="text-danger">*</span></label>
+                        <input type="email" class="form-control" id="email_to" name="to_email" placeholder="e.g. client@example.com" required>
+                    </div>
+
+                    <!-- CC & BCC (Collapsible / Optional) -->
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold small text-muted">CC Email (Optional)</label>
+                            <input type="email" class="form-control" id="email_cc" name="cc_email" placeholder="e.g. manager@example.com">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold small text-muted">BCC Email (Optional)</label>
+                            <input type="email" class="form-control" id="email_bcc" name="bcc_email" placeholder="e.g. admin@example.com">
+                        </div>
+                    </div>
+
+                    <!-- Message Body -->
+                    <div class="mb-3">
+                        <label class="form-label fw-bold small text-muted">Message Body <span class="text-danger">*</span></label>
+                        <textarea class="form-control" id="email_message" name="message" rows="4" placeholder="Type your email message here..." required></textarea>
+                    </div>
+
+                    <!-- Attachment Type Selection -->
+                    <div class="mb-3 p-3 bg-light rounded border">
+                        <label class="form-label fw-bold text-dark mb-2">Attachment Options <span class="text-danger">*</span></label>
+                        <div class="d-flex gap-4">
+                            <div class="form-check">
+                                <input class="form-check-input" type="radio" name="attachment_type" id="attachOnlyLh" value="only_lh" checked>
+                                <label class="form-check-label fw-bold" for="attachOnlyLh">
+                                    <i class="fas fa-file-pdf text-danger me-1"></i> Letterhead Only
+                                </label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input" type="radio" name="attachment_type" id="attachLhWithOther" value="lh_with_other">
+                                <label class="form-check-label fw-bold" for="attachLhWithOther">
+                                    <i class="fas fa-paperclip text-primary me-1"></i> Letterhead with Other Files
+                                </label>
+                            </div>
+                        </div>
+
+                        <!-- Dynamic File Upload Input (Visible only when 'Letterhead with Other' is selected) -->
+                        <div class="mt-3" id="otherFilesWrapper" style="display: none;">
+                            <label class="form-label fw-bold small text-dark">Attach Additional Files (Max 5MB total)</label>
+                            <input type="file" class="form-control" id="other_files" name="other_files[]" multiple>
+                            <div class="form-text text-muted small">Allowed formats: PDF, DOC, DOCX, JPG, PNG (Max size: 5MB)</div>
+                        </div>
+                    </div>
+
+                    <div class="d-flex justify-content-end gap-2 mt-4">
+                        <button type="button" class="btn btn-light px-4" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-primary px-4 fw-bold" id="btnSendEmailSubmit">
+                            <i class="fas fa-paper-plane me-1"></i> Send Email
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
 
 @endsection
 
@@ -260,7 +334,7 @@
                 });
             }
 
-            function loadCompaniesAndSetAccess(context) {
+          function loadCompaniesAndSetAccess(context) {
                 $.ajax({
                     url: '/api/v1/get-active-companies', type: 'GET',
                     success: function(res) {
@@ -284,6 +358,25 @@
                                     $('#branch_id').val(context.branch_id).css('pointer-events', 'none').prop('readonly', true);
                                 });
                             }
+                        }
+
+                        // 🟢 NAYA FIX: Button Show Logic
+                        let perms = context.permissions || [];
+                        let canAdd = false;
+
+                        if (isAdmin) {
+                            canAdd = true;
+                        } else if (perms.length > 0) {
+                            if (perms.includes('letterhead_add_direct') || 
+                                perms.includes('letterhead_add_request') || 
+                                perms.includes('letterhead_dir_add_direct') || 
+                                perms.includes('letterhead_dir_add_request')) {
+                                canAdd = true;
+                            }
+                        }
+
+                        if (canAdd) {
+                            $('#btnCreateLetterhead').show();
                         }
                     }
                 });
@@ -320,11 +413,24 @@
 
             initContext();
 
-            // === 3. TINYMCE SETUP ===
+           // === 3. TINYMCE SETUP ===
             tinymce.init({
                 selector: '#message_editor', height: 400,
                 plugins: ['advlist', 'autolink', 'lists', 'link', 'image', 'charmap', 'preview', 'anchor', 'searchreplace', 'visualblocks', 'code', 'fullscreen', 'insertdatetime', 'media', 'table', 'help', 'wordcount'],
-                toolbar: 'undo redo | blocks | bold italic backcolor | alignleft aligncenter alignright alignjustify | bullist numlist outdent indent | removeformat | image table code help',
+                
+                // 🔥 NAYA: Toolbar me 'fontfamily' aur 'fontsize' add kiya gaya hai
+                toolbar: 'undo redo | fontfamily fontsize | blocks | bold italic backcolor | alignleft aligncenter alignright alignjustify | bullist numlist outdent indent | removeformat | image table code help',
+                
+                // 🔥 NAYA: Hindi Fonts aur Standard Fonts ka List
+                font_family_formats: 'Arial=arial,helvetica,sans-serif; Courier New=courier new,courier; Times New Roman=times new roman,times; Verdana=verdana,geneva; Noto Sans Devanagari=Noto Sans Devanagari,sans-serif; Mangal=Mangal,sans-serif; Kokila=Kokila,sans-serif; Kruti Dev 010=Kruti Dev 010,sans-serif',
+                
+                // 🔥 NAYA: Font Size ka Dropdown (Chota se Bada)
+                font_size_formats: '8pt 10pt 12pt 14pt 16pt 18pt 24pt 36pt',
+                
+                // 🔥 NAYA FIX: Word se copy kiye hue kachre (extra styling/spacing) ko saaf karne ke liye
+                paste_as_text: false,
+                paste_data_images: true,
+
                 images_upload_handler: (blobInfo, progress) => new Promise((resolve, reject) => {
                     let formData = new FormData();
                     formData.append('file', blobInfo.blob(), blobInfo.filename());
@@ -371,16 +477,19 @@
                     { 
                         data: null, className: 'text-end',
                         render: function(row) {
-                            let btns = `<button class="btn btn-sm btn-light text-success me-1 print-btn secured-item" data-permission="letterhead_print" data-id="${row.id}"><i class="fas fa-print"></i></button>`;
-
-                            btns += `<button class="btn btn-sm btn-light text-primary me-1 view-btn secured-item" data-permission="letterhead_view" data-id="${row.id}" title="View Document"><i class="fas fa-eye"></i></button>`;
+                            let btns = `<button class="btn btn-sm btn-light text-primary me-1 view-btn secured-item" data-permission="letterhead_view" data-id="${row.id}" title="View Document"><i class="fas fa-eye"></i></button>`;
                             
                             btns += `<button class="btn btn-sm btn-light text-primary me-1 edit-btn secured-item" data-permission="letterhead_edit" data-id="${row.id}"><i class="fas fa-edit"></i></button>`;
                             btns += `<button class="btn btn-sm btn-light text-warning me-1 upload-btn secured-item" data-permission="letterhead_edit" data-id="${row.id}" title="Upload Signed Copy"><i class="fas fa-cloud-upload-alt"></i></button>`;
-                            
-                            btns += `<button class="btn btn-sm btn-light text-danger me-1 delete-btn secured-item" data-permission="letterhead_delete" data-id="${row.id}"><i class="fas fa-trash-alt"></i></button>`;
                             // NAYA: Send Button
                             btns += `<button class="btn btn-sm btn-light text-info me-1 send-btn secured-item" data-permission="letterhead_send" data-id="${row.id}" title="Send Notice"><i class="fas fa-paper-plane"></i></button>`;
+
+                            btns += `<button class="btn btn-sm btn-light text-success me-1 print-btn secured-item" data-permission="letterhead_print" data-id="${row.id}"><i class="fas fa-print"></i></button>`;
+
+                            btns += `<button class="btn btn-sm btn-light text-info me-1 email-btn secured-item" data-permission="letterhead_view" data-id="${row.id}" title="Send Email"><i class="fas fa-envelope"></i></button>`;
+                            
+                            btns += `<button class="btn btn-sm btn-light text-danger me-1 delete-btn secured-item" data-permission="letterhead_delete" data-id="${row.id}"><i class="fas fa-trash-alt"></i></button>`;
+                            
 
                             
                             if(row.status === 'pending') {
@@ -417,11 +526,13 @@
                             <div class="small text-dark mb-3"><b>Assigned:</b> ${item.emp_code || 'N/A'}</div>
                             <div class="pt-2 border-top d-flex flex-wrap gap-2">
                                 <button class="btn btn-sm btn-light text-primary fw-bold flex-fill view-btn secured-item" data-permission="letterhead_view" data-id="${item.id}" title="View"><i class="fas fa-eye"></i></button>
+                                <button class="btn btn-sm btn-light text-primary fw-bold flex-fill edit-btn secured-item" data-permission="letterhead_edit" data-id="${item.id}"><i class="fas fa-edit"></i></button>
                                 <button class="btn btn-sm btn-light text-warning fw-bold flex-fill upload-btn secured-item" data-permission="letterhead_edit" data-id="${item.id}" title="Upload Signed Copy"><i class="fas fa-cloud-upload-alt"></i></button>
                                 <button class="btn btn-sm btn-light text-success fw-bold flex-fill print-btn secured-item" data-permission="letterhead_print" data-id="${item.id}"><i class="fas fa-print"></i></button>
                               
                                 <button class="btn btn-sm btn-light text-info fw-bold flex-fill send-btn secured-item" data-permission="letterhead_send" data-id="${item.id}"><i class="fas fa-paper-plane"></i></button>
-                                <button class="btn btn-sm btn-light text-primary fw-bold flex-fill edit-btn secured-item" data-permission="letterhead_edit" data-id="${item.id}"><i class="fas fa-edit"></i></button>
+                                
+                                <button class="btn btn-sm btn-light text-info fw-bold flex-fill email-btn secured-item" data-permission="letterhead_view" data-id="${item.id}" title="Email"><i class="fas fa-envelope"></i></button>
                                 <button class="btn btn-sm btn-light text-danger fw-bold flex-fill delete-btn secured-item" data-permission="letterhead_delete" data-id="${item.id}"><i class="fas fa-trash"></i></button>
                             </div>
                         </div>`;
@@ -724,6 +835,98 @@
                     return;
                 }
                 handleSend(ids, true);
+            });
+
+            // ==========================================
+            // 🔥 EMAIL MODAL & FILE SELECTION LOGIC
+            // ==========================================
+
+            // 1. Open Email Modal
+            $(document).on('click', '.email-btn', function(e) {
+                e.preventDefault();
+                let id = $(this).data('id');
+                
+                // Safe reset check (agar form exist karega tabhi reset hoga)
+                let form = $('#sendEmailForm')[0];
+                if (form) {
+                    form.reset();
+                }
+                
+                $('#email_letterhead_id').val(id);
+                $('#otherFilesWrapper').hide();
+                
+                // Show Modal
+                $('#sendEmailModal').modal('show');
+            });
+
+            // 2. Toggle Additional File Input Based on Selection
+            $('input[name="attachment_type"]').on('change', function() {
+                if ($(this).val() === 'lh_with_other') {
+                    $('#otherFilesWrapper').slideDown(200);
+                } else {
+                    $('#otherFilesWrapper').slideUp(200);
+                    $('#other_files').val(''); // Clear selected files
+                }
+            });
+
+            // 3. Client-side File Size Validation (Max 5MB)
+            $('#other_files').on('change', function() {
+                let files = this.files;
+                let totalSize = 0;
+                let maxLimit = 5 * 1024 * 1024; // 5MB in bytes
+
+                for (let i = 0; i < files.length; i++) {
+                    totalSize += files[i].size;
+                }
+
+                if (totalSize > maxLimit) {
+                    Swal.fire({
+                        icon: 'warning',
+                        title: 'File Size Limit Exceeded',
+                        text: 'Total attachment size must be less than 5MB.',
+                    });
+                    this.value = ''; // Reset file input
+                }
+            });
+
+            // ==========================================
+            // 🔥 SUBMIT SEND EMAIL FORM VIA AJAX
+            // ==========================================
+            $('#sendEmailForm').on('submit', function(e) {
+                e.preventDefault();
+                let formData = new FormData(this);
+                let btn = $('#btnSendEmailSubmit');
+                let originalText = btn.html();
+
+                btn.html('<i class="fas fa-spinner fa-spin me-1"></i> Sending...').prop('disabled', true);
+
+                $.ajax({
+                    url: '/api/v1/letterheads/send-email',
+                    type: 'POST',
+                    data: formData,
+                    processData: false,
+                    contentType: false,
+                    success: function(res) {
+                        Swal.fire({
+                            icon: 'success',
+                            title: 'Email Sent!',
+                            text: res.message,
+                            timer: 2000,
+                            showConfirmButton: false
+                        });
+                        $('#sendEmailModal').modal('hide');
+                    },
+                    error: function(err) {
+                        Swal.fire({
+                            icon: 'error',
+                            title: 'Sending Failed',
+                            text: err.responseJSON?.message || 'Something went wrong while sending email.'
+                        });
+                    },
+                    complete: function() {
+                        btn.html(originalText).prop('disabled', false);
+                    }
+                });
             });
 
         });

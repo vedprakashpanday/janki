@@ -28,7 +28,16 @@ use Barryvdh\DomPDF\Facade\Pdf;
 
    public function handle()
     {
-        $booking = Booking::with(['customer', 'company', 'branch', 'phase', 'project', 'bookingUnits.propertyUnit', 'emiPlan'])->find($this->bookingId);
+        $booking = Booking::with([
+            'customer', 
+            'company', 
+            'branch', 
+            'phase', 
+            'project', 
+            'bookingUnits.propertyUnit.category', 
+            'bookingUnits.propertyUnit.type', 
+            'emiPlan'
+        ])->find($this->bookingId);
         if (!$booking) return;
 
         $adminEmail = 'ved526543@gmail.com'; // Admin/CEO email
@@ -57,7 +66,7 @@ use Barryvdh\DomPDF\Facade\Pdf;
         foreach ($allCustomers as $cust) {
             $customerEmail = $cust->customer_email;
             if (!empty($customerEmail)) {
-                Mail::to($customerEmail)->cc($adminEmail)->send($mailable);
+                Mail::to($customerEmail)->bcc($adminEmail)->send($mailable);
                 $sentToAtLeastOne = true;
             }
         }

@@ -20,12 +20,12 @@
     <!-- Datatable (Mobile Responsive) -->
     <div class="table-responsive">
         <table class="table table-bordered" id="projectsTable">
-            <thead>
+           <thead>
                 <tr>
                     <th style="width: 50px;">#</th>
                     <th>Project Name</th>
+                    <th>Project Code</th> <!-- 🔥 NAYA -->
                     <th>Company</th>
-                    <!-- d-none d-md-table-cell mobile me column chupa dega -->
                     <th class="d-none d-md-table-cell">Branch</th> 
                     <th>Status</th>
                     <th>Actions</th>
@@ -45,7 +45,7 @@
                     <h5 class="modal-title">Project Details</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
-                <div class="modal-body">
+             <div class="modal-body">
                     <input type="hidden" id="project_id">
                     
                     <div class="mb-3">
@@ -61,6 +61,12 @@
                     <div class="mb-3">
                         <label>Project Name</label>
                         <input type="text" id="project_name" class="form-control" required>
+                    </div>
+
+                    <!-- 🔥 NAYA FIELD 🔥 -->
+                    <div class="mb-3">
+                        <label>Project Code</label>
+                        <input type="text" id="project_code" class="form-control" placeholder="e.g. JVP" required>
                     </div>
                 </div>
                 <div class="modal-footer">
@@ -130,9 +136,10 @@ $(document).ready(function() {
                         let branchName = item.branch ? item.branch.branch_name : `Head Office (${item.company?.company_name || 'N/A'})`;
                         let statusBadge = item.status === 'active' ? 'bg-success' : (item.status === 'pending' ? 'bg-warning' : 'bg-danger');
                         
-                        html += `<tr>
+                      html += `<tr>
                             <td><input type="checkbox" class="row-checkbox" value="${item.id}"></td>
                             <td>${item.project_name}</td>
+                            <td><span class="badge bg-secondary">${item.project_code || 'N/A'}</span></td> <!-- 🔥 NAYA -->
                             <td>${item.company?.company_name || 'N/A'}</td>
                             <td class="d-none d-md-table-cell">${branchName}</td>
                             <td><span class="badge ${statusBadge}">${item.status}</span></td>
@@ -199,10 +206,11 @@ $(document).ready(function() {
  $('#projectForm').submit(function(e) {
         e.preventDefault();
         let projectId = $('#project_id').val(); // Hidden input
-        let payload = {
+       let payload = {
             company_id: $('#company_id').val(),
             branch_id: $('#branch_id').val() || null, 
-            project_name: $('#project_name').val()
+            project_name: $('#project_name').val(),
+            project_code: $('#project_code').val() // 🔥 NAYA
         };
 
         let requestUrl = projectId ? `/api/v1/projects/${projectId}` : '/api/v1/projects';
@@ -355,11 +363,12 @@ $(document).ready(function() {
             url: `/api/v1/projects/${id}`,
             type: 'GET',
             headers: {'Authorization': 'Bearer ' + token},
-            success: function(res) {
+           success: function(res) {
                 let project = res.data;
                 
                 $('#project_id').val(project.id);
                 $('#project_name').val(project.project_name);
+                $('#project_code').val(project.project_code);
                 
                 $.get('/api/v1/companies', { headers: {'Authorization': 'Bearer ' + token} }, function(cRes) {
                     let opts = '<option value="">Select Company</option>';

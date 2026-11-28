@@ -72,20 +72,28 @@ class AttendanceAdminController extends Controller
         // 🔥 NAYA: Early Duty Offs fetch kar rahe hain for this date range
         $earlyOffs = DB::table('early_duty_offs')->whereBetween('date', [$startDate->format('Y-m-d'), $endDate->format('Y-m-d')])->get();
 
-        // 🔥 NAYA: Holiday array ko map karna Notice ID ke sath
+       // 🔥 NEW: Optimized Holiday & Special Working Day Array Builder 🔥
         $holidayData = [];
-        $holidaysList = \App\Models\Holiday::where(function ($query) use ($startDate, $endDate) {
-            $query->whereBetween('start_date', [$startDate->format('Y-m-d'), $endDate->format('Y-m-d')])->orWhere(function ($q) use ($startDate, $endDate) {
-                $q->where('start_date', '<=', $endDate->format('Y-m-d'))->where(function ($subQ) use ($startDate) {
-                    $subQ->whereNull('end_date')->orWhere('end_date', '>=', $startDate->format('Y-m-d'));
-                });
-            });
-        })->get();
+        $workingDaysData = [];
 
+        $holidaysList = \App\Models\Holiday::all();
         foreach ($holidaysList as $holiday) {
-            $period = \Carbon\CarbonPeriod::create($holiday->start_date, $holiday->end_date ?? $holiday->start_date);
-            foreach ($period as $dt) {
-                $holidayData[$dt->format('Y-m-d')] = $holiday->notice_id;
+            if ($holiday->is_custom_date == 1 && is_array($holiday->custom_dates)) {
+                foreach ($holiday->custom_dates as $cd) $holidayData[$cd] = $holiday->notice_id;
+            } elseif ($holiday->start_date) {
+                $period = \Carbon\CarbonPeriod::create($holiday->start_date, $holiday->end_date ?? $holiday->start_date);
+                foreach ($period as $dt) $holidayData[$dt->format('Y-m-d')] = $holiday->notice_id;
+            }
+        }
+
+        $workingDaysList = \App\Models\NoticeWorkingDay::with('notice')->get();
+        foreach ($workingDaysList as $wd) {
+            if (!$wd->notice || $wd->notice->status !== 'active') continue;
+            if ($wd->is_custom_date == 1 && is_array($wd->custom_dates)) {
+                foreach ($wd->custom_dates as $cd) $workingDaysData[$cd][] = $wd->notice;
+            } elseif ($wd->start_date) {
+                $period = \Carbon\CarbonPeriod::create($wd->start_date, $wd->end_date ?? $wd->start_date);
+                foreach ($period as $dt) $workingDaysData[$dt->format('Y-m-d')][] = $wd->notice;
             }
         }
 
@@ -109,11 +117,13 @@ class AttendanceAdminController extends Controller
             $empCorr = $corrections->has($emp->id) ? $corrections->get($emp->id)->keyBy('date') : collect();
             $empLeaves = $leaves->has($emp->id) ? $leaves->get($emp->id) : collect();
 
-            $stats = ['present' => 0, 'absent' => 0, 'half_day' => 0, 'leave' => 0, 'extra_day' => 0, 'late' => 0, 'extra_minutes' => 0];
+            $stats = ['present' => 0, 'absent' => 0, 'half_day' => 0, 'leave' => 0, 'extra_day' => 0, 'late' => 0, 'od' => 0, 'extra_minutes' => 0];
             $rawRecords = [];
             $lateCount = 0;
            // 🔥 NAYA: Pehle 'doj' check karega, agar nahi mili tabhi 'created_at' use karega
             $joinDate = !empty($emp->doj) ? Carbon::parse($emp->doj)->startOfDay() : ($emp->created_at ? Carbon::parse($emp->created_at)->startOfDay() : Carbon::parse('2000-01-01'));
+            $leaveDate = !empty($emp->d_o_l) ? Carbon::parse($emp->d_o_l)->startOfDay() : null;
+            $isTransferred = (strtolower($emp->emp_status ?? '') === 'transferred' || strtolower($emp->employment_stage ?? '') === 'transferred');
 
             $customOffDay = $emp->weekly_off_day ?: 'Tuesday';
             $offStart = $emp->weekly_off_start_date;
@@ -153,9 +163,29 @@ class AttendanceAdminController extends Controller
                 if ($offEnd && $dStr > $offEnd) $isValidRange = false;
                 if ($isValidRange) $effectiveOffDay = $customOffDay;
 
+               // 🔥 NAYA: Special Working Day Checker for this specific employee 🔥
+                $isSpecialWorkingDay = false;
+                if (isset($workingDaysData[$dStr])) {
+                    foreach ($workingDaysData[$dStr] as $n) {
+                        $companyMatch = empty($n->target_company_id) || $n->target_company_id == $emp->company_id;
+                        $branchMatch = empty($n->target_branch_id) || ($n->target_branch_id == 'HO' ? empty($emp->branch_id) : $n->target_branch_id == $emp->branch_id);
+                        if ($companyMatch && $branchMatch) {
+                            $isSpecialWorkingDay = true;
+                            break;
+                        }
+                    }
+                }
+
                 $isWeeklyOff = (strtolower($dateObj->format('l')) === strtolower($effectiveOffDay));
                 $isHoliday = isset($holidayData[$dStr]);
                 $noticeId = $isHoliday ? $holidayData[$dStr] : null;
+                
+                // 🔥 OVERRIDE 🔥
+                if ($isSpecialWorkingDay) {
+                    $isWeeklyOff = false;
+                    $isHoliday = false;
+                    $noticeId = null; // Working day hai, holiday notice ki zarurat nahi
+                }
                 $isFuture = $dStr > $todayStr;
                 $status = 'A';
                 $remark = '';
@@ -216,6 +246,9 @@ class AttendanceAdminController extends Controller
                 if ($dateObj->lt($joinDate)) {
                     $status = 'N/A';
                     $remark = 'Before Joining';
+                } elseif ($leaveDate && ($isTransferred ? $dateObj->gte($leaveDate) : $dateObj->gt($leaveDate))) {
+                    $status = 'N/A';
+                    $remark = $isTransferred ? 'Transferred' : 'After Leaving';
                 } elseif ($empCorr->has($dStr)) {
                     $corr = $empCorr->get($dStr);
                     $status = $corr->corrected_status;
@@ -224,7 +257,12 @@ class AttendanceAdminController extends Controller
                 } elseif ($empAtt->has($dStr)) {
                     $att = $empAtt->get($dStr);
 
-                    if ($isWeeklyOff || $isHoliday) {
+                    // 🔥 NAYA: Pending On Duty (OD) Request
+                    if (!empty($att->is_on_duty) && $att->hr_verification_status === 'pending') {
+                        $status = 'OD';
+                        $remark = $att->punch_reason ?: 'On Duty (Pending HR Verification)';
+                        $stats['od']++;
+                    } elseif ($isWeeklyOff || $isHoliday) {
                         $status = 'ED';
                         $remark = 'Worked on ' . ($isWeeklyOff ? 'Weekly Off' : 'Holiday');
                         $stats['extra_day']++;
@@ -280,20 +318,21 @@ class AttendanceAdminController extends Controller
                         $remark = 'Did not punch In/Out';
                         $stats['absent']++;
                     } else {
-                        $isLateToday = false;
+                       // 1. LATE PUNCH-IN CHECK
+                        $isLateIn = false;
                         if ($empWindow) {
                             $lateLimit = !empty($empWindow->late_time) ? Carbon::parse($dStr . ' ' . $empWindow->late_time) : Carbon::parse($dStr . ' ' . $empWindow->login_start)->addMinutes(60);
                             if (Carbon::parse($dStr . ' ' . $att->login_time)->gt($lateLimit)) {
-                                $isLateToday = true;
+                                $isLateIn = true;
                             }
                         } elseif ($att->is_late_punch) {
-                            $isLateToday = true;
+                            $isLateIn = true;
                         }
 
-                        if ($isLateToday) $lateCount++;
                         $minHoursRaw = $empWindow ? $empWindow->min_working_hours : 8.25;
                         $minHours = (strpos((string)$minHoursRaw, ':') !== false) ? (int)explode(':', $minHoursRaw)[0] + ((int)explode(':', $minHoursRaw)[1] / 60) : (float)$minHoursRaw;
 
+                        // Calculate Total Worked Minutes
                         $in = Carbon::parse($dStr . ' ' . $att->login_time);
                         $out = Carbon::parse($dStr . ' ' . $att->logout_time);
                         $diffSeconds = $out->timestamp - $in->timestamp;
@@ -303,42 +342,57 @@ class AttendanceAdminController extends Controller
                         }
                         $workedMins = round($diffSeconds / 60);
 
-                        // 🔥 EXTRA MINUTES CALCULATION
+                        // Calculate Extra Minutes
                         if ($workedMins > ($minHours * 60) && (!$onLeave || $leaveType !== 'SL')) {
                             $stats['extra_minutes'] += ($workedMins - ($minHours * 60));
                         }
 
-                        // 🔥 EARLY OFF BYPASS LOGIC 🔥
+                        // 2. SHORT HOURS & EARLY OFF CHECK
                         if ($isEarlyOffToday) {
-                            $isShortHours = false; // Early off me minimum hours ki penalty nahi lagegi!
+                            $isShortHours = false; // Early off me short hours maaf hain
                             $remarkExtra = ' (Early Duty Off)';
                         } else {
                             $isShortHours = ($workedMins < ($minHours * 60));
                             $remarkExtra = '';
                         }
-
                         if ($onLeave && $leaveType === 'SL') $isShortHours = false;
 
-                        if ($isLateToday && $lateCount > 0 && ($lateCount % 3 == 0)) {
+                        // 🔥 NAYA LOGIC: Late In HO YA Short Hours HO = LATE MARK (LT)
+                        $hasLateMarkToday = $isLateIn || $isShortHours;
+                        
+                        if ($hasLateMarkToday) {
+                            $lateCount++; // Dono case me Late Count badhega
+                        }
+
+                        // 🔥 PENALTY RULE: Har 4th Late Par 1 Absent (A)
+                        if ($hasLateMarkToday && $lateCount > 0 && ($lateCount % 4 == 0)) {
                             $status = 'A';
-                            $remark = 'Absent (Penalty for 3 Late Punches)';
+                            $remark = 'Absent (Penalty for 4th Late/Short Hours)';
                             $stats['absent']++;
-                        } elseif ($isShortHours) {
-                            $wHours = floor($workedMins / 60);
-                            $wMins = $workedMins % 60;
-                            $status = 'HD';
-                            $remark = 'Short Working Hours (' . $wHours . 'h ' . $wMins . 'm)';
-                            $stats['half_day']++;
-                        } elseif ($onLeave && $leaveType === 'SL') {
+                        } 
+                        elseif ($onLeave && $leaveType === 'SL') {
                             $status = 'SL';
                             $remark = 'Worked on Short Leave';
                             $stats['leave']++;
-                        } elseif ($isLateToday) {
+                        } 
+                        elseif ($hasLateMarkToday) {
+                            // Agar penalty nahi lagi to Late (LT) mark karo
                             $status = 'LT';
-                            $remark = 'Late Punch In' . $remarkExtra;
+                            $wHours = floor($workedMins / 60);
+                            $wMins = $workedMins % 60;
+                            
+                            // Remark me saaf likho ki kis wajah se Late laga hai
+                            if ($isLateIn && $isShortHours) {
+                                $remark = 'Late In & Short Hrs (' . $wHours . 'h ' . $wMins . 'm)';
+                            } elseif ($isShortHours) {
+                                $remark = 'Short Working Hrs (' . $wHours . 'h ' . $wMins . 'm)';
+                            } else {
+                                $remark = 'Late Punch In' . $remarkExtra;
+                            }
                             $stats['late']++;
-                            $stats['present']++;
-                        } else {
+                            $stats['present']++; // Present me count hoga, bas mark LT rahega
+                        } 
+                        else {
                             $status = 'P';
                             $remark = 'On Time' . $remarkExtra;
                             $stats['present']++;
@@ -370,18 +424,23 @@ class AttendanceAdminController extends Controller
                     }
                 }
 
+                $attRow = $empAtt->has($dStr) ? $empAtt->get($dStr) : null;
+
                 $rawRecords[$dStr] = [
-                    'id' => $empAtt->has($dStr) ? $empAtt->get($dStr)->id : null,
-                    'status' => $status,
-                    'remark' => $remark,
-                    'in' => $inTime,
-                    'out' => $outTime,
-                    'in_lat' => $inLat,
-                    'in_lng' => $inLng,
-                    'out_lat' => $outLat,
-                    'out_lng' => $outLng,
-                    'leave_id' => $leaveId,
-                    'notice_id' => $noticeId
+                    'id'                  => $attRow ? $attRow->id : null,
+                    'status'              => $status,
+                    'remark'              => $remark,
+                    'in'                  => $inTime,
+                    'out'                 => $outTime,
+                    'in_lat'              => $inLat,
+                    'in_lng'              => $inLng,
+                    'out_lat'             => $outLat,
+                    'out_lng'             => $outLng,
+                    'leave_id'            => $leaveId,
+                    'notice_id'           => $noticeId,
+                    'verification_status' => $attRow ? $attRow->hr_verification_status : 'none',
+                    'reason'              => $attRow ? $attRow->punch_reason : null,
+                    'proof_images'        => $attRow ? $attRow->punch_proof_images : [],
                 ];
             }
 
@@ -519,16 +578,28 @@ class AttendanceAdminController extends Controller
 
             $attendance->save();
 
-            $emp = \App\Models\Employee::where('member_id', $attendance->user_id)->first();
+           $emp = \App\Models\Employee::where('member_id', $attendance->user_id)->first();
             if ($emp) {
-                \App\Models\AttendanceCorrection::updateOrCreate(
-                    ['user_id' => $emp->id, 'date' => $attendance->date],
-                    [
+                $attDate = Carbon::parse($attendance->date)->format('Y-m-d');
+                $existingCorr = \App\Models\AttendanceCorrection::where('user_id', $emp->id)
+                    ->whereDate('date', $attDate)
+                    ->first();
+
+                if ($existingCorr) {
+                    $existingCorr->update([
                         'corrected_status' => $request->final_attendance_status,
-                        'reason' => 'HR Verification: ' . $request->hr_remark,
-                        'action_by' => auth()->user()->id
-                    ]
-                );
+                        'reason'           => 'HR Verification: ' . $request->hr_remark,
+                        'action_by'        => auth()->user()->id,
+                    ]);
+                } else {
+                    \App\Models\AttendanceCorrection::create([
+                        'user_id'          => $emp->id,
+                        'date'             => $attDate,
+                        'corrected_status' => $request->final_attendance_status,
+                        'reason'           => 'HR Verification: ' . $request->hr_remark,
+                        'action_by'        => auth()->user()->id,
+                    ]);
+                }
             }
 
             DB::commit();

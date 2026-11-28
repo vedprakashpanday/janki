@@ -43,4 +43,10 @@ class Notice extends Model
     return $this->hasOne(Holiday::class, 'notice_id');
 }
 
+public function workingDay()
+    {
+        return $this->hasOne(NoticeWorkingDay::class, 'notice_id');
+    }
+
+
 }

@@ -39,4 +39,50 @@ class Customer extends Model
     {
         return array_key_exists('branch', $this->attributes) ? $this->attributes['branch'] : '';
     }
+
+    // ==========================================
+    // 🔥 NAYE RELATIONS FOR CALLING PORTAL 🔥
+    // ==========================================
+    
+    // Customer ki saari calls ki history
+    public function callHistory()
+    {
+        return $this->hasMany(CustomerCalling::class, 'customer_id')->latest();
+    }
+
+    // Sirf Aakhiri Call (N+1 Optimization ke liye)
+    public function latestCall()
+    {
+        return $this->hasOne(CustomerCalling::class, 'customer_id')->latestOfMany();
+    }
+
+    public function bookings()
+    {
+        return $this->hasMany(Booking::class, 'customer_id');
+    }
+
+    // 🔥 NAYA: Team Head ka naam fetch karne ke liye relation 🔥
+    public function teamHeadMember()
+    {
+       return $this->belongsTo(Member::class, 'team_head', 'member_id')
+                    ->select(['id', 'member_id', 'member_name']);
+    }
+
+  public function bank_details()
+    {
+        // 1st Arg: BankDetail Model
+        // 2nd Arg: tbl_bank_details me Foreign Key (tum isme Code bhejte ho)
+        // 3rd Arg: customers table me Local Key (yahan customer_code lenge)
+        
+        return $this->hasOne(BankDetail::class, 'member_id', 'customer_code')
+                    ->where('status', 'active');
+    }
+
+    // 🔥 NAYA: Associate Member ka naam lane ke liye relation
+    public function associateMember()
+    {
+       return $this->belongsTo(Member::class, 'member_id', 'member_id')
+                    ->select(['id', 'member_id', 'member_name']);
+    }
+
 }

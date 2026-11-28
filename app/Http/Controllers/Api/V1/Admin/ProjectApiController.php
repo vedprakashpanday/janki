@@ -47,7 +47,7 @@ class ProjectApiController extends Controller
         return response()->json(['success' => true, 'data' => $branches]);
     }
 
-    // Add Direct / Add Request Permissions Check
+   // Add Direct / Add Request Permissions Check
     public function store(Request $request)
     {
         $context = $this->getGlobalContext();
@@ -62,6 +62,7 @@ class ProjectApiController extends Controller
 
         $request->validate([
             'project_name' => 'required|string|max:255',
+            'project_code' => 'required|string|max:100|unique:projects,project_code', // 🔥 NAYA FIELD
             'company_id'   => 'required|integer',
             'branch_id'    => 'nullable|integer'
         ]);
@@ -70,6 +71,7 @@ class ProjectApiController extends Controller
             'company_id'   => $request->company_id,
             'branch_id'    => $request->branch_id,
             'project_name' => $request->project_name,
+            'project_code' => $request->project_code, // 🔥 NAYA FIELD
             'status'       => $canAddDirect ? 'active' : 'pending',
             'created_by'   => $context->profile_id
         ]);
@@ -77,14 +79,19 @@ class ProjectApiController extends Controller
         return response()->json(['success' => true, 'message' => 'Project Created Successfully']);
     }
 
-    // Edit Project
+   // Edit Project
     public function update(Request $request, $id)
     {
         $context = $this->getGlobalContext();
         if (!in_array('project_edit', $context->permissions) && !$context->is_god) return abort(403);
 
-        $request->validate(['project_name' => 'required|string']);
-        Project::findOrFail($id)->update($request->only(['project_name', 'company_id', 'branch_id']));
+        // Validation for update (ignoring current id for unique check)
+        $request->validate([
+            'project_name' => 'required|string',
+            'project_code' => 'required|string|unique:projects,project_code,' . $id 
+        ]);
+        
+        Project::findOrFail($id)->update($request->only(['project_name', 'project_code', 'company_id', 'branch_id']));
         
         return response()->json(['success' => true, 'message' => 'Project Updated']);
     }
@@ -124,14 +131,12 @@ class ProjectApiController extends Controller
     {
         $context = $this->getGlobalContext();
         
-        // Check view or edit permission
         if (!in_array('project_view', $context->permissions) && !in_array('project_edit', $context->permissions) && !$context->is_god) {
             return response()->json(['success' => false, 'message' => 'Unauthorized Access'], 403);
         }
 
         $project = Project::with(['company', 'branch'])->findOrFail($id);
 
-        // Security Scope Check
         if (!$context->is_god) {
             if ($context->is_director && $project->company_id != $context->company_id) {
                 return response()->json(['success' => false, 'message' => 'Unauthorized Scope!'], 403);
@@ -142,6 +147,7 @@ class ProjectApiController extends Controller
 
         return response()->json(['success' => true, 'data' => $project]);
     }
+    
     // Fetch Projects based on Branch (for Dropdowns)
    public function getProjectsByBranch(Request $request, $branch_id = null)
     {

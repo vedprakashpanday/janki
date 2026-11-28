@@ -4,6 +4,9 @@
     <link rel="stylesheet" href="https://cdn.datatables.net/1.13.6/css/dataTables.bootstrap5.min.css">
     <link rel="stylesheet" href="https://cdn.datatables.net/buttons/2.4.1/css/buttons.bootstrap5.min.css">
 
+    <!-- 🔥 NAYA: Flatpickr for Multi-date Selection 🔥 -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
+
     <style>
         /* 🔥 CLEAN & APP-LIKE MOBILE CARDS VIEW CSS 🔥 */
         @media (max-width: 767.98px) {
@@ -308,31 +311,80 @@
                             </div>
                         </div>
 
-                        <div class="mb-3 bg-light p-2 rounded border border-warning">
+                        <!-- 🔥 HOLIDAY SETUP BOX 🔥 -->
+                        <div class="mb-3 bg-light p-2 rounded border border-danger shadow-sm">
                             <div class="form-check form-switch fs-6 text-danger mb-1">
                                 <input class="form-check-input cursor-pointer" type="checkbox" id="is_holiday">
-                                <label class="form-check-label fw-bold ms-2" for="is_holiday"
-                                    style="font-size: 13px; cursor: pointer;">
+                                <label class="form-check-label fw-bold ms-2" for="is_holiday" style="font-size: 13px; cursor: pointer;">
                                     Is this a Holiday Notice?
                                 </label>
                             </div>
+                            
+                            <div id="holiday_fields_container" style="display: none; padding-left: 10px;">
+                                <div class="form-check form-switch mb-2 mt-1">
+                                    <input class="form-check-input cursor-pointer" type="checkbox" id="is_holiday_custom">
+                                    <label class="form-check-label fw-bold text-secondary" style="font-size: 11px;">Use Custom (Non-Continuous) Dates?</label>
+                                </div>
+                                
+                                <div id="holiday_continuous_fields" class="row g-2">
+                                    <div class="col-4">
+                                        <label class="form-label fw-bold text-secondary" style="font-size: 11px;">Total Days</label>
+                                        <input type="number" id="holiday_total_days" class="form-control form-control-sm" value="1" min="1">
+                                    </div>
+                                    <div class="col-4">
+                                        <label class="form-label fw-bold text-secondary" style="font-size: 11px;" id="lbl_h_start_date">Holiday Date</label>
+                                        <input type="date" id="holiday_start_date" class="form-control form-control-sm">
+                                    </div>
+                                    <div class="col-4" id="div_h_end_date" style="display: none;">
+                                        <label class="form-label fw-bold text-secondary" style="font-size: 11px;">To Date</label>
+                                        <input type="date" id="holiday_end_date" class="form-control form-control-sm">
+                                    </div>
+                                </div>
 
-                            <div id="holiday_fields" class="row g-2 mt-1" style="display: none;">
-                                <div class="col-4">
-                                    <label class="form-label fw-bold text-secondary" style="font-size: 11px;">Total
-                                        Days</label>
-                                    <input type="number" id="holiday_total_days" class="form-control form-control-sm"
-                                        value="1" min="1">
+                                <div id="holiday_custom_fields" class="row g-2" style="display: none;">
+                                    <div class="col-12">
+                                        <label class="form-label fw-bold text-secondary" style="font-size: 11px;">Select Multiple Holiday Dates</label>
+                                        <input type="text" id="holiday_custom_dates" class="form-control form-control-sm bg-white" placeholder="Click to select multiple dates...">
+                                    </div>
                                 </div>
-                                <div class="col-4">
-                                    <label class="form-label fw-bold text-secondary" style="font-size: 11px;"
-                                        id="lbl_start_date">Holiday Date</label>
-                                    <input type="date" id="holiday_start_date" class="form-control form-control-sm">
+                            </div>
+                        </div>
+
+                        <!-- 🔥 SPECIAL WORKING DAY SETUP BOX 🔥 -->
+                        <div class="mb-3 bg-light p-2 rounded border border-success shadow-sm">
+                            <div class="form-check form-switch fs-6 text-success mb-1">
+                                <input class="form-check-input cursor-pointer" type="checkbox" id="is_working_day">
+                                <label class="form-check-label fw-bold ms-2" for="is_working_day" style="font-size: 13px; cursor: pointer;">
+                                    Is this a Special Working Day Notice? (e.g. Week-off working)
+                                </label>
+                            </div>
+                            
+                            <div id="working_fields_container" style="display: none; padding-left: 10px;">
+                                <div class="form-check form-switch mb-2 mt-1">
+                                    <input class="form-check-input cursor-pointer" type="checkbox" id="is_working_custom">
+                                    <label class="form-check-label fw-bold text-secondary" style="font-size: 11px;">Use Custom (Non-Continuous) Dates?</label>
                                 </div>
-                                <div class="col-4" id="div_end_date" style="display: none;">
-                                    <label class="form-label fw-bold text-secondary" style="font-size: 11px;">To
-                                        Date</label>
-                                    <input type="date" id="holiday_end_date" class="form-control form-control-sm">
+                                
+                                <div id="working_continuous_fields" class="row g-2">
+                                    <div class="col-4">
+                                        <label class="form-label fw-bold text-secondary" style="font-size: 11px;">Total Days</label>
+                                        <input type="number" id="working_total_days" class="form-control form-control-sm" value="1" min="1">
+                                    </div>
+                                    <div class="col-4">
+                                        <label class="form-label fw-bold text-secondary" style="font-size: 11px;" id="lbl_w_start_date">Working Date</label>
+                                        <input type="date" id="working_start_date" class="form-control form-control-sm">
+                                    </div>
+                                    <div class="col-4" id="div_w_end_date" style="display: none;">
+                                        <label class="form-label fw-bold text-secondary" style="font-size: 11px;">To Date</label>
+                                        <input type="date" id="working_end_date" class="form-control form-control-sm">
+                                    </div>
+                                </div>
+
+                                <div id="working_custom_fields" class="row g-2" style="display: none;">
+                                    <div class="col-12">
+                                        <label class="form-label fw-bold text-secondary" style="font-size: 11px;">Select Multiple Working Dates</label>
+                                        <input type="text" id="working_custom_dates" class="form-control form-control-sm bg-white" placeholder="Click to select multiple dates...">
+                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -386,12 +438,15 @@
     <script src="https://cdn.datatables.net/buttons/2.4.1/js/buttons.html5.min.js"></script>
     <script src="https://cdn.tiny.cloud/1/{{ env('TINYMCE_API_KEY', 'no-api-key') }}/tinymce/7/tinymce.min.js"
         referrerpolicy="origin"></script>
+        <!-- 🔥 NAYA: Flatpickr Script 🔥 -->
+    <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
 
     <script>
         let table;
         let editorReady = false;
         let userContext = null;
         let currentMobilePageLen = 10;
+        let fpHoliday, fpWorking;
 
         $(document).ready(function() {
             let date = new Date();
@@ -413,40 +468,75 @@
                 initDataTable();
             });
 
-            $('#is_holiday').change(function() {
-                if ($(this).is(':checked')) {
-                    $('#holiday_fields').slideDown();
-                } else {
-                    $('#holiday_fields').slideUp();
-                }
-            });
+           // 🔥 Initialize Multi-Date Calendars 🔥
+        fpHoliday = flatpickr("#holiday_custom_dates", { mode: "multiple", dateFormat: "Y-m-d" });
+        fpWorking = flatpickr("#working_custom_dates", { mode: "multiple", dateFormat: "Y-m-d" });
 
-            $('#holiday_total_days').on('input', function() {
-                let days = parseInt($(this).val()) || 1;
-                if (days > 1) {
-                    $('#lbl_start_date').text('From Date');
-                    $('#div_end_date').slideDown();
-                } else {
-                    $('#lbl_start_date').text('Holiday Date');
-                    $('#div_end_date').slideUp();
-                }
-            });
-
-            let oldOpenNoticeModal = window.openNoticeModal;
-           window.openNoticeModal = function(mode) {
-        if(typeof oldOpenNoticeModal === 'function') oldOpenNoticeModal(mode); 
-        $('#is_holiday').prop('checked', false).trigger('change');
-        $('#holiday_total_days').val(1).trigger('input');
-        $('#holiday_start_date, #holiday_end_date').val('');
-        
-        // 🔥 FIX: Form me mode save kar diya (request ya direct) 🔥
-        $('#noticeForm').attr('data-mode', mode); 
-        
-        $('#modalTitle').html('<i class="fas fa-bullhorn text-primary me-2"></i> ' + (mode === 'direct' ? 'Publish Notice' : 'Request Notice'));
-        $('#saveNoticeBtn').text(mode === 'direct' ? 'Publish Now' : 'Submit Request');
-        $('#noticeModal').modal('show');
-    }
+        // 🔥 Toggles Logic 🔥
+        $('#is_holiday').change(function() {
+            if ($(this).is(':checked')) $('#holiday_fields_container').slideDown();
+            else $('#holiday_fields_container').slideUp();
         });
+
+        $('#is_holiday_custom').change(function() {
+            if ($(this).is(':checked')) {
+                $('#holiday_continuous_fields').hide();
+                $('#holiday_custom_fields').fadeIn();
+            } else {
+                $('#holiday_custom_fields').hide();
+                $('#holiday_continuous_fields').fadeIn();
+            }
+        });
+
+        $('#is_working_day').change(function() {
+            if ($(this).is(':checked')) $('#working_fields_container').slideDown();
+            else $('#working_fields_container').slideUp();
+        });
+
+        $('#is_working_custom').change(function() {
+            if ($(this).is(':checked')) {
+                $('#working_continuous_fields').hide();
+                $('#working_custom_fields').fadeIn();
+            } else {
+                $('#working_custom_fields').hide();
+                $('#working_continuous_fields').fadeIn();
+            }
+        });
+
+        // 🔥 Days Calculation Logic 🔥
+        $('#holiday_total_days').on('input', function() {
+            let days = parseInt($(this).val()) || 1;
+            if (days > 1) { $('#lbl_h_start_date').text('From Date'); $('#div_h_end_date').slideDown(); } 
+            else { $('#lbl_h_start_date').text('Holiday Date'); $('#div_h_end_date').slideUp(); }
+        });
+
+        $('#working_total_days').on('input', function() {
+            let days = parseInt($(this).val()) || 1;
+            if (days > 1) { $('#lbl_w_start_date').text('From Date'); $('#div_w_end_date').slideDown(); } 
+            else { $('#lbl_w_start_date').text('Working Date'); $('#div_w_end_date').slideUp(); }
+        });
+
+        // 🔥 Modal Reset Update 🔥
+        let oldOpenNoticeModal = window.openNoticeModal;
+        window.openNoticeModal = function(mode) {
+            if(typeof oldOpenNoticeModal === 'function') oldOpenNoticeModal(mode); 
+            
+            $('#is_holiday, #is_working_day, #is_holiday_custom, #is_working_custom').prop('checked', false).trigger('change');
+            $('#holiday_total_days, #working_total_days').val(1).trigger('input');
+            $('#holiday_start_date, #holiday_end_date, #working_start_date, #working_end_date').val('');
+            
+            fpHoliday.clear();
+            fpWorking.clear();
+            
+            $('#noticeForm').attr('data-mode', mode); 
+        };
+    });
+        
+    //     $('#modalTitle').html('<i class="fas fa-bullhorn text-primary me-2"></i> ' + (mode === 'direct' ? 'Publish Notice' : 'Request Notice'));
+    //     $('#saveNoticeBtn').text(mode === 'direct' ? 'Publish Now' : 'Submit Request');
+    //     $('#noticeModal').modal('show');
+    // }
+    //     });
 
         function initTinyMCE() {
             tinymce.init({
@@ -803,14 +893,37 @@
                 $('#title').val(data.title);
                 $('#notice_date').val(data.notice_date);
 
-                if (data.holiday) {
-                    $('#is_holiday').prop('checked', true).trigger('change');
+                // ============ JAHAN data.holiday MAP HOTA HAI ============
+            if (data.holiday) {
+                $('#is_holiday').prop('checked', true).trigger('change');
+                $('#is_holiday_custom').prop('checked', data.holiday.is_custom_date == 1).trigger('change');
+                
+                if (data.holiday.is_custom_date == 1) {
+                    fpHoliday.setDate(data.holiday.custom_dates); // Calendar me dates bharo
+                } else {
                     $('#holiday_total_days').val(data.holiday.total_days).trigger('input');
                     $('#holiday_start_date').val(data.holiday.start_date);
-                    if (data.holiday.total_days > 1) $('#holiday_end_date').val(data.holiday.end_date);
-                } else {
-                    $('#is_holiday').prop('checked', false).trigger('change');
+                    if(data.holiday.total_days > 1) $('#holiday_end_date').val(data.holiday.end_date);
                 }
+            } else {
+                $('#is_holiday').prop('checked', false).trigger('change');
+            }
+
+            // ============ NAYA: WORKING DAY MAP KARNA ============
+            if (data.working_day) {
+                $('#is_working_day').prop('checked', true).trigger('change');
+                $('#is_working_custom').prop('checked', data.working_day.is_custom_date == 1).trigger('change');
+                
+                if (data.working_day.is_custom_date == 1) {
+                    fpWorking.setDate(data.working_day.custom_dates); // Calendar me dates bharo
+                } else {
+                    $('#working_total_days').val(data.working_day.total_days).trigger('input');
+                    $('#working_start_date').val(data.working_day.start_date);
+                    if(data.working_day.total_days > 1) $('#working_end_date').val(data.working_day.end_date);
+                }
+            } else {
+                $('#is_working_day').prop('checked', false).trigger('change');
+            }
 
                 $('#form_company_id').val(data.target_company_id).trigger('change');
                 setTimeout(() => {
@@ -858,11 +971,23 @@
             entity_id: exactEntityId,
             requires_reply: $('#requires_reply').is(':checked') ? 1 : 0,
             content: tinymce.get('noticeContent').getContent(),
+           status: noticeStatus,
+
+            // Holiday Payload
             is_holiday: $('#is_holiday').is(':checked') ? 1 : 0,
+            is_holiday_custom: $('#is_holiday_custom').is(':checked') ? 1 : 0,
+            holiday_custom_dates: $('#holiday_custom_dates').val(),
             holiday_total_days: $('#holiday_total_days').val(),
             holiday_start_date: $('#holiday_start_date').val(),
             holiday_end_date: $('#holiday_end_date').val(),
-            status: noticeStatus // 🔥 YAHAN STATUS BHEJ DIYA 🔥
+
+            // Working Day Payload
+            is_working_day: $('#is_working_day').is(':checked') ? 1 : 0,
+            is_working_custom: $('#is_working_custom').is(':checked') ? 1 : 0,
+            working_custom_dates: $('#working_custom_dates').val(),
+            working_total_days: $('#working_total_days').val(),
+            working_start_date: $('#working_start_date').val(),
+            working_end_date: $('#working_end_date').val(),
         };
 
         btn.html('<i class="fas fa-spinner fa-spin"></i> Saving...').prop('disabled', true);
