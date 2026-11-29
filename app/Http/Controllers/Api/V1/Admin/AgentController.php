@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\DB;
 class AgentController extends Controller
 {
 
-private function hasAgentAdminPower($context = null)
+    private function hasAgentAdminPower($context = null)
     {
         $context = $context ?? $this->getGlobalContext();
         if (!$context) return false;
@@ -48,7 +48,7 @@ private function hasAgentAdminPower($context = null)
     // ==========================================
     // 1. GET: Server-Side Data Load
     // ==========================================
-   public function index(Request $request)
+    public function index(Request $request)
     {
         $user = auth('sanctum')->user() ?? request()->user();
         if (!$user) {
@@ -94,9 +94,9 @@ private function hasAgentAdminPower($context = null)
             $search = $request->input('search.value');
             $query->where(function ($q) use ($search) {
                 $q->where('full_name', 'LIKE', "%{$search}%")
-                  ->orWhere('agent_id', 'LIKE', "%{$search}%")
-                  ->orWhere('contact_no', 'LIKE', "%{$search}%")
-                  ->orWhere('aadhar_no', 'LIKE', "%{$search}%");
+                    ->orWhere('agent_id', 'LIKE', "%{$search}%")
+                    ->orWhere('contact_no', 'LIKE', "%{$search}%")
+                    ->orWhere('aadhar_no', 'LIKE', "%{$search}%");
             });
         }
 
@@ -201,11 +201,51 @@ private function hasAgentAdminPower($context = null)
         ]);
 
         $data = $request->except([
-            '_token', 'page_type', 'agent_id', '_method', 'banks',
-            'comm_ward_no', 'comm_mohalla', 'comm_panchayat', 'comm_po', 'comm_ps', 'comm_block', 'comm_district', 'comm_state', 'comm_pincode', 'comm_landmark',
-            'corr_ward_no', 'corr_mohalla', 'corr_panchayat', 'corr_po', 'corr_ps', 'corr_block', 'corr_district', 'corr_state', 'corr_pincode', 'corr_landmark',
-            'nom_comm_ward_no', 'nom_comm_mohalla', 'nom_comm_panchayat', 'nom_comm_po', 'nom_comm_ps', 'nom_comm_block', 'nom_comm_district', 'nom_comm_state', 'nom_comm_pincode', 'nom_comm_landmark',
-            'nom_corr_ward_no', 'nom_corr_mohalla', 'nom_corr_panchayat', 'nom_corr_po', 'nom_corr_ps', 'nom_corr_block', 'nom_corr_district', 'nom_corr_state', 'nom_corr_pincode', 'nom_corr_landmark',
+            '_token',
+            'page_type',
+            'agent_id',
+            '_method',
+            'banks',
+            'comm_ward_no',
+            'comm_mohalla',
+            'comm_panchayat',
+            'comm_po',
+            'comm_ps',
+            'comm_block',
+            'comm_district',
+            'comm_state',
+            'comm_pincode',
+            'comm_landmark',
+            'corr_ward_no',
+            'corr_mohalla',
+            'corr_panchayat',
+            'corr_po',
+            'corr_ps',
+            'corr_block',
+            'corr_district',
+            'corr_state',
+            'corr_pincode',
+            'corr_landmark',
+            'nom_comm_ward_no',
+            'nom_comm_mohalla',
+            'nom_comm_panchayat',
+            'nom_comm_po',
+            'nom_comm_ps',
+            'nom_comm_block',
+            'nom_comm_district',
+            'nom_comm_state',
+            'nom_comm_pincode',
+            'nom_comm_landmark',
+            'nom_corr_ward_no',
+            'nom_corr_mohalla',
+            'nom_corr_panchayat',
+            'nom_corr_po',
+            'nom_corr_ps',
+            'nom_corr_block',
+            'nom_corr_district',
+            'nom_corr_state',
+            'nom_corr_pincode',
+            'nom_corr_landmark',
         ]);
 
         $user = auth('sanctum')->user() ?? request()->user();
@@ -277,11 +317,28 @@ private function hasAgentAdminPower($context = null)
 
             // Files
             $fileFields = [
-                'aadhar_pdf', 'pan_pdf', 'bank_passbook_pdf', 'driving_license_pdf', 'passport_pdf',
-                'passport_photo', 'tenth_pdf', 'twelfth_pdf', 'graduation_pdf', 'pg_pdf', 'other_pdf',
-                'nom_aadhar_pdf', 'nom_pan_pdf', 'nom_bank_passbook_pdf', 'nom_driving_license_pdf',
-                'nom_passport_pdf', 'nom_passport_photo', 'nom_tenth_pdf', 'nom_twelfth_pdf',
-                'nom_graduation_pdf', 'nom_pg_pdf', 'nom_other_pdf'
+                'aadhar_pdf',
+                'pan_pdf',
+                'bank_passbook_pdf',
+                'driving_license_pdf',
+                'passport_pdf',
+                'passport_photo',
+                'tenth_pdf',
+                'twelfth_pdf',
+                'graduation_pdf',
+                'pg_pdf',
+                'other_pdf',
+                'nom_aadhar_pdf',
+                'nom_pan_pdf',
+                'nom_bank_passbook_pdf',
+                'nom_driving_license_pdf',
+                'nom_passport_pdf',
+                'nom_passport_photo',
+                'nom_tenth_pdf',
+                'nom_twelfth_pdf',
+                'nom_graduation_pdf',
+                'nom_pg_pdf',
+                'nom_other_pdf'
             ];
             foreach ($fileFields as $field) {
                 if ($request->hasFile($field)) {
@@ -298,51 +355,51 @@ private function hasAgentAdminPower($context = null)
                 $data['d_o_l'] = null;
                 $data['leaving_remarks'] = null;
             }
-           if ($request->marital_status === 'Unmarried') {
-            $data['spouse_name'] = null;
-            $data['anniversary_date'] = null;
-        } elseif ($request->marital_status !== 'Married') {
-            $data['anniversary_date'] = null;
-        }
+            if ($request->marital_status === 'Unmarried') {
+                $data['spouse_name'] = null;
+                $data['anniversary_date'] = null;
+            } elseif ($request->marital_status !== 'Married') {
+                $data['anniversary_date'] = null;
+            }
 
             // Build Address String with Exact Labels
-        $addressLabelMap = [
-            'Ward No/House No.'    => 'ward_no',
-            'Mohalla/Village'      => 'mohalla',
-            'Panchayat'            => 'panchayat',
-            'Post Office (P.O)'    => 'po',
-            'Police Station (P.S)' => 'ps',
-            'Block/Circle'         => 'block',
-            'District'             => 'district',
-            'State'                => 'state',
-            'Pincode'              => 'pincode',
-            'Landmark'             => 'landmark',
-        ];
+            $addressLabelMap = [
+                'Ward No/House No.'    => 'ward_no',
+                'Mohalla/Village'      => 'mohalla',
+                'Panchayat'            => 'panchayat',
+                'Post Office (P.O)'    => 'po',
+                'Police Station (P.S)' => 'ps',
+                'Block/Circle'         => 'block',
+                'District'             => 'district',
+                'State'                => 'state',
+                'Pincode'              => 'pincode',
+                'Landmark'             => 'landmark',
+            ];
 
-        $buildAddr = function ($prefix) use ($request, $addressLabelMap) {
-            $arr = [];
-            foreach ($addressLabelMap as $lbl => $k) {
-                $val = trim((string) $request->input("{$prefix}_{$k}"));
-                $arr[] = "{$lbl} :- " . ($val !== '' ? $val : 'N/A');
-            }
-            return implode(', ', $arr);
-        };
+            $buildAddr = function ($prefix) use ($request, $addressLabelMap) {
+                $arr = [];
+                foreach ($addressLabelMap as $lbl => $k) {
+                    $val = trim((string) $request->input("{$prefix}_{$k}"));
+                    $arr[] = "{$lbl} :- " . ($val !== '' ? $val : 'N/A');
+                }
+                return implode(', ', $arr);
+            };
 
-        $buildAddrJson = function ($prefix) use ($request, $addressLabelMap) {
-            $obj = [];
-            foreach ($addressLabelMap as $lbl => $k) {
-                $obj[$lbl] = trim((string) $request->input("{$prefix}_{$k}"));
-            }
-            return $obj;
-        };
+            $buildAddrJson = function ($prefix) use ($request, $addressLabelMap) {
+                $obj = [];
+                foreach ($addressLabelMap as $lbl => $k) {
+                    $obj[$lbl] = trim((string) $request->input("{$prefix}_{$k}"));
+                }
+                return $obj;
+            };
 
-        $data['communication_address']  = $buildAddr('comm');
-        $data['correspondence_address'] = $buildAddr('corr');
-        $data['nominee_address_json']   = [
-            'communication_address'  => $buildAddrJson('nom_comm'),
-            'correspondence_address' => $buildAddrJson('nom_corr'),
-        ];
-        $data['nominee_address'] = $buildAddr('nom_comm');
+            $data['communication_address']  = $buildAddr('comm');
+            $data['correspondence_address'] = $buildAddr('corr');
+            $data['nominee_address_json']   = [
+                'communication_address'  => $buildAddrJson('nom_comm'),
+                'correspondence_address' => $buildAddrJson('nom_corr'),
+            ];
+            $data['nominee_address'] = $buildAddr('nom_comm');
 
             // First bank ko agents table me bhi sync karein (backward compatibility)
             $banks = $request->banks ?? [];
@@ -355,6 +412,7 @@ private function hasAgentAdminPower($context = null)
                 $data['ifsc_code']    = $banks[0]['ifsc_code'] ?? null;
             }
 
+            $data = array_filter($data, fn($key) => !str_starts_with((string) $key, 'old_'), ARRAY_FILTER_USE_KEY);
             $agent = Agent::create($data);
 
             // Multiple Banks Save in tbl_bank_details
@@ -421,11 +479,51 @@ private function hasAgentAdminPower($context = null)
         }
 
         $data = $request->except([
-            '_token', 'page_type', 'agent_id', '_method', 'banks',
-            'comm_ward_no', 'comm_mohalla', 'comm_panchayat', 'comm_po', 'comm_ps', 'comm_block', 'comm_district', 'comm_state', 'comm_pincode', 'comm_landmark',
-            'corr_ward_no', 'corr_mohalla', 'corr_panchayat', 'corr_po', 'corr_ps', 'corr_block', 'corr_district', 'corr_state', 'corr_pincode', 'corr_landmark',
-            'nom_comm_ward_no', 'nom_comm_mohalla', 'nom_comm_panchayat', 'nom_comm_po', 'nom_comm_ps', 'nom_comm_block', 'nom_comm_district', 'nom_comm_state', 'nom_comm_pincode', 'nom_comm_landmark',
-            'nom_corr_ward_no', 'nom_corr_mohalla', 'nom_corr_panchayat', 'nom_corr_po', 'nom_corr_ps', 'nom_corr_block', 'nom_corr_district', 'nom_corr_state', 'nom_corr_pincode', 'nom_corr_landmark',
+            '_token',
+            'page_type',
+            'agent_id',
+            '_method',
+            'banks',
+            'comm_ward_no',
+            'comm_mohalla',
+            'comm_panchayat',
+            'comm_po',
+            'comm_ps',
+            'comm_block',
+            'comm_district',
+            'comm_state',
+            'comm_pincode',
+            'comm_landmark',
+            'corr_ward_no',
+            'corr_mohalla',
+            'corr_panchayat',
+            'corr_po',
+            'corr_ps',
+            'corr_block',
+            'corr_district',
+            'corr_state',
+            'corr_pincode',
+            'corr_landmark',
+            'nom_comm_ward_no',
+            'nom_comm_mohalla',
+            'nom_comm_panchayat',
+            'nom_comm_po',
+            'nom_comm_ps',
+            'nom_comm_block',
+            'nom_comm_district',
+            'nom_comm_state',
+            'nom_comm_pincode',
+            'nom_comm_landmark',
+            'nom_corr_ward_no',
+            'nom_corr_mohalla',
+            'nom_corr_panchayat',
+            'nom_corr_po',
+            'nom_corr_ps',
+            'nom_corr_block',
+            'nom_corr_district',
+            'nom_corr_state',
+            'nom_corr_pincode',
+            'nom_corr_landmark',
         ]);
 
         // Strip all old_* hidden preview keys before insert/update
@@ -442,11 +540,28 @@ private function hasAgentAdminPower($context = null)
         }
 
         $fileFields = [
-            'aadhar_pdf', 'pan_pdf', 'bank_passbook_pdf', 'driving_license_pdf', 'passport_pdf',
-            'passport_photo', 'tenth_pdf', 'twelfth_pdf', 'graduation_pdf', 'pg_pdf', 'other_pdf',
-            'nom_aadhar_pdf', 'nom_pan_pdf', 'nom_bank_passbook_pdf', 'nom_driving_license_pdf',
-            'nom_passport_pdf', 'nom_passport_photo', 'nom_tenth_pdf', 'nom_twelfth_pdf',
-            'nom_graduation_pdf', 'nom_pg_pdf', 'nom_other_pdf'
+            'aadhar_pdf',
+            'pan_pdf',
+            'bank_passbook_pdf',
+            'driving_license_pdf',
+            'passport_pdf',
+            'passport_photo',
+            'tenth_pdf',
+            'twelfth_pdf',
+            'graduation_pdf',
+            'pg_pdf',
+            'other_pdf',
+            'nom_aadhar_pdf',
+            'nom_pan_pdf',
+            'nom_bank_passbook_pdf',
+            'nom_driving_license_pdf',
+            'nom_passport_pdf',
+            'nom_passport_photo',
+            'nom_tenth_pdf',
+            'nom_twelfth_pdf',
+            'nom_graduation_pdf',
+            'nom_pg_pdf',
+            'nom_other_pdf'
         ];
         foreach ($fileFields as $field) {
             if ($request->hasFile($field)) {
@@ -470,9 +585,16 @@ private function hasAgentAdminPower($context = null)
 
         $buildAddr = function ($prefix) use ($request) {
             $map = [
-                'Ward No' => 'ward_no', 'Mohalla/Village' => 'mohalla', 'Panchayat/Circle' => 'panchayat',
-                'P.O' => 'po', 'P.S.' => 'ps', 'Block' => 'block', 'District' => 'district',
-                'State' => 'state', 'Pincode' => 'pincode', 'Landmark' => 'landmark'
+                'Ward No' => 'ward_no',
+                'Mohalla/Village' => 'mohalla',
+                'Panchayat/Circle' => 'panchayat',
+                'P.O' => 'po',
+                'P.S.' => 'ps',
+                'Block' => 'block',
+                'District' => 'district',
+                'State' => 'state',
+                'Pincode' => 'pincode',
+                'Landmark' => 'landmark'
             ];
             $arr = [];
             foreach ($map as $lbl => $k) {
@@ -523,6 +645,8 @@ private function hasAgentAdminPower($context = null)
 
         try {
             DB::beginTransaction();
+
+            $data = array_filter($data, fn($key) => !str_starts_with((string) $key, 'old_'), ARRAY_FILTER_USE_KEY);
             $agent->update($data);
 
             // Sync Multiple Banks
@@ -592,8 +716,8 @@ private function hasAgentAdminPower($context = null)
                 $search = $request->search_query;
                 $query->where(function ($q) use ($search) {
                     $q->where('full_name', 'LIKE', "%{$search}%")
-                      ->orWhere('agent_id', 'LIKE', "%{$search}%")
-                      ->orWhere('contact_no', 'LIKE', "%{$search}%");
+                        ->orWhere('agent_id', 'LIKE', "%{$search}%")
+                        ->orWhere('contact_no', 'LIKE', "%{$search}%");
                 });
             }
             $agents = $query->get();
@@ -861,5 +985,3 @@ private function hasAgentAdminPower($context = null)
         return view('admin.agents_print', compact('agents', 'company', 'branch'));
     }
 }
-
-

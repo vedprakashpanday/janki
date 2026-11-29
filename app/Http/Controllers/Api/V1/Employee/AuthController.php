@@ -17,7 +17,7 @@ use App\Models\EmployeeSessionLog;
 class AuthController extends Controller
 {
 
-// =========================================================================
+    // =========================================================================
     // HELPER 1: Secondary Device Time Window Checker (Strict IST + Indefinite)
     // =========================================================================
     private function isSecondaryWindowActive($login): bool
@@ -116,7 +116,7 @@ class AuthController extends Controller
         if (!$login) {
             return response()->json(['status' => 'error', 'message' => 'Invalid Panel ID!'], 404);
         }
-      $activeEmployee = $this->resolveActiveEmployee($login);
+        $activeEmployee = $this->resolveActiveEmployee($login);
         if (!$activeEmployee || $activeEmployee->emp_status !== 'active') {
             return response()->json(['status' => 'error', 'message' => 'Access Denied! Account is inactive.'], 403);
         }
@@ -228,7 +228,7 @@ class AuthController extends Controller
 
         $login = EmployeeLogin::with('employee')->where('panel_id', $request->panel_id)->first();
 
-     $activeEmployee = $login ? $this->resolveActiveEmployee($login) : null;
+        $activeEmployee = $login ? $this->resolveActiveEmployee($login) : null;
         if (!$login || !$activeEmployee || $activeEmployee->emp_status !== 'active' || $login->p_status !== 'allow') {
             return response()->json(['status' => 'error', 'message' => 'Access Denied!'], 403);
         }
@@ -342,7 +342,7 @@ class AuthController extends Controller
         if (!$employee || $employee->emp_status !== 'active') {
             return response()->json(['status' => 'error', 'message' => 'Active master profile not found.'], 404);
         }
-       
+
 
         $token = $employee->createToken($fullTokenToSave)->plainTextToken;
 
@@ -421,7 +421,7 @@ class AuthController extends Controller
                 return response()->json(['status' => 'error', 'message' => 'OTP has expired! Please request a new login.'], 401);
             }
 
-           $employee = $this->resolveActiveEmployee($loginRecord);
+            $employee = $this->resolveActiveEmployee($loginRecord);
             if (!$employee || $employee->emp_status !== 'active') {
                 return response()->json(['status' => 'error', 'message' => 'Active Employee Record Not Found!'], 404);
             }
@@ -484,18 +484,18 @@ class AuthController extends Controller
         ]);
 
         // 🔥 1. Strict Location Check
-                if (empty($request->latitude) || empty($request->longitude) || $request->latitude == 'Location Denied') {
-                    return response()->json(['status' => 'error', 'message' => 'Punch In ke liye Location permission ON hona zaroori hai!'], 422);
-                }
+        if (empty($request->latitude) || empty($request->longitude) || $request->latitude == 'Location Denied') {
+            return response()->json(['status' => 'error', 'message' => 'Punch In ke liye Location permission ON hona zaroori hai!'], 422);
+        }
 
-                    $login = EmployeeLogin::where('panel_id', $request->panel_id)->first();
-                    if (!$login) {
-                        return response()->json(['status' => 'error', 'message' => 'User not found or invalid device panel.'], 404);
-                    }
+        $login = EmployeeLogin::where('panel_id', $request->panel_id)->first();
+        if (!$login) {
+            return response()->json(['status' => 'error', 'message' => 'User not found or invalid device panel.'], 404);
+        }
 
-                    $user = $request->user();
+        $user = $request->user();
 
-                    // 🔥 2. 500-Meter Punch-In Geofencing (Secondary & Personal Primary Only)
+        // 🔥 2. 500-Meter Punch-In Geofencing (Secondary & Personal Primary Only)
         $tokenName = $user && $user->currentAccessToken() ? $user->currentAccessToken()->name : '';
         $isSecondaryToken = str_contains($tokenName, '_S_');
         $isPersonalPrimary = str_contains($tokenName, '_P_')
@@ -504,7 +504,13 @@ class AuthController extends Controller
             && str_ends_with($tokenName, '_' . (preg_match('/_(P|S|O)_(.+)$/', $login->primary_device, $m) ? $m[2] : $login->primary_device));
 
         // Office Primary Device ke liye koi geofence check nahi — sirf Secondary aur Personal Primary par lagega
-        if ($isSecondaryToken || $isPersonalPrimary) {
+        // Grade D (Drivers / Field Staff) ke liye 500m location restriction bypass
+        $empGrade = strtolower(trim((string) ($user->grade ?? '')));
+        $isGradeD = in_array($empGrade, ['grade d', 'd'])
+            || (method_exists($user, 'hasRole') && $user->hasRole('Grade D'));
+
+        // Office Primary Device aur Grade D ke liye koi 500m geofence check nahi
+        if (($isSecondaryToken || $isPersonalPrimary) && !$isGradeD) {
             $targetLat = null;
             $targetLng = null;
             $locationLabel = '';
@@ -549,98 +555,98 @@ class AuthController extends Controller
 
 
 
-                    $today = Carbon::now()->format('Y-m-d');
-                    $systemTime = Carbon::now();
+        $today = Carbon::now()->format('Y-m-d');
+        $systemTime = Carbon::now();
 
-                    $timeWindow = AttendanceTimeWindow::where('company_id', $user->company_id)
-                        ->where(function ($q) use ($user) {
-                            if ($user->branch_id) $q->where('branch_id', $user->branch_id)->orWhereNull('branch_id');
-                            else $q->whereNull('branch_id');
-                        })
-                        ->where('status', 'active')
-                        ->orderBy('branch_id', 'desc')
-                        ->first();
+        $timeWindow = AttendanceTimeWindow::where('company_id', $user->company_id)
+            ->where(function ($q) use ($user) {
+                if ($user->branch_id) $q->where('branch_id', $user->branch_id)->orWhereNull('branch_id');
+                else $q->whereNull('branch_id');
+            })
+            ->where('status', 'active')
+            ->orderBy('branch_id', 'desc')
+            ->first();
 
-                    $claimedTimeStr = $request->claimed_time ?? $systemTime->format('H:i:s');
-                    $claimedTime = Carbon::parse($today . ' ' . $claimedTimeStr);
+        $claimedTimeStr = $request->claimed_time ?? $systemTime->format('H:i:s');
+        $claimedTime = Carbon::parse($today . ' ' . $claimedTimeStr);
 
-                    $diffInMinutes = $systemTime->diffInMinutes($claimedTime);
-                    $needsProof = $diffInMinutes > 5;
+        $diffInMinutes = $systemTime->diffInMinutes($claimedTime);
+        $needsProof = $diffInMinutes > 5;
 
-                    if ($needsProof && (!$request->has('reason') || !$request->hasFile('proof_images'))) {
-                        return response()->json(['status' => 'error', 'message' => 'Time discrepancy detected! Proof Images and Reason are strictly required.'], 422);
-                    }
+        if ($needsProof && (!$request->has('reason') || !$request->hasFile('proof_images'))) {
+            return response()->json(['status' => 'error', 'message' => 'Time discrepancy detected! Proof Images and Reason are strictly required.'], 422);
+        }
 
-                    $isLate = false;
-                    if ($timeWindow) {
-                        $lateLimit = !empty($timeWindow->late_time) ? Carbon::parse($today . ' ' . $timeWindow->late_time) : Carbon::parse($today . ' ' . $timeWindow->login_start)->addMinutes(60);
-                        $isLate = $claimedTime->greaterThan($lateLimit);
-                    }
+        $isLate = false;
+        if ($timeWindow) {
+            $lateLimit = !empty($timeWindow->late_time) ? Carbon::parse($today . ' ' . $timeWindow->late_time) : Carbon::parse($today . ' ' . $timeWindow->login_start)->addMinutes(60);
+            $isLate = $claimedTime->greaterThan($lateLimit);
+        }
 
-                    $proofPaths = [];
-                    if ($request->hasFile('proof_images')) {
-                        foreach ($request->file('proof_images') as $file) {
-                            $media = $mediaConverter->uploadAndConvert($file);
-                            if ($media) $proofPaths[] = $media->file_path;
-                        }
-                    }
+        $proofPaths = [];
+        if ($request->hasFile('proof_images')) {
+            foreach ($request->file('proof_images') as $file) {
+                $media = $mediaConverter->uploadAndConvert($file);
+                if ($media) $proofPaths[] = $media->file_path;
+            }
+        }
 
-                    $employeeId = $login->employee->id ?? 0;
-                    $activeLeave = null;
-                    if ($employeeId) {
-                        $activeLeave = LeaveApplication::where('user_id', $employeeId)
-                            ->where('status', 'approved')
-                            ->where('application_type', '!=', 'Short Leave')
-                            ->where(function ($q) use ($today) {
-                                $q->where(function ($subQ) use ($today) {
-                                    $subQ->where('is_custom_date', 0)
-                                        ->whereNotNull('approved_start_datetime')
-                                        ->where('approved_start_datetime', '<=', $today . ' 23:59:59')
-                                        ->where('approved_end_datetime', '>=', $today . ' 00:00:00');
-                                })->orWhere(function ($subQ) use ($today) {
-                                    $subQ->where('is_custom_date', 1)
-                                        ->whereNotNull('approved_custom_dates')
-                                        ->whereJsonContains('approved_custom_dates', $today);
-                                });
-                            })
-                            ->first();
-                    }
+        $employeeId = $login->employee->id ?? 0;
+        $activeLeave = null;
+        if ($employeeId) {
+            $activeLeave = LeaveApplication::where('user_id', $employeeId)
+                ->where('status', 'approved')
+                ->where('application_type', '!=', 'Short Leave')
+                ->where(function ($q) use ($today) {
+                    $q->where(function ($subQ) use ($today) {
+                        $subQ->where('is_custom_date', 0)
+                            ->whereNotNull('approved_start_datetime')
+                            ->where('approved_start_datetime', '<=', $today . ' 23:59:59')
+                            ->where('approved_end_datetime', '>=', $today . ' 00:00:00');
+                    })->orWhere(function ($subQ) use ($today) {
+                        $subQ->where('is_custom_date', 1)
+                            ->whereNotNull('approved_custom_dates')
+                            ->whereJsonContains('approved_custom_dates', $today);
+                    });
+                })
+                ->first();
+        }
 
-                    $verificationStatus = (count($proofPaths) > 0 || $request->reason) ? 'pending' : 'none';
-                    $finalReason = $request->reason;
+        $verificationStatus = (count($proofPaths) > 0 || $request->reason) ? 'pending' : 'none';
+        $finalReason = $request->reason;
 
-                    if ($activeLeave) {
-                        $verificationStatus = 'pending';
-                        $alertMsg = "⚠️ SYSTEM ALERT: Punch attempted during an active Approved Leave.";
-                        $finalReason = $finalReason ? $alertMsg . " | Employee Note: " . $finalReason : $alertMsg;
-                    }
+        if ($activeLeave) {
+            $verificationStatus = 'pending';
+            $alertMsg = "⚠️ SYSTEM ALERT: Punch attempted during an active Approved Leave.";
+            $finalReason = $finalReason ? $alertMsg . " | Employee Note: " . $finalReason : $alertMsg;
+        }
 
-                    $attendance = Attendance::where('user_id', $login->user_id)->where('date', $today)->first();
+        $attendance = Attendance::where('user_id', $login->user_id)->where('date', $today)->first();
 
-                    $newSession = ['in' => $claimedTimeStr, 'out' => null, 'lat' => $request->latitude ?? null, 'lng' => $request->longitude ?? null];
+        $newSession = ['in' => $claimedTimeStr, 'out' => null, 'lat' => $request->latitude ?? null, 'lng' => $request->longitude ?? null];
 
-                    if (!$attendance) {
-                        Attendance::create([
-                            'user_id' => $login->user_id,
-                            'date' => $today,
-                            'present' => 1,
-                            'login_time' => $claimedTimeStr,
-                            'latitude' => $request->latitude,
-                            'longitude' => $request->longitude,
-                            'remarks' => 'Manual Punch via Dashboard',
-                            'session_logs' => json_encode([$newSession]),
-                            'is_late_punch' => $isLate,
-                            'punch_reason' => $finalReason,
-                            'punch_proof_images' => count($proofPaths) > 0 ? $proofPaths : null,
-                            'hr_verification_status' => $verificationStatus
-                        ]);
-                    } else {
-                        $logs = $attendance->session_logs ? json_decode($attendance->session_logs, true) : [];
-                        $logs[] = $newSession;
-                        $attendance->update(['session_logs' => json_encode($logs)]);
-                    }
+        if (!$attendance) {
+            Attendance::create([
+                'user_id' => $login->user_id,
+                'date' => $today,
+                'present' => 1,
+                'login_time' => $claimedTimeStr,
+                'latitude' => $request->latitude,
+                'longitude' => $request->longitude,
+                'remarks' => 'Manual Punch via Dashboard',
+                'session_logs' => json_encode([$newSession]),
+                'is_late_punch' => $isLate,
+                'punch_reason' => $finalReason,
+                'punch_proof_images' => count($proofPaths) > 0 ? $proofPaths : null,
+                'hr_verification_status' => $verificationStatus
+            ]);
+        } else {
+            $logs = $attendance->session_logs ? json_decode($attendance->session_logs, true) : [];
+            $logs[] = $newSession;
+            $attendance->update(['session_logs' => json_encode($logs)]);
+        }
 
-                    return response()->json(['status' => 'success', 'message' => $verificationStatus === 'pending' ? 'Punch Recorded. Sent to HR for Validation!' : 'Attendance Marked Successfully!']);
+        return response()->json(['status' => 'success', 'message' => $verificationStatus === 'pending' ? 'Punch Recorded. Sent to HR for Validation!' : 'Attendance Marked Successfully!']);
     }
 
     // =========================================================================
@@ -739,8 +745,8 @@ class AuthController extends Controller
         ]);
     }
 
-    
-  // =========================================================================
+
+    // =========================================================================
     // 1. PUNCH OUT ONLY (Sirf Attendance mark karega — Logout / Token delete NAHI)
     // =========================================================================
     public function punchOut(Request $request)
@@ -785,7 +791,7 @@ class AuthController extends Controller
                         ->where('company_id', $emp->company_id)
                         ->where(function ($query) use ($emp) {
                             $query->where('branch_id', $emp->branch_id)
-                                  ->orWhereNull('branch_id');
+                                ->orWhereNull('branch_id');
                         })->exists();
 
                     if ($isEarlyOffActive && strpos($remarks ?? '', '(Availed Early Off)') === false) {
@@ -859,19 +865,19 @@ class AuthController extends Controller
     {
         $user = $request->user();
         $todayStr = date('Y-m-d');
-        
+
         $isEarlyOffToday = \Illuminate\Support\Facades\DB::table('early_duty_offs')
             ->where('date', $todayStr)
             ->where('company_id', $user->company_id)
-            ->where(function($query) use ($user) {
+            ->where(function ($query) use ($user) {
                 $query->where('branch_id', $user->branch_id)
-                      ->orWhereNull('branch_id');
+                    ->orWhereNull('branch_id');
             })->exists();
 
         return response()->json(['status' => 'success', 'is_early_off' => $isEarlyOffToday]);
     }
 
-   // =========================================================================
+    // =========================================================================
     // AUTH ME (INCLUDES PERSONAL DEVICE LIVE DOWNGRADE STATUS)
     // =========================================================================
     public function me(Request $request)
@@ -892,9 +898,9 @@ class AuthController extends Controller
                     $primaryDeviceType = $loginRecord->primary_device_type ?? 'office';
                     // Agar Personal Primary Device hai aur working hours (login_start -> logout_start) ke bahar hai
                     if ($primaryDeviceType === 'personal' && $loginRecord->primary_device === $tokenName) {
-                       if (!$this->isWithinPersonalShift($loginRecord)) {
-                                $isSecondaryDevice = true;
-                            }
+                        if (!$this->isWithinPersonalShift($loginRecord)) {
+                            $isSecondaryDevice = true;
+                        }
                     }
                 }
             }
@@ -964,229 +970,270 @@ class AuthController extends Controller
         ]);
     }
 
-  public function getDashboardData(Request $request)
-{
-    $user = $request->user();
-    $month = $request->month ?? date('m');
-    $year = $request->year ?? date('Y');
-    $memberId = $user->member_id ?? $user->id;
+    public function getDashboardData(Request $request)
+    {
+        $user = $request->user();
+        $month = $request->month ?? date('m');
+        $year = $request->year ?? date('Y');
+        $memberId = $user->member_id ?? $user->id;
 
-    $monthStart = sprintf('%04d-%02d-01', $year, $month);
-    $monthEnd = date('Y-m-t', strtotime($monthStart));
-    $checkStart = date('Y-m-d', strtotime($monthStart . ' -1 day'));
-    $checkEnd = date('Y-m-d', strtotime($monthEnd . ' +1 day'));
+        $monthStart = sprintf('%04d-%02d-01', $year, $month);
+        $monthEnd = date('Y-m-t', strtotime($monthStart));
+        $checkStart = date('Y-m-d', strtotime($monthStart . ' -1 day'));
+        $checkEnd = date('Y-m-d', strtotime($monthEnd . ' +1 day'));
 
-    $attendances = Attendance::where('user_id', $memberId)->whereBetween('date', [$checkStart, $checkEnd])->get()->keyBy('date');
-    $corrections = \App\Models\AttendanceCorrection::where('user_id', $user->id)->whereBetween('date', [$checkStart, $checkEnd])->get()->keyBy('date');
+        $attendances = Attendance::where('user_id', $memberId)->whereBetween('date', [$checkStart, $checkEnd])->get()->keyBy('date');
+        $corrections = \App\Models\AttendanceCorrection::where('user_id', $user->id)->whereBetween('date', [$checkStart, $checkEnd])->get()->keyBy('date');
 
-    // 🔥 FIX: Global variable declare kar diya gaya hai taaki Undefined Variable error na aaye
-    $todayStr = date('Y-m-d');
-    $isEarlyOffToday = \Illuminate\Support\Facades\DB::table('early_duty_offs')
-        ->where('date', $todayStr)
-        ->where('company_id', $user->company_id)
-        ->where(function($query) use ($user) {
-            $query->where('branch_id', $user->branch_id)
-                  ->orWhereNull('branch_id');
-        })->exists();
-
-    // $holidays = \App\Models\Holiday::where(function ($query) use ($checkStart, $checkEnd) {
-    //     $query->whereBetween('start_date', [$checkStart, $checkEnd])->orWhere(function ($q) use ($checkStart, $checkEnd) {
-    //         $q->where('start_date', '<=', $checkEnd)->where(function ($subQ) use ($checkStart) {
-    //             $subQ->whereNull('end_date')->orWhere('end_date', '>=', $checkStart);
-    //         });
-    //     });
-    // })->get()->flatMap(function ($holiday) {
-    //     $period = \Carbon\CarbonPeriod::create($holiday->start_date, $holiday->end_date ?? $holiday->start_date);
-    //     $dts = [];
-    //     foreach ($period as $dt) {
-    //         $dts[] = $dt->format('Y-m-d');
-    //     }
-    //     return $dts;
-    // })->toArray();
-    // $holidayDates = array_flip($holidays);
-
-     // 🔥 NEW: Optimized Holiday & Special Working Day Fetcher (Supports Custom Dates) 🔥
-    $holidayDates = [];
-    $workingDaysRecord = [];
-
-    // Holidays nikalna
-    $allHolidays = \App\Models\Holiday::all();
-    foreach ($allHolidays as $holiday) {
-        if ($holiday->is_custom_date == 1 && is_array($holiday->custom_dates)) {
-            foreach ($holiday->custom_dates as $cd) $holidayDates[$cd] = true;
-        } elseif ($holiday->start_date) {
-            $period = \Carbon\CarbonPeriod::create($holiday->start_date, $holiday->end_date ?? $holiday->start_date);
-            foreach ($period as $dt) $holidayDates[$dt->format('Y-m-d')] = true;
-        }
-    }
-
-    // Special Working Days nikalna (Target Based)
-    $allWorkingDays = \App\Models\NoticeWorkingDay::with('notice')->get();
-    foreach ($allWorkingDays as $wd) {
-        if (!$wd->notice || $wd->notice->status !== 'active') continue;
-        
-        $n = $wd->notice;
-        if (!empty($n->target_company_id) && $n->target_company_id != $user->company_id) continue;
-        if (!empty($n->target_branch_id) && $n->target_branch_id != 'HO' && $n->target_branch_id != $user->branch_id) continue;
-
-        if ($wd->is_custom_date == 1 && is_array($wd->custom_dates)) {
-            foreach ($wd->custom_dates as $cd) $workingDaysRecord[$cd] = true;
-        } elseif ($wd->start_date) {
-            $period = \Carbon\CarbonPeriod::create($wd->start_date, $wd->end_date ?? $wd->start_date);
-            foreach ($period as $dt) $workingDaysRecord[$dt->format('Y-m-d')] = true;
-        }
-    }
-
-    $leaves = LeaveApplication::where('user_id', $user->id)
-        ->where('status', 'approved')
-        ->where(function ($q) use ($checkStart, $checkEnd) {
-            $q->where(function ($subQ) use ($checkStart, $checkEnd) {
-                $subQ->where('is_custom_date', 0)
-                    ->whereNotNull('approved_start_datetime')
-                    ->where('approved_start_datetime', '<=', $checkEnd . ' 23:59:59')
-                    ->where('approved_end_datetime', '>=', $checkStart . ' 00:00:00');
-            })->orWhere(function ($subQ) {
-                $subQ->where('is_custom_date', 1)
-                    ->whereNotNull('approved_custom_dates');
-            });
-        })
-        ->get();
-
-    // Fetch all time windows for versioning support across date ranges
-    $timeWindows = \App\Models\AttendanceTimeWindow::all();
-
-    $daysInMonth = cal_days_in_month(CAL_GREGORIAN, $month, $year);
-    $todayDate = date('Y-m-d');
-    $joinDate = $user->created_at ? Carbon::parse($user->created_at)->startOfDay() : Carbon::parse('2000-01-01');
-
-    $dailyData = [];
-    $rawStatuses = [];
-    $lateCount = 0;
-
-    // Employee Week-Off range configuration
-    $empInfo = \Illuminate\Support\Facades\DB::table('adm_regist')
-        ->where('id', $user->id)
-        ->select('weekly_off_day', 'weekly_off_start_date', 'weekly_off_end_date')
-        ->first();
-        
-    $customOffDay = ($empInfo && $empInfo->weekly_off_day) ? $empInfo->weekly_off_day : 'Tuesday';
-    $offStart = $empInfo ? $empInfo->weekly_off_start_date : null;
-    $offEnd = $empInfo ? $empInfo->weekly_off_end_date : null;
-
-    $stats = ['present' => 0, 'absent' => 0, 'half_day' => 0, 'extra_days' => 0, 'fine_amount' => 0, 'total_leave' => 0, 'late' => 0, 'extra_minutes' => 0];
-
-    for ($i = 1; $i <= $daysInMonth; $i++) {
-        $dateStr = sprintf('%04d-%02d-%02d', $year, $month, $i);
-        $dateObj = Carbon::parse($dateStr);
-
-        // Date Range Week-Off Calculation
-        $effectiveOffDay = 'Tuesday'; 
-        $isValidRange = true;
-        
-        if ($offStart && $dateStr < $offStart) $isValidRange = false;
-        if ($offEnd && $dateStr > $offEnd) $isValidRange = false;
-        
-        if ($isValidRange) {
-            $effectiveOffDay = $customOffDay;
-        }
-
-        $isWeeklyOff = (strtolower($dateObj->format('l')) === strtolower($effectiveOffDay));
-        $isHoliday = isset($holidayDates[$dateStr]);
-        $isSpecialWorkingDay = isset($workingDaysRecord[$dateStr]);
-
-        // 🔥 OVERRIDE: Agar Special Working Day hai, toh Week-off / Holiday cancel ho jayega 🔥
-        if ($isSpecialWorkingDay) {
-            $isWeeklyOff = false;
-            $isHoliday = false; 
-        }
-        $isFuture = $dateStr > $todayDate;
-
-        // 1. Check karein ki kya aaj is employee ki company/branch ke liye Early Off declared hai
-        $isEarlyOff = \Illuminate\Support\Facades\DB::table('early_duty_offs')
-            ->where('date', date('Y-m-d'))
+        // 🔥 FIX: Global variable declare kar diya gaya hai taaki Undefined Variable error na aaye
+        $todayStr = date('Y-m-d');
+        $isEarlyOffToday = \Illuminate\Support\Facades\DB::table('early_duty_offs')
+            ->where('date', $todayStr)
             ->where('company_id', $user->company_id)
-            ->where(function($query) use ($user) {
+            ->where(function ($query) use ($user) {
                 $query->where('branch_id', $user->branch_id)
                     ->orWhereNull('branch_id');
             })->exists();
 
-        // Match active time window based on versioning date ranges
-        $timeWindow = $timeWindows->filter(function ($w) use ($user, $dateStr) {
-            $matchCompany = $w->company_id == $user->company_id;
-            $matchBranch = $user->branch_id ? ($w->branch_id == $user->branch_id) : empty($w->branch_id);
-            $validStart = empty($w->start_date) || $w->start_date <= $dateStr;
-            $validEnd = empty($w->end_date) || $w->end_date >= $dateStr;
-            return $matchCompany && $matchBranch && $validStart && $validEnd;
-        })->sortByDesc('id')->first();
+        // $holidays = \App\Models\Holiday::where(function ($query) use ($checkStart, $checkEnd) {
+        //     $query->whereBetween('start_date', [$checkStart, $checkEnd])->orWhere(function ($q) use ($checkStart, $checkEnd) {
+        //         $q->where('start_date', '<=', $checkEnd)->where(function ($subQ) use ($checkStart) {
+        //             $subQ->whereNull('end_date')->orWhere('end_date', '>=', $checkStart);
+        //         });
+        //     });
+        // })->get()->flatMap(function ($holiday) {
+        //     $period = \Carbon\CarbonPeriod::create($holiday->start_date, $holiday->end_date ?? $holiday->start_date);
+        //     $dts = [];
+        //     foreach ($period as $dt) {
+        //         $dts[] = $dt->format('Y-m-d');
+        //     }
+        //     return $dts;
+        // })->toArray();
+        // $holidayDates = array_flip($holidays);
 
-        if (!$timeWindow && $user->company_id) {
+        // 🔥 NEW: Optimized Holiday & Special Working Day Fetcher (Supports Custom Dates) 🔥
+        $holidayDates = [];
+        $workingDaysRecord = [];
+
+        // Holidays nikalna
+        $allHolidays = \App\Models\Holiday::all();
+        foreach ($allHolidays as $holiday) {
+            if ($holiday->is_custom_date == 1 && is_array($holiday->custom_dates)) {
+                foreach ($holiday->custom_dates as $cd) $holidayDates[$cd] = true;
+            } elseif ($holiday->start_date) {
+                $period = \Carbon\CarbonPeriod::create($holiday->start_date, $holiday->end_date ?? $holiday->start_date);
+                foreach ($period as $dt) $holidayDates[$dt->format('Y-m-d')] = true;
+            }
+        }
+
+        // Special Working Days nikalna (Target Based)
+        $allWorkingDays = \App\Models\NoticeWorkingDay::with('notice')->get();
+        foreach ($allWorkingDays as $wd) {
+            if (!$wd->notice || $wd->notice->status !== 'active') continue;
+
+            $n = $wd->notice;
+            if (!empty($n->target_company_id) && $n->target_company_id != $user->company_id) continue;
+            if (!empty($n->target_branch_id) && $n->target_branch_id != 'HO' && $n->target_branch_id != $user->branch_id) continue;
+
+            if ($wd->is_custom_date == 1 && is_array($wd->custom_dates)) {
+                foreach ($wd->custom_dates as $cd) $workingDaysRecord[$cd] = true;
+            } elseif ($wd->start_date) {
+                $period = \Carbon\CarbonPeriod::create($wd->start_date, $wd->end_date ?? $wd->start_date);
+                foreach ($period as $dt) $workingDaysRecord[$dt->format('Y-m-d')] = true;
+            }
+        }
+
+        $leaves = LeaveApplication::where('user_id', $user->id)
+            ->where('status', 'approved')
+            ->where(function ($q) use ($checkStart, $checkEnd) {
+                $q->where(function ($subQ) use ($checkStart, $checkEnd) {
+                    $subQ->where('is_custom_date', 0)
+                        ->whereNotNull('approved_start_datetime')
+                        ->where('approved_start_datetime', '<=', $checkEnd . ' 23:59:59')
+                        ->where('approved_end_datetime', '>=', $checkStart . ' 00:00:00');
+                })->orWhere(function ($subQ) {
+                    $subQ->where('is_custom_date', 1)
+                        ->whereNotNull('approved_custom_dates');
+                });
+            })
+            ->get();
+
+        // Fetch all time windows for versioning support across date ranges
+        $timeWindows = \App\Models\AttendanceTimeWindow::all();
+
+        $daysInMonth = cal_days_in_month(CAL_GREGORIAN, $month, $year);
+        $todayDate = date('Y-m-d');
+        $joinDate = $user->created_at ? Carbon::parse($user->created_at)->startOfDay() : Carbon::parse('2000-01-01');
+
+        $dailyData = [];
+        $rawStatuses = [];
+        $lateCount = 0;
+
+        // Employee Week-Off range configuration
+        $empInfo = \Illuminate\Support\Facades\DB::table('adm_regist')
+            ->where('id', $user->id)
+            ->select('weekly_off_day', 'weekly_off_start_date', 'weekly_off_end_date')
+            ->first();
+
+        $customOffDay = ($empInfo && $empInfo->weekly_off_day) ? $empInfo->weekly_off_day : 'Tuesday';
+        $offStart = $empInfo ? $empInfo->weekly_off_start_date : null;
+        $offEnd = $empInfo ? $empInfo->weekly_off_end_date : null;
+
+        $stats = ['present' => 0, 'absent' => 0, 'half_day' => 0, 'extra_days' => 0, 'fine_amount' => 0, 'total_leave' => 0, 'late' => 0, 'extra_minutes' => 0];
+
+        for ($i = 1; $i <= $daysInMonth; $i++) {
+            $dateStr = sprintf('%04d-%02d-%02d', $year, $month, $i);
+            $dateObj = Carbon::parse($dateStr);
+
+            // Date Range Week-Off Calculation
+            $effectiveOffDay = 'Tuesday';
+            $isValidRange = true;
+
+            if ($offStart && $dateStr < $offStart) $isValidRange = false;
+            if ($offEnd && $dateStr > $offEnd) $isValidRange = false;
+
+            if ($isValidRange) {
+                $effectiveOffDay = $customOffDay;
+            }
+
+            $isWeeklyOff = (strtolower($dateObj->format('l')) === strtolower($effectiveOffDay));
+            $isHoliday = isset($holidayDates[$dateStr]);
+            $isSpecialWorkingDay = isset($workingDaysRecord[$dateStr]);
+
+            // 🔥 OVERRIDE: Agar Special Working Day hai, toh Week-off / Holiday cancel ho jayega 🔥
+            if ($isSpecialWorkingDay) {
+                $isWeeklyOff = false;
+                $isHoliday = false;
+            }
+            $isFuture = $dateStr > $todayDate;
+
+            // 1. Check karein ki kya aaj is employee ki company/branch ke liye Early Off declared hai
+            $isEarlyOff = \Illuminate\Support\Facades\DB::table('early_duty_offs')
+                ->where('date', date('Y-m-d'))
+                ->where('company_id', $user->company_id)
+                ->where(function ($query) use ($user) {
+                    $query->where('branch_id', $user->branch_id)
+                        ->orWhereNull('branch_id');
+                })->exists();
+
+            // Match active time window based on versioning date ranges
             $timeWindow = $timeWindows->filter(function ($w) use ($user, $dateStr) {
-                return $w->company_id == $user->company_id && empty($w->branch_id) && (empty($w->start_date) || $w->start_date <= $dateStr) && (empty($w->end_date) || $w->end_date >= $dateStr);
+                $matchCompany = $w->company_id == $user->company_id;
+                $matchBranch = $user->branch_id ? ($w->branch_id == $user->branch_id) : empty($w->branch_id);
+                $validStart = empty($w->start_date) || $w->start_date <= $dateStr;
+                $validEnd = empty($w->end_date) || $w->end_date >= $dateStr;
+                return $matchCompany && $matchBranch && $validStart && $validEnd;
             })->sortByDesc('id')->first();
-        }
 
-        $status = 'absent';
-        $remark = '';
-        $inTime = '--:--';
-        $outTime = '--:--';
-        $workedHoursStr = '--';
-        $extraTimeStr = '0h 0m';
-
-        if ($attendances->has($dateStr)) {
-            $tempAtt = $attendances->get($dateStr);
-            $inTime = $tempAtt->login_time ? date('h:i A', strtotime($tempAtt->login_time)) : '--:--';
-            $outTime = $tempAtt->logout_time ? date('h:i A', strtotime($tempAtt->logout_time)) : '--:--';
-        }
-
-        // Custom Date Leave Matching
-        $onLeave = false;
-        $leaveType = 'L';
-        foreach ($leaves as $leave) {
-            if ($leave->is_custom_date) {
-                $customDates = is_string($leave->approved_custom_dates) ? json_decode($leave->approved_custom_dates, true) : (is_array($leave->approved_custom_dates) ? $leave->approved_custom_dates : []);
-
-                if (is_array($customDates) && in_array($dateStr, $customDates)) {
-                    $onLeave = true;
-                    if ($leave->application_type === 'Short Leave') $leaveType = 'SL';
-                    break;
-                }
-            } else {
-                if (!$leave->approved_start_datetime || !$leave->approved_end_datetime) continue;
-                $lStart = Carbon::parse($leave->approved_start_datetime)->format('Y-m-d');
-                $lEnd = Carbon::parse($leave->approved_end_datetime)->format('Y-m-d');
-                if ($dateStr >= $lStart && $dateStr <= $lEnd) {
-                    $onLeave = true;
-                    if ($leave->application_type === 'Short Leave') $leaveType = 'SL';
-                    break;
-                }
+            if (!$timeWindow && $user->company_id) {
+                $timeWindow = $timeWindows->filter(function ($w) use ($user, $dateStr) {
+                    return $w->company_id == $user->company_id && empty($w->branch_id) && (empty($w->start_date) || $w->start_date <= $dateStr) && (empty($w->end_date) || $w->end_date >= $dateStr);
+                })->sortByDesc('id')->first();
             }
-        }
 
-        // Attendance Status Evaluation Priority
-        if ($dateObj->lt($joinDate)) {
-            $status = 'n_a';
-            $remark = 'Before Joining';
-        } elseif ($onLeave) {
-            $status = $leaveType === 'SL' ? 'sl' : 'leave';
-            $remark = $leaveType === 'SL' ? 'Approved Short Leave' : 'Approved Leave';
-        } elseif ($corrections->has($dateStr)) {
-            $corr = $corrections->get($dateStr);
-            $statusMap = ['P' => 'present', 'A' => 'absent', 'HD' => 'half_day', 'L' => 'leave', 'SL' => 'sl', 'WO' => 'off', 'HO' => 'holiday', 'LT' => 'lt'];
-            $status = $statusMap[$corr->corrected_status] ?? 'present';
-            $remark = "Corrected: " . $corr->reason;
-        } elseif ($isWeeklyOff || $isHoliday) {
+            $status = 'absent';
+            $remark = '';
+            $inTime = '--:--';
+            $outTime = '--:--';
+            $workedHoursStr = '--';
+            $extraTimeStr = '0h 0m';
+
             if ($attendances->has($dateStr)) {
-                $status = 'extra_day';
-                $remark = 'Worked on ' . ($isWeeklyOff ? 'Weekly Off' : 'Holiday');
-            } else {
-                $status = $isWeeklyOff ? 'off' : 'holiday';
-                $remark = $isWeeklyOff ? 'Weekly Off' : 'Holiday';
+                $tempAtt = $attendances->get($dateStr);
+                $inTime = $tempAtt->login_time ? date('h:i A', strtotime($tempAtt->login_time)) : '--:--';
+                $outTime = $tempAtt->logout_time ? date('h:i A', strtotime($tempAtt->logout_time)) : '--:--';
             }
-        } elseif ($attendances->has($dateStr)) {
-            $att = $attendances->get($dateStr);
 
-            if (!empty($att->login_time) && empty($att->logout_time)) {
-                if ($dateStr === $todayDate) {
+            // Custom Date Leave Matching
+            $onLeave = false;
+            $leaveType = 'L';
+            foreach ($leaves as $leave) {
+                if ($leave->is_custom_date) {
+                    $customDates = is_string($leave->approved_custom_dates) ? json_decode($leave->approved_custom_dates, true) : (is_array($leave->approved_custom_dates) ? $leave->approved_custom_dates : []);
+
+                    if (is_array($customDates) && in_array($dateStr, $customDates)) {
+                        $onLeave = true;
+                        if ($leave->application_type === 'Short Leave') $leaveType = 'SL';
+                        break;
+                    }
+                } else {
+                    if (!$leave->approved_start_datetime || !$leave->approved_end_datetime) continue;
+                    $lStart = Carbon::parse($leave->approved_start_datetime)->format('Y-m-d');
+                    $lEnd = Carbon::parse($leave->approved_end_datetime)->format('Y-m-d');
+                    if ($dateStr >= $lStart && $dateStr <= $lEnd) {
+                        $onLeave = true;
+                        if ($leave->application_type === 'Short Leave') $leaveType = 'SL';
+                        break;
+                    }
+                }
+            }
+
+            // Attendance Status Evaluation Priority
+            if ($dateObj->lt($joinDate)) {
+                $status = 'n_a';
+                $remark = 'Before Joining';
+            } elseif ($onLeave) {
+                $status = $leaveType === 'SL' ? 'sl' : 'leave';
+                $remark = $leaveType === 'SL' ? 'Approved Short Leave' : 'Approved Leave';
+            } elseif ($corrections->has($dateStr)) {
+                $corr = $corrections->get($dateStr);
+                $statusMap = ['P' => 'present', 'A' => 'absent', 'HD' => 'half_day', 'L' => 'leave', 'SL' => 'sl', 'WO' => 'off', 'HO' => 'holiday', 'LT' => 'lt'];
+                $status = $statusMap[$corr->corrected_status] ?? 'present';
+                $remark = "Corrected: " . $corr->reason;
+            } elseif ($isWeeklyOff || $isHoliday) {
+                if ($attendances->has($dateStr)) {
+                    $status = 'extra_day';
+                    $remark = 'Worked on ' . ($isWeeklyOff ? 'Weekly Off' : 'Holiday');
+                } else {
+                    $status = $isWeeklyOff ? 'off' : 'holiday';
+                    $remark = $isWeeklyOff ? 'Weekly Off' : 'Holiday';
+                }
+            } elseif ($attendances->has($dateStr)) {
+                $att = $attendances->get($dateStr);
+
+                if (!empty($att->login_time) && empty($att->logout_time)) {
+                    if ($dateStr === $todayDate) {
+                        $isLateToday = false;
+                        if ($timeWindow) {
+                            $actualLogin = Carbon::parse($dateStr . ' ' . $att->login_time);
+                            $lateLimit = !empty($timeWindow->late_time) ? Carbon::parse($dateStr . ' ' . $timeWindow->late_time) : Carbon::parse($dateStr . ' ' . $timeWindow->login_start)->addMinutes(60);
+                            if ($actualLogin->gt($lateLimit)) {
+                                $isLateToday = true;
+                            }
+                        } elseif ($att->is_late_punch) {
+                            $isLateToday = true;
+                        }
+
+                        if ($isLateToday) $lateCount++;
+
+                        if ($onLeave && $leaveType === 'SL') {
+                            $status = 'sl';
+                            $remark = 'Short Leave (In-Office)';
+                        } elseif ($isLateToday) {
+                            $status = 'lt';
+                            $remark = 'Late Punch In (Active)';
+                        } else {
+                            $status = 'present';
+                            $remark = 'Present In-Office (Active)';
+                        }
+                    } else {
+                        if ($onLeave && $leaveType === 'SL') {
+                            $status = 'sl';
+                            $remark = 'Short Leave (Missed Punch-Out)';
+                        } else {
+                            $status = 'half_day';
+                            $remark = 'Missed Punch-Out';
+                        }
+                    }
+                } elseif (empty($att->login_time) && !empty($att->logout_time)) {
+                    if ($onLeave && $leaveType === 'SL') {
+                        $status = 'sl';
+                        $remark = 'Short Leave (Missed Punch-In)';
+                    } else {
+                        $status = 'half_day';
+                        $remark = 'Missed Punch-In';
+                    }
+                } else {
                     $isLateToday = false;
                     if ($timeWindow) {
                         $actualLogin = Carbon::parse($dateStr . ' ' . $att->login_time);
@@ -1200,203 +1247,162 @@ class AuthController extends Controller
 
                     if ($isLateToday) $lateCount++;
 
-                    if ($onLeave && $leaveType === 'SL') {
+                    $minHoursRaw = $timeWindow ? $timeWindow->min_working_hours : 8.25;
+                    $minHours = (strpos((string)$minHoursRaw, ':') !== false) ? (int)explode(':', $minHoursRaw)[0] + ((int)explode(':', $minHoursRaw)[1] / 60) : (float)$minHoursRaw;
+
+                    $in = Carbon::parse($dateStr . ' ' . $att->login_time);
+                    $out = Carbon::parse($dateStr . ' ' . $att->logout_time);
+                    $diffSeconds = $out->timestamp - $in->timestamp;
+                    if ($diffSeconds < 0) {
+                        $out->addDay();
+                        $diffSeconds = $out->timestamp - $in->timestamp;
+                    }
+
+                    $workedMins = round($diffSeconds / 60);
+                    $h = floor($workedMins / 60);
+                    $m = $workedMins % 60;
+                    $workedHoursStr = "{$h}h {$m}m";
+
+                    // Early Duty Off Bypass Logic
+                    $availedEarlyOff = ($att && strpos($att->remarks ?? '', '(Availed Early Off)') !== false);
+
+                    if ($isEarlyOff || $availedEarlyOff) {
+                        $isShortHours = false;
+                        $remarkExtra = ' (Early Duty Off)';
+                    } else {
+                        $isShortHours = ($workedMins < ($minHours * 60));
+                        $remarkExtra = '';
+                    }
+
+                    if ($onLeave && $leaveType === 'SL') $isShortHours = false;
+
+                    // Daily Extra Working Time Calculation
+                    if ($workedMins > ($minHours * 60) && (!$onLeave || $leaveType !== 'SL')) {
+                        $dailyExtraMins = $workedMins - ($minHours * 60);
+                        $stats['extra_minutes'] += $dailyExtraMins;
+                        $exH = floor($dailyExtraMins / 60);
+                        $exM = $dailyExtraMins % 60;
+                        $extraTimeStr = "{$exH}h {$exM}m";
+                    }
+
+                    if ($isLateToday && $lateCount > 0 && ($lateCount % 3 == 0)) {
+                        $status = 'absent';
+                        $remark = 'Absent (Penalty for 3 Late Punches)';
+                    } elseif ($isShortHours) {
+                        $status = 'half_day';
+                        $wHours = floor($workedMins / 60);
+                        $wMins = $workedMins % 60;
+                        $remark = 'Short Working Hours (' . $wHours . 'h ' . $wMins . 'm)';
+                    } elseif ($onLeave && $leaveType === 'SL') {
                         $status = 'sl';
-                        $remark = 'Short Leave (In-Office)';
+                        $remark = ($isLateToday ? 'Late In & ' : '') . 'Short Leave';
                     } elseif ($isLateToday) {
                         $status = 'lt';
-                        $remark = 'Late Punch In (Active)';
+                        $remark = 'Late Punch In' . $remarkExtra;
                     } else {
                         $status = 'present';
-                        $remark = 'Present In-Office (Active)';
-                    }
-                } else {
-                    if ($onLeave && $leaveType === 'SL') {
-                        $status = 'sl';
-                        $remark = 'Short Leave (Missed Punch-Out)';
-                    } else {
-                        $status = 'half_day';
-                        $remark = 'Missed Punch-Out';
+                        $remark = ($isLateToday ? 'Present (Late)' : 'On Time') . $remarkExtra;
                     }
                 }
-            } elseif (empty($att->login_time) && !empty($att->logout_time)) {
-                if ($onLeave && $leaveType === 'SL') {
-                    $status = 'sl';
-                    $remark = 'Short Leave (Missed Punch-In)';
-                } else {
-                    $status = 'half_day';
-                    $remark = 'Missed Punch-In';
-                }
+            } elseif ($isFuture) {
+                $status = 'future';
+                $remark = $isWeeklyOff ? 'Upcoming Weekly Off' : ($isHoliday ? 'Upcoming Holiday' : '-');
             } else {
-                $isLateToday = false;
-                if ($timeWindow) {
-                    $actualLogin = Carbon::parse($dateStr . ' ' . $att->login_time);
-                    $lateLimit = !empty($timeWindow->late_time) ? Carbon::parse($dateStr . ' ' . $timeWindow->late_time) : Carbon::parse($dateStr . ' ' . $timeWindow->login_start)->addMinutes(60);
-                    if ($actualLogin->gt($lateLimit)) {
-                        $isLateToday = true;
-                    }
-                } elseif ($att->is_late_punch) {
-                    $isLateToday = true;
-                }
-
-                if ($isLateToday) $lateCount++;
-
-                $minHoursRaw = $timeWindow ? $timeWindow->min_working_hours : 8.25;
-                $minHours = (strpos((string)$minHoursRaw, ':') !== false) ? (int)explode(':', $minHoursRaw)[0] + ((int)explode(':', $minHoursRaw)[1] / 60) : (float)$minHoursRaw;
-
-                $in = Carbon::parse($dateStr . ' ' . $att->login_time);
-                $out = Carbon::parse($dateStr . ' ' . $att->logout_time);
-                $diffSeconds = $out->timestamp - $in->timestamp;
-                if ($diffSeconds < 0) {
-                    $out->addDay();
-                    $diffSeconds = $out->timestamp - $in->timestamp;
-                }
-
-                $workedMins = round($diffSeconds / 60);
-                $h = floor($workedMins / 60);
-                $m = $workedMins % 60;
-                $workedHoursStr = "{$h}h {$m}m";
-
-               // Early Duty Off Bypass Logic
-                $availedEarlyOff = ($att && strpos($att->remarks ?? '', '(Availed Early Off)') !== false);
-
-                if ($isEarlyOff || $availedEarlyOff) {
-                    $isShortHours = false;
-                    $remarkExtra = ' (Early Duty Off)';
+                if ($isWeeklyOff) {
+                    $status = 'off';
+                    $remark = 'Weekly Off';
+                } elseif ($isHoliday) {
+                    $status = 'holiday';
+                    $remark = 'Holiday';
                 } else {
-                    $isShortHours = ($workedMins < ($minHours * 60));
-                    $remarkExtra = '';
-                }
-
-                if ($onLeave && $leaveType === 'SL') $isShortHours = false;
-
-                // Daily Extra Working Time Calculation
-                if ($workedMins > ($minHours * 60) && (!$onLeave || $leaveType !== 'SL')) {
-                    $dailyExtraMins = $workedMins - ($minHours * 60);
-                    $stats['extra_minutes'] += $dailyExtraMins;
-                    $exH = floor($dailyExtraMins / 60);
-                    $exM = $dailyExtraMins % 60;
-                    $extraTimeStr = "{$exH}h {$exM}m";
-                }
-
-                if ($isLateToday && $lateCount > 0 && ($lateCount % 3 == 0)) {
                     $status = 'absent';
-                    $remark = 'Absent (Penalty for 3 Late Punches)';
-                } elseif ($isShortHours) {
-                    $status = 'half_day';
-                    $wHours = floor($workedMins / 60);
-                    $wMins = $workedMins % 60;
-                    $remark = 'Short Working Hours (' . $wHours . 'h ' . $wMins . 'm)';
-                } elseif ($onLeave && $leaveType === 'SL') {
-                    $status = 'sl';
-                    $remark = ($isLateToday ? 'Late In & ' : '') . 'Short Leave';
-                } elseif ($isLateToday) {
-                    $status = 'lt';
-                    $remark = 'Late Punch In' . $remarkExtra;
-                } else {
-                    $status = 'present';
-                    $remark = ($isLateToday ? 'Present (Late)' : 'On Time') . $remarkExtra;
+                    $remark = 'Absent';
                 }
             }
-        } elseif ($isFuture) {
-            $status = 'future';
-            $remark = $isWeeklyOff ? 'Upcoming Weekly Off' : ($isHoliday ? 'Upcoming Holiday' : '-');
-        } else {
-            if ($isWeeklyOff) {
-                $status = 'off';
-                $remark = 'Weekly Off';
-            } elseif ($isHoliday) {
-                $status = 'holiday';
-                $remark = 'Holiday';
-            } else {
-                $status = 'absent';
-                $remark = 'Absent';
+
+            // Strict Punch-Out Time Limit & Early Off Button State
+            $canPunchOut = true;
+            if ($dateStr === $todayDate && $timeWindow) {
+                $logoutEndLimit = Carbon::parse($dateStr . ' ' . $timeWindow->logout_end);
+                $tempAttToday = $attendances->get($dateStr);
+                if (Carbon::now()->gt($logoutEndLimit) && $tempAttToday && empty($tempAttToday->logout_time)) {
+                    $canPunchOut = false;
+                }
             }
+
+            $rawStatuses[$dateStr] = [
+                'status' => $status,
+                'remark' => $remark,
+                'login_time' => $inTime,
+                'logout_time' => $outTime,
+                'worked_time' => $workedHoursStr,
+                'extra_time' => $extraTimeStr,
+                'can_punch_out' => $canPunchOut,
+                'is_early_off' => $isEarlyOff
+            ];
         }
 
-        // Strict Punch-Out Time Limit & Early Off Button State
-        $canPunchOut = true;
-        if ($dateStr === $todayDate && $timeWindow) {
-            $logoutEndLimit = Carbon::parse($dateStr . ' ' . $timeWindow->logout_end);
-            $tempAttToday = $attendances->get($dateStr);
-            if (Carbon::now()->gt($logoutEndLimit) && $tempAttToday && empty($tempAttToday->logout_time)) {
-                $canPunchOut = false;
+        $dateKeys = array_keys($rawStatuses);
+        for ($i = 0; $i < count($dateKeys); $i++) {
+            $dStr = $dateKeys[$i];
+            $data = $rawStatuses[$dStr];
+
+            if ($data['status'] === 'off' || $data['status'] === 'holiday') {
+                $prevStatus = 'present';
+                for ($p = $i - 1; $p >= 0; $p--) {
+                    if (!in_array($rawStatuses[$dateKeys[$p]]['status'], ['off', 'holiday'])) {
+                        $prevStatus = $rawStatuses[$dateKeys[$p]]['status'];
+                        break;
+                    }
+                }
+
+                $nextStatus = 'present';
+                for ($n = $i + 1; $n < count($dateKeys); $n++) {
+                    if (!in_array($rawStatuses[$dateKeys[$n]]['status'], ['off', 'holiday'])) {
+                        $nextStatus = $rawStatuses[$dateKeys[$n]]['status'];
+                        break;
+                    }
+                }
+
+                if (in_array($prevStatus, ['absent', 'leave', 'cl', 'sl']) && in_array($nextStatus, ['absent', 'leave', 'cl', 'sl'])) {
+                    $data['status'] = 'absent';
+                    $data['remark'] = 'Sandwich Rule Applied';
+                }
             }
+
+            if ($data['status'] === 'present') $stats['present']++;
+            elseif ($data['status'] === 'half_day') $stats['half_day']++;
+            elseif ($data['status'] === 'absent') $stats['absent']++;
+            elseif (in_array($data['status'], ['leave', 'cl', 'sl'])) $stats['total_leave']++;
+            elseif ($data['status'] === 'lt') {
+                $stats['late']++;
+                $stats['present']++;
+            } elseif ($data['status'] === 'extra_day') $stats['extra_days']++;
+
+            $dailyData[$dStr] = $data;
         }
 
-        $rawStatuses[$dateStr] = [
-            'status' => $status,
-            'remark' => $remark,
-            'login_time' => $inTime,
-            'logout_time' => $outTime,
-            'worked_time' => $workedHoursStr,
-            'extra_time' => $extraTimeStr,
-            'can_punch_out' => $canPunchOut,
-            'is_early_off' => $isEarlyOff
-        ];
+        $salaryRecord = \App\Models\Salary::where('employee_id', $user->id)->first();
+        $perDaySalary = ($salaryRecord && $salaryRecord->amount > 0) ? ($salaryRecord->amount / 30) : 0;
+        $stats['fine_amount'] = round(($stats['absent'] + ($stats['half_day'] * 0.5)) * $perDaySalary, 2);
+
+        $totalExtMins = $stats['extra_minutes'] ?? 0;
+        $extH = floor($totalExtMins / 60);
+        $extM = $totalExtMins % 60;
+        $stats['extra_hours_str'] = "{$extH}h {$extM}m";
+
+        return response()->json([
+            'status' => 'success',
+            'month' => $month,
+            'year' => $year,
+            'stats' => $stats,
+            'daily_data' => $dailyData,
+            'time_window' => $timeWindow,
+            'is_early_off' => $isEarlyOffToday // 🔥 Added for frontend Dashboard check
+        ]);
     }
 
-    $dateKeys = array_keys($rawStatuses);
-    for ($i = 0; $i < count($dateKeys); $i++) {
-        $dStr = $dateKeys[$i];
-        $data = $rawStatuses[$dStr];
-
-        if ($data['status'] === 'off' || $data['status'] === 'holiday') {
-            $prevStatus = 'present';
-            for ($p = $i - 1; $p >= 0; $p--) {
-                if (!in_array($rawStatuses[$dateKeys[$p]]['status'], ['off', 'holiday'])) {
-                    $prevStatus = $rawStatuses[$dateKeys[$p]]['status'];
-                    break;
-                }
-            }
-
-            $nextStatus = 'present';
-            for ($n = $i + 1; $n < count($dateKeys); $n++) {
-                if (!in_array($rawStatuses[$dateKeys[$n]]['status'], ['off', 'holiday'])) {
-                    $nextStatus = $rawStatuses[$dateKeys[$n]]['status'];
-                    break;
-                }
-            }
-
-            if (in_array($prevStatus, ['absent', 'leave', 'cl', 'sl']) && in_array($nextStatus, ['absent', 'leave', 'cl', 'sl'])) {
-                $data['status'] = 'absent';
-                $data['remark'] = 'Sandwich Rule Applied';
-            }
-        }
-
-        if ($data['status'] === 'present') $stats['present']++;
-        elseif ($data['status'] === 'half_day') $stats['half_day']++;
-        elseif ($data['status'] === 'absent') $stats['absent']++;
-        elseif (in_array($data['status'], ['leave', 'cl', 'sl'])) $stats['total_leave']++;
-        elseif ($data['status'] === 'lt') {
-            $stats['late']++;
-            $stats['present']++;
-        } elseif ($data['status'] === 'extra_day') $stats['extra_days']++;
-
-        $dailyData[$dStr] = $data;
-    }
-
-    $salaryRecord = \App\Models\Salary::where('employee_id', $user->id)->first();
-    $perDaySalary = ($salaryRecord && $salaryRecord->amount > 0) ? ($salaryRecord->amount / 30) : 0;
-    $stats['fine_amount'] = round(($stats['absent'] + ($stats['half_day'] * 0.5)) * $perDaySalary, 2);
-
-    $totalExtMins = $stats['extra_minutes'] ?? 0;
-    $extH = floor($totalExtMins / 60);
-    $extM = $totalExtMins % 60;
-    $stats['extra_hours_str'] = "{$extH}h {$extM}m";
-
-    return response()->json([
-        'status' => 'success',
-        'month' => $month,
-        'year' => $year,
-        'stats' => $stats,
-        'daily_data' => $dailyData,
-        'time_window' => $timeWindow,
-        'is_early_off' => $isEarlyOffToday // 🔥 Added for frontend Dashboard check
-    ]);
-}
-
-// =========================================================================
+    // =========================================================================
     // HELPER 4: Haversine Formula — Exact Distance in Meters
     // =========================================================================
     private function calculateDistanceInMeters(float $lat1, float $lon1, float $lat2, float $lon2): float
@@ -1407,8 +1413,8 @@ class AuthController extends Controller
         $dLon = deg2rad($lon2 - $lon1);
 
         $a = sin($dLat / 2) * sin($dLat / 2)
-           + cos(deg2rad($lat1)) * cos(deg2rad($lat2))
-           * sin($dLon / 2) * sin($dLon / 2);
+            + cos(deg2rad($lat1)) * cos(deg2rad($lat2))
+            * sin($dLon / 2) * sin($dLon / 2);
 
         $c = 2 * atan2(sqrt($a), sqrt(1 - $a));
 
@@ -1444,5 +1450,4 @@ class AuthController extends Controller
 
         return $emp;
     }
-
 }

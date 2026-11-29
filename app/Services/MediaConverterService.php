@@ -1,4 +1,5 @@
 <?php
+
 namespace App\Services;
 
 use Intervention\Image\Facades\Image;
@@ -27,7 +28,7 @@ class MediaConverterService
         return $this->processRawFile($file, $originalName, $extension);
     }
 
-   private function processImage($file, $originalName)
+    private function processImage($file, $originalName)
     {
         $fileName = time() . '_' . uniqid() . '.webp';
         $subFolder = 'uploads/images';
@@ -38,7 +39,7 @@ class MediaConverterService
         }
 
         $img = \Intervention\Image\Facades\Image::make($file->getRealPath());
-        
+
         // 🔥 Aggressive Resizing: Max width 400px (Mobile aur web view ke liye enough hai)
         if ($img->width() > 400) {
             $img->resize(400, null, function ($constraint) {
@@ -128,5 +129,74 @@ class MediaConverterService
             'extension' => $ext,
             'file_size' => $readableSize,
         ]);
+    }
+
+    /**
+     * Queue Jobs / Local temp file path se compress & convert karke custom folder me save karne ke liye
+     */
+    public function convertFromPath(string $tempPath, string $targetSubFolder = 'uploads/agents', ?string $originalName = null): ?string
+    {
+        if (!File::exists($tempPath)) {
+            return null;
+        }
+
+        $originalName = $originalName ?? basename($tempPath);
+        $extension = strtolower(pathinfo($tempPath, PATHINFO_EXTENSION));
+        $uploadPath = public_path($targetSubFolder);
+
+        if (!File::exists($uploadPath)) {
+            File::makeDirectory($uploadPath, 0775, true);
+        }
+
+        $imageExtensions = ['jpg', 'jpeg', 'png', 'webp', 'bmp', 'heic'];
+        $pdfExtensions = ['pdf'];
+
+        // 1. Image -> WebP (400px, 35% quality)
+        if (in_array($extension, $imageExtensions)) {
+            $fileName = time() . '_' . uniqid() . '.webp';
+            $destination = $uploadPath . '/' . $fileName;
+
+            $img = Image::make($tempPath)->orientate();
+            if ($img->width() > 400) {
+                $img->resize(400, null, function ($constraint) {
+                    $constraint->aspectRatio();
+                    $constraint->upsize();
+                });
+            }
+            $img->encode('webp', 35)->save($destination);
+            @unlink($tempPath);
+
+            $relativePath = $targetSubFolder . '/' . $fileName;
+            $this->saveToDb($originalName, $relativePath, 'image', 'webp', filesize($destination));
+            return $relativePath;
+        }
+
+        // 2. PDF -> Ghostscript Compression
+        if (in_array($extension, $pdfExtensions)) {
+            $fileName = time() . '_' . uniqid() . '.pdf';
+            $destination = $uploadPath . '/' . $fileName;
+
+            $command = "gs -sDEVICE=pdfwrite -dCompatibilityLevel=1.4 -dPDFSETTINGS=/screen -dNOPAUSE -dQUIET -dBATCH -sOutputFile=" . escapeshellarg($destination) . " " . escapeshellarg($tempPath) . " 2>&1";
+            shell_exec($command);
+
+            if (!file_exists($destination) || filesize($destination) == 0) {
+                File::move($tempPath, $destination);
+            } else {
+                @unlink($tempPath);
+            }
+
+            $relativePath = $targetSubFolder . '/' . $fileName;
+            $this->saveToDb($originalName, $relativePath, 'pdf', 'pdf', filesize($destination));
+            return $relativePath;
+        }
+
+        // 3. Any other file -> Direct move
+        $fileName = time() . '_' . uniqid() . '.' . $extension;
+        $destination = $uploadPath . '/' . $fileName;
+        File::move($tempPath, $destination);
+
+        $relativePath = $targetSubFolder . '/' . $fileName;
+        $this->saveToDb($originalName, $relativePath, 'document', $extension, filesize($destination));
+        return $relativePath;
     }
 }

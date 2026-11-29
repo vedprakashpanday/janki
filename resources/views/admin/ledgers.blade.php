@@ -1,4 +1,4 @@
-@extends('layout.app')
+   @extends('layout.app')
 
 @section('content')
     <link rel="stylesheet" href="https://cdn.datatables.net/1.13.6/css/dataTables.bootstrap5.min.css">

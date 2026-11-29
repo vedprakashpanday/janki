@@ -1183,6 +1183,7 @@ if (window.location.pathname.includes('/employee/')) {
             window.openModal = function(type, id = null) {
                 mode = type;
                 $('#agentForm')[0].reset();
+                clearAgentFormErrors();
                 $('#company_id_hidden, #branch_id_hidden').val('');
                 $('#modalTitle').text(type === 'add' ? 'Register Agent' : 'Edit Agent');
                 $('.nav-tabs button:first').tab('show');
@@ -1405,7 +1406,39 @@ renderBankRows([]);
                         table.ajax.reload(null, false);
                     },
                     error: function(err) {
-                        alert('Error saving data!');
+                        clearAgentFormErrors();
+                        if (err.status === 422 && err.responseJSON && err.responseJSON.errors) {
+                            let errors = err.responseJSON.errors;
+                            let firstErrorEl = null;
+
+                            Object.keys(errors).forEach(function(key) {
+                                let msg = errors[key][0];
+                                // Laravel dot notation (e.g. banks.0.account_no -> banks[0][account_no])
+                                let fieldName = key.replace(/\.(\d+)\./g, '[$1][').replace(/\.(\w+)$/, '][$1]');
+                                if (!key.includes('.')) fieldName = key;
+
+                                let el = $(`#agentForm [name="${fieldName}"]`).first();
+                                if (el.length) {
+                                    showAgentFieldError(el, msg);
+                                    if (!firstErrorEl) firstErrorEl = el;
+                                }
+                            });
+
+                            if (firstErrorEl) {
+                                let tabPane = firstErrorEl.closest('.tab-pane');
+                                if (tabPane.length) {
+                                    let tabId = '#' + tabPane.attr('id');
+                                    window.isAgentEditLoading = true;
+                                    $(`#agentModal button[data-bs-target="${tabId}"]`).tab('show');
+                                    window.isAgentEditLoading = false;
+                                }
+                                firstErrorEl[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
+                            } else {
+                                alert(err.responseJSON.message || 'Validation failed. Please check all tabs.');
+                            }
+                        } else {
+                            alert(err.responseJSON?.message || 'Error saving data!');
+                        }
                     },
                     complete: function() {
                         btn.prop('disabled', false).text('Save Agent Details');
@@ -1777,6 +1810,27 @@ $('#sameAsComm').on('change', function() {
                 }
             }
 
+            function clearAgentFormErrors(scope = '#agentForm') {
+                $(`${scope} .field-error-msg`).remove();
+                $(`${scope} .is-invalid`).removeClass('is-invalid');
+                $(`${scope} .select2-selection.border-danger`).removeClass('border-danger');
+            }
+
+            function showAgentFieldError(el, msg) {
+                if (!el || !el.length) return;
+                el.addClass('is-invalid');
+
+                let targetContainer = el.closest('.col-md-3, .col-md-4, .col-md-6, .col-md-12, .col-12');
+                if (!targetContainer.length) targetContainer = el.parent();
+
+                if (el.hasClass('select2-hidden-accessible')) {
+                    el.next('.select2-container').find('.select2-selection').addClass('border-danger');
+                }
+
+                targetContainer.find('.field-error-msg').remove();
+                targetContainer.append(`<span class="field-error-msg text-danger small d-block mt-1 fw-semibold"><i class="fas fa-exclamation-circle me-1"></i>${msg}</span>`);
+            }
+
             // ==========================================
             // 4. TAB LOCKING (MANDATORY FIELDS CHECK)
             // ==========================================
@@ -1809,15 +1863,14 @@ $('#sameAsComm').on('change', function() {
                     if (!ok) {
                         valid = false;
                         if (highlight) {
-                            el.addClass('is-invalid');
-                            if (el.hasClass('select2-hidden-accessible')) {
-                                el.next('.select2-container').find('.select2-selection').addClass('border-danger');
-                            }
+                            let labelText = el.closest('.col-md-3, .col-md-4, .col-md-6, .col-md-12, .col-12').find('label.form-label').first().text().replace('*', '').trim() || 'This field';
+                            showAgentFieldError(el, `${labelText} is required.`);
                         } else {
                             return false;
                         }
                     } else if (highlight) {
                         el.removeClass('is-invalid');
+                        el.closest('.col-md-3, .col-md-4, .col-md-6, .col-md-12, .col-12').find('.field-error-msg').remove();
                         if (el.hasClass('select2-hidden-accessible')) {
                             el.next('.select2-container').find('.select2-selection').removeClass('border-danger');
                         }
@@ -1910,6 +1963,7 @@ $('#sameAsComm').on('change', function() {
                 if ($(this).hasClass('select2-hidden-accessible')) {
                     $(this).next('.select2-container').find('.select2-selection').removeClass('border-danger');
                 }
+                $(this).closest('.col-md-3, .col-md-4, .col-md-6, .col-md-12, .col-12').find('.field-error-msg').remove();
                 updateAgentTabLockUI();
             });
 

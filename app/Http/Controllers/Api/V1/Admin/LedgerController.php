@@ -14,7 +14,7 @@ class LedgerController extends Controller
     {
         // 🟢 Fetch parent ledgers with their child ledgers count
         $query = Ledger::withCount('childLedgers')->orderBy('id', 'desc');
-        
+
         $totalData = Ledger::count();
         $totalFiltered = $query->count();
 
@@ -58,17 +58,21 @@ class LedgerController extends Controller
             'ledger_code' => 'required|unique:ledgers,ledger_code'
         ]);
 
-        $user = auth()->user();
-        $status = 'Pending'; 
+        $context = $this->getGlobalContext();
+        $perms = $context->permissions ?? [];
+        $canAddDirect = ($context && $context->is_god) || in_array('ledger_add_direct', $perms);
+        $canAddRequest = in_array('ledger_add_request', $perms);
+
+        $status = 'Pending';
 
         $data = $request->only(['ledger_name', 'ledger_code', 'from_date', 'to_date', 'status']);
         $data['phase_id'] = $request->has('add_phase_toggle') ? $request->phase_id : null;
         $data['company_id'] = $request->has('add_phase_toggle') ? $request->company_id : null;
 
-        // RBAC Checks
-        if ($user->can('ledger_add_direct')) {
-            $status = $request->status ?? 'Active'; 
-        } elseif ($user->can('ledger_add_request')) {
+        // Unified Context + RBAC Checks
+        if ($canAddDirect) {
+            $status = $request->status ?? 'Active';
+        } elseif ($canAddRequest) {
             $status = 'Pending';
         } else {
             return response()->json(['status' => 'error', 'message' => 'Unauthorized Access'], 403);
@@ -77,18 +81,18 @@ class LedgerController extends Controller
         DB::beginTransaction();
         try {
             $data['status'] = $status;
-            
+
             // 1. Create Parent Head of Account
             $ledger = Ledger::create($data);
 
             // 2. Save Child Ledgers (From dynamic rows)
             if ($request->has('child_ledgers')) {
                 $childLedgersData = json_decode($request->child_ledgers, true);
-                
+
                 foreach ($childLedgersData as $child) {
                     if (!empty($child['name']) && !empty($child['code'])) {
                         // Agar main status pending hai toh child bhi pending rahega
-                        $childStatus = $user->can('ledger_add_direct') ? ($child['status'] ?? 'active') : 'pending';
+                        $childStatus = $canAddDirect ? ($child['status'] ?? 'active') : 'pending';
 
                         $ledger->childLedgers()->create([
                             'ledger_name' => $child['name'],
@@ -101,11 +105,10 @@ class LedgerController extends Controller
 
             DB::commit();
             return response()->json([
-                'status' => 'success', 
+                'status' => 'success',
                 'message' => "Master Ledger & Child Ledgers Created!",
-                'data' => $ledger 
+                'data' => $ledger
             ]);
-
         } catch (\Exception $e) {
             DB::rollBack();
             return response()->json(['status' => 'error', 'message' => $e->getMessage()], 500);
@@ -123,7 +126,7 @@ class LedgerController extends Controller
     {
         $request->validate([
             'ledger_name' => 'required',
-            'ledger_code' => 'required|unique:ledgers,ledger_code,'.$id
+            'ledger_code' => 'required|unique:ledgers,ledger_code,' . $id
         ]);
 
         DB::beginTransaction();
@@ -132,7 +135,7 @@ class LedgerController extends Controller
             $data = $request->only(['ledger_name', 'ledger_code', 'from_date', 'to_date', 'status']);
             $data['phase_id'] = $request->has('add_phase_toggle') ? $request->phase_id : null;
             $data['company_id'] = $request->has('add_phase_toggle') ? $request->company_id : null;
-            
+
             $currentStatus = $request->status ?? $ledger->status;
             $data['status'] = $currentStatus;
 
@@ -183,7 +186,7 @@ class LedgerController extends Controller
             return response()->json(['status' => 'error', 'message' => $e->getMessage()], 500);
         }
     }
-    
+
     public function destroy($id)
     {
         $ledger = Ledger::findOrFail($id);
@@ -202,20 +205,23 @@ class LedgerController extends Controller
     {
         $request->validate(['action' => 'required|in:approve,reject']);
         $ledger = Ledger::findOrFail($id);
-        $user = auth()->user();
+        $context = $this->getGlobalContext();
+        $perms = $context->permissions ?? [];
 
         DB::beginTransaction();
         try {
             if ($request->action === 'approve') {
-                if (!$user->can('ledger_appr')) return response()->json(['message' => 'Unauthorized'], 403);
+                if (!$context || (!$context->is_god && !in_array('ledger_appr', $perms))) {
+                    return response()->json(['message' => 'Unauthorized'], 403);
+                }
                 $ledger->update(['status' => 'Active']);
-                // Baccho ko bhi active kardo agar unka pending tha
                 $ledger->childLedgers()->where('status', 'pending')->update(['status' => 'active']);
                 $msg = "Ledger Master Approved!";
             } else {
-                if (!$user->can('ledger_rej')) return response()->json(['message' => 'Unauthorized'], 403);
+                if (!$context || (!$context->is_god && !in_array('ledger_rej', $perms))) {
+                    return response()->json(['message' => 'Unauthorized'], 403);
+                }
                 $ledger->update(['status' => 'Inactive']);
-                // Baccho ko inactive kardo
                 $ledger->childLedgers()->update(['status' => 'inactive']);
                 $msg = "Ledger Master Rejected!";
             }
