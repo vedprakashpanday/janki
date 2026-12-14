@@ -58,14 +58,23 @@ class DeclarationFormApiController extends Controller
         }
 
         // Visibility Scoping
+        // Visibility Scoping
         if (!$context->is_god) {
             if ($context->is_member) {
                 $profileId = (string) $context->profile_id;
                 $wildcardId = str_replace('/', '%', $profileId);
+                $downlineIds = [];
+                $this->getAllDownlineIds($profileId, $downlineIds);
+                $allAllowedMembers = array_unique(array_merge([$profileId], $downlineIds));
 
-                $query->where(function ($q) use ($profileId, $wildcardId) {
+                $query->where(function ($q) use ($profileId, $wildcardId, $allAllowedMembers) {
                     $q->where('created_by', $profileId)
-                      ->orWhere('declaration_form', 'LIKE', '%' . $wildcardId . '%');
+                        ->orWhere('declaration_form', 'LIKE', '%' . $wildcardId . '%')
+                        ->orWhereHas('customer', function ($cq) use ($profileId, $allAllowedMembers) {
+                            $cq->where('team_head', $profileId)
+                                ->orWhere('created_by', $profileId)
+                                ->orWhereIn('member_id', $allAllowedMembers);
+                        });
                 });
             } elseif ($context->is_employee) {
                 $query->where('created_by', (string) $context->profile_id);
@@ -77,9 +86,96 @@ class DeclarationFormApiController extends Controller
         return $query;
     }
 
-    /**
-     * Format DataTables Response
-     */
+    private function getAllDownlineIds($sponsorId, &$allIds = [])
+    {
+        $children = Member::where('sponsor_id', $sponsorId)->pluck('member_id')->toArray();
+        foreach ($children as $childId) {
+            if (!in_array($childId, $allIds)) {
+                $allIds[] = $childId;
+                $this->getAllDownlineIds($childId, $allIds);
+            }
+        }
+        return $allIds;
+    }
+
+    private function getLoggedInMemberPosition($context): int
+    {
+        if (!$context || !$context->is_member || empty($context->profile_id)) {
+            return 12;
+        }
+        $member = Member::where('member_id', $context->profile_id)->first();
+        if ($member && !empty($member->designation_id)) {
+            $desig = Designation::find($member->designation_id);
+            if ($desig && !empty($desig->position)) {
+                return (int) $desig->position;
+            }
+        }
+        return 12;
+    }
+
+
+    private function formatCommissionRows(array $rawRows): array
+    {
+        $allDesigs = Designation::where('status', 'active')->get()->keyBy('id');
+        $uniqueByPos = $allDesigs->unique('position')->values();
+
+        $formatted = [];
+        foreach ($rawRows as $row) {
+            $fromId = $row['designation_from'] ?? null;
+            $toId   = $row['designation_to'] ?? null;
+            $type   = strtolower($row['discount_type'] ?? 'both');
+
+            $fromObj = $fromId ? $allDesigs->get($fromId) : null;
+            $toObj   = $toId ? $allDesigs->get($toId) : null;
+
+            $plotSum = 0;
+            $constSum = 0;
+
+            if ($fromObj && $toObj) {
+                if ((int) $fromObj->id === (int) $toObj->id) {
+                    // Same designation ID -> No sum, direct value
+                    if (in_array($type, ['plot', 'both'])) {
+                        $plotSum = round((float) ($fromObj->plot_commission ?? 0), 2);
+                    }
+                    if (in_array($type, ['construction', 'both'])) {
+                        $constSum = round((float) ($fromObj->construction_commission ?? 0), 2);
+                    }
+                } else {
+                    // Different IDs -> Same department ke andar range sum
+                    $minPos = min((int) $fromObj->position, (int) $toObj->position);
+                    $maxPos = max((int) $fromObj->position, (int) $toObj->position);
+
+                    $rangeDesigs = $allDesigs->filter(function ($d) use ($fromObj, $minPos, $maxPos) {
+                        $p = (int) $d->position;
+                        return $d->department_id == $fromObj->department_id
+                            && $p >= $minPos
+                            && $p <= $maxPos;
+                    })->unique('position');
+
+                    if (in_array($type, ['plot', 'both'])) {
+                        $plotSum = round((float) $rangeDesigs->sum('plot_commission'), 2);
+                    }
+                    if (in_array($type, ['construction', 'both'])) {
+                        $constSum = round((float) $rangeDesigs->sum('construction_commission'), 2);
+                    }
+                }
+            }
+
+            $formatted[] = [
+                'member_id'        => $row['member_id'] ?? '',
+                'designation_from' => $fromId,
+                'designation_to'   => $toId,
+                'discount_type'    => $type,
+                'commission'       => [
+                    'plot'         => $plotSum,
+                    'construction' => $constSum,
+                ],
+            ];
+        }
+
+        return $formatted;
+    }
+
     private function handleListing(Request $request, bool $todayOnly)
     {
         $context = $this->getGlobalContext();
@@ -91,14 +187,14 @@ class DeclarationFormApiController extends Controller
             $search = $request->input('search.value');
             $baseQuery->where(function ($q) use ($search) {
                 $q->where('token_no', 'LIKE', "%{$search}%")
-                  ->orWhere('pb_no', 'LIKE', "%{$search}%")
-                  ->orWhere('created_by', 'LIKE', "%{$search}%")
-                  ->orWhere('status', 'LIKE', "%{$search}%")
-                  ->orWhereHas('customer', function ($cq) use ($search) {
-                      $cq->where('customer_name', 'LIKE', "%{$search}%")
-                         ->orWhere('customer_code', 'LIKE', "%{$search}%")
-                         ->orWhere('customer_id', 'LIKE', "%{$search}%");
-                  });
+                    ->orWhere('pb_no', 'LIKE', "%{$search}%")
+                    ->orWhere('created_by', 'LIKE', "%{$search}%")
+                    ->orWhere('status', 'LIKE', "%{$search}%")
+                    ->orWhereHas('customer', function ($cq) use ($search) {
+                        $cq->where('customer_name', 'LIKE', "%{$search}%")
+                            ->orWhere('customer_code', 'LIKE', "%{$search}%")
+                            ->orWhere('customer_id', 'LIKE', "%{$search}%");
+                    });
             });
         }
 
@@ -113,12 +209,15 @@ class DeclarationFormApiController extends Controller
         $records = $baseQuery->orderBy('id', 'desc')->get();
 
         return response()->json([
-            'draw'            => intval($request->input('draw', 0)),
-            'recordsTotal'    => $totalData,
-            'recordsFiltered' => $totalFiltered,
-            'data'            => $records,
-            'permissions'     => $context->permissions ?? [],
-            'is_god'          => $context->is_god ?? false,
+            'draw'               => intval($request->input('draw', 0)),
+            'recordsTotal'       => $totalData,
+            'recordsFiltered'    => $totalFiltered,
+            'data'               => $records,
+            'permissions'        => $context->permissions ?? [],
+            'is_god'             => $context->is_god ?? false,
+            'is_member'          => $context->is_member ?? false,
+            'profile_id'         => $context->profile_id ?? null,
+            'logged_in_position' => $this->getLoggedInMemberPosition($context),
         ]);
     }
 
@@ -144,7 +243,7 @@ class DeclarationFormApiController extends Controller
             $query->where('company_id', $request->company_id);
         }
 
-       if ($request->has('branch_id')) {
+        if ($request->has('branch_id')) {
             $bId = $request->branch_id;
             if (empty($bId) || $bId === 'null' || $bId === 'HO') {
                 $query->whereNull('branch_id');
@@ -154,13 +253,20 @@ class DeclarationFormApiController extends Controller
         }
 
         // Member ko sirf wahi customers dikhenge jinke member_id ya team_head me uski member_id ho
+        // Member ko khud ke + direct/indirect downline ke customers dikhenge
         if (!$context->is_god && $context->is_member) {
-            $memId = $context->profile_id;
-            $query->where(function ($q) use ($memId) {
-                $q->where('member_id', $memId)
-                  ->orWhere('team_head', $memId);
+            $memId = (string) $context->profile_id;
+            $downlineIds = [];
+            $this->getAllDownlineIds($memId, $downlineIds);
+            $allAllowedMembers = array_unique(array_merge([$memId], $downlineIds));
+
+            $query->where(function ($q) use ($memId, $allAllowedMembers) {
+                $q->whereIn('member_id', $allAllowedMembers)
+                    ->orWhere('team_head', $memId)
+                    ->orWhere('created_by', $memId);
             });
         }
+
 
         $customers = $query->orderBy('customer_name', 'asc')
             ->get(['id', 'customer_name', 'customer_id', 'customer_code', 'team_head', 'member_id']);
@@ -206,9 +312,10 @@ class DeclarationFormApiController extends Controller
         }
 
         $request->validate([
-            'company_id'  => 'required|integer',
-            'customer_id' => 'required|integer',
-            'rows'        => 'required',
+            'company_id'      => 'required|integer',
+            'customer_id'     => 'required|integer',
+            'submission_date' => 'nullable|date',
+            'rows'            => 'required',
         ]);
 
         $context = $this->getGlobalContext();
@@ -240,7 +347,14 @@ class DeclarationFormApiController extends Controller
                 'customer_id'          => $request->customer_id,
                 'pb_no'                => $request->pb_no ?: null,
                 'managing_director_id' => $request->managing_director_id ?: null,
-                'declaration_form'     => $rows,
+                'submission_date'      => $request->filled('submission_date') ? $request->submission_date : null,
+                'declaration_form'     => [
+                    'commissions'    => $this->formatCommissionRows($rows),
+                    'cadre_discount' => [],
+                    'site_visit'     => $request->filled('site_visit_member_id')
+                        ? ['member_id' => $request->site_visit_member_id]
+                        : null,
+                ],
                 'token_no'             => $token,
                 'status'               => $finalStatus,
                 'created_by'           => (string) ($context->profile_id ?? auth()->id()),
@@ -289,10 +403,18 @@ class DeclarationFormApiController extends Controller
             return $r;
         }, $rows);
 
+        $siteVisitId = $form->structured_payload['site_visit']['member_id'] ?? '';
+        $siteVisitName = $siteVisitId ? (Member::where('member_id', $siteVisitId)->value('member_name') ?? '') : '';
+
+        $context = $this->getGlobalContext();
+
         return response()->json([
-            'status' => 'success',
-            'data'   => $form,
-            'rows'   => $enrichedRows,
+            'status'                 => 'success',
+            'data'                   => $form,
+            'rows'                   => $enrichedRows,
+            'site_visit_member_id'   => $siteVisitId,
+            'site_visit_member_name' => $siteVisitName,
+            'logged_in_position'     => $this->getLoggedInMemberPosition($context),
         ]);
     }
 
@@ -304,9 +426,10 @@ class DeclarationFormApiController extends Controller
         }
 
         $request->validate([
-            'company_id'  => 'required|integer',
-            'customer_id' => 'required|integer',
-            'rows'        => 'required',
+            'company_id'      => 'required|integer',
+            'customer_id'     => 'required|integer',
+            'submission_date' => 'nullable|date',
+            'rows'            => 'required',
         ]);
 
         $form = DeclarationForm::findOrFail($id);
@@ -320,13 +443,20 @@ class DeclarationFormApiController extends Controller
             ? null
             : $request->branch_id;
 
+        $existingPayload = $form->structured_payload;
+        $existingPayload['commissions'] = $this->formatCommissionRows($rows);
+        $existingPayload['site_visit'] = $request->filled('site_visit_member_id')
+            ? ['member_id' => $request->site_visit_member_id]
+            : null;
+
         $form->update([
             'company_id'           => $request->company_id,
             'branch_id'            => $branchId,
             'customer_id'          => $request->customer_id,
             'pb_no'                => $request->pb_no ?: null,
             'managing_director_id' => $request->managing_director_id ?: null,
-            'declaration_form'     => $rows,
+            'submission_date'      => $request->filled('submission_date') ? $request->submission_date : null,
+            'declaration_form'     => $existingPayload,
         ]);
 
         return response()->json([
@@ -422,9 +552,9 @@ class DeclarationFormApiController extends Controller
                 if ($companyId) {
                     $q->where(function ($subQ) use ($companyId) {
                         $subQ->whereNull('company_ids')
-                             ->orWhereJsonContains('company_ids', 'all')
-                             ->orWhereJsonContains('company_ids', (string) $companyId)
-                             ->orWhereJsonContains('company_ids', (int) $companyId);
+                            ->orWhereJsonContains('company_ids', 'all')
+                            ->orWhereJsonContains('company_ids', (string) $companyId)
+                            ->orWhereJsonContains('company_ids', (int) $companyId);
                     });
                 }
             })
@@ -456,7 +586,7 @@ class DeclarationFormApiController extends Controller
                     $maxP = max($fromPos, $toPos);
 
                     if ($pos >= $minP && $pos <= $maxP) {
-                       $mId      = $r['member_id'] ?? '';
+                        $mId      = $r['member_id'] ?? '';
                         $mName    = $membersMap[$mId] ?? '';
                         $safeName = e($mName);
                         $safeId   = e($mId);
@@ -506,7 +636,7 @@ class DeclarationFormApiController extends Controller
                 ->value('passbook_no');
         }
 
-       // Team Head Name (Single Line)
+        // Team Head Name (Single Line)
         $teamHeadText = '';
         if ($customer && $customer->teamHeadMember) {
             $teamHeadText = e($customer->teamHeadMember->member_name . ' (' . $customer->teamHeadMember->member_id . ')');
@@ -521,17 +651,33 @@ class DeclarationFormApiController extends Controller
                 . ' (' . e($form->managingDirector->ceo_id) . ')';
         }
 
+        // Site Visit Member: member_name (member_id)
+        $siteVisitText = '';
+        if (!$isBlank && $form) {
+            $svId = $form->structured_payload['site_visit']['member_id'] ?? null;
+            if (!empty($svId)) {
+                $svMember = Member::where('member_id', $svId)->first();
+                $siteVisitText = $svMember
+                    ? $svMember->member_name . ' (' . $svMember->member_id . ')'
+                    : $svId;
+            }
+        }
+
         return [
-            'company'      => $company,
-            'branch'       => $branch,
-            'customer'     => $customer,
-            'passbookNo'   => $passbookNo,
-            'tokenNo'      => $form ? $form->token_no : ' ',
-            'createdAt'    => $form && $form->created_at ? $form->created_at->format('d-m-Y h:i A') : now()->format('d-m-Y h:i A'),
-            'rowsData'     => $rowsData,
-            'teamHeadText' => $isBlank ? '' : $teamHeadText,
-            'mdText'       => $isBlank ? '' : $mdText,
-            'isBlank'      => $isBlank,
+            'company'        => $company,
+            'branch'         => $branch,
+            'customer'       => $customer,
+            'passbookNo'     => $passbookNo,
+            'tokenNo'        => $form ? $form->token_no : ' ',
+            'createdAt'      => $form && $form->created_at ? $form->created_at->format('d-m-Y h:i A') : now()->format('d-m-Y h:i A'),
+            'submissionDate' => (!$isBlank && $form && !empty($form->submission_date))
+                ? \Carbon\Carbon::parse($form->submission_date)->format('d-m-Y')
+                : null,
+            'rowsData'       => $rowsData,
+            'teamHeadText'   => $isBlank ? '' : $teamHeadText,
+            'mdText'         => $isBlank ? '' : $mdText,
+            'isBlank'        => $isBlank,
+            'siteVisitText'  => $isBlank ? '' : $siteVisitText,
         ];
     }
 
@@ -548,7 +694,7 @@ class DeclarationFormApiController extends Controller
         return view('admin.declaration_forms.print', $data);
     }
 
-  // 15. Blank Declaration Form PDF Download (Fast Single-Page Browsershot)
+    // 15. Blank Declaration Form PDF Download (Fast Single-Page Browsershot)
     public function downloadBlankPdf(Request $request)
     {
         $companyId  = $request->company_id ?: 1;
@@ -559,7 +705,7 @@ class DeclarationFormApiController extends Controller
         $data['isModalView'] = false;
         $data['isPdf']       = true;
 
-       $cust       = $data['customer'];
+        $cust       = $data['customer'];
         $safeName   = ($cust && !empty(trim((string) $cust->customer_name)))
             ? preg_replace('/[\/\\\\:*?"<>|]+/', '-', trim((string) $cust->customer_name))
             : '';

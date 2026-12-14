@@ -89,23 +89,33 @@
                 }
             });
 
-        // Print logic (Opens in new tab)
-    $('.print-btn').on('click', function() {
-        let type = $(this).data('type');
-        let id = $('#staff_input').val().trim();
-        
-        console.log(type);
-        console.log(id);
-        
-        
-        if(!id) {
-            alert('Please select a valid staff member first.');
-            return;
-        }
-        
-        // 🔥 NAYA: /admin/ lagaya gaya hai, aur ID ko ?member_id= karke bheja gaya hai 🔥
-        //window.open(`/admin/id-cards/print/${type}?member_id=${encodeURIComponent(id)}`, '_blank');
-    });
+            // Print logic (Opens in new tab)
+
+            $('.print-btn').on('click', function() {
+                let type = $(this).data('type');
+                let id = $('#staff_input').val().trim();
+
+                if (!id) {
+                    alert('Please select a valid staff member first.');
+                    return;
+                }
+
+                let portal = window.location.pathname.split('/')[1] || 'admin';
+                let token = '';
+                if (portal === 'employee') {
+                    token = localStorage.getItem('emp_token') || localStorage.getItem('admin_token') || '';
+                } else if (portal === 'member') {
+                    token = localStorage.getItem('member_token') || localStorage.getItem('mem_token') || '';
+                } else {
+                    token = localStorage.getItem('admin_token') || '';
+                }
+
+                window.open(
+                    `/${portal}/id-cards/print/${type}?member_id=${encodeURIComponent(id)}&token=${encodeURIComponent(token)}`,
+                    '_blank'
+                );
+            });
+
         });
     </script>
 @endpush

@@ -5,11 +5,12 @@
     $prefix = $view_type === 'directory' ? 'agent_dir_' : 'agent_';
 @endphp
 
-@section('content') 
+@section('content')
     <link rel="stylesheet" href="https://cdn.datatables.net/1.13.6/css/dataTables.bootstrap5.min.css">
     <link rel="stylesheet" href="https://cdn.datatables.net/buttons/2.4.1/css/buttons.bootstrap5.min.css">
     <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
-    <link href="https://cdn.jsdelivr.net/npm/select2-bootstrap-5-theme@1.3.0/dist/select2-bootstrap-5-theme.min.css" rel="stylesheet" />
+    <link href="https://cdn.jsdelivr.net/npm/select2-bootstrap-5-theme@1.3.0/dist/select2-bootstrap-5-theme.min.css"
+        rel="stylesheet" />
 
     <style>
         .table-custom th {
@@ -133,7 +134,8 @@
                         </select>
                     </div>
                     <div class="col-md-2 col-sm-12">
-                        <button type="button" id="resetFiltersBtn" class="btn btn-outline-secondary btn-sm w-100 shadow-sm">
+                        <button type="button" id="resetFiltersBtn"
+                            class="btn btn-outline-secondary btn-sm w-100 shadow-sm">
                             <i class="fas fa-undo me-1"></i> Reset
                         </button>
                     </div>
@@ -172,132 +174,144 @@
         <div id="mobileCardsContainer" class="d-block d-md-none"></div>
     </div>
 
-    <!-- 🔥 NAYA: Floating Bulk Action Bar 🔥 -->
+    <!-- Floating Bulk Action Bar (Mobile: Icons Only) -->
     <div id="floatingBulkAction"
-        class="position-fixed bottom-0 start-50 translate-middle-x mb-4 shadow-lg rounded-pill px-4 py-3 bg-white d-none"
-        style="z-index: 1050; border: 1px solid var(--border-color); width: auto; min-width: 350px;">
-        <div class="d-flex align-items-center justify-content-between gap-3">
-            <span class="fw-bold text-dark"><span id="selectedCount" class="text-primary fs-5">0</span> Selected</span>
+        class="position-fixed bottom-0 start-50 translate-middle-x mb-4 shadow-lg rounded-pill px-3 px-md-4 py-2 py-md-3 bg-white d-none"
+        style="z-index: 1050; border: 1px solid var(--border-color); width: auto; max-width: 95vw;">
+        <div class="d-flex align-items-center justify-content-between gap-2 gap-md-3">
+            <span class="fw-bold text-dark small"><span id="selectedCount" class="text-primary fs-6">0</span> <span
+                    class="d-none d-md-inline">Selected</span></span>
             <div class="d-flex gap-2">
-                <button type="button" class="btn btn-sm btn-outline-primary fw-bold px-3 rounded-pill"
-                    id="selectAllDbBtn">Select All (Database)</button>
-                    <button type="button" class="btn btn-sm btn-danger fw-bold px-3 rounded-pill secured-item"
-                    data-permission="{{ $prefix }}delete" id="bulkDeleteBtn"><i class="fas fa-trash-alt me-1"></i>
-                    Delete Selected</button>
-               <button type="button" class="btn btn-sm btn-dark fw-bold px-3 rounded-pill d-none"
-                    id="bulkPermanentDeleteBtn"><i class="fas fa-skull-crossbones me-1"></i>
-                    Delete Permanently</button>
+                <button type="button" class="btn btn-sm btn-outline-primary fw-bold px-2 px-md-3 rounded-pill"
+                    id="selectAllDbBtn" title="Select All (Database)">
+                    <i class="fas fa-check-double"></i><span class="d-none d-md-inline ms-1">Select All (Database)</span>
+                </button>
+                <button type="button" class="btn btn-sm btn-danger fw-bold px-2 px-md-3 rounded-pill secured-item"
+                    data-permission="{{ $prefix }}delete" id="bulkDeleteBtn" title="Delete Selected">
+                    <i class="fas fa-trash-alt"></i><span class="d-none d-md-inline ms-1">Delete Selected</span>
+                </button>
+                <button type="button" class="btn btn-sm btn-dark fw-bold px-2 px-md-3 rounded-pill d-none"
+                    id="bulkPermanentDeleteBtn" title="Delete Permanently">
+                    <i class="fas fa-skull-crossbones"></i><span class="d-none d-md-inline ms-1">Delete Permanently</span>
+                </button>
             </div>
-            <button type="button" class="btn-close ms-2" id="closeFloatingBar"></button>
+            <button type="button" class="btn-close ms-1" id="closeFloatingBar"></button>
         </div>
     </div>
 
-   <!-- MODERN VIEW MODAL -->
-<div class="modal fade" id="viewModal" tabindex="-1">
-    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
-        <div class="modal-content border-0 shadow-lg rounded-4">
-            <div class="modal-header text-white border-bottom-0 rounded-top-4" style="background: linear-gradient(135deg, #1e3a8a, #3b82f6);">
-                <h5 class="modal-title fw-bold"><i class="fas fa-id-badge me-2"></i> Agent Profile Overview</h5>
-                <button type="button" class="btn-close btn-close-white shadow-none" data-bs-dismiss="modal"></button>
-            </div>
-            <div class="modal-body p-4" style="background-color: #f8fafc;">
-
-                <div class="row g-3 mb-4">
-                    <div class="col-md-6">
-                        <div class="card h-100 border-0 shadow-sm rounded-3 border-start border-4 border-primary">
-                            <div class="card-body p-3">
-                                <h6 class="fw-bold text-primary mb-3"><i class="fas fa-key me-1"></i> Login Credentials</h6>
-                                <div class="d-flex justify-content-between mb-2">
-                                    <span class="text-muted small fw-semibold">Agent ID</span>
-                                    <span id="v_agent_id" class="fw-bold text-dark"></span>
-                                </div>
-                                <div class="d-flex justify-content-between">
-                                    <span class="text-muted small fw-semibold">Password</span>
-                                    <span id="v_password" class="fw-bold text-danger"></span>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col-md-6">
-                        <div class="card h-100 border-0 shadow-sm rounded-3 border-start border-4 border-info">
-                            <div class="card-body p-3">
-                                <h6 class="fw-bold text-info mb-3"><i class="fas fa-building me-1"></i> Branch Details</h6>
-                                <div class="d-flex flex-column mb-2">
-                                    <span class="text-muted small fw-semibold">Assigned Branch</span>
-                                    <span id="v_branch" class="fw-bold text-dark" style="font-size:13px;"></span>
-                                </div>
-                                <div class="d-flex justify-content-between align-items-center">
-                                    <span class="text-muted small fw-semibold">Status</span>
-                                    <span id="v_status" class="badge bg-success"></span>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
+    <!-- MODERN VIEW MODAL -->
+    <div class="modal fade" id="viewModal" tabindex="-1">
+        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content border-0 shadow-lg rounded-4">
+                <div class="modal-header text-white border-bottom-0 rounded-top-4"
+                    style="background: linear-gradient(135deg, #1e3a8a, #3b82f6);">
+                    <h5 class="modal-title fw-bold"><i class="fas fa-id-badge me-2"></i> Agent Profile Overview</h5>
+                    <button type="button" class="btn-close btn-close-white shadow-none"
+                        data-bs-dismiss="modal"></button>
                 </div>
+                <div class="modal-body p-4" style="background-color: #f8fafc;">
 
-                <div class="card border-0 shadow-sm rounded-3 mb-4">
-                    <div class="card-header bg-white border-bottom py-3">
-                        <h6 class="fw-bold text-secondary mb-0"><i class="fas fa-user-circle me-2"></i>Personal Information</h6>
-                    </div>
-                    <div class="card-body p-3">
-                        <div class="row">
-                            <div class="col-sm-6 col-md-4 mb-3">
-                                <label class="text-muted small fw-semibold mb-1">Full Name</label>
-                                <h6 class="fw-bold text-dark mb-0" id="v_name"></h6>
+                    <div class="row g-3 mb-4">
+                        <div class="col-md-6">
+                            <div class="card h-100 border-0 shadow-sm rounded-3 border-start border-4 border-primary">
+                                <div class="card-body p-3">
+                                    <h6 class="fw-bold text-primary mb-3"><i class="fas fa-key me-1"></i> Login
+                                        Credentials</h6>
+                                    <div class="d-flex justify-content-between mb-2">
+                                        <span class="text-muted small fw-semibold">Agent ID</span>
+                                        <span id="v_agent_id" class="fw-bold text-dark"></span>
+                                    </div>
+                                    <div class="d-flex justify-content-between">
+                                        <span class="text-muted small fw-semibold">Password</span>
+                                        <span id="v_password" class="fw-bold text-danger"></span>
+                                    </div>
+                                </div>
                             </div>
-                            <div class="col-sm-6 col-md-4 mb-3">
-                                <label class="text-muted small fw-semibold mb-1">Mobile Number</label>
-                                <h6 class="fw-bold text-dark mb-0" id="v_mobile"></h6>
-                            </div>
-                            <div class="col-sm-6 col-md-4 mb-3">
-                                <label class="text-muted small fw-semibold mb-1">Email ID</label>
-                                <h6 class="fw-bold text-dark mb-0" id="v_email"></h6>
-                            </div>
-                            <div class="col-sm-6 col-md-4 mb-3">
-                                <label class="text-muted small fw-semibold mb-1">Aadhar No.</label>
-                                <h6 class="fw-bold text-dark mb-0" id="v_aadhar"></h6>
-                            </div>
-                            <div class="col-sm-6 col-md-4 mb-3">
-                                <label class="text-muted small fw-semibold mb-1">PAN No.</label>
-                                <h6 class="fw-bold text-dark mb-0 text-uppercase" id="v_pan"></h6>
-                            </div>
-                            <div class="col-sm-6 col-md-4 mb-3">
-                                <label class="text-muted small fw-semibold mb-1">Joining Date</label>
-                                <h6 class="fw-bold text-dark mb-0" id="v_joining"></h6>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="card h-100 border-0 shadow-sm rounded-3 border-start border-4 border-info">
+                                <div class="card-body p-3">
+                                    <h6 class="fw-bold text-info mb-3"><i class="fas fa-building me-1"></i> Branch Details
+                                    </h6>
+                                    <div class="d-flex flex-column mb-2">
+                                        <span class="text-muted small fw-semibold">Assigned Branch</span>
+                                        <span id="v_branch" class="fw-bold text-dark" style="font-size:13px;"></span>
+                                    </div>
+                                    <div class="d-flex justify-content-between align-items-center">
+                                        <span class="text-muted small fw-semibold">Status</span>
+                                        <span id="v_status" class="badge bg-success"></span>
+                                    </div>
+                                </div>
                             </div>
                         </div>
                     </div>
-                </div>
 
-                <div class="card border-0 shadow-sm rounded-3">
-                    <div class="card-header bg-white border-bottom py-3">
-                        <h6 class="fw-bold text-secondary mb-0"><i class="fas fa-user-shield me-2"></i>Nominee Basic Info</h6>
-                    </div>
-                    <div class="card-body p-3">
-                        <div class="row">
-                            <div class="col-sm-12 col-md-4 mb-3 mb-md-0">
-                                <label class="text-muted small fw-semibold mb-1">Nominee Name</label>
-                                <h6 class="fw-bold text-dark mb-0" id="v_nom_name"></h6>
-                            </div>
-                            <div class="col-sm-6 col-md-4 mb-3 mb-md-0">
-                                <label class="text-muted small fw-semibold mb-1">Relation</label>
-                                <h6 class="fw-bold text-dark mb-0" id="v_nom_rel"></h6>
-                            </div>
-                            <div class="col-sm-6 col-md-4">
-                                <label class="text-muted small fw-semibold mb-1">Nominee Mobile</label>
-                                <h6 class="fw-bold text-dark mb-0" id="v_nom_mob"></h6>
+                    <div class="card border-0 shadow-sm rounded-3 mb-4">
+                        <div class="card-header bg-white border-bottom py-3">
+                            <h6 class="fw-bold text-secondary mb-0"><i class="fas fa-user-circle me-2"></i>Personal
+                                Information</h6>
+                        </div>
+                        <div class="card-body p-3">
+                            <div class="row">
+                                <div class="col-sm-6 col-md-4 mb-3">
+                                    <label class="text-muted small fw-semibold mb-1">Full Name</label>
+                                    <h6 class="fw-bold text-dark mb-0" id="v_name"></h6>
+                                </div>
+                                <div class="col-sm-6 col-md-4 mb-3">
+                                    <label class="text-muted small fw-semibold mb-1">Mobile Number</label>
+                                    <h6 class="fw-bold text-dark mb-0" id="v_mobile"></h6>
+                                </div>
+                                <div class="col-sm-6 col-md-4 mb-3">
+                                    <label class="text-muted small fw-semibold mb-1">Email ID</label>
+                                    <h6 class="fw-bold text-dark mb-0" id="v_email"></h6>
+                                </div>
+                                <div class="col-sm-6 col-md-4 mb-3">
+                                    <label class="text-muted small fw-semibold mb-1">Aadhar No.</label>
+                                    <h6 class="fw-bold text-dark mb-0" id="v_aadhar"></h6>
+                                </div>
+                                <div class="col-sm-6 col-md-4 mb-3">
+                                    <label class="text-muted small fw-semibold mb-1">PAN No.</label>
+                                    <h6 class="fw-bold text-dark mb-0 text-uppercase" id="v_pan"></h6>
+                                </div>
+                                <div class="col-sm-6 col-md-4 mb-3">
+                                    <label class="text-muted small fw-semibold mb-1">Joining Date</label>
+                                    <h6 class="fw-bold text-dark mb-0" id="v_joining"></h6>
+                                </div>
                             </div>
                         </div>
                     </div>
-                </div>
 
-            </div>
-            <div class="modal-footer border-top-0 bg-white rounded-bottom-4">
-                <button type="button" class="btn btn-secondary px-4 fw-bold rounded-pill shadow-sm" data-bs-dismiss="modal">Close</button>
+                    <div class="card border-0 shadow-sm rounded-3">
+                        <div class="card-header bg-white border-bottom py-3">
+                            <h6 class="fw-bold text-secondary mb-0"><i class="fas fa-user-shield me-2"></i>Nominee Basic
+                                Info</h6>
+                        </div>
+                        <div class="card-body p-3">
+                            <div class="row">
+                                <div class="col-sm-12 col-md-4 mb-3 mb-md-0">
+                                    <label class="text-muted small fw-semibold mb-1">Nominee Name</label>
+                                    <h6 class="fw-bold text-dark mb-0" id="v_nom_name"></h6>
+                                </div>
+                                <div class="col-sm-6 col-md-4 mb-3 mb-md-0">
+                                    <label class="text-muted small fw-semibold mb-1">Relation</label>
+                                    <h6 class="fw-bold text-dark mb-0" id="v_nom_rel"></h6>
+                                </div>
+                                <div class="col-sm-6 col-md-4">
+                                    <label class="text-muted small fw-semibold mb-1">Nominee Mobile</label>
+                                    <h6 class="fw-bold text-dark mb-0" id="v_nom_mob"></h6>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+                <div class="modal-footer border-top-0 bg-white rounded-bottom-4">
+                    <button type="button" class="btn btn-secondary px-4 fw-bold rounded-pill shadow-sm"
+                        data-bs-dismiss="modal">Close</button>
+                </div>
             </div>
         </div>
     </div>
-</div>
 
     <!-- Agent Modal -->
     <div class="modal fade" id="agentModal" data-bs-backdrop="static" tabindex="-1">
@@ -327,66 +341,83 @@
                                     Documents</button></li>
                         </ul>
 
-                        
+
 
                         <div class="tab-content p-4">
-         
+
                             <div class="tab-pane fade show active" id="tab-personal">
-                                <!-- Aadhar Auto-fill UI (Sirf Personal Tab Mein) -->
-                                <div class="bg-light border rounded p-3 mb-4" id="aadharSearchSection">
-                                    <div class="row justify-content-center">
-                                        <div class="col-md-9">
-                                            <label class="form-label fw-bold text-primary small mb-1"><i class="fas fa-search me-1"></i> Auto-fill by Aadhar</label>
-                                            <div class="input-group shadow-sm rounded">
-                                                <span class="input-group-text bg-white border-end-0"><i class="fas fa-fingerprint text-secondary"></i></span>
-                                                <input type="text" id="search_aadhar" class="form-control border-start-0" placeholder="Enter 12-digit Aadhar number..." maxlength="12">
-                                                <button class="btn btn-primary px-4 fw-bold shadow-none" type="button" id="btnCheckAadhar">Verify &amp; Fill</button>
-                                            </div>
-                                            <small class="text-muted" id="aadharMsg"></small>
+                                <!-- Smart Identifier: 10-Digit Mobile OR 12-Digit Aadhar -->
+                                <div class="bg-light border border-primary rounded p-3 mb-4" id="aadharSearchSection">
+                                    <div class="row align-items-center">
+                                        <div class="col-md-6">
+                                            <label class="form-label fw-bold text-primary small mb-1">
+                                                <i class="fas fa-fingerprint me-1"></i> Mobile No. (10 Digits) OR Aadhar
+                                                No. (12 Digits) <span class="text-danger">*</span>
+                                            </label>
+                                            <input type="text" id="search_aadhar"
+                                                class="form-control fw-bold shadow-sm"
+                                                placeholder="Enter 10-digit Mobile or 12-digit Aadhar (Auto-checks)"
+                                                maxlength="12" inputmode="numeric">
+                                            <small class="text-muted">Jo upar daloge wo niche hide ho kar sahi column me
+                                                save hoga.</small>
                                         </div>
+                                        <div class="col-md-6 mt-2 mt-md-4" id="aadharMsg"></div>
                                     </div>
                                 </div>
 
                                 <div class="row g-3 mb-4 pb-3 border-bottom">
                                     <div class="col-md-4">
-                                        <label class="form-label text-secondary small">Select Company <span class="text-danger">*</span></label>
-                                        <select name="company_id" id="f_company" class="form-select select2-agent req-field" required>
+                                        <label class="form-label text-secondary small">Select Company <span
+                                                class="text-danger">*</span></label>
+                                        <select name="company_id" id="f_company"
+                                            class="form-select select2-agent req-field" required>
                                             <option value="">-- Select Company --</option>
                                         </select>
                                     </div>
                                     <div class="col-md-4">
-                                        <label class="form-label text-secondary small">Select Branch <span class="text-danger">*</span></label>
-                                        <select name="branch_id" id="f_branch" class="form-select select2-agent req-field" required disabled>
+                                        <label class="form-label text-secondary small">Select Branch <span
+                                                class="text-danger">*</span></label>
+                                        <select name="branch_id" id="f_branch"
+                                            class="form-select select2-agent req-field" required disabled>
                                             <option value="">-- Select Branch --</option>
                                         </select>
                                     </div>
                                     <div class="col-md-4">
                                         <label class="form-label text-secondary small">Select Phase</label>
-                                        <select name="phase_id" id="f_phase" class="form-select select2-agent" disabled>
+                                        <select name="phase_id" id="f_phase" class="form-select select2-agent"
+                                            disabled>
                                             <option value="">-- Select Phase --</option>
                                         </select>
                                     </div>
                                     <div class="col-md-4">
                                         <label class="form-label text-secondary small">Agent ID</label>
-                                        <input type="text" name="agent_id" id="f_agent_id" class="form-control bg-light fw-bold text-primary" placeholder="Auto Generated" readonly>
+                                        <input type="text" name="agent_id" id="f_agent_id"
+                                            class="form-control bg-light fw-bold text-primary"
+                                            placeholder="Auto Generated" readonly>
                                     </div>
                                     <div class="col-md-4">
-                                        <label class="form-label text-secondary small">Joining Date <span class="text-danger">*</span></label>
-                                        <input type="date" name="joining_date" class="form-control req-field" id="f_joining" required>
+                                        <label class="form-label text-secondary small">Joining Date <span
+                                                class="text-danger">*</span></label>
+                                        <input type="date" name="joining_date" class="form-control req-field"
+                                            id="f_joining" required>
                                     </div>
                                     <div class="col-md-4 password-div" style="display:none;">
                                         <label class="form-label text-secondary small">Password</label>
                                         <input type="text" name="password" class="form-control" id="f_password">
                                     </div>
                                 </div>
-                               <div class="row g-3">
+                                <div class="row g-3">
                                     <div class="col-md-4">
-                                        <label class="form-label text-secondary small">Name in Full <span class="text-danger">*</span></label>
-                                        <input type="text" name="full_name" class="form-control req-field" id="f_name" required>
+                                        <label class="form-label text-secondary small">Name in Full <span
+                                                class="text-danger">*</span></label>
+                                        <input type="text" name="full_name" class="form-control req-field"
+                                            id="f_name" required>
                                     </div>
                                     <div class="col-md-4">
-                                        <label class="form-label text-secondary small">Father's Name <span class="text-danger">*</span></label>
-                                        <input type="text" name="father_name" class="form-control req-field" id="f_father" required>
+                                        <label class="form-label text-secondary small">Father's Name <span
+                                                class="text-danger">*</span></label>
+                                        <input type="text" name="father_name" class="form-control req-field"
+                                            id="f_father" required>
                                     </div>
                                     <div class="col-md-4">
                                         <label class="form-label text-secondary small">Mother's Name</label>
@@ -407,31 +438,38 @@
                                         </select>
                                     </div>
                                     <div class="col-md-4">
-                                        <label class="form-label text-secondary small">Gender <span class="text-danger">*</span></label>
+                                        <label class="form-label text-secondary small">Gender <span
+                                                class="text-danger">*</span></label>
                                         <div class="d-flex mt-1">
                                             <div class="form-check me-3">
-                                                <input class="form-check-input req-field" type="radio" name="gender" value="Male" id="g_m" required>
+                                                <input class="form-check-input req-field" type="radio" name="gender"
+                                                    value="Male" id="g_m" required>
                                                 <label class="form-check-label" for="g_m">Male</label>
                                             </div>
                                             <div class="form-check me-3">
-                                                <input class="form-check-input req-field" type="radio" name="gender" value="Female" id="g_f" required>
+                                                <input class="form-check-input req-field" type="radio" name="gender"
+                                                    value="Female" id="g_f" required>
                                                 <label class="form-check-label" for="g_f">Female</label>
                                             </div>
                                         </div>
                                     </div>
                                     <div class="col-md-4">
-                                        <label class="form-label text-secondary small">Marital Status <span class="text-danger">*</span></label>
+                                        <label class="form-label text-secondary small">Marital Status <span
+                                                class="text-danger">*</span></label>
                                         <div class="d-flex mt-1">
                                             <div class="form-check me-3">
-                                                <input class="form-check-input req-field" type="radio" name="marital_status" value="Married" id="ms_m" required>
+                                                <input class="form-check-input req-field" type="radio"
+                                                    name="marital_status" value="Married" id="ms_m" required>
                                                 <label class="form-check-label" for="ms_m">Married</label>
                                             </div>
                                             <div class="form-check me-3">
-                                                <input class="form-check-input req-field" type="radio" name="marital_status" value="Unmarried" id="ms_u" required>
+                                                <input class="form-check-input req-field" type="radio"
+                                                    name="marital_status" value="Unmarried" id="ms_u" required>
                                                 <label class="form-check-label" for="ms_u">Unmarried</label>
                                             </div>
                                             <div class="form-check me-3">
-                                                <input class="form-check-input req-field" type="radio" name="marital_status" value="Other" id="ms_o" required>
+                                                <input class="form-check-input req-field" type="radio"
+                                                    name="marital_status" value="Other" id="ms_o" required>
                                                 <label class="form-check-label" for="ms_o">Other</label>
                                             </div>
                                         </div>
@@ -442,69 +480,130 @@
                                     </div>
                                     <div class="col-md-4 d-none" id="anniversary_date_div">
                                         <label class="form-label text-secondary small">Anniversary Date</label>
-                                        <input type="date" name="anniversary_date" class="form-control" id="f_doa">
+                                        <input type="date" name="anniversary_date" class="form-control"
+                                            id="f_doa">
                                     </div>
                                     <div class="col-md-4">
                                         <label class="form-label text-secondary small">Nationality</label>
-                                        <input type="text" name="nationality" class="form-control" value="Indian" readonly>
+                                        <input type="text" name="nationality" class="form-control" value="Indian"
+                                            readonly>
                                     </div>
                                     <div class="col-md-4">
-                                        <label class="form-label text-secondary small">Date of Birth <span class="text-danger">*</span></label>
-                                        <input type="date" name="dob" class="form-control req-field" id="f_dob" required>
+                                        <label class="form-label text-secondary small">Date of Birth <span
+                                                class="text-danger">*</span></label>
+                                        <input type="date" name="dob" class="form-control req-field"
+                                            id="f_dob" required>
+                                    </div>
+                                    <div class="col-md-4" id="wrap_f_mob">
+                                        <label class="form-label text-secondary small">Contact No. <span
+                                                class="text-info">(Optional if Aadhar given)</span></label>
+                                        <input type="text" name="contact_no" class="form-control" id="f_mob"
+                                            maxlength="10" inputmode="numeric">
+                                    </div>
+                                    <div class="col-md-4" id="wrap_f_aadhar">
+                                        <label class="form-label text-secondary small">Aadhar Card No. <span
+                                                class="text-info">(Optional if Mobile given)</span></label>
+                                        <input type="text" name="aadhar_no" class="form-control" id="f_aadhar"
+                                            maxlength="12" inputmode="numeric">
                                     </div>
                                     <div class="col-md-4">
-                                        <label class="form-label text-secondary small">Contact No. <span class="text-danger">*</span></label>
-                                        <input type="text" name="contact_no" class="form-control req-field" id="f_mob" maxlength="10" required>
-                                    </div>
-                                    <div class="col-md-4">
-                                        <label class="form-label text-secondary small">Alternate No. <span class="text-danger">*</span></label>
-                                        <input type="text" name="alternate_no" class="form-control req-field" id="f_alt" maxlength="10" required>
+                                        <label class="form-label text-secondary small">Alternate No.</label>
+                                        <input type="text" name="alternate_no" class="form-control" id="f_alt"
+                                            maxlength="10" inputmode="numeric">
                                     </div>
                                     <div class="col-md-4">
                                         <label class="form-label text-secondary small">Email ID</label>
                                         <input type="email" name="email" class="form-control" id="f_email">
                                     </div>
-                                    <div class="col-md-4">
-                                        <label class="form-label text-secondary small">Aadhar Card No. <span class="text-danger">*</span></label>
-                                        <input type="text" name="aadhar_no" class="form-control req-field" id="f_aadhar" maxlength="12" required>
-                                    </div>
+
                                     <div class="col-md-4">
                                         <label class="form-label text-secondary small">PAN No.</label>
-                                        <input type="text" name="pan_no" class="form-control text-uppercase" id="f_pan" maxlength="10">
+                                        <input type="text" name="pan_no" class="form-control text-uppercase"
+                                            id="f_pan" maxlength="10">
                                     </div>
-                                 <!-- Communication Address Fields -->
+                                    <!-- Communication Address Fields -->
                                     <div class="col-12 mt-3">
-                                        <h6 class="text-primary fw-bold border-bottom pb-2 mb-0"><i class="fas fa-map-marker-alt me-1"></i> Communication Address <span class="text-danger">*</span></h6>
+                                        <h6 class="text-primary fw-bold border-bottom pb-2 mb-0"><i
+                                                class="fas fa-map-marker-alt me-1"></i> Communication Address <span
+                                                class="text-danger">*</span></h6>
                                     </div>
-                                    <div class="col-md-3"><label class="form-label text-secondary small">Ward No/House No. <span class="text-danger">*</span></label><input type="text" name="comm_ward_no" class="form-control comm-field req-field" required></div>
-                                    <div class="col-md-3"><label class="form-label text-secondary small">Mohalla/Village <span class="text-danger">*</span></label><input type="text" name="comm_mohalla" class="form-control comm-field req-field" required></div>
-                                    <div class="col-md-3"><label class="form-label text-secondary small">Panchayat <span class="text-danger">*</span></label><input type="text" name="comm_panchayat" class="form-control comm-field req-field" required></div>
-                                    <div class="col-md-3"><label class="form-label text-secondary small">Post Office (P.O) <span class="text-danger">*</span></label><input type="text" name="comm_po" class="form-control comm-field req-field" required></div>
-                                    <div class="col-md-3"><label class="form-label text-secondary small">Police Station (P.S) <span class="text-danger">*</span></label><input type="text" name="comm_ps" class="form-control comm-field req-field" required></div>
-                                    <div class="col-md-3"><label class="form-label text-secondary small">Block/Circle <span class="text-danger">*</span></label><input type="text" name="comm_block" class="form-control comm-field req-field" required></div>
-                                    <div class="col-md-3"><label class="form-label text-secondary small">District <span class="text-danger">*</span></label><input type="text" name="comm_district" class="form-control comm-field req-field" required></div>
-                                    <div class="col-md-3"><label class="form-label text-secondary small">State <span class="text-danger">*</span></label><input type="text" name="comm_state" class="form-control comm-field req-field" required></div>
-                                    <div class="col-md-3"><label class="form-label text-secondary small">Pincode <span class="text-danger">*</span></label><input type="text" name="comm_pincode" class="form-control comm-field req-field" maxlength="6" required></div>
-                                    <div class="col-md-3"><label class="form-label text-secondary small">Landmark <span class="text-danger">*</span></label><input type="text" name="comm_landmark" class="form-control comm-field req-field" required></div>
+                                    <div class="col-md-3"><label class="form-label text-secondary small">Ward No/House No.
+                                            <span class="text-danger">*</span></label><input type="text"
+                                            name="comm_ward_no" class="form-control comm-field req-field" required></div>
+                                    <div class="col-md-3"><label class="form-label text-secondary small">Mohalla/Village
+                                            <span class="text-danger">*</span></label><input type="text"
+                                            name="comm_mohalla" class="form-control comm-field req-field" required></div>
+                                    <div class="col-md-3"><label class="form-label text-secondary small">Panchayat <span
+                                                class="text-danger">*</span></label><input type="text"
+                                            name="comm_panchayat" class="form-control comm-field req-field" required>
+                                    </div>
+                                    <div class="col-md-3"><label class="form-label text-secondary small">Post Office (P.O)
+                                            <span class="text-danger">*</span></label><input type="text"
+                                            name="comm_po" class="form-control comm-field req-field" required></div>
+                                    <div class="col-md-3"><label class="form-label text-secondary small">Police Station
+                                            (P.S) <span class="text-danger">*</span></label><input type="text"
+                                            name="comm_ps" class="form-control comm-field req-field" required></div>
+                                    <div class="col-md-3"><label class="form-label text-secondary small">Block/Circle
+                                            <span class="text-danger">*</span></label><input type="text"
+                                            name="comm_block" class="form-control comm-field req-field" required></div>
+                                    <div class="col-md-3"><label class="form-label text-secondary small">District <span
+                                                class="text-danger">*</span></label><input type="text"
+                                            name="comm_district" class="form-control comm-field req-field" required></div>
+                                    <div class="col-md-3"><label class="form-label text-secondary small">State <span
+                                                class="text-danger">*</span></label><input type="text"
+                                            name="comm_state" class="form-control comm-field req-field" required></div>
+                                    <div class="col-md-3"><label class="form-label text-secondary small">Pincode <span
+                                                class="text-danger">*</span></label><input type="text"
+                                            name="comm_pincode" class="form-control comm-field req-field" maxlength="6"
+                                            required></div>
+                                    <div class="col-md-3"><label class="form-label text-secondary small">Landmark <span
+                                                class="text-danger">*</span></label><input type="text"
+                                            name="comm_landmark" class="form-control comm-field req-field" required></div>
 
                                     <!-- Correspondence Address & Checkbox -->
-                                    <div class="col-12 mt-4 d-flex justify-content-between align-items-center border-bottom pb-2 mb-0">
-                                        <h6 class="text-info fw-bold mb-0"><i class="fas fa-map me-1"></i> Correspondence Address <span class="text-danger">*</span></h6>
+                                    <div
+                                        class="col-12 mt-4 d-flex justify-content-between align-items-center border-bottom pb-2 mb-0">
+                                        <h6 class="text-info fw-bold mb-0"><i class="fas fa-map me-1"></i> Correspondence
+                                            Address <span class="text-danger">*</span></h6>
                                         <div class="form-check">
-                                            <input class="form-check-input shadow-sm border-secondary" type="checkbox" id="sameAsComm">
-                                            <label class="form-check-label fw-bold text-dark small" for="sameAsComm">Same as Communication</label>
+                                            <input class="form-check-input shadow-sm border-secondary" type="checkbox"
+                                                id="sameAsComm">
+                                            <label class="form-check-label fw-bold text-dark small" for="sameAsComm">Same
+                                                as Communication</label>
                                         </div>
                                     </div>
-                                    <div class="col-md-3"><label class="form-label text-secondary small">Ward No/House No. <span class="text-danger">*</span></label><input type="text" name="corr_ward_no" class="form-control corr-field req-field" required></div>
-                                    <div class="col-md-3"><label class="form-label text-secondary small">Mohalla/Village <span class="text-danger">*</span></label><input type="text" name="corr_mohalla" class="form-control corr-field req-field" required></div>
-                                    <div class="col-md-3"><label class="form-label text-secondary small">Panchayat <span class="text-danger">*</span></label><input type="text" name="corr_panchayat" class="form-control corr-field req-field" required></div>
-                                    <div class="col-md-3"><label class="form-label text-secondary small">Post Office (P.O) <span class="text-danger">*</span></label><input type="text" name="corr_po" class="form-control corr-field req-field" required></div>
-                                    <div class="col-md-3"><label class="form-label text-secondary small">Police Station (P.S) <span class="text-danger">*</span></label><input type="text" name="corr_ps" class="form-control corr-field req-field" required></div>
-                                    <div class="col-md-3"><label class="form-label text-secondary small">Block/Circle <span class="text-danger">*</span></label><input type="text" name="corr_block" class="form-control corr-field req-field" required></div>
-                                    <div class="col-md-3"><label class="form-label text-secondary small">District <span class="text-danger">*</span></label><input type="text" name="corr_district" class="form-control corr-field req-field" required></div>
-                                    <div class="col-md-3"><label class="form-label text-secondary small">State <span class="text-danger">*</span></label><input type="text" name="corr_state" class="form-control corr-field req-field" required></div>
-                                    <div class="col-md-3"><label class="form-label text-secondary small">Pincode <span class="text-danger">*</span></label><input type="text" name="corr_pincode" class="form-control corr-field req-field" maxlength="6" required></div>
-                                    <div class="col-md-3"><label class="form-label text-secondary small">Landmark <span class="text-danger">*</span></label><input type="text" name="corr_landmark" class="form-control corr-field req-field" required></div>
+                                    <div class="col-md-3"><label class="form-label text-secondary small">Ward No/House No.
+                                            <span class="text-danger">*</span></label><input type="text"
+                                            name="corr_ward_no" class="form-control corr-field req-field" required></div>
+                                    <div class="col-md-3"><label class="form-label text-secondary small">Mohalla/Village
+                                            <span class="text-danger">*</span></label><input type="text"
+                                            name="corr_mohalla" class="form-control corr-field req-field" required></div>
+                                    <div class="col-md-3"><label class="form-label text-secondary small">Panchayat <span
+                                                class="text-danger">*</span></label><input type="text"
+                                            name="corr_panchayat" class="form-control corr-field req-field" required>
+                                    </div>
+                                    <div class="col-md-3"><label class="form-label text-secondary small">Post Office (P.O)
+                                            <span class="text-danger">*</span></label><input type="text"
+                                            name="corr_po" class="form-control corr-field req-field" required></div>
+                                    <div class="col-md-3"><label class="form-label text-secondary small">Police Station
+                                            (P.S) <span class="text-danger">*</span></label><input type="text"
+                                            name="corr_ps" class="form-control corr-field req-field" required></div>
+                                    <div class="col-md-3"><label class="form-label text-secondary small">Block/Circle
+                                            <span class="text-danger">*</span></label><input type="text"
+                                            name="corr_block" class="form-control corr-field req-field" required></div>
+                                    <div class="col-md-3"><label class="form-label text-secondary small">District <span
+                                                class="text-danger">*</span></label><input type="text"
+                                            name="corr_district" class="form-control corr-field req-field" required></div>
+                                    <div class="col-md-3"><label class="form-label text-secondary small">State <span
+                                                class="text-danger">*</span></label><input type="text"
+                                            name="corr_state" class="form-control corr-field req-field" required></div>
+                                    <div class="col-md-3"><label class="form-label text-secondary small">Pincode <span
+                                                class="text-danger">*</span></label><input type="text"
+                                            name="corr_pincode" class="form-control corr-field req-field" maxlength="6"
+                                            required></div>
+                                    <div class="col-md-3"><label class="form-label text-secondary small">Landmark <span
+                                                class="text-danger">*</span></label><input type="text"
+                                            name="corr_landmark" class="form-control corr-field req-field" required></div>
                                 </div>
 
                                 <!-- 🔥 Status Section with ID and inline hide initially 🔥 -->
@@ -530,11 +629,13 @@
                             </div>
 
                             <!-- Tab Bank -->
-                           <!-- Tab Bank (Multiple Banks Support) -->
+                            <!-- Tab Bank (Multiple Banks Support) -->
                             <div class="tab-pane fade" id="tab-bank">
                                 <div class="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom">
-                                    <h6 class="text-primary fw-bold mb-0"><i class="fas fa-university me-1"></i> Bank Account Details <span class="text-danger">*</span></h6>
-                                    <button type="button" class="btn btn-sm btn-outline-primary fw-bold" id="addBankRowBtn">
+                                    <h6 class="text-primary fw-bold mb-0"><i class="fas fa-university me-1"></i> Bank
+                                        Account Details <span class="text-danger">*</span></h6>
+                                    <button type="button" class="btn btn-sm btn-outline-primary fw-bold"
+                                        id="addBankRowBtn">
                                         <i class="fas fa-plus me-1"></i> Add Another Bank
                                     </button>
                                 </div>
@@ -542,16 +643,22 @@
                                     <div class="bank-row border rounded p-3 mb-3 bg-light position-relative">
                                         <div class="row g-3">
                                             <div class="col-md-4">
-                                                <label class="form-label text-secondary small">Account Holder Name <span class="text-danger">*</span></label>
-                                                <input type="text" name="banks[0][account_name]" class="form-control req-field" required>
+                                                <label class="form-label text-secondary small">Account Holder Name <span
+                                                        class="text-danger">*</span></label>
+                                                <input type="text" name="banks[0][account_name]"
+                                                    class="form-control req-field" required>
                                             </div>
                                             <div class="col-md-4">
-                                                <label class="form-label text-secondary small">Bank A/c No. <span class="text-danger">*</span></label>
-                                                <input type="text" name="banks[0][account_no]" class="form-control req-field" required>
+                                                <label class="form-label text-secondary small">Bank A/c No. <span
+                                                        class="text-danger">*</span></label>
+                                                <input type="text" name="banks[0][account_no]"
+                                                    class="form-control req-field" required>
                                             </div>
                                             <div class="col-md-4">
-                                                <label class="form-label text-secondary small">Account Type <span class="text-danger">*</span></label>
-                                                <select class="form-select req-field" name="banks[0][account_type]" required>
+                                                <label class="form-label text-secondary small">Account Type <span
+                                                        class="text-danger">*</span></label>
+                                                <select class="form-select req-field" name="banks[0][account_type]"
+                                                    required>
                                                     <option value="">-- Select --</option>
                                                     <option value="saving">Saving</option>
                                                     <option value="current">Current</option>
@@ -560,96 +667,158 @@
                                                 </select>
                                             </div>
                                             <div class="col-md-4">
-                                                <label class="form-label text-secondary small">Bank Name <span class="text-danger">*</span></label>
-                                                <input type="text" name="banks[0][bank_name]" class="form-control req-field" required>
+                                                <label class="form-label text-secondary small">Bank Name <span
+                                                        class="text-danger">*</span></label>
+                                                <input type="text" name="banks[0][bank_name]"
+                                                    class="form-control req-field" required>
                                             </div>
                                             <div class="col-md-4">
-                                                <label class="form-label text-secondary small">Branch Name <span class="text-danger">*</span></label>
-                                                <input type="text" name="banks[0][branch]" class="form-control req-field" required>
+                                                <label class="form-label text-secondary small">Branch Name <span
+                                                        class="text-danger">*</span></label>
+                                                <input type="text" name="banks[0][branch]"
+                                                    class="form-control req-field" required>
                                             </div>
                                             <div class="col-md-4">
-                                                <label class="form-label text-secondary small">IFSC Code <span class="text-danger">*</span></label>
-                                                <input type="text" name="banks[0][ifsc_code]" class="form-control text-uppercase req-field" required>
+                                                <label class="form-label text-secondary small">IFSC Code <span
+                                                        class="text-danger">*</span></label>
+                                                <input type="text" name="banks[0][ifsc_code]"
+                                                    class="form-control text-uppercase req-field" required>
                                             </div>
                                         </div>
                                     </div>
                                 </div>
                             </div>
 
-                            <!-- Tab Nominee -->
+
                             <!-- Tab Nominee -->
                             <div class="tab-pane fade" id="tab-nominee">
                                 <div class="row g-3">
                                     <div class="col-md-3">
-                                        <label class="form-label text-secondary small">Nominee Name <span class="text-danger">*</span></label>
-                                        <input type="text" name="nominee_name" class="form-control req-field" id="f_n_name" required>
+                                        <label class="form-label text-secondary small">Nominee Name</label>
+                                        <input type="text" name="nominee_name" class="form-control " id="f_n_name">
                                     </div>
                                     <div class="col-md-3">
                                         <label class="form-label text-secondary small">Relation</label>
-                                        <input type="text" name="nominee_relation" class="form-control" id="f_n_rel">
+                                        <input type="text" name="nominee_relation" class="form-control"
+                                            id="f_n_rel">
                                     </div>
                                     <div class="col-md-3">
-                                        <label class="form-label text-secondary small">Father's Name <span class="text-danger">*</span></label>
-                                        <input type="text" name="nominee_father_name" class="form-control req-field" id="f_n_father" required>
+                                        <label class="form-label text-secondary small">Father's Name</label>
+                                        <input type="text" name="nominee_father_name" class="form-control "
+                                            id="f_n_father">
                                     </div>
                                     <div class="col-md-3">
                                         <label class="form-label text-secondary small">Date of Birth</label>
                                         <input type="date" name="nominee_dob" class="form-control" id="f_n_dob">
                                     </div>
                                     <div class="col-md-4">
-                                        <label class="form-label text-secondary small">Mobile No <span class="text-danger">*</span></label>
-                                        <input type="text" name="nominee_mobile" class="form-control req-field" id="f_n_mob" maxlength="10" required>
+                                        <label class="form-label text-secondary small">Mobile No</label>
+                                        <input type="text" name="nominee_mobile" class="form-control" id="f_n_mob"
+                                            maxlength="10">
                                     </div>
                                     <div class="col-md-4">
                                         <label class="form-label text-secondary small">Alt. Mobile No</label>
-                                        <input type="text" name="nominee_alternate_mobile" class="form-control" id="f_n_alt" maxlength="10">
+                                        <input type="text" name="nominee_alternate_mobile" class="form-control"
+                                            id="f_n_alt" maxlength="10">
                                     </div>
                                     <div class="col-md-4">
                                         <label class="form-label text-secondary small">Email Id</label>
                                         <input type="email" name="nominee_email" class="form-control" id="f_n_email">
                                     </div>
                                     <div class="col-md-6">
-                                        <label class="form-label text-secondary small">Aadhar <span class="text-danger">*</span></label>
-                                        <input type="text" name="nominee_aadhar" class="form-control req-field" id="f_n_aadhar" maxlength="12" required>
+                                        <label class="form-label text-secondary small">Aadhar</label>
+                                        <input type="text" name="nominee_aadhar" class="form-control" id="f_n_aadhar"
+                                            maxlength="12">
                                     </div>
                                     <div class="col-md-6">
                                         <label class="form-label text-secondary small">PAN</label>
-                                        <input type="text" name="nominee_pan" class="form-control text-uppercase" id="f_n_pan" maxlength="10">
+                                        <input type="text" name="nominee_pan" class="form-control text-uppercase"
+                                            id="f_n_pan" maxlength="10">
                                     </div>
 
-                                   <!-- Nominee Communication Address -->
+                                    <!-- Nominee Communication Address -->
                                     <div class="col-12 mt-3">
-                                        <h6 class="text-primary fw-bold border-bottom pb-2 mb-0"><i class="fas fa-map-marker-alt me-1"></i> Nominee Communication Address <span class="text-danger">*</span></h6>
+                                        <h6 class="text-primary fw-bold border-bottom pb-2 mb-0"><i
+                                                class="fas fa-map-marker-alt me-1"></i> Nominee Communication Address</h6>
                                     </div>
-                                    <div class="col-md-3"><label class="form-label text-secondary small">Ward No/House No. <span class="text-danger">*</span></label><input type="text" name="nom_comm_ward_no" class="form-control nom-comm-field req-field" required></div>
-                                    <div class="col-md-3"><label class="form-label text-secondary small">Mohalla/Village <span class="text-danger">*</span></label><input type="text" name="nom_comm_mohalla" class="form-control nom-comm-field req-field" required></div>
-                                    <div class="col-md-3"><label class="form-label text-secondary small">Panchayat <span class="text-danger">*</span></label><input type="text" name="nom_comm_panchayat" class="form-control nom-comm-field req-field" required></div>
-                                    <div class="col-md-3"><label class="form-label text-secondary small">Post Office (P.O) <span class="text-danger">*</span></label><input type="text" name="nom_comm_po" class="form-control nom-comm-field req-field" required></div>
-                                    <div class="col-md-3"><label class="form-label text-secondary small">Police Station (P.S) <span class="text-danger">*</span></label><input type="text" name="nom_comm_ps" class="form-control nom-comm-field req-field" required></div>
-                                    <div class="col-md-3"><label class="form-label text-secondary small">Block/Circle <span class="text-danger">*</span></label><input type="text" name="nom_comm_block" class="form-control nom-comm-field req-field" required></div>
-                                    <div class="col-md-3"><label class="form-label text-secondary small">District <span class="text-danger">*</span></label><input type="text" name="nom_comm_district" class="form-control nom-comm-field req-field" required></div>
-                                    <div class="col-md-3"><label class="form-label text-secondary small">State <span class="text-danger">*</span></label><input type="text" name="nom_comm_state" class="form-control nom-comm-field req-field" required></div>
-                                    <div class="col-md-3"><label class="form-label text-secondary small">Pincode <span class="text-danger">*</span></label><input type="text" name="nom_comm_pincode" class="form-control nom-comm-field req-field" maxlength="6" required></div>
-                                    <div class="col-md-3"><label class="form-label text-secondary small">Landmark <span class="text-danger">*</span></label><input type="text" name="nom_comm_landmark" class="form-control nom-comm-field req-field" required></div>
+                                    <div class="col-md-3"><label class="form-label text-secondary small">Ward No/House
+                                            No.</label><input type="text" name="nom_comm_ward_no"
+                                            class="form-control nom-comm-field"></div>
+                                    <div class="col-md-3"><label
+                                            class="form-label text-secondary small">Mohalla/Village</label><input
+                                            type="text" name="nom_comm_mohalla" class="form-control nom-comm-field">
+                                    </div>
+                                    <div class="col-md-3"><label
+                                            class="form-label text-secondary small">Panchayat</label><input type="text"
+                                            name="nom_comm_panchayat" class="form-control nom-comm-field"></div>
+                                    <div class="col-md-3"><label class="form-label text-secondary small">Post Office
+                                            (P.O)</label><input type="text" name="nom_comm_po"
+                                            class="form-control nom-comm-field"></div>
+                                    <div class="col-md-3"><label class="form-label text-secondary small">Police Station
+                                            (P.S)</label><input type="text" name="nom_comm_ps"
+                                            class="form-control nom-comm-field"></div>
+                                    <div class="col-md-3"><label
+                                            class="form-label text-secondary small">Block/Circle</label><input
+                                            type="text" name="nom_comm_block" class="form-control nom-comm-field">
+                                    </div>
+                                    <div class="col-md-3"><label
+                                            class="form-label text-secondary small">District</label><input type="text"
+                                            name="nom_comm_district" class="form-control nom-comm-field"></div>
+                                    <div class="col-md-3"><label
+                                            class="form-label text-secondary small">State</label><input type="text"
+                                            name="nom_comm_state" class="form-control nom-comm-field"></div>
+                                    <div class="col-md-3"><label
+                                            class="form-label text-secondary small">Pincode</label><input type="text"
+                                            name="nom_comm_pincode" class="form-control nom-comm-field " maxlength="6">
+                                    </div>
+                                    <div class="col-md-3"><label
+                                            class="form-label text-secondary small">Landmark</label><input type="text"
+                                            name="nom_comm_landmark" class="form-control nom-comm-field "></div>
 
                                     <!-- Nominee Correspondence Address -->
-                                    <div class="col-12 mt-4 d-flex justify-content-between align-items-center border-bottom pb-2 mb-0">
-                                        <h6 class="text-info fw-bold mb-0"><i class="fas fa-map me-1"></i> Nominee Correspondence Address <span class="text-danger">*</span></h6>
+                                    <div
+                                        class="col-12 mt-4 d-flex justify-content-between align-items-center border-bottom pb-2 mb-0">
+                                        <h6 class="text-info fw-bold mb-0"><i class="fas fa-map me-1"></i> Nominee
+                                            Correspondence Address </h6>
                                         <div class="form-check">
-                                            <input class="form-check-input shadow-sm border-secondary" type="checkbox" id="nomSameAsComm">
-                                            <label class="form-check-label fw-bold text-dark small" for="nomSameAsComm">Same as Communication</label>
+                                            <input class="form-check-input shadow-sm border-secondary" type="checkbox"
+                                                id="nomSameAsComm">
+                                            <label class="form-check-label fw-bold text-dark small"
+                                                for="nomSameAsComm">Same as Communication</label>
                                         </div>
                                     </div>
-                                    <div class="col-md-3"><label class="form-label text-secondary small">Ward No/House No. <span class="text-danger">*</span></label><input type="text" name="nom_corr_ward_no" class="form-control nom-corr-field req-field" required></div>
-                                    <div class="col-md-3"><label class="form-label text-secondary small">Mohalla/Village <span class="text-danger">*</span></label><input type="text" name="nom_corr_mohalla" class="form-control nom-corr-field req-field" required></div>
-                                    <div class="col-md-3"><label class="form-label text-secondary small">Panchayat <span class="text-danger">*</span></label><input type="text" name="nom_corr_panchayat" class="form-control nom-corr-field req-field" required></div>
-                                    <div class="col-md-3"><label class="form-label text-secondary small">Post Office (P.O) <span class="text-danger">*</span></label><input type="text" name="nom_corr_po" class="form-control nom-corr-field req-field" required></div>
-                                    <div class="col-md-3"><label class="form-label text-secondary small">Police Station (P.S) <span class="text-danger">*</span></label><input type="text" name="nom_corr_ps" class="form-control nom-corr-field req-field" required></div>
-                                    <div class="col-md-3"><label class="form-label text-secondary small">Block/Circle <span class="text-danger">*</span></label><input type="text" name="nom_corr_block" class="form-control nom-corr-field req-field" required></div>
-                                    <div class="col-md-3"><label class="form-label text-secondary small">District <span class="text-danger">*</span></label><input type="text" name="nom_corr_district" class="form-control nom-corr-field req-field" required></div>
-                                    <div class="col-md-3"><label class="form-label text-secondary small">State <span class="text-danger">*</span></label><input type="text" name="nom_corr_state" class="form-control nom-corr-field req-field" required></div>
-                                    <div class="col-md-3"><label class="form-label text-secondary small">Pincode <span class="text-danger">*</span></label><input type="text" name="nom_corr_pincode" class="form-control nom-corr-field req-field" maxlength="6" required></div>
-                                    <div class="col-md-3"><label class="form-label text-secondary small">Landmark <span class="text-danger">*</span></label><input type="text" name="nom_corr_landmark" class="form-control nom-corr-field req-field" required></div>
+                                    <div class="col-md-3"><label class="form-label text-secondary small">Ward No/House
+                                            No.</label><input type="text" name="nom_corr_ward_no"
+                                            class="form-control nom-corr-field"></div>
+                                    <div class="col-md-3"><label
+                                            class="form-label text-secondary small">Mohalla/Village</label><input
+                                            type="text" name="nom_corr_mohalla" class="form-control nom-corr-field">
+                                    </div>
+                                    <div class="col-md-3"><label
+                                            class="form-label text-secondary small">Panchayat</label><input type="text"
+                                            name="nom_corr_panchayat" class="form-control nom-corr-field"></div>
+                                    <div class="col-md-3"><label class="form-label text-secondary small">Post Office
+                                            (P.O)</label><input type="text" name="nom_corr_po"
+                                            class="form-control nom-corr-field"></div>
+                                    <div class="col-md-3"><label class="form-label text-secondary small">Police Station
+                                            (P.S)</label><input type="text" name="nom_corr_ps"
+                                            class="form-control nom-corr-field"></div>
+                                    <div class="col-md-3"><label class="form-label text-secondary small">Block/Circle
+                                        </label><input type="text" name="nom_corr_block"
+                                            class="form-control nom-corr-field"></div>
+                                    <div class="col-md-3"><label
+                                            class="form-label text-secondary small">District</label><input type="text"
+                                            name="nom_corr_district" class="form-control nom-corr-field"></div>
+                                    <div class="col-md-3"><label
+                                            class="form-label text-secondary small">State</label><input type="text"
+                                            name="nom_corr_state" class="form-control nom-corr-field"></div>
+                                    <div class="col-md-3"><label
+                                            class="form-label text-secondary small">Pincode</label><input type="text"
+                                            name="nom_corr_pincode" class="form-control nom-corr-field" maxlength="6">
+                                    </div>
+                                    <div class="col-md-3"><label
+                                            class="form-label text-secondary small">Landmark</label><input type="text"
+                                            name="nom_corr_landmark" class="form-control nom-corr-field"></div>
                                 </div>
                             </div>
 
@@ -659,23 +828,23 @@
                                         class="fas fa-user-circle me-1"></i> Agent Documents</h6>
                                 <div class="row g-3 mb-4">
                                     <div class="col-md-4"><label class="form-label text-secondary small">Aadhar Card
-                                            (.pdf)</label><input type="file" name="aadhar_pdf"
-                                            class="form-control form-control-sm" accept=".pdf"></div>
+                                            (.pdf) </label><input type="file" name="aadhar_pdf"
+                                            class="form-control form-control-sm " accept=".pdf"></div>
                                     <div class="col-md-4"><label class="form-label text-secondary small">PAN Card
                                             (.pdf)</label><input type="file" name="pan_pdf"
-                                            class="form-control form-control-sm" accept=".pdf"></div>
+                                            class="form-control form-control-sm " accept=".pdf"></div>
                                     <div class="col-md-4"><label class="form-label text-secondary small">Bank Passbook
-                                            (.pdf)</label><input type="file" name="bank_passbook_pdf"
-                                            class="form-control form-control-sm" accept=".pdf"></div>
+                                            (.pdf) </label><input type="file" name="bank_passbook_pdf"
+                                            class="form-control form-control-sm " accept=".pdf"></div>
                                     <div class="col-md-4"><label class="form-label text-secondary small">Driving
                                             License (.pdf)</label><input type="file" name="driving_license_pdf"
                                             class="form-control form-control-sm" accept=".pdf"></div>
                                     <div class="col-md-4"><label class="form-label text-secondary small">Passport
                                             (.pdf)</label><input type="file" name="passport_pdf"
                                             class="form-control form-control-sm" accept=".pdf"></div>
-                                    <div class="col-md-4"><label class="form-label text-secondary small">Passport
-                                            Photo (Img)</label><input type="file" name="passport_photo"
-                                            class="form-control form-control-sm" accept="image/*"></div>
+                                    <div class="col-md-4"><label class="form-label text-secondary small">Passport Photo
+                                            (Img) </label><input type="file" name="passport_photo"
+                                            class="form-control form-control-sm " accept="image/*"></div>
                                     <div class="col-md-4"><label class="form-label text-secondary small">10th
                                             Marksheet (.pdf)</label><input type="file" name="tenth_pdf"
                                             class="form-control form-control-sm" accept=".pdf"></div>
@@ -703,7 +872,7 @@
                                             class="form-control form-control-sm" accept=".pdf"></div>
                                     <div class="col-md-4"><label class="form-label text-secondary small">Nominee Bank
                                             Passbook</label><input type="file" name="nom_bank_passbook_pdf"
-                                            class="form-control form-control-sm" accept=".pdf"></div>
+                                            class="form-control form-control-sm " accept=".pdf"></div>
                                     <div class="col-md-4"><label class="form-label text-secondary small">Nominee
                                             Driving License</label><input type="file" name="nom_driving_license_pdf"
                                             class="form-control form-control-sm" accept=".pdf"></div>
@@ -734,20 +903,76 @@
 
                         <div class="modal-footer bg-light border-top-0 d-flex justify-content-between align-items-center">
                             <div>
-                                <button type="button" class="btn btn-secondary px-4" data-bs-dismiss="modal">Cancel</button>
+                                <button type="button" class="btn btn-secondary px-4"
+                                    data-bs-dismiss="modal">Cancel</button>
                             </div>
                             <div class="d-flex gap-2">
                                 <button type="button" class="btn btn-outline-secondary px-4 d-none" id="agentPrevBtn">
                                     <i class="fas fa-arrow-left me-1"></i> Previous
                                 </button>
-                                <button type="button" class="btn btn-primary px-4 fw-bold shadow-sm" id="agentSaveNextBtn">
+                                <button type="button" class="btn btn-primary px-4 fw-bold shadow-sm"
+                                    id="agentSaveNextBtn">
                                     Save &amp; Next <i class="fas fa-arrow-right ms-1"></i>
                                 </button>
                                 <button type="submit" class="btn text-white px-5 shadow-sm fw-medium d-none"
-                                    style="background-color: var(--brand-primary);" id="saveBtn">Save Agent Details</button>
+                                    style="background-color: var(--brand-primary);" id="saveBtn">Save Agent
+                                    Details</button>
                             </div>
                         </div>
                     </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Status Change Confirmation Modal -->
+    <div class="modal fade" id="statusToggleModal" data-bs-backdrop="static" tabindex="-1" style="z-index: 1070;">
+        <div class="modal-dialog modal-sm modal-dialog-centered">
+            <div class="modal-content border-0 shadow-lg">
+                <div class="modal-header bg-warning text-dark py-2">
+                    <h6 class="modal-title fw-bold mb-0"><i class="fas fa-exchange-alt me-1"></i> Change Status</h6>
+                    <button type="button" class="btn-close shadow-none" id="cancelStatusModalBtn"
+                        data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body text-center p-4">
+                    <p class="fw-bold text-dark mb-3">Do you want this status to be?</p>
+                    <input type="hidden" id="status_target_id">
+                    <div class="d-flex justify-content-center gap-2">
+                        <button type="button" class="btn btn-warning fw-bold px-3 status-choice-btn"
+                            data-status="pending">
+                            1. Pending
+                        </button>
+                        <button type="button" class="btn btn-secondary fw-bold px-3 status-choice-btn"
+                            data-status="inactive">
+                            2. Inactive
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Agent Aadhar Autofill Confirmation Modal -->
+    <div class="modal fade" id="agentAadharAutofillModal" data-bs-backdrop="static" tabindex="-1"
+        style="z-index: 1075;">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow-lg">
+                <div class="modal-header bg-primary text-white py-2">
+                    <h6 class="modal-title fw-bold mb-0"><i class="fas fa-user-check me-1"></i> Existing Agent Found
+                    </h6>
+                    <button type="button" class="btn-close btn-close-white shadow-none"
+                        data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body text-center p-4">
+                    <p class="mb-1 text-muted small">A previous agent record was found for:</p>
+                    <h5 class="fw-bold text-dark mb-1" id="autofillAgentName"></h5>
+                    <span class="badge bg-light text-primary border mb-3" id="autofillAgentCode"></span>
+                    <p class="mb-0 small">Do you want to autofill all details into this form?</p>
+                </div>
+                <div class="modal-footer border-top-0 justify-content-center pb-3">
+                    <button type="button" class="btn btn-secondary px-4" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-primary px-4 fw-bold" id="confirmAgentAutofillBtn">Yes,
+                        Autofill</button>
                 </div>
             </div>
         </div>
@@ -764,21 +989,26 @@
 
     <script>
         $(document).ready(function() {
-           // Pehle check karo ki admin panel me hain ya employee panel me
-let apiToken = localStorage.getItem('admin_token');
-if (window.location.pathname.includes('/employee/')) {
-    apiToken = localStorage.getItem('emp_token');
-} else if (!apiToken) {
-    apiToken = localStorage.getItem('emp_token');
-}
+            // Pehle check karo ki admin panel me hain ya employee panel me
+            let apiToken = localStorage.getItem('admin_token');
+            if (window.location.pathname.includes('/employee/')) {
+                apiToken = localStorage.getItem('emp_token');
+            } else if (!apiToken) {
+                apiToken = localStorage.getItem('emp_token');
+            }
             let mode = 'add';
             const ADDRESS_KEY_MAP = {
-                'Ward No/House No.': 'ward_no', 'Ward No': 'ward_no',
+                'Ward No/House No.': 'ward_no',
+                'Ward No': 'ward_no',
                 'Mohalla/Village': 'mohalla',
-                'Panchayat': 'panchayat', 'Panchayat/Circle': 'panchayat',
-                'Post Office (P.O)': 'po', 'P.O': 'po',
-                'Police Station (P.S)': 'ps', 'P.S.': 'ps',
-                'Block/Circle': 'block', 'Block': 'block',
+                'Panchayat': 'panchayat',
+                'Panchayat/Circle': 'panchayat',
+                'Post Office (P.O)': 'po',
+                'P.O': 'po',
+                'Police Station (P.S)': 'ps',
+                'P.S.': 'ps',
+                'Block/Circle': 'block',
+                'Block': 'block',
                 'District': 'district',
                 'State': 'state',
                 'Pincode': 'pincode',
@@ -787,16 +1017,33 @@ if (window.location.pathname.includes('/employee/')) {
 
             let globalContext = null;
             let hasAgentAdminPower = false;
+            let canToggleStatus = false;
+            let canAppr = false;
+            let canRej = false;
+            let activeToggleSwitch = null;
             $.get({
                 url: '/api/v1/context',
-                headers: { 'Authorization': 'Bearer ' + apiToken },
+                headers: {
+                    'Authorization': 'Bearer ' + apiToken
+                },
                 success: function(res) {
                     globalContext = res;
                     let privMods = res.privileged_modules || [];
                     hasAgentAdminPower = Boolean(
-                        res.is_god ||
-                        ['ceo', 'director', 'admin', 'developer', 'delegated_admin', 'scoped_admin'].includes(res.role_level) ||
-                        privMods.includes('*') || privMods.includes('agent') || privMods.includes('agents') || privMods.includes('agent_dir')
+                        res.is_god || ['ceo', 'director', 'admin', 'developer', 'delegated_admin',
+                            'scoped_admin'
+                        ].includes(res.role_level) ||
+                        privMods.includes('*') || privMods.includes('agent') || privMods.includes(
+                            'agents') || privMods.includes('agent_dir')
+                    );
+                    let perms = res.permissions || [];
+                    canAppr = Boolean(hasAgentAdminPower || perms.includes('{{ $prefix }}appr'));
+                    canRej = Boolean(hasAgentAdminPower || perms.includes('{{ $prefix }}rej'));
+                    canToggleStatus = Boolean(
+                        hasAgentAdminPower ||
+                        canAppr ||
+                        canRej ||
+                        perms.includes('{{ $prefix }}add_direct')
                     );
                     if (typeof table !== 'undefined' && table) {
                         table.column(6).visible(hasAgentAdminPower); // Deleted By column
@@ -805,7 +1052,7 @@ if (window.location.pathname.includes('/employee/')) {
                 }
             });
 
-          // ==========================================
+            // ==========================================
             // 1. SELECT2 CASCADING: COMPANY -> BRANCH -> PHASE + LIVE AGENT ID
             // ==========================================
             $('.select2-agent').select2({
@@ -825,8 +1072,13 @@ if (window.location.pathname.includes('/employee/')) {
                 }
                 $.get({
                     url: '/api/v1/agents/next-id',
-                    headers: { 'Authorization': 'Bearer ' + apiToken },
-                    data: { company_id: compId, branch_id: branchId || '' },
+                    headers: {
+                        'Authorization': 'Bearer ' + apiToken
+                    },
+                    data: {
+                        company_id: compId,
+                        branch_id: branchId || ''
+                    },
                     success: function(res) {
                         $('#f_agent_id').val(res.next_id || 'Auto Generated');
                     }
@@ -836,7 +1088,9 @@ if (window.location.pathname.includes('/employee/')) {
             function loadFormCompanies(selectedCompId = null, callback = null) {
                 $.get({
                     url: '/api/v1/companies/search-dynamic?q=',
-                    headers: { 'Authorization': 'Bearer ' + apiToken },
+                    headers: {
+                        'Authorization': 'Bearer ' + apiToken
+                    },
                     success: function(res) {
                         let opts = '<option value="">-- Select Company --</option>';
                         (res.data || []).forEach(c => {
@@ -854,14 +1108,18 @@ if (window.location.pathname.includes('/employee/')) {
             function loadFormBranches(compId, selectedBranchVal = null, callback = null) {
                 let $br = $('#f_branch');
                 if (!compId) {
-                    $br.html('<option value="">-- Select Branch --</option>').prop('disabled', true).trigger('change.select2');
-                    $('#f_phase').html('<option value="">-- Select Phase --</option>').prop('disabled', true).trigger('change.select2');
+                    $br.html('<option value="">-- Select Branch --</option>').prop('disabled', true).trigger(
+                        'change.select2');
+                    $('#f_phase').html('<option value="">-- Select Phase --</option>').prop('disabled', true)
+                        .trigger('change.select2');
                     return;
                 }
                 $br.prop('disabled', false).html('<option value="">Loading...</option>');
                 $.get({
                     url: `/api/v1/branches/search-dynamic?q=&company_id=${compId}`,
-                    headers: { 'Authorization': 'Bearer ' + apiToken },
+                    headers: {
+                        'Authorization': 'Bearer ' + apiToken
+                    },
                     success: function(res) {
                         let opts = '<option value="">-- Select Branch --</option>';
                         opts += `<option value="HO_${compId}">Head Office</option>`;
@@ -880,14 +1138,20 @@ if (window.location.pathname.includes('/employee/')) {
             function loadFormPhases(compId, branchVal, selectedPhaseId = null) {
                 let $ph = $('#f_phase');
                 if (!compId || !branchVal) {
-                    $ph.html('<option value="">-- Select Phase --</option>').prop('disabled', true).trigger('change.select2');
+                    $ph.html('<option value="">-- Select Phase --</option>').prop('disabled', true).trigger(
+                        'change.select2');
                     return;
                 }
                 $ph.prop('disabled', false).html('<option value="">Loading...</option>');
                 $.get({
                     url: '/api/v1/agents/phases-by-branch',
-                    headers: { 'Authorization': 'Bearer ' + apiToken },
-                    data: { company_id: compId, branch_id: branchVal },
+                    headers: {
+                        'Authorization': 'Bearer ' + apiToken
+                    },
+                    data: {
+                        company_id: compId,
+                        branch_id: branchVal
+                    },
                     success: function(res) {
                         let opts = '<option value="">-- Select Phase --</option>';
                         (res.data || []).forEach(p => {
@@ -904,7 +1168,8 @@ if (window.location.pathname.includes('/employee/')) {
             $('#f_company').on('change', function() {
                 if (window.isAgentEditLoading) return;
                 let compId = $(this).val();
-                $('#f_phase').html('<option value="">-- Select Phase --</option>').prop('disabled', true).trigger('change.select2');
+                $('#f_phase').html('<option value="">-- Select Phase --</option>').prop('disabled', true)
+                    .trigger('change.select2');
                 loadFormBranches(compId);
                 fetchLiveAgentId();
                 updateAgentTabLockUI();
@@ -928,16 +1193,16 @@ if (window.location.pathname.includes('/employee/')) {
                 processing: true,
                 serverSide: true,
                 ajax: {
-    url: '/api/v1/agents',
-    headers: {
-        'Authorization': 'Bearer ' + apiToken
-    },
-   data: function(d) {
+                    url: '/api/v1/agents',
+                    headers: {
+                        'Authorization': 'Bearer ' + apiToken
+                    },
+                    data: function(d) {
                         d.page_type = '{{ $view_type }}';
                         d.company_id = $('#filter_company_id').val() || '';
                         d.branch_id = $('#filter_branch_id').val() || '';
                     }
-},
+                },
                 dom: '<"row mb-3"<"col-md-6"B><"col-md-6"f>>rt<"row mt-3"<"col-md-6"i><"col-md-6"p>>',
                 buttons: [{
                     extend: 'excelHtml5',
@@ -968,9 +1233,32 @@ if (window.location.pathname.includes('/employee/')) {
                         data: 'agent_status',
                         render: (d, t, row) => {
                             if (row.deleted_at) return `<span class="badge bg-dark">Deleted</span>`;
-                            if (d === 'active') return `<span class="badge bg-success">Active</span>`;
-                            if (d === 'pending') return `<span class="badge bg-warning text-dark">Pending</span>`;
-                            return `<span class="badge bg-danger">Inactive</span>`;
+                            if (d === 'draft') {
+                                return `<span class="badge bg-info text-dark"><i class="fas fa-pencil-alt me-1"></i>Draft</span>`;
+                            }
+                            let isActive = (d === 'active');
+                            let isPending = (d === 'pending' || !d);
+                            let badge = isActive ?
+                                `<span class="badge bg-success">Active</span>` :
+                                (isPending ?
+                                    `<span class="badge bg-warning text-dark">Pending</span>` :
+                                    `<span class="badge bg-danger">Inactive</span>`);
+
+                            let toggleHtml = canToggleStatus ?
+                                `<div class="form-check form-switch d-inline-block ms-2 mb-0 align-middle">
+                                       <input class="form-check-input status-toggle-switch" type="checkbox" style="cursor:pointer;" data-id="${row.id}" ${isActive ? 'checked' : ''}>
+                                   </div>` :
+                                '';
+
+                            let apprRejHtml = '';
+                            if (isPending && (canAppr || canRej)) {
+                                apprRejHtml = `<div class="mt-1 d-flex gap-1">
+                                    ${canAppr ? `<button type="button" class="btn btn-xs btn-success py-0 px-2 appr-btn" data-id="${row.id}" title="Approve"><i class="fas fa-check"></i></button>` : ''}
+                                    ${canRej ? `<button type="button" class="btn btn-xs btn-danger py-0 px-2 rej-btn" data-id="${row.id}" title="Reject"><i class="fas fa-times"></i></button>` : ''}
+                                </div>`;
+                            }
+
+                            return `<div><div class="d-flex align-items-center">${badge}${toggleHtml}</div>${apprRejHtml}</div>`;
                         }
                     },
                     {
@@ -987,32 +1275,38 @@ if (window.location.pathname.includes('/employee/')) {
                         data: 'id',
                         render: function(d, type, row) {
                             let html = `<div class="text-end">`;
-                            html += `<button type="button" class="btn btn-sm btn-light text-info me-1 view-btn secured-item" data-permission="{{ $prefix }}view" data-id="${d}"><i class="fas fa-eye"></i></button>`;
+                            html +=
+                                `<button type="button" class="btn btn-sm btn-light text-info me-1 view-btn secured-item" data-permission="{{ $prefix }}view" data-id="${d}"><i class="fas fa-eye"></i></button>`;
                             if (row.deleted_at) {
                                 if (hasAgentAdminPower) {
-                                    html += `<button type="button" class="btn btn-sm btn-success me-1 restore-btn" data-id="${d}" title="Restore Agent"><i class="fas fa-undo"></i></button>`;
+                                    html +=
+                                        `<button type="button" class="btn btn-sm btn-success me-1 restore-btn" data-id="${d}" title="Restore Agent"><i class="fas fa-undo"></i></button>`;
                                 }
                                 html += `</div>`;
                                 return html;
                             }
-                            html += `<button type="button" class="btn btn-sm btn-light text-primary me-1 edit-btn secured-item" data-permission="{{ $prefix }}edit" data-id="${d}"><i class="fas fa-edit"></i></button>`;
+                            html +=
+                                `<button type="button" class="btn btn-sm btn-light text-primary me-1 edit-btn secured-item" data-permission="{{ $prefix }}edit" data-id="${d}"><i class="fas fa-edit"></i></button>`;
                             if (row.agent_status === 'pending') {
-                                html += `<button type="button" class="btn btn-sm btn-success me-1 appr-btn secured-item" data-permission="{{ $prefix }}appr" data-id="${d}"><i class="fas fa-check"></i></button>`;
-                                html += `<button type="button" class="btn btn-sm btn-danger me-1 rej-btn secured-item" data-permission="{{ $prefix }}rej" data-id="${d}"><i class="fas fa-times"></i></button>`;
+                                html +=
+                                    `<button type="button" class="btn btn-sm btn-success me-1 appr-btn secured-item" data-permission="{{ $prefix }}appr" data-id="${d}"><i class="fas fa-check"></i></button>`;
+                                html +=
+                                    `<button type="button" class="btn btn-sm btn-danger me-1 rej-btn secured-item" data-permission="{{ $prefix }}rej" data-id="${d}"><i class="fas fa-times"></i></button>`;
                             }
-                            html += `<button type="button" class="btn btn-sm btn-light text-danger delete-btn secured-item" data-permission="{{ $prefix }}delete" data-id="${d}"><i class="fas fa-trash-alt"></i></button>`;
+                            html +=
+                                `<button type="button" class="btn btn-sm btn-light text-danger delete-btn secured-item" data-permission="{{ $prefix }}delete" data-id="${d}"><i class="fas fa-trash-alt"></i></button>`;
                             html += `</div>`;
                             return html;
                         }
                     }
                 ],
                 drawCallback: function(settings) {
-    if (typeof window.applyPermissions === 'function') window.applyPermissions();
-    // JSON response successfully aane par hi mobile cards render karein
-    if (settings.json && settings.json.data) {
-        renderMobileCards(settings.json.data);
-    }
-}
+                    if (typeof window.applyPermissions === 'function') window.applyPermissions();
+                    // JSON response successfully aane par hi mobile cards render karein
+                    if (settings.json && settings.json.data) {
+                        renderMobileCards(settings.json.data);
+                    }
+                }
             });
 
             function renderMobileCards(data) {
@@ -1021,30 +1315,57 @@ if (window.location.pathname.includes('/employee/')) {
                     html = '<div class="text-center p-3 text-muted border rounded bg-light">No agents found.</div>';
                 } else {
                     data.forEach(d => {
-                        let st = d.deleted_at
-                            ? `<span class="badge bg-dark">Deleted</span>`
-                            : (d.agent_status === 'active'
-                                ? `<span class="badge bg-success">Active</span>`
-                                : `<span class="badge bg-warning text-dark">${d.agent_status || 'Pending'}</span>`);
+                        let isDraft = (d.agent_status === 'draft');
+                        let isActive = (d.agent_status === 'active');
+                        let isPending = (d.agent_status === 'pending' || !d.agent_status);
+                        let st = d.deleted_at ?
+                            `<span class="badge bg-dark">Deleted</span>` :
+                            (isDraft ?
+                                `<span class="badge bg-info text-dark"><i class="fas fa-pencil-alt me-1"></i>Draft</span>` :
+                                (isActive ?
+                                    `<span class="badge bg-success">Active</span>` :
+                                    (isPending ? `<span class="badge bg-warning text-dark">Pending</span>` :
+                                        `<span class="badge bg-danger">Inactive</span>`)));
 
-                        let compName = d.branch && d.branch.company ? d.branch.company.company_name : (d.company ? d.company.company_name : 'Head Office');
+                        let mobileToggle = (!d.deleted_at && !isDraft && canToggleStatus) ?
+                            `<div class="form-check form-switch d-inline-block ms-2 mb-0 align-middle">
+                                   <input class="form-check-input status-toggle-switch" type="checkbox" style="cursor:pointer;" data-id="${d.id}" ${isActive ? 'checked' : ''}>
+                               </div>` :
+                            '';
+
+                        let mobileApprRej = (!d.deleted_at && !isDraft && isPending && (canAppr ||
+                            canRej)) ?
+                            `<div class="mt-1 d-flex gap-1">
+                                   ${canAppr ? `<button type="button" class="btn btn-xs btn-success py-0 px-2 appr-btn" data-id="${d.id}" title="Approve"><i class="fas fa-check"></i></button>` : ''}
+                                   ${canRej ? `<button type="button" class="btn btn-xs btn-danger py-0 px-2 rej-btn" data-id="${d.id}" title="Reject"><i class="fas fa-times"></i></button>` : ''}
+                               </div>` :
+                            '';
+
+                        let compName = d.branch && d.branch.company ? d.branch.company.company_name : (d
+                            .company ? d.company.company_name : 'Head Office');
                         let branchName = d.branch ? d.branch.branch_name : 'Head Office';
 
-                        let deletedByLine = (d.deleted_at && hasAgentAdminPower)
-                            ? `<div class="small text-danger fw-bold mt-1"><i class="fas fa-user-times me-1"></i> Deleted By: ${d.deleted_by_name || d.deleted_by || 'N/A'}</div>`
-                            : '';
+                        let deletedByLine = (d.deleted_at && hasAgentAdminPower) ?
+                            `<div class="small text-danger fw-bold mt-1"><i class="fas fa-user-times me-1"></i> Deleted By: ${d.deleted_by_name || d.deleted_by || 'N/A'}</div>` :
+                            '';
 
-                        let cardActions = d.deleted_at
-                            ? `<button type="button" class="btn btn-sm btn-light text-info flex-fill view-btn" data-id="${d.id}">View</button>
-                               ${hasAgentAdminPower ? `<button type="button" class="btn btn-sm btn-success flex-fill restore-btn" data-id="${d.id}"><i class="fas fa-undo me-1"></i>Restore</button>` : ''}`
-                            : `<button type="button" class="btn btn-sm btn-light text-info flex-fill view-btn secured-item" data-permission="{{ $prefix }}view" data-id="${d.id}">View</button>
+                        let cardActions = d.deleted_at ?
+                            `<button type="button" class="btn btn-sm btn-light text-info flex-fill view-btn" data-id="${d.id}">View</button>
+                               ${hasAgentAdminPower ? `<button type="button" class="btn btn-sm btn-success flex-fill restore-btn" data-id="${d.id}"><i class="fas fa-undo me-1"></i>Restore</button>` : ''}` :
+                            `<button type="button" class="btn btn-sm btn-light text-info flex-fill view-btn secured-item" data-permission="{{ $prefix }}view" data-id="${d.id}">View</button>
                                <button type="button" class="btn btn-sm btn-light text-primary flex-fill edit-btn secured-item" data-permission="{{ $prefix }}edit" data-id="${d.id}">Edit</button>
                                <button type="button" class="btn btn-sm btn-light text-danger flex-fill delete-btn secured-item" data-permission="{{ $prefix }}delete" data-id="${d.id}">Delete</button>`;
 
-                        html += `<div class="mobile-item">
+                        html += `<div class="mobile-item position-relative">
                             <div class="d-flex justify-content-between align-items-start mb-2">
-                                <div><h6 class="fw-bold text-dark mb-0">${d.full_name}</h6><span class="text-primary small fw-bold">${d.agent_id}</span></div>
-                                ${st}
+                                <div class="d-flex align-items-start gap-2">
+                                    <input type="checkbox" class="row-checkbox form-check-input mt-1" value="${d.id}">
+                                    <div><h6 class="fw-bold text-dark mb-0">${d.full_name}</h6><span class="text-primary small fw-bold">${d.agent_id}</span></div>
+                                </div>
+                                <div class="text-end">
+                                    <div class="d-flex align-items-center justify-content-end">${st}${mobileToggle}</div>
+                                    ${mobileApprRej}
+                                </div>
                             </div>
                             <div class="small text-muted mb-1"><i class="fas fa-building text-info me-1"></i> ${compName} - ${branchName}</div>
                             <div class="small text-muted"><i class="fas fa-phone me-1"></i> ${d.contact_no}</div>
@@ -1199,6 +1520,7 @@ if (window.location.pathname.includes('/employee/')) {
             window.openModal = function(type, id = null) {
                 mode = type;
                 $('#agentForm')[0].reset();
+                $('#edit_id').val('');
                 clearAgentFormErrors();
                 $('#company_id_hidden, #branch_id_hidden').val('');
                 $('#modalTitle').text(type === 'add' ? 'Register Agent' : 'Edit Agent');
@@ -1208,18 +1530,22 @@ if (window.location.pathname.includes('/employee/')) {
                 $('.file-preview-wrapper').hide().find('.preview-content').empty();
                 $('.old-doc-hidden').remove();
                 $('.password-div').toggle(type === 'edit');
-renderBankRows([]);
-             $('#f_agent_id').val('Auto Generated');
-             $('#f_branch, #f_phase').html('<option value="">-- Select --</option>').prop('disabled', true).trigger('change.select2');
-             loadFormCompanies();
+                renderBankRows([]);
+                $('#f_agent_id').val('Auto Generated');
+                $('#f_branch, #f_phase').html('<option value="">-- Select --</option>').prop('disabled', true)
+                    .trigger('change.select2');
+                $('#wrap_f_mob, #wrap_f_aadhar').removeClass('d-none');
+                loadFormCompanies();
                 // 🔥 NAYA: Status dropdown logic
                 if (type === 'add') {
                     $('#status_section').hide();
                     $('#aadharSearchSection').show();
-    $('#search_aadhar, #aadharMsg').val('').html('');
+                    $('#search_aadhar, #aadharMsg').val('').html('');
+                    lastCheckedAgentAadhar = '';
+                    pendingAgentAutofillData = null;
                 } else {
                     $('#status_section').show();
-                    $('#aadharSearchSection').hide();
+                    $('#aadharSearchSection').show();
                 }
 
                 // Smart Locking based on Global Context
@@ -1230,29 +1556,35 @@ renderBankRows([]);
 
                 if (globalContext && !globalContext.is_god) {
                     // 🔥 FIX: Safe variable extraction (Crash-proof) 🔥
-                    let compName = globalContext.company ? globalContext.company.company_name : Object.keys(companyMap).find(key => companyMap[key] == globalContext.company_id);
-                    let brName = globalContext.branch_name ? globalContext.branch_name : (Object.keys(branchMap).find(key => branchMap[key] == globalContext.branch_id) || 'Allocated Branch');
+                    let compName = globalContext.company ? globalContext.company.company_name : Object.keys(
+                        companyMap).find(key => companyMap[key] == globalContext.company_id);
+                    let brName = globalContext.branch_name ? globalContext.branch_name : (Object.keys(branchMap)
+                        .find(key => branchMap[key] == globalContext.branch_id) || 'Allocated Branch');
 
                     if (globalContext.is_director || (globalContext.company_id && !globalContext.branch_id)) {
-                        $comp.val(compName || 'Master Company').prop('readonly', true).css('background-color', '#e9ecef');
+                        $comp.val(compName || 'Master Company').prop('readonly', true).css('background-color',
+                            '#e9ecef');
                         $('#company_id_hidden').val(globalContext.company_id);
                     } else if (globalContext.company_id && globalContext.branch_id) {
-                        $comp.val(compName || 'Master Company').prop('readonly', true).css('background-color', '#e9ecef');
+                        $comp.val(compName || 'Master Company').prop('readonly', true).css('background-color',
+                            '#e9ecef');
                         $('#company_id_hidden').val(globalContext.company_id);
                         $branch.val(brName).prop('readonly', true).css('background-color', '#e9ecef');
                         $('#branch_id_hidden').val(globalContext.branch_id);
                     }
                 }
 
-              if (type === 'edit') {
+                if (type === 'edit') {
                     $.get({
                         url: `/api/v1/agents/${id}`,
-                        headers: { 'Authorization': 'Bearer ' + apiToken },
+                        headers: {
+                            'Authorization': 'Bearer ' + apiToken
+                        },
                         success: function(res) {
                             let d = res.data;
                             $('#edit_id').val(d.id);
 
-                           window.isAgentEditLoading = true;
+                            window.isAgentEditLoading = true;
                             let brVal = d.branch_id ? String(d.branch_id) : `HO_${d.company_id}`;
                             loadFormCompanies(d.company_id, function() {
                                 loadFormBranches(d.company_id, brVal, function() {
@@ -1274,46 +1606,62 @@ renderBankRows([]);
                                     ifsc_code: d.ifsc_code
                                 }]);
                             }
-                            if (d.nominee_address_json) fillNomineeAddressJson(d.nominee_address_json);
+                            if (d.nominee_address_json) fillNomineeAddressJson(d
+                                .nominee_address_json);
+
+                            $('#search_aadhar').val(d.aadhar_no || d.contact_no || '');
+                            syncSmartIdentifierUI();
 
                             // Form Fields Autofill (Address ko chhod kar)
                             Object.keys(d).forEach(key => {
                                 let input = $(`#agentForm [name="${key}"]`);
-                                if (input.length && input.attr('type') !== 'file' && input.attr('type') !== 'radio') {
-                                    if (typeof d[key] === 'object' && d[key] !== null) return;
+                                if (input.length && input.attr('type') !== 'file' && input
+                                    .attr('type') !== 'radio') {
+                                    if (typeof d[key] === 'object' && d[key] !== null)
+                                        return;
                                     // Address keys skip karenge kyunki niche manually handle kiya hai
-                                    if (key !== 'branch_id' && key !== 'company_id' && key !== 'communication_address' && key !== 'correspondence_address') {
+                                    if (key !== 'branch_id' && key !== 'company_id' &&
+                                        key !== 'communication_address' && key !==
+                                        'correspondence_address') {
                                         input.val(d[key]);
                                     }
                                 }
                             });
 
-                            if (d.gender) $(`input[name="gender"][value="${d.gender}"]`).prop('checked', true);
-                            if (d.marital_status) $(`input[name="marital_status"][value="${d.marital_status}"]`).prop('checked', true);
+                            if (d.gender) $(`input[name="gender"][value="${d.gender}"]`).prop(
+                                'checked', true);
+                            if (d.marital_status) $(
+                                    `input[name="marital_status"][value="${d.marital_status}"]`)
+                                .prop('checked', true);
                             toggleMaritalFields();
                             $('#f_status').trigger('change');
 
                             // 🔥 FIX 2: Smart Address Reverse-Parser 🔥
                             // Ye function string ko wapas tod kar sahi dabbo me set karega
                             function fillAddressFields(addressString, prefix) {
-                                if(!addressString) return;
-                                
+                                if (!addressString) return;
+
                                 let mappings = ADDRESS_KEY_MAP;
 
                                 let parts = addressString.split(', ');
-                                let currentKey = null; let currentValue = "";
+                                let currentKey = null;
+                                let currentValue = "";
 
                                 parts.forEach(part => {
                                     let kv = part.split(' :- ');
-                                    if(kv.length >= 2 && mappings[kv[0].trim()]) {
-                                        if(currentKey) $(`input[name="${prefix}_${mappings[currentKey]}"]`).val(currentValue.trim());
+                                    if (kv.length >= 2 && mappings[kv[0].trim()]) {
+                                        if (currentKey) $(
+                                            `input[name="${prefix}_${mappings[currentKey]}"]`
+                                        ).val(currentValue.trim());
                                         currentKey = kv[0].trim();
                                         currentValue = kv.slice(1).join(' :- ');
                                     } else if (currentKey) {
-                                        currentValue += ', ' + part; // Agar user ne mohalla me comma lagaya tha
+                                        currentValue += ', ' +
+                                            part; // Agar user ne mohalla me comma lagaya tha
                                     }
                                 });
-                                if(currentKey) $(`input[name="${prefix}_${mappings[currentKey]}"]`).val(currentValue.trim());
+                                if (currentKey) $(`input[name="${prefix}_${mappings[currentKey]}"]`)
+                                    .val(currentValue.trim());
                             }
 
                             // Dono address fields me data fill karo
@@ -1321,7 +1669,8 @@ renderBankRows([]);
                             fillAddressFields(d.correspondence_address, 'corr');
 
                             // "Same as Communication" checkbox ka logic
-                            if(d.communication_address && d.communication_address === d.correspondence_address) {
+                            if (d.communication_address && d.communication_address === d
+                                .correspondence_address) {
                                 $('#sameAsComm').prop('checked', true);
                                 $('.corr-field').prop('readonly', true).addClass('bg-light');
                             } else {
@@ -1394,11 +1743,13 @@ renderBankRows([]);
 
             $('#agentForm').submit(function(e) {
                 e.preventDefault();
+
                 let formData = new FormData(this);
                 let id = $('#edit_id').val();
                 let url = mode === 'add' ? '/api/v1/agents' : `/api/v1/agents/${id}`;
                 if (mode === 'edit') formData.append('_method', 'PUT');
                 formData.append('page_type', '{{ $view_type }}'); // Send context to backend
+                formData.append('is_draft', '0');
 
                 let btn = $('#saveBtn');
                 btn.prop('disabled', true).text('Saving...');
@@ -1426,7 +1777,8 @@ renderBankRows([]);
                             Object.keys(errors).forEach(function(key) {
                                 let msg = errors[key][0];
                                 // Laravel dot notation (e.g. banks.0.account_no -> banks[0][account_no])
-                                let fieldName = key.replace(/\.(\d+)\./g, '[$1][').replace(/\.(\w+)$/, '][$1]');
+                                let fieldName = key.replace(/\.(\d+)\./g, '[$1][')
+                                    .replace(/\.(\w+)$/, '][$1]');
                                 if (!key.includes('.')) fieldName = key;
 
                                 let el = $(`#agentForm [name="${fieldName}"]`).first();
@@ -1441,12 +1793,17 @@ renderBankRows([]);
                                 if (tabPane.length) {
                                     let tabId = '#' + tabPane.attr('id');
                                     window.isAgentEditLoading = true;
-                                    $(`#agentModal button[data-bs-target="${tabId}"]`).tab('show');
+                                    $(`#agentModal button[data-bs-target="${tabId}"]`).tab(
+                                        'show');
                                     window.isAgentEditLoading = false;
                                 }
-                                firstErrorEl[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
+                                firstErrorEl[0].scrollIntoView({
+                                    behavior: 'smooth',
+                                    block: 'center'
+                                });
                             } else {
-                                alert(err.responseJSON.message || 'Validation failed. Please check all tabs.');
+                                alert(err.responseJSON.message ||
+                                    'Validation failed. Please check all tabs.');
                             }
                         } else {
                             alert(err.responseJSON?.message || 'Error saving data!');
@@ -1458,50 +1815,55 @@ renderBankRows([]);
                 });
             });
 
-           $(document).on('click', '.view-btn', function() {
-    $.get({
-        url: `/api/v1/agents/${$(this).data('id')}`,
-        headers: { 'Authorization': 'Bearer ' + apiToken },
-        success: function(res) {
-            let d = res.data;
-            
-            function formatDate(dateStr) {
-                if (!dateStr) return 'N/A';
-                let parts = dateStr.split('-'); 
-                if (parts.length === 3) return `${parts[2]}/${parts[1]}/${parts[0]}`;
-                return dateStr;
-            }
+            $(document).on('click', '.view-btn', function() {
+                $.get({
+                    url: `/api/v1/agents/${$(this).data('id')}`,
+                    headers: {
+                        'Authorization': 'Bearer ' + apiToken
+                    },
+                    success: function(res) {
+                        let d = res.data;
 
-            $('#v_agent_id').text(d.agent_id || 'N/A');
-            $('#v_password').text(d.password || 'N/A');
-            
-            let branchText = 'HQ - Head Office';
-            if (d.branch) {
-                let compName = d.branch.company ? d.branch.company.company_name : 'Master Company';
-                branchText = compName + ' - ' + d.branch.branch_name;
-            }
-            $('#v_branch').text(branchText);
-            $('#v_joining').text(formatDate(d.joining_date));
-            
-            if (d.agent_status === 'active') {
-                $('#v_status').text('Active').attr('class', 'badge bg-success');
-            } else {
-                $('#v_status').text(`In-Active (Left: ${formatDate(d.d_o_l)})`).attr('class', 'badge bg-danger');
-            }
-            
-            $('#v_name').text(d.full_name || 'N/A');
-            $('#v_mobile').text(d.contact_no || 'N/A');
-            $('#v_email').text(d.email || 'N/A');
-            $('#v_aadhar').text(d.aadhar_no || 'N/A');
-            $('#v_pan').text(d.pan_no || 'N/A');
-            $('#v_nom_name').text(d.nominee_name || 'N/A');
-            $('#v_nom_rel').text(d.nominee_relation || 'N/A');
-            $('#v_nom_mob').text(d.nominee_mobile || 'N/A');
-            
-            $('#viewModal').modal('show');
-        }
-    });
-});
+                        function formatDate(dateStr) {
+                            if (!dateStr) return 'N/A';
+                            let parts = dateStr.split('-');
+                            if (parts.length === 3)
+                                return `${parts[2]}/${parts[1]}/${parts[0]}`;
+                            return dateStr;
+                        }
+
+                        $('#v_agent_id').text(d.agent_id || 'N/A');
+                        $('#v_password').text(d.password || 'N/A');
+
+                        let branchText = 'HQ - Head Office';
+                        if (d.branch) {
+                            let compName = d.branch.company ? d.branch.company.company_name :
+                                'Master Company';
+                            branchText = compName + ' - ' + d.branch.branch_name;
+                        }
+                        $('#v_branch').text(branchText);
+                        $('#v_joining').text(formatDate(d.joining_date));
+
+                        if (d.agent_status === 'active') {
+                            $('#v_status').text('Active').attr('class', 'badge bg-success');
+                        } else {
+                            $('#v_status').text(`In-Active (Left: ${formatDate(d.d_o_l)})`)
+                                .attr('class', 'badge bg-danger');
+                        }
+
+                        $('#v_name').text(d.full_name || 'N/A');
+                        $('#v_mobile').text(d.contact_no || 'N/A');
+                        $('#v_email').text(d.email || 'N/A');
+                        $('#v_aadhar').text(d.aadhar_no || 'N/A');
+                        $('#v_pan').text(d.pan_no || 'N/A');
+                        $('#v_nom_name').text(d.nominee_name || 'N/A');
+                        $('#v_nom_rel').text(d.nominee_relation || 'N/A');
+                        $('#v_nom_mob').text(d.nominee_mobile || 'N/A');
+
+                        $('#viewModal').modal('show');
+                    }
+                });
+            });
 
             $(document).on('click', '.delete-btn', function() {
                 if (confirm("Delete Agent?")) {
@@ -1556,79 +1918,67 @@ renderBankRows([]);
             });
 
 
-            // 🔥 NAYA: Aadhar Check Logic 🔥
-$('#btnCheckAadhar').click(function() {
-    let aadhar = $('#search_aadhar').val().trim();
-    let msgBox = $('#aadharMsg');
-    
-    if (aadhar.length !== 12) {
-        msgBox.html('<span class="text-danger">Enter valid 12-digit Aadhar.</span>');
-        return;
-    }
+            // Auto-Debounce Aadhar Check Logic
+            let pendingAgentAutofillData = null;
+            let agentAadharTimer = null;
+            let lastCheckedAgentAadhar = '';
 
-    let btn = $(this);
-    btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i> Checking...');
+            function applyAgentAutofill(d) {
+                if (d.banks && d.banks.length > 0) {
+                    renderBankRows(d.banks);
+                } else if (d.account_no) {
+                    renderBankRows([{
+                        account_name: d.account_name,
+                        account_no: d.account_no,
+                        account_type: d.account_type,
+                        bank_name: d.bank_name,
+                        branch: d.bank_branch,
+                        ifsc_code: d.ifsc_code
+                    }]);
+                }
+                if (d.nominee_address_json) fillNomineeAddressJson(d.nominee_address_json);
 
-    $.ajax({
-        url: '/api/v1/agents/check-aadhar',
-        type: 'POST',
-        headers: { 'Authorization': 'Bearer ' + apiToken },
-        data: { aadhar: aadhar },
-       success: function(res) {
-            if (res.status === 'success' && res.data) {
-                let d = res.data;
-             if (!confirm(`Existing Agent record found for "${d.full_name}" (${d.agent_id}).\n\nClick OK to Auto-Fill all tabs, or Cancel to skip.`)) {
-                 msgBox.html('<span class="text-muted">Auto-fill cancelled by user.</span>');
-                 return;
-             }
-
-             if (d.banks && d.banks.length > 0) {
-                 renderBankRows(d.banks);
-             } else if (d.account_no) {
-                 renderBankRows([{ account_name: d.account_name, account_no: d.account_no, account_type: d.account_type, bank_name: d.bank_name, branch: d.bank_branch, ifsc_code: d.ifsc_code }]);
-             }
-             if (d.nominee_address_json) fillNomineeAddressJson(d.nominee_address_json);
-             updateAgentTabLockUI();
-                
-                // 1. Basic Fields Autofill
                 Object.keys(d).forEach(key => {
-                    // Address keys ko skip karenge, manually handle honge
-                    if (key !== 'id' && key !== 'agent_id' && key !== 'company_id' && key !== 'branch_id' && key !== 'password' && key !== 'agent_status' && key !== 'communication_address' && key !== 'correspondence_address') {
+                    if (key !== 'id' && key !== 'agent_id' && key !== 'company_id' && key !== 'branch_id' &&
+                        key !== 'password' && key !== 'agent_status' && key !== 'communication_address' &&
+                        key !== 'correspondence_address') {
                         let input = $(`#agentForm [name="${key}"]`);
-                        if (input.length && input.attr('type') !== 'file' && input.attr('type') !== 'radio') {
+                        if (input.length && input.attr('type') !== 'file' && input.attr('type') !==
+                            'radio') {
                             input.val(d[key]);
                         }
                     }
                 });
 
                 if (d.gender) $(`input[name="gender"][value="${d.gender}"]`).prop('checked', true);
-                if (d.marital_status) $(`input[name="marital_status"][value="${d.marital_status}"]`).prop('checked', true);
+                if (d.marital_status) $(`input[name="marital_status"][value="${d.marital_status}"]`).prop('checked',
+                    true);
                 toggleMaritalFields();
-                // ===============================================
-                // 🔥 2. NAYA: Address Autofill Logic 🔥
-                // ===============================================
-                function fillAddressFields(addressString, prefix) {
-                    if(!addressString) return;
-                    let mappings = ADDRESS_KEY_MAP;
+
+                function fillAddr(addressString, prefix) {
+                    if (!addressString) return;
                     let parts = addressString.split(', ');
-                    let currentKey = null; let currentValue = "";
+                    let currentKey = null,
+                        currentValue = '';
                     parts.forEach(part => {
                         let kv = part.split(' :- ');
-                        if(kv.length >= 2 && mappings[kv[0].trim()]) {
-                            if(currentKey) $(`input[name="${prefix}_${mappings[currentKey]}"]`).val(currentValue.trim());
+                        if (kv.length >= 2 && ADDRESS_KEY_MAP[kv[0].trim()]) {
+                            if (currentKey) $(`input[name="${prefix}_${ADDRESS_KEY_MAP[currentKey]}"]`).val(
+                                currentValue.trim());
                             currentKey = kv[0].trim();
                             currentValue = kv.slice(1).join(' :- ');
                         } else if (currentKey) {
-                            currentValue += ', ' + part; 
+                            currentValue += ', ' + part;
                         }
                     });
-                    if(currentKey) $(`input[name="${prefix}_${mappings[currentKey]}"]`).val(currentValue.trim());
+                    if (currentKey) $(`input[name="${prefix}_${ADDRESS_KEY_MAP[currentKey]}"]`).val(currentValue
+                        .trim());
                 }
 
-                fillAddressFields(d.communication_address, 'comm');
-                fillAddressFields(d.correspondence_address, 'corr');
-                
-                if(d.communication_address && d.communication_address === d.correspondence_address) {
+                fillAddr(d.communication_address, 'comm');
+                fillAddr(d.correspondence_address, 'corr');
+
+                if (d.communication_address && d.communication_address === d.correspondence_address) {
                     $('#sameAsComm').prop('checked', true);
                     $('.corr-field').prop('readonly', true).addClass('bg-light');
                 } else {
@@ -1636,89 +1986,168 @@ $('#btnCheckAadhar').click(function() {
                     $('.corr-field').prop('readonly', false).removeClass('bg-light');
                 }
 
-                // ===============================================
-                // 🔥 3. NAYA: Documents Previews & Hidden Paths 🔥
-                // ===============================================
-                const docFields = ['aadhar_pdf', 'pan_pdf', 'bank_passbook_pdf', 'driving_license_pdf', 'passport_pdf', 'passport_photo', 'tenth_pdf', 'twelfth_pdf', 'graduation_pdf', 'pg_pdf', 'other_pdf', 'nom_aadhar_pdf', 'nom_pan_pdf', 'nom_bank_passbook_pdf', 'nom_driving_license_pdf', 'nom_passport_pdf', 'nom_passport_photo', 'nom_tenth_pdf', 'nom_twelfth_pdf', 'nom_graduation_pdf', 'nom_pg_pdf', 'nom_other_pdf'];
-                
-                $('.old-doc-hidden').remove(); // Purane extra fields hatao
-                
+                const docFields = ['aadhar_pdf', 'pan_pdf', 'bank_passbook_pdf', 'driving_license_pdf',
+                    'passport_pdf', 'passport_photo', 'tenth_pdf', 'twelfth_pdf', 'graduation_pdf', 'pg_pdf',
+                    'other_pdf', 'nom_aadhar_pdf', 'nom_pan_pdf', 'nom_bank_passbook_pdf',
+                    'nom_driving_license_pdf', 'nom_passport_pdf', 'nom_passport_photo', 'nom_tenth_pdf',
+                    'nom_twelfth_pdf', 'nom_graduation_pdf', 'nom_pg_pdf', 'nom_other_pdf'
+                ];
+                $('.old-doc-hidden').remove();
+
                 docFields.forEach(field => {
                     let filePath = d[field];
                     let input = $(`#agentForm [name="${field}"]`);
-                    
                     if (input.length && filePath) {
-                        // Backend ko batane ke liye ki "purana file exist karta hai", hidden field lagayenge
-                        $('#agentForm').append(`<input type="hidden" name="old_${field}" class="old-doc-hidden" value="${filePath}">`);
-                        
+                        $('#agentForm').append(
+                            `<input type="hidden" name="old_${field}" class="old-doc-hidden" value="${filePath}">`
+                        );
                         let wrapper = input.next('.file-preview-wrapper');
                         let content = wrapper.find('.preview-content');
                         let fullUrl = filePath.startsWith('/') ? filePath : '/' + filePath;
                         let ext = filePath.split('.').pop().toLowerCase();
-                        
-                        if (['jpg', 'jpeg', 'png', 'webp', 'bmp'].includes(ext)) {
-                            content.html(`<img src="${fullUrl}" style="max-height:80px; border-radius:6px;">`);
-                        } else {
-                            content.html(`<div class="p-2 small"><i class="fas fa-file-pdf text-danger me-2"></i><a href="${fullUrl}" target="_blank">View File</a></div>`);
-                        }
+                        content.html(['jpg', 'jpeg', 'png', 'webp', 'bmp'].includes(ext) ?
+                            `<img src="${fullUrl}" style="max-height:80px; border-radius:6px;">` :
+                            `<div class="p-2 small"><i class="fas fa-file-pdf text-danger me-2"></i><a href="${fullUrl}" target="_blank">View File</a></div>`
+                        );
                         wrapper.show();
                     }
                 });
 
-                // Form ko clean rakho naye insert ke liye
-                $('#edit_id').val(''); 
-                $('#f_company').val('');
-                $('#company_id_hidden').val('');
-                $('#f_branch').val('');
-                $('#branch_id_hidden').val('');
+                $('#edit_id').val('');
                 $('input[name="agent_id"]').val('Auto Generated');
-
+                updateAgentTabLockUI();
             }
-        },
-        error: function(err) {
-            msgBox.html('<span class="text-primary fw-bold">No previous record found. Proceed to fill fresh details.</span>');
-            $('#agentForm')[0].reset();
-            $('#search_aadhar').val(aadhar);
-            $('#f_aadhar').val(aadhar);
-        },
-        complete: function() {
-            btn.prop('disabled', false).text('Verify & Fill');
-        }
-    });
-});
 
-// 🔥 NAYA: Same as Communication Address Logic 🔥
-$('#sameAsComm').on('change', function() {
-    let isChecked = $(this).is(':checked');
-    
-    if (isChecked) {
-        // Data copy karna
-        $('input[name="corr_ward_no"]').val($('input[name="comm_ward_no"]').val());
-        $('input[name="corr_mohalla"]').val($('input[name="comm_mohalla"]').val());
-        $('input[name="corr_panchayat"]').val($('input[name="comm_panchayat"]').val());
-        $('input[name="corr_po"]').val($('input[name="comm_po"]').val());
-        $('input[name="corr_ps"]').val($('input[name="comm_ps"]').val());
-        $('input[name="corr_block"]').val($('input[name="comm_block"]').val());
-        $('input[name="corr_district"]').val($('input[name="comm_district"]').val());
-        $('input[name="corr_state"]').val($('input[name="comm_state"]').val());
-        $('input[name="corr_pincode"]').val($('input[name="comm_pincode"]').val());
-        $('input[name="corr_landmark"]').val($('input[name="comm_landmark"]').val());
-        
-        // Readonly banana taaki edit na ho sake
-        $('.corr-field').prop('readonly', true).addClass('bg-light');
-    } else {
-        // Clear karna
-        $('.corr-field').val('').prop('readonly', false).removeClass('bg-light');
-    }
-});
+            function syncSmartIdentifierUI() {
+                let val = ($('#search_aadhar').val() || '').replace(/\D/g, '').trim();
+                $('#search_aadhar').val(val);
 
-// ==========================================
+                if (val.length === 10) {
+                    $('#f_mob').val(val);
+                    $('#wrap_f_mob').addClass('d-none');
+                    $('#wrap_f_aadhar').removeClass('d-none');
+                } else if (val.length === 12) {
+                    $('#f_aadhar').val(val);
+                    $('#wrap_f_aadhar').addClass('d-none');
+                    $('#wrap_f_mob').removeClass('d-none');
+                } else {
+                    $('#wrap_f_mob, #wrap_f_aadhar').removeClass('d-none');
+                }
+            }
+
+            function triggerAgentAadharCheck() {
+                syncSmartIdentifierUI();
+                if (mode !== 'add') return;
+
+                let val = $('#search_aadhar').val().trim();
+                let msgBox = $('#aadharMsg');
+
+                if (val.length !== 10 && val.length !== 12) {
+                    lastCheckedAgentAadhar = '';
+                    msgBox.empty();
+                    return;
+                }
+                if (val === lastCheckedAgentAadhar) return;
+                lastCheckedAgentAadhar = val;
+
+                let label = val.length === 12 ? 'Aadhar' : 'Mobile';
+                msgBox.html(
+                    `<span class="text-info small"><i class="fas fa-spinner fa-spin me-1"></i>Checking ${label}...</span>`
+                );
+
+                $.ajax({
+                    url: '/api/v1/agents/check-aadhar',
+                    type: 'POST',
+                    headers: {
+                        'Authorization': 'Bearer ' + apiToken
+                    },
+                    data: {
+                        identifier: val,
+                        aadhar: val
+                    },
+                    success: function(res) {
+                        if (res.status === 'success' && res.data) {
+                            pendingAgentAutofillData = res.data;
+                            $('#autofillAgentName').text(res.data.full_name || 'Agent');
+                            $('#autofillAgentCode').text(res.data.agent_id || '');
+                            msgBox.html(
+                                `<span class="text-success small fw-bold"><i class="fas fa-check-circle me-1"></i>Matched by ${label}!</span>`
+                            );
+                            $('#agentAadharAutofillModal').modal('show');
+                        } else {
+                            pendingAgentAutofillData = null;
+                            msgBox.html(
+                                `<span class="text-muted small">New ${label} mapped automatically.</span>`
+                            );
+                        }
+                    },
+                    error: function() {
+                        pendingAgentAutofillData = null;
+                        msgBox.empty();
+                    }
+                });
+            }
+
+            $('#search_aadhar').on('input', function() {
+                clearTimeout(agentAadharTimer);
+                let val = $(this).val().replace(/\D/g, '');
+                $(this).val(val);
+                syncSmartIdentifierUI();
+
+                if (val.length === 10 || val.length === 12) {
+                    agentAadharTimer = setTimeout(triggerAgentAadharCheck, 550);
+                } else {
+                    lastCheckedAgentAadhar = '';
+                    $('#aadharMsg').empty();
+                }
+            }).on('blur', function() {
+                clearTimeout(agentAadharTimer);
+                let len = $(this).val().trim().length;
+                if (len === 10 || len === 12) triggerAgentAadharCheck();
+            });
+
+            $('#confirmAgentAutofillBtn').on('click', function() {
+                if (pendingAgentAutofillData) {
+                    applyAgentAutofill(pendingAgentAutofillData);
+                    $('#aadharMsg').html(
+                        '<span class="text-success small fw-bold"><i class="fas fa-check-circle me-1"></i>Autofilled!</span>'
+                    );
+                }
+                $('#agentAadharAutofillModal').modal('hide');
+            });
+
+            // 🔥 NAYA: Same as Communication Address Logic 🔥
+            $('#sameAsComm').on('change', function() {
+                let isChecked = $(this).is(':checked');
+
+                if (isChecked) {
+                    // Data copy karna
+                    $('input[name="corr_ward_no"]').val($('input[name="comm_ward_no"]').val());
+                    $('input[name="corr_mohalla"]').val($('input[name="comm_mohalla"]').val());
+                    $('input[name="corr_panchayat"]').val($('input[name="comm_panchayat"]').val());
+                    $('input[name="corr_po"]').val($('input[name="comm_po"]').val());
+                    $('input[name="corr_ps"]').val($('input[name="comm_ps"]').val());
+                    $('input[name="corr_block"]').val($('input[name="comm_block"]').val());
+                    $('input[name="corr_district"]').val($('input[name="comm_district"]').val());
+                    $('input[name="corr_state"]').val($('input[name="comm_state"]').val());
+                    $('input[name="corr_pincode"]').val($('input[name="comm_pincode"]').val());
+                    $('input[name="corr_landmark"]').val($('input[name="comm_landmark"]').val());
+
+                    // Readonly banana taaki edit na ho sake
+                    $('.corr-field').prop('readonly', true).addClass('bg-light');
+                } else {
+                    // Clear karna
+                    $('.corr-field').val('').prop('readonly', false).removeClass('bg-light');
+                }
+            });
+
+            // ==========================================
             // 2. MULTIPLE BANK ROWS (ADD / REMOVE / RENDER)
             // ==========================================
             function buildBankRowHtml(idx, b = {}) {
-                let removeBtn = idx > 0
-                    ? `<button type="button" class="btn btn-sm btn-outline-danger position-absolute top-0 end-0 m-2 remove-bank-row"><i class="fas fa-times"></i></button>`
-                    : '';
+                let removeBtn = idx > 0 ?
+                    `<button type="button" class="btn btn-sm btn-outline-danger position-absolute top-0 end-0 m-2 remove-bank-row"><i class="fas fa-times"></i></button>` :
+                    '';
                 return `
                     <div class="bank-row border rounded p-3 mb-3 bg-light position-relative">
                         ${removeBtn}
@@ -1760,7 +2189,9 @@ $('#sameAsComm').on('change', function() {
             function renderBankRows(banks = []) {
                 let list = (Array.isArray(banks) && banks.length > 0) ? banks : [{}];
                 let html = '';
-                list.forEach((b, idx) => { html += buildBankRowHtml(idx, b); });
+                list.forEach((b, idx) => {
+                    html += buildBankRowHtml(idx, b);
+                });
                 $('#bank-container').html(html);
             }
 
@@ -1775,7 +2206,8 @@ $('#sameAsComm').on('change', function() {
                 $('#bank-container .bank-row').each(function(i) {
                     $(this).find('input, select').each(function() {
                         let n = $(this).attr('name');
-                        if (n) $(this).attr('name', n.replace(/banks\[\d+\]/, `banks[${i}]`));
+                        if (n) $(this).attr('name', n.replace(/banks\[\d+\]/,
+                            `banks[${i}]`));
                     });
                 });
                 updateAgentTabLockUI();
@@ -1786,10 +2218,13 @@ $('#sameAsComm').on('change', function() {
             // ==========================================
             $('#nomSameAsComm').on('change', function() {
                 let checked = $(this).is(':checked');
-                const keys = ['ward_no', 'mohalla', 'panchayat', 'po', 'ps', 'block', 'district', 'state', 'pincode', 'landmark'];
+                const keys = ['ward_no', 'mohalla', 'panchayat', 'po', 'ps', 'block', 'district', 'state',
+                    'pincode', 'landmark'
+                ];
                 if (checked) {
                     keys.forEach(k => {
-                        $(`input[name="nom_corr_${k}"]`).val($(`input[name="nom_comm_${k}"]`).val());
+                        $(`input[name="nom_corr_${k}"]`).val($(`input[name="nom_comm_${k}"]`)
+                            .val());
                     });
                     $('.nom-corr-field').prop('readonly', true).addClass('bg-light');
                 } else {
@@ -1811,13 +2246,15 @@ $('#sameAsComm').on('change', function() {
                 if (parsed.communication_address) {
                     Object.keys(parsed.communication_address).forEach(lbl => {
                         let fieldKey = ADDRESS_KEY_MAP[lbl];
-                        if (fieldKey) $(`input[name="nom_comm_${fieldKey}"]`).val(parsed.communication_address[lbl] || '');
+                        if (fieldKey) $(`input[name="nom_comm_${fieldKey}"]`).val(parsed
+                            .communication_address[lbl] || '');
                     });
                 }
                 if (parsed.correspondence_address) {
                     Object.keys(parsed.correspondence_address).forEach(lbl => {
                         let fieldKey = ADDRESS_KEY_MAP[lbl];
-                        if (fieldKey) $(`input[name="nom_corr_${fieldKey}"]`).val(parsed.correspondence_address[lbl] || '');
+                        if (fieldKey) $(`input[name="nom_corr_${fieldKey}"]`).val(parsed
+                            .correspondence_address[lbl] || '');
                     });
                 }
             }
@@ -1840,7 +2277,9 @@ $('#sameAsComm').on('change', function() {
                 }
 
                 targetContainer.find('.field-error-msg').remove();
-                targetContainer.append(`<span class="field-error-msg text-danger small d-block mt-1 fw-semibold"><i class="fas fa-exclamation-circle me-1"></i>${msg}</span>`);
+                targetContainer.append(
+                    `<span class="field-error-msg text-danger small d-block mt-1 fw-semibold"><i class="fas fa-exclamation-circle me-1"></i>${msg}</span>`
+                );
             }
 
             // ==========================================
@@ -1852,7 +2291,17 @@ $('#sameAsComm').on('change', function() {
                 let valid = true;
                 let checkedRadios = {};
 
-                $(`${tabSelector} .req-field, ${tabSelector} [required]`).each(function() {
+                if (tabSelector === '#tab-personal') {
+                    let mob = ($('#f_mob').val() || '').replace(/\D/g, '');
+                    let aad = ($('#f_aadhar').val() || '').replace(/\D/g, '');
+                    if (mob.length !== 10 && aad.length !== 12) {
+                        valid = false;
+                        if (highlight) showAgentFieldError($('#search_aadhar'),
+                            'Enter a valid 10-digit Mobile No. or 12-digit Aadhar No.');
+                    }
+                }
+
+                $(`${tabSelector} .req-field, ${tabSelector} .req-doc, ${tabSelector} [required]`).each(function() {
                     let el = $(this);
                     if (el.is(':hidden') && !el.hasClass('select2-hidden-accessible')) return;
 
@@ -1863,23 +2312,33 @@ $('#sameAsComm').on('change', function() {
                         if (checkedRadios[name]) return;
                         checkedRadios[name] = true;
                         ok = $(`${tabSelector} [name="${name}"]:checked`).length > 0;
+                    } else if (el.attr('type') === 'file') {
+                        let hasNewFile = el[0].files && el[0].files.length > 0;
+                        let hasOldHidden = $(`#agentForm input[name="old_${name}"]`).val() ? true : false;
+                        let hasPreview = el.next('.file-preview-wrapper').is(':visible');
+                        ok = hasNewFile || hasOldHidden || hasPreview;
                     } else {
                         ok = (el.val() || '').toString().trim() !== '';
                     }
 
-                   if (!ok) {
+                    if (!ok) {
                         valid = false;
                         if (highlight) {
-                            let labelText = el.closest('.col-md-3, .col-md-4, .col-md-6, .col-md-12, .col-12').find('label.form-label').first().text().replace('*', '').trim() || 'This field';
+                            let labelText = el.closest(
+                                    '.col-md-3, .col-md-4, .col-md-6, .col-md-12, .col-12').find(
+                                    'label.form-label').first().text().replace('*', '').trim() ||
+                                'This field';
                             showAgentFieldError(el, `${labelText} is required.`);
                         } else {
                             return false;
                         }
                     } else if (highlight) {
                         el.removeClass('is-invalid');
-                        el.closest('.col-md-3, .col-md-4, .col-md-6, .col-md-12, .col-12').find('.field-error-msg').remove();
+                        el.closest('.col-md-3, .col-md-4, .col-md-6, .col-md-12, .col-12').find(
+                            '.field-error-msg').remove();
                         if (el.hasClass('select2-hidden-accessible')) {
-                            el.next('.select2-container').find('.select2-selection').removeClass('border-danger');
+                            el.next('.select2-container').find('.select2-selection').removeClass(
+                                'border-danger');
                         }
                     }
                 });
@@ -1937,10 +2396,51 @@ $('#sameAsComm').on('change', function() {
                     alert('Please fill all mandatory (*) fields in this tab first.');
                     return;
                 }
-                updateAgentTabLockUI();
-                if (idx < AGENT_TAB_ORDER.length - 1) {
-                    $(`#agentModal button[data-bs-target="${AGENT_TAB_ORDER[idx + 1]}"]`).tab('show');
-                }
+
+                let btn = $(this);
+                let origHtml = btn.html();
+                btn.prop('disabled', true).html(
+                    '<i class="fas fa-spinner fa-spin me-1"></i> Saving Draft...');
+
+                let formData = new FormData($('#agentForm')[0]);
+                formData.append('is_draft', '1');
+                formData.append('page_type', '{{ $view_type }}');
+
+                let id = $('#edit_id').val();
+                let url = id ? `/api/v1/agents/${id}` : '/api/v1/agents';
+                if (id) formData.append('_method', 'PUT');
+
+                $.ajax({
+                    url: url,
+                    type: 'POST',
+                    headers: {
+                        'Authorization': 'Bearer ' + apiToken
+                    },
+                    data: formData,
+                    processData: false,
+                    contentType: false,
+                    success: function(res) {
+                        if (res.data && res.data.id) {
+                            $('#edit_id').val(res.data.id);
+                            mode = 'edit';
+                        }
+                        if (res.data && res.data.agent_id) {
+                            $('#f_agent_id').val(res.data.agent_id);
+                        }
+                        table.ajax.reload(null, false);
+                        updateAgentTabLockUI();
+                        if (idx < AGENT_TAB_ORDER.length - 1) {
+                            $(`#agentModal button[data-bs-target="${AGENT_TAB_ORDER[idx + 1]}"]`)
+                                .tab('show');
+                        }
+                    },
+                    error: function(err) {
+                        alert(err.responseJSON?.message || 'Draft save failed!');
+                    },
+                    complete: function() {
+                        btn.prop('disabled', false).html(origHtml);
+                    }
+                });
             });
 
             $('#agentModal button[data-bs-toggle="tab"]').on('show.bs.tab', function(e) {
@@ -1968,27 +2468,33 @@ $('#sameAsComm').on('change', function() {
             $(document).on('input change', '#agentForm input, #agentForm select', function() {
                 $(this).removeClass('is-invalid');
                 if ($(this).hasClass('select2-hidden-accessible')) {
-                    $(this).next('.select2-container').find('.select2-selection').removeClass('border-danger');
+                    $(this).next('.select2-container').find('.select2-selection').removeClass(
+                        'border-danger');
                 }
-                $(this).closest('.col-md-3, .col-md-4, .col-md-6, .col-md-12, .col-12').find('.field-error-msg').remove();
+                $(this).closest('.col-md-3, .col-md-4, .col-md-6, .col-md-12, .col-12').find(
+                    '.field-error-msg').remove();
                 updateAgentTabLockUI();
             });
 
-// Agar box checked hai aur user Comm field me type kar raha hai, toh automatically Corr me bhi type hoga
-$('.comm-field').on('input', function() {
-    if ($('#sameAsComm').is(':checked')) {
-        let corrName = $(this).attr('name').replace('comm_', 'corr_');
-        $(`input[name="${corrName}"]`).val($(this).val());
-    }
-});
+            // Agar box checked hai aur user Comm field me type kar raha hai, toh automatically Corr me bhi type hoga
+            $('.comm-field').on('input', function() {
+                if ($('#sameAsComm').is(':checked')) {
+                    let corrName = $(this).attr('name').replace('comm_', 'corr_');
+                    $(`input[name="${corrName}"]`).val($(this).val());
+                }
+            });
 
-// Top Live Filters (Company -> Branch -> Reload)
+            // Top Live Filters (Company -> Branch -> Reload)
             $.get({
                 url: '/api/v1/companies/search-dynamic?q=',
-                headers: { 'Authorization': 'Bearer ' + apiToken },
+                headers: {
+                    'Authorization': 'Bearer ' + apiToken
+                },
                 success: function(res) {
                     let opts = '<option value="">-- All Companies --</option>';
-                    (res.data || []).forEach(c => { opts += `<option value="${c.id}">${c.company_name}</option>`; });
+                    (res.data || []).forEach(c => {
+                        opts += `<option value="${c.id}">${c.company_name}</option>`;
+                    });
                     $('#filter_company_id').html(opts);
                 }
             });
@@ -2004,21 +2510,28 @@ $('.comm-field').on('input', function() {
                 $br.prop('disabled', false).html('<option value="">Loading...</option>');
                 $.get({
                     url: `/api/v1/branches/search-dynamic?q=&company_id=${compId}`,
-                    headers: { 'Authorization': 'Bearer ' + apiToken },
+                    headers: {
+                        'Authorization': 'Bearer ' + apiToken
+                    },
                     success: function(res) {
                         let opts = '<option value="">-- All Branches --</option>';
                         opts += `<option value="HO_${compId}">Head Office</option>`;
-                        (res.data || []).forEach(b => { opts += `<option value="${b.id}">${b.branch_name}</option>`; });
+                        (res.data || []).forEach(b => {
+                            opts += `<option value="${b.id}">${b.branch_name}</option>`;
+                        });
                         $br.html(opts);
                     }
                 });
                 table.ajax.reload();
             });
 
-            $('#filter_branch_id').on('change', function() { table.ajax.reload(); });
+            $('#filter_branch_id').on('change', function() {
+                table.ajax.reload();
+            });
             $('#resetFiltersBtn').on('click', function() {
                 $('#filter_company_id').val('');
-                $('#filter_branch_id').html('<option value="">-- All Branches --</option>').prop('disabled', true);
+                $('#filter_branch_id').html('<option value="">-- All Branches --</option>').prop('disabled',
+                    true);
                 table.ajax.reload();
             });
 
@@ -2030,8 +2543,12 @@ $('.comm-field').on('input', function() {
                     $.ajax({
                         url: '/api/v1/agents/bulk-delete-permanent',
                         type: 'POST',
-                        headers: { 'Authorization': 'Bearer ' + apiToken },
-                        data: { ids: ids },
+                        headers: {
+                            'Authorization': 'Bearer ' + apiToken
+                        },
+                        data: {
+                            ids: ids
+                        },
                         success: function(res) {
                             alert(res.message);
                             $('#closeFloatingBar').trigger('click');
@@ -2050,7 +2567,9 @@ $('.comm-field').on('input', function() {
                 if (confirm('Restore this agent?')) {
                     $.post({
                         url: `/api/v1/agents/${id}/restore`,
-                        headers: { 'Authorization': 'Bearer ' + apiToken },
+                        headers: {
+                            'Authorization': 'Bearer ' + apiToken
+                        },
                         success: function(res) {
                             alert(res.message);
                             table.ajax.reload(null, false);
@@ -2068,7 +2587,8 @@ $('.comm-field').on('input', function() {
                 let compId = $('#filter_company_id').val() || '';
                 let brId = $('#filter_branch_id').val() || '';
                 let ids = Array.from(selectedIds);
-                let url = `/${portal}/agents/${endpoint}?page_type={{ $view_type }}&company_id=${compId}&branch_id=${brId}&token=${encodeURIComponent(apiToken)}`;
+                let url =
+                    `/${portal}/agents/${endpoint}?page_type={{ $view_type }}&company_id=${compId}&branch_id=${brId}&token=${encodeURIComponent(apiToken)}`;
                 if (ids.length > 0) url += `&ids=${ids.join(',')}`;
                 return url;
             }
@@ -2080,6 +2600,54 @@ $('.comm-field').on('input', function() {
             $('#btnPrintAgents').on('click', function() {
                 window.open(buildAgentExportUrl('print'), '_blank', 'width=950,height=800');
             });
+
+            // Status Toggle Switch Logic
+            $(document).on('change', '.status-toggle-switch', function() {
+                let sw = $(this);
+                let id = sw.data('id');
+                if (sw.is(':checked')) {
+                    updateAgentStatus(id, 'active', sw);
+                } else {
+                    activeToggleSwitch = sw;
+                    $('#status_target_id').val(id);
+                    $('#statusToggleModal').modal('show');
+                }
+            });
+
+            $('.status-choice-btn').on('click', function() {
+                let id = $('#status_target_id').val();
+                let chosenStatus = $(this).data('status');
+                $('#statusToggleModal').modal('hide');
+                updateAgentStatus(id, chosenStatus, activeToggleSwitch);
+                activeToggleSwitch = null;
+            });
+
+            $('#cancelStatusModalBtn').on('click', function() {
+                if (activeToggleSwitch) {
+                    activeToggleSwitch.prop('checked', true);
+                    activeToggleSwitch = null;
+                }
+            });
+
+            function updateAgentStatus(id, status, sw) {
+                $.ajax({
+                    url: `/api/v1/agents/${id}/status`,
+                    type: 'POST',
+                    headers: {
+                        'Authorization': 'Bearer ' + apiToken
+                    },
+                    data: {
+                        status: status
+                    },
+                    success: function(res) {
+                        table.ajax.reload(null, false);
+                    },
+                    error: function(err) {
+                        if (sw) sw.prop('checked', !sw.is(':checked'));
+                        alert(err.responseJSON?.message || 'Failed to update status!');
+                    }
+                });
+            }
 
         });
     </script>

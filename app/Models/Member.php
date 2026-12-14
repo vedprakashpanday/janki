@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 class Member extends Authenticatable
 {
     // 4. HasApiTokens trait use karo
-   use HasApiTokens, HasFactory, HasRoles, Notifiable, SoftDeletes;
+    use HasApiTokens, HasFactory, HasRoles, Notifiable, SoftDeletes;
     protected $guard_name = 'web';
 
     protected $guarded = [];
@@ -68,5 +68,10 @@ class Member extends Authenticatable
     public function children()
     {
         return $this->hasMany(Member::class, 'sponsor_id', 'member_id');
+    }
+
+    public function creator()
+    {
+        return $this->morphTo('creator', 'created_by_type', 'created_by');
     }
 }

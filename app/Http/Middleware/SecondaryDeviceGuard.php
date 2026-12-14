@@ -33,7 +33,7 @@ class SecondaryDeviceGuard
                     ], 401);
                 }
 
-               // CASE 1: Secondary Device Token (_S_)
+                // CASE 1: Secondary Device Token (_S_)
                 if (str_contains($tokenName, '_S_')) {
                     // Base token extract karein (e.g. DEV-xxxx) taaki prefix mismatch pe false logout na ho
                     $baseToken = $tokenName;
@@ -60,7 +60,7 @@ class SecondaryDeviceGuard
                         $deviceType = $login->primary_device_type ?? 'office';
 
                         // Office = 24 hrs Primary | Personal = login_start to logout_start Primary, baaki Secondary
-                       if ($deviceType === 'personal' && !$this->isWithinPersonalShift($login)) {
+                        if ($deviceType === 'personal' && !$this->isWithinPersonalShift($login)) {
                             $isSecondaryMode = true;
                         }
                     }
@@ -92,14 +92,34 @@ class SecondaryDeviceGuard
                 // 2. DATA BLOCKER (Datatables & Cards ko Empty Array bhejna)
                 if ($request->isMethod('get')) {
                     $safeUrls = [
-                        'auth/me', 'dashboard', 'dropdown', 'get-active', 'get-branches',
-                        'get-departments', 'get-employees', 'tasks', 'notice',
-                        'welcome-letter', 'terms-conditions',
-                        'context', 'next-id', 'search-sponsor', 'available-designations',
-                        'search-companies', 'search-branches', 'search-departments',
-                        'companies', 'branches', 'departments',
-                        'phases', 'search-dynamic-list', 'check-early-off-status',
-                        'notifications/unread', 'my-alerts', 'my-notices'
+                        'auth/me',
+                        'dashboard',
+                        'dropdown',
+                        'get-active',
+                        'get-branches',
+                        'get-departments',
+                        'get-employees',
+                        'tasks',
+                        'notice',
+                        'welcome-letter',
+                        'terms-conditions',
+                        'context',
+                        'next-id',
+                        'search-sponsor',
+                        'available-designations',
+                        'search-companies',
+                        'search-branches',
+                        'search-departments',
+                        'companies',
+                        'branches',
+                        'departments',
+                        'designations',
+                        'phases',
+                        'search-dynamic-list',
+                        'check-early-off-status',
+                        'notifications/unread',
+                        'my-alerts',
+                        'my-notices'
                     ];
 
                     $isSafe = false;
@@ -126,7 +146,7 @@ class SecondaryDeviceGuard
         return $next($request);
     }
 
-   /**
+    /**
      * Secondary Device Time Window Checker (Strict IST + Indefinite Mode)
      */
     private function isSecondaryWindowActive(EmployeeLogin $login): bool

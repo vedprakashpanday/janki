@@ -30,7 +30,7 @@ class AccessControlController extends Controller
             $employee->tokens()
                 ->where(function ($q) use ($deviceToken, $baseToken) {
                     $q->where('name', $deviceToken)
-                      ->orWhere('name', 'LIKE', '%_' . $baseToken);
+                        ->orWhere('name', 'LIKE', '%_' . $baseToken);
                 })
                 ->delete();
         } else {
@@ -82,9 +82,9 @@ class AccessControlController extends Controller
                     $query->where('adm_regist.company_id', $compId)
                         ->where(function ($q) {
                             $q->whereNull('adm_regist.branch_id')
-                              ->orWhere('adm_regist.branch_id', '')
-                              ->orWhere('adm_regist.branch_id', '0')
-                              ->orWhereRaw('LOWER(adm_regist.branch_id) = ?', ['ho']);
+                                ->orWhere('adm_regist.branch_id', '')
+                                ->orWhere('adm_regist.branch_id', '0')
+                                ->orWhereRaw('LOWER(adm_regist.branch_id) = ?', ['ho']);
                         });
                 } else {
                     $query->where('adm_regist.branch_id', $request->branch_id);
@@ -96,8 +96,8 @@ class AccessControlController extends Controller
             $search = $request->input('search.value');
             $query->where(function ($q) use ($search) {
                 $q->where('employee_logins.user_id', 'LIKE', "%{$search}%")
-                  ->orWhere('employee_logins.panel_id', 'LIKE', "%{$search}%")
-                  ->orWhere('adm_regist.full_name', 'LIKE', "%{$search}%");
+                    ->orWhere('employee_logins.panel_id', 'LIKE', "%{$search}%")
+                    ->orWhere('adm_regist.full_name', 'LIKE', "%{$search}%");
             });
         }
 
@@ -178,7 +178,7 @@ class AccessControlController extends Controller
 
         $query->where(function ($q) {
             $q->whereNotIn('emp_status', ['terminated', 'resigned', 'Inactive'])
-              ->orWhereNull('emp_status');
+                ->orWhereNull('emp_status');
         });
 
         return response()->json(['status' => 'success', 'data' => $query->get()]);
@@ -877,6 +877,40 @@ class AccessControlController extends Controller
         return response()->json([
             'status'  => 'success',
             'message' => 'Shift timings successfully updated for all employees of the selected company!'
+        ]);
+    }
+
+
+    // ==========================================
+    // REMOVE DEVICE FROM OTHER DEVICES LIST
+    // ==========================================
+    public function removeOtherDevice(Request $request)
+    {
+        $context = $this->getGlobalContext();
+        $request->validate([
+            'panel_id'     => 'required|string',
+            'device_token' => 'required|string',
+        ]);
+
+        $login = EmployeeLogin::where('panel_id', $request->panel_id)->firstOrFail();
+        if (!$this->checkEmployeeScope($context, $login->user_id)) {
+            return response()->json(['status' => 'error', 'message' => 'Unauthorized!'], 403);
+        }
+
+        $baseToken = $this->extractBaseToken($request->device_token);
+        $otherDevices = is_array($login->other_devices) ? $login->other_devices : [];
+
+        $filtered = array_values(array_filter($otherDevices, function ($d) use ($request, $baseToken) {
+            $tok = $d['device_token'] ?? '';
+            return $tok !== $request->device_token && !str_ends_with($tok, '_' . $baseToken);
+        }));
+
+        $login->other_devices = $filtered;
+        $login->save();
+
+        return response()->json([
+            'status'  => 'success',
+            'message' => 'Device removed from Other Devices list!'
         ]);
     }
 }

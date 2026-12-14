@@ -28,8 +28,8 @@ class BookingApiController extends Controller
     }
 
 
-  // 3. Customers Load Karne Ke Liye Clean Dropdown API (With Passbook Filter)
-   public function getCustomers(Request $request)
+    // 3. Customers Load Karne Ke Liye Clean Dropdown API (With Passbook Filter)
+    public function getCustomers(Request $request)
     {
         $context = $this->getGlobalContext();
         $editBookingId = $request->booking_id; // Edit mode ke liye
@@ -39,21 +39,21 @@ class BookingApiController extends Controller
                 // Case 1: Koi aisi active booking nahi hai jisme passbook_no allot ho chuka ho
                 $q->whereDoesntHave('bookings', function ($bq) use ($editBookingId) {
                     $bq->where('status', '!=', 'cancelled')
-                       ->whereNotNull('passbook_no')
-                       ->where('passbook_no', '!=', '');
+                        ->whereNotNull('passbook_no')
+                        ->where('passbook_no', '!=', '');
                     if ($editBookingId) {
                         $bq->where('id', '!=', $editBookingId);
                     }
                 })
-                // Case 2: YA receipt_vouchers me booking_id NULL hai (Direct Receipt -> Booking flow, bhale passbook_no mil gaya ho)
-                ->orWhereIn('id', function ($sub) {
-                    $sub->select('customer_id')
-                        ->from('receipt_vouchers')
-                        ->whereNull('booking_id')
-                        ->whereNull('deleted_at')
-                        ->where('status', '!=', 'cancelled')
-                        ->whereNotNull('customer_id');
-                });
+                    // Case 2: YA receipt_vouchers me booking_id NULL hai (Direct Receipt -> Booking flow, bhale passbook_no mil gaya ho)
+                    ->orWhereIn('id', function ($sub) {
+                        $sub->select('customer_id')
+                            ->from('receipt_vouchers')
+                            ->whereNull('booking_id')
+                            ->whereNull('deleted_at')
+                            ->where('status', '!=', 'cancelled')
+                            ->whereNotNull('customer_id');
+                    });
             });
 
         // Company Filter
@@ -75,7 +75,7 @@ class BookingApiController extends Controller
             $memberId = $context->profile_id;
             $query->where(function ($q) use ($memberId) {
                 $q->where('member_id', $memberId)
-                  ->orWhere('team_head', $memberId);
+                    ->orWhere('team_head', $memberId);
             });
         }
 
@@ -94,7 +94,45 @@ class BookingApiController extends Controller
         return response()->json(['success' => true, 'data' => $plans]);
     }
 
+    private function calculateSacrificeCommission($fromDesig, $toDesig, string $type): array
+    {
+        $plot = 0.0;
+        $const = 0.0;
+        $type = strtolower(trim($type));
 
+        if (!$fromDesig || !$toDesig) {
+            return ['plot' => 0.0, 'construction' => 0.0];
+        }
+
+        if ((int) $fromDesig->id === (int) $toDesig->id) {
+            // Same designation ID -> No sum, direct value
+            if (in_array($type, ['plot', 'both'])) {
+                $plot = round((float) ($fromDesig->plot_commission ?? 0), 2);
+            }
+            if (in_array($type, ['construction', 'both'])) {
+                $const = round((float) ($fromDesig->construction_commission ?? 0), 2);
+            }
+        } elseif ($fromDesig->position !== null && $toDesig->position !== null) {
+            // Different IDs -> Sirf same department ke andar range sum
+            $minPos = min((int) $fromDesig->position, (int) $toDesig->position);
+            $maxPos = max((int) $fromDesig->position, (int) $toDesig->position);
+
+            $rangeDesigs = \App\Models\Designation::where('status', 'active')
+                ->where('department_id', $fromDesig->department_id)
+                ->whereBetween('position', [$minPos, $maxPos])
+                ->get()
+                ->unique('position');
+
+            if (in_array($type, ['plot', 'both'])) {
+                $plot = round((float) $rangeDesigs->sum('plot_commission'), 2);
+            }
+            if (in_array($type, ['construction', 'both'])) {
+                $const = round((float) $rangeDesigs->sum('construction_commission'), 2);
+            }
+        }
+
+        return ['plot' => $plot, 'construction' => $const];
+    }
 
     public function storeBooking(Request $request)
     {
@@ -134,7 +172,7 @@ class BookingApiController extends Controller
                 throw new \Exception("Valid Customer ID is missing.");
             }
 
-            $bookingDate = $request->booking_date ?: \Carbon\Carbon::now()->toDateString(); 
+            $bookingDate = $request->booking_date ?: \Carbon\Carbon::now()->toDateString();
 
             $booking = Booking::create([
                 'booking_number' => 'BKG-' . strtoupper(uniqid()),
@@ -149,14 +187,14 @@ class BookingApiController extends Controller
                 'customer_id' => $primaryCustomerId,
                 'co_applicant_ids' => $coApplicantsJson,
                 'booking_type' => $request->booking_type,
-               'temp_plot' => $request->booking_type === 'token' ? $request->temp_plot : null,
-                
+                'temp_plot' => $request->booking_type === 'token' ? $request->temp_plot : null,
+
                 // 🔥 FIX 1: Agar area null/khali aaye toh 0 save karo
                 'total_area' => $request->total_area ?: 0,
-                
+
                 'emi_plan_id' => $request->emi_plan_id,
                 'custom_emi_months' => $request->custom_emi_months,
-                
+
                 // 🔥 FIX 2: Base amount ko bhi fallback de do
                 'base_amount' => $request->base_amount ?: 0,
                 'std_discount_percent' => $request->std_discount_percent ?? 0,
@@ -171,39 +209,58 @@ class BookingApiController extends Controller
 
             if ($request->has('cadre_sacrifices_data')) {
                 $sacrifices = json_decode($request->cadre_sacrifices_data, true) ?? [];
+                if (isset($booking->id) && $request->isMethod('put')) {
+                    $booking->cadreDiscounts()->delete();
+                }
+
+                $cadreDiscountJsonEntries = [];
+
                 if (is_array($sacrifices) && !empty($sacrifices)) {
                     foreach ($sacrifices as $sac) {
                         if (!isset($sac['member_id'], $sac['from_designation_id'], $sac['to_designation_id'], $sac['discount_type'])) continue;
+
                         $fromDesig = \App\Models\Designation::find($sac['from_designation_id']);
-                        $toDesig = \App\Models\Designation::find($sac['to_designation_id']);
-                        $type = $sac['discount_type'];
-                        $rowDiscount = 0;
+                        $toDesig   = \App\Models\Designation::find($sac['to_designation_id']);
+                        $type      = strtolower(trim($sac['discount_type']));
 
-                        if ($fromDesig && $toDesig && $fromDesig->position !== null && $toDesig->position !== null) {
-                            $minPos = min($fromDesig->position, $toDesig->position);
-                            $maxPos = max($fromDesig->position, $toDesig->position);
+                        $calc = $this->calculateSacrificeCommission($fromDesig, $toDesig, $type);
+                        $plotDiscount  = $calc['plot'];
+                        $constDiscount = $calc['construction'];
+                        $rowDiscount   = round($plotDiscount + $constDiscount, 2);
 
-                            if ($type == 'both' || $type == 'plot') {
-                                $rowDiscount += \App\Models\Designation::whereBetween('position', [$minPos, $maxPos])->where('status', 'active')->sum('plot_commission');
-                            }
-                            if ($type == 'both' || $type == 'construction') {
-                                $rowDiscount += \App\Models\Designation::whereBetween('position', [$minPos, $maxPos])->where('status', 'active')->sum('construction_commission');
-                            }
-                        }
+                        $associateMember = \App\Models\Member::where('member_id', $sac['member_id'])
+                            ->orWhere('id', is_numeric($sac['member_id']) ? (int) $sac['member_id'] : 0)
+                            ->first();
 
-                        $associateMember = \App\Models\Member::where('member_id', $sac['member_id'])->first();
                         if ($associateMember) {
                             \App\Models\BookingCadreDiscount::create([
-                                'booking_id' => $booking->id,
+                                'booking_id'          => $booking->id,
                                 'associate_member_id' => $associateMember->id,
                                 'from_designation_id' => $sac['from_designation_id'],
-                                'to_designation_id' => $sac['to_designation_id'],
-                                'discount_type' => $sac['discount_type'],
-                                'discount_percentage' => $rowDiscount
+                                'to_designation_id'   => $sac['to_designation_id'],
+                                'discount_type'       => $type,
+                                'discount_percentage' => $rowDiscount,
                             ]);
+
+                            $cadreDiscountJsonEntries[] = [
+                                'member_id'           => $associateMember->member_id,
+                                'from_designation_id' => $sac['from_designation_id'],
+                                'to_designation_id'   => $sac['to_designation_id'],
+                                'discount_type'       => $type,
+                                'discount'            => [
+                                    'plot'         => $plotDiscount,
+                                    'construction' => $constDiscount,
+                                ],
+                            ];
                         }
                     }
                 }
+
+                $this->syncCadreDiscountToDeclaration(
+                    $primaryCustomerId,
+                    $cadreDiscountJsonEntries,
+                    $request->input('declaration_token')
+                );
             }
 
             $anchorName = null;
@@ -343,108 +400,108 @@ class BookingApiController extends Controller
         return response()->json(['success' => true, 'data' => $members]);
     }
 
-   private function syncReceiptsAndEmis($booking, $primaryCustomerId)
- {
-     // 1. Is customer ki unlinked direct receipts (booking_id NULL) check karein
-     $unlinkedQuery = \App\Models\ReceiptVoucher::where('customer_id', $primaryCustomerId)
-         ->whereNull('booking_id')
-         ->whereNull('deleted_at')
-         ->where('status', '!=', 'cancelled');
+    private function syncReceiptsAndEmis($booking, $primaryCustomerId)
+    {
+        // 1. Is customer ki unlinked direct receipts (booking_id NULL) check karein
+        $unlinkedQuery = \App\Models\ReceiptVoucher::where('customer_id', $primaryCustomerId)
+            ->whereNull('booking_id')
+            ->whereNull('deleted_at')
+            ->where('status', '!=', 'cancelled');
 
-     // Agar booking par pehle se passbook_no hai, toh sirf usi passbook (ya blank passbook) ki receipts link karein
-     if (!empty($booking->passbook_no)) {
-         $unlinkedQuery->where(function ($q) use ($booking) {
-             $q->where('passbook_no', $booking->passbook_no)
-               ->orWhereNull('passbook_no')
-               ->orWhere('passbook_no', '');
-         });
-     }
+        // Agar booking par pehle se passbook_no hai, toh sirf usi passbook (ya blank passbook) ki receipts link karein
+        if (!empty($booking->passbook_no)) {
+            $unlinkedQuery->where(function ($q) use ($booking) {
+                $q->where('passbook_no', $booking->passbook_no)
+                    ->orWhereNull('passbook_no')
+                    ->orWhere('passbook_no', '');
+            });
+        }
 
-     $unlinkedReceipts = $unlinkedQuery->get();
+        $unlinkedReceipts = $unlinkedQuery->get();
 
-     if ($unlinkedReceipts->isNotEmpty()) {
-         // Unique passbook_no nikal kar booking me set karein (agar booking me khali hai)
-         $directPassbook = $unlinkedReceipts->whereNotNull('passbook_no')
-             ->where('passbook_no', '!=', '')
-             ->value('passbook_no');
+        if ($unlinkedReceipts->isNotEmpty()) {
+            // Unique passbook_no nikal kar booking me set karein (agar booking me khali hai)
+            $directPassbook = $unlinkedReceipts->whereNotNull('passbook_no')
+                ->where('passbook_no', '!=', '')
+                ->value('passbook_no');
 
-         if (empty($booking->passbook_no) && !empty($directPassbook)) {
-             $booking->update(['passbook_no' => $directPassbook]);
-         }
+            if (empty($booking->passbook_no) && !empty($directPassbook)) {
+                $booking->update(['passbook_no' => $directPassbook]);
+            }
 
-         // Sirf is unique passbook (ya bina passbook) wali unlinked receipts ko is booking_id se link karein
-         $idsToLink = $unlinkedReceipts->filter(function ($r) use ($booking) {
-             return empty($booking->passbook_no)
-                 || empty($r->passbook_no)
-                 || $r->passbook_no == $booking->passbook_no;
-         })->pluck('id');
+            // Sirf is unique passbook (ya bina passbook) wali unlinked receipts ko is booking_id se link karein
+            $idsToLink = $unlinkedReceipts->filter(function ($r) use ($booking) {
+                return empty($booking->passbook_no)
+                    || empty($r->passbook_no)
+                    || $r->passbook_no == $booking->passbook_no;
+            })->pluck('id');
 
-         if ($idsToLink->isNotEmpty()) {
-             \App\Models\ReceiptVoucher::whereIn('id', $idsToLink)
-                 ->update([
-                     'booking_id'  => $booking->id,
-                     'passbook_no' => $booking->passbook_no ?: \Illuminate\Support\Facades\DB::raw('passbook_no')
-                 ]);
-         }
-     }
+            if ($idsToLink->isNotEmpty()) {
+                \App\Models\ReceiptVoucher::whereIn('id', $idsToLink)
+                    ->update([
+                        'booking_id'  => $booking->id,
+                        'passbook_no' => $booking->passbook_no ?: \Illuminate\Support\Facades\DB::raw('passbook_no')
+                    ]);
+            }
+        }
 
-     // 2. Is booking ki SAARI active receipts fetch karein (purani + nayi linked)
-     $allReceipts = \App\Models\ReceiptVoucher::where('booking_id', $booking->id)
-         ->whereNull('deleted_at')
-         ->where('status', '!=', 'cancelled')
-         ->get();
+        // 2. Is booking ki SAARI active receipts fetch karein (purani + nayi linked)
+        $allReceipts = \App\Models\ReceiptVoucher::where('booking_id', $booking->id)
+            ->whereNull('deleted_at')
+            ->where('status', '!=', 'cancelled')
+            ->get();
 
-     if ($allReceipts->isEmpty()) return;
+        if ($allReceipts->isEmpty()) return;
 
-     // 3. Total Paid & Principal calculate karein
-     $totalPaidAll = $allReceipts->whereNotIn('receipt_type', ['Penalty', 'Offer'])->sum('amount');
-     $totalPaidPrincipal = $allReceipts->whereNotIn('receipt_type', ['Admission', 'Penalty', 'Offer'])->sum('amount');
+        // 3. Total Paid & Principal calculate karein
+        $totalPaidAll = $allReceipts->whereNotIn('receipt_type', ['Penalty', 'Offer'])->sum('amount');
+        $totalPaidPrincipal = $allReceipts->whereNotIn('receipt_type', ['Admission', 'Penalty', 'Offer'])->sum('amount');
 
-     // 4. Fresh EMIs par total paid principal adjust karein
-     if ($totalPaidPrincipal > 0) {
-         $pendingEmis = \App\Models\BookingEmi::where('booking_id', $booking->id)
-             ->whereIn('status', ['pending', 'partial'])
-             ->orderBy('installment_no', 'asc')
-             ->get();
+        // 4. Fresh EMIs par total paid principal adjust karein
+        if ($totalPaidPrincipal > 0) {
+            $pendingEmis = \App\Models\BookingEmi::where('booking_id', $booking->id)
+                ->whereIn('status', ['pending', 'partial'])
+                ->orderBy('installment_no', 'asc')
+                ->get();
 
-         $amountToDeduct = (float) $totalPaidPrincipal;
-         foreach ($pendingEmis as $emi) {
-             if ($amountToDeduct <= 0) break;
-             $fillableAmount = (float) $emi->amount_left;
+            $amountToDeduct = (float) $totalPaidPrincipal;
+            foreach ($pendingEmis as $emi) {
+                if ($amountToDeduct <= 0) break;
+                $fillableAmount = (float) $emi->amount_left;
 
-             if ($amountToDeduct >= $fillableAmount) {
-                 $emi->update([
-                     'amount_paid'       => $emi->amount_paid + $fillableAmount,
-                     'amount_left'       => 0,
-                     'status'            => 'paid',
-                     'total_amount_paid' => \Illuminate\Support\Facades\DB::raw("total_amount_paid + $fillableAmount"),
-                     'total_amount_left' => \Illuminate\Support\Facades\DB::raw("total_amount_left - $fillableAmount"),
-                 ]);
-                 $amountToDeduct -= $fillableAmount;
-             } else {
-                 $emi->update([
-                     'amount_paid'       => $emi->amount_paid + $amountToDeduct,
-                     'amount_left'       => $emi->amount_left - $amountToDeduct,
-                     'status'            => 'partial',
-                     'total_amount_paid' => \Illuminate\Support\Facades\DB::raw("total_amount_paid + $amountToDeduct"),
-                     'total_amount_left' => \Illuminate\Support\Facades\DB::raw("total_amount_left - $amountToDeduct"),
-                 ]);
-                 $amountToDeduct = 0;
-             }
-         }
-     }
+                if ($amountToDeduct >= $fillableAmount) {
+                    $emi->update([
+                        'amount_paid'       => $emi->amount_paid + $fillableAmount,
+                        'amount_left'       => 0,
+                        'status'            => 'paid',
+                        'total_amount_paid' => \Illuminate\Support\Facades\DB::raw("total_amount_paid + $fillableAmount"),
+                        'total_amount_left' => \Illuminate\Support\Facades\DB::raw("total_amount_left - $fillableAmount"),
+                    ]);
+                    $amountToDeduct -= $fillableAmount;
+                } else {
+                    $emi->update([
+                        'amount_paid'       => $emi->amount_paid + $amountToDeduct,
+                        'amount_left'       => $emi->amount_left - $amountToDeduct,
+                        'status'            => 'partial',
+                        'total_amount_paid' => \Illuminate\Support\Facades\DB::raw("total_amount_paid + $amountToDeduct"),
+                        'total_amount_left' => \Illuminate\Support\Facades\DB::raw("total_amount_left - $amountToDeduct"),
+                    ]);
+                    $amountToDeduct = 0;
+                }
+            }
+        }
 
-     // 5. Status confirm aur plots booked karein agar >= 1100 jama hai
-     if ($totalPaidAll >= 1100 && $booking->status === 'pending') {
-         $booking->update(['status' => 'confirmed']);
-         $booking->load('bookingUnits.propertyUnit');
-         foreach ($booking->bookingUnits as $bu) {
-             if ($bu->propertyUnit) {
-                 $bu->propertyUnit->update(['availability_status' => 'booked']);
-             }
-         }
-     }
- }
+        // 5. Status confirm aur plots booked karein agar >= 1100 jama hai
+        if ($totalPaidAll >= 1100 && $booking->status === 'pending') {
+            $booking->update(['status' => 'confirmed']);
+            $booking->load('bookingUnits.propertyUnit');
+            foreach ($booking->bookingUnits as $bu) {
+                if ($bu->propertyUnit) {
+                    $bu->propertyUnit->update(['availability_status' => 'booked']);
+                }
+            }
+        }
+    }
 
     // 2. Villa Subtypes API (e.g., 1BHK Simplex)
     public function getSubTypes($category_id)
@@ -456,49 +513,39 @@ class BookingApiController extends Controller
         return response()->json(['success' => true, 'data' => $subTypes]);
     }
 
-      
-    
+
+
     // 3. Multi-Member Cadre Calculator (Engine 2.0)
-        public function calculateMultiCadreDiscount(Request $request)
-        {
-                            $sacrifices = json_decode($request->sacrifices, true);
-                        if (!$sacrifices || !is_array($sacrifices)) {
-                            return response()->json(['success' => true, 'data' => ['plot' => 0, 'construction' => 0]]);
-                        }
-
-                        $totalPlot = 0;
-                        $totalConst = 0;
-
-                        foreach ($sacrifices as $sac) {
-                            $fromDesig = \App\Models\Designation::find($sac['from_designation_id']);
-                            $toDesig = \App\Models\Designation::find($sac['to_designation_id']);
-                            $type = $sac['discount_type']; // 'plot', 'construction', ya 'both'
-
-                            if ($fromDesig && $toDesig && $fromDesig->position !== null && $toDesig->position !== null) {
-                                $minPos = min($fromDesig->position, $toDesig->position);
-                                $maxPos = max($fromDesig->position, $toDesig->position);
-
-                                $plotSum = \App\Models\Designation::whereBetween('position', [$minPos, $maxPos])
-                                    ->where('status', 'active')->sum('plot_commission');
-
-                                $constSum = \App\Models\Designation::whereBetween('position', [$minPos, $maxPos])
-                                    ->where('status', 'active')->sum('construction_commission');
-
-                                if ($type == 'both' || $type == 'plot') $totalPlot += $plotSum;
-                                if ($type == 'both' || $type == 'construction') $totalConst += $constSum;
-                            }
-                    }
-
-                    return response()->json([
-                        'success' => true,
-                        'data' => [
-                            'plot_discount_percentage' => $totalPlot,
-                            'construction_discount_percentage' => $totalConst
-                        ]
-                    ]);
+    public function calculateMultiCadreDiscount(Request $request)
+    {
+        $sacrifices = json_decode($request->sacrifices, true);
+        if (!$sacrifices || !is_array($sacrifices)) {
+            return response()->json(['success' => true, 'data' => ['plot_discount_percentage' => 0, 'construction_discount_percentage' => 0]]);
         }
 
-   // 🔥 THE ULTIMATE PRICING ENGINE (100% FRONTEND DRIVEN) 🔥
+        $totalPlot = 0;
+        $totalConst = 0;
+
+        foreach ($sacrifices as $sac) {
+            $fromDesig = \App\Models\Designation::find($sac['from_designation_id'] ?? null);
+            $toDesig   = \App\Models\Designation::find($sac['to_designation_id'] ?? null);
+            $type      = $sac['discount_type'] ?? 'both';
+
+            $calc = $this->calculateSacrificeCommission($fromDesig, $toDesig, $type);
+            $totalPlot  += $calc['plot'];
+            $totalConst += $calc['construction'];
+        }
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'plot_discount_percentage'         => round($totalPlot, 2),
+                'construction_discount_percentage' => round($totalConst, 2),
+            ]
+        ]);
+    }
+
+    // 🔥 THE ULTIMATE PRICING ENGINE (100% FRONTEND DRIVEN) 🔥
     public function calculateLivePrice(Request $request)
     {
         $plots = json_decode($request->plots, true);
@@ -551,7 +598,7 @@ class BookingApiController extends Controller
                 return response()->json(['success' => false, 'message' => "Rate missing for Area {$areaTakenSqft} SqFt with selected Category/Sub-Type! Check Master Rates."]);
             }
 
-           // Calculation
+            // Calculation
             $plotBaseCost = $areaTakenSqft * $baseRate;
             $effectiveRate = max(0, $baseRate - $emiDiscountPerSqft);
             $effectivePlotCost = $areaTakenSqft * $effectiveRate;
@@ -611,55 +658,62 @@ class BookingApiController extends Controller
         }
     }
 
-   public function index(Request $request)
+    public function index(Request $request)
     {
         $context = $this->getGlobalContext();
 
-       // 🔥 NAYA FIX: 'creator', 'customer.teamHeadMember' aur Designations ko Eager Load kiya 🔥
+        // 🔥 NAYA FIX: 'creator', 'customer.teamHeadMember' aur Designations ko Eager Load kiya 🔥
         $query = Booking::with([
-            'customer.teamHeadMember', 'phase', 'project', 'company', 'branch', 
-            'bookingUnits.propertyUnit', 'creator', 
-            'cadreDiscounts.member', 'cadreDiscounts.fromDesignation', 'cadreDiscounts.toDesignation'
+            'customer.teamHeadMember',
+            'phase',
+            'project',
+            'company',
+            'branch',
+            'bookingUnits.propertyUnit',
+            'creator',
+            'cadreDiscounts.member',
+            'cadreDiscounts.fromDesignation',
+            'cadreDiscounts.toDesignation'
         ]);
 
         // Scope Security
         if (!$context->is_god) {
             $query->where('company_id', $context->company_id);
-            
+
             if ($context->is_director) {
                 // Director ko puri company ka dikhega
             } elseif ($context->role_level === 'employee') {
                 // 🟢 EMPLOYEE: Sirf wo jo usne khud banayi ho (Apni ID aur Apne Model Type se)
                 $query->where('created_by', auth()->id())
-                      ->where('created_by_type', 'App\\Models\\User'); // Ya jo bhi aapka employee model ho
-           } elseif ($context->role_level === 'member') {
+                    ->where('created_by_type', 'App\\Models\\User'); // Ya jo bhi aapka employee model ho
+            } elseif ($context->role_level === 'member') {
                 // 🟢 MEMBER: Wo booking jo khud banayi ho, YA Team Head ho, YA uske Declaration JSON me shamil ho
-                $query->where(function($q) use ($context) {
-                    
+                $query->where(function ($q) use ($context) {
+
                     // 1. Ya toh is member ne khud booking create ki ho
-                    $q->where(function($subQ) {
+                    $q->where(function ($subQ) {
                         $subQ->where('created_by', auth()->id())
-                             ->where('created_by_type', 'App\\Models\\Member');
+                            ->where('created_by_type', 'App\\Models\\Member');
                     })
-                    
-                    // 2. Ya fir ye member us customer ka Team Head ho
-                    ->orWhereHas('customer', function($cq) use ($context) {
-                        $cq->where('team_head', $context->profile_id);
-                    })
-                    
-                    // 3. 🔥 THE ULTIMATE FIX: Slash (/) ko Wildcard (%) se replace kar diya 🔥
-                    ->orWhereHas('customer', function($cq) use ($context) {
-                        
-                        // Isse 'ABDPL-M/007' ban jayega 'ABDPL-M%007'. Ab slashes ka koi jhanjhat nahi!
-                        $wildcardProfileId = str_replace('/', '%', $context->profile_id);
-                        
-                        $cq->whereIn('declaration_token', function($subQuery) use ($wildcardProfileId) {
-                            $subQuery->select('token_no')
-                                     ->from('declaration_forms')
-                                     // Seedha wildcard match karega
-                                     ->where('declaration_form', 'LIKE', '%' . $wildcardProfileId . '%');
+
+                        // 2. Ya fir ye member us customer ka Team Head ho
+                        ->orWhereHas('customer', function ($cq) use ($context) {
+                            $cq->where('team_head', $context->profile_id);
+                        })
+
+                        // 3. 🔥 THE ULTIMATE FIX: Slash (/) ko Wildcard (%) se replace kar diya 🔥
+                        ->orWhereHas('customer', function ($cq) use ($context) {
+
+                            // Isse 'ABDPL-M/007' ban jayega 'ABDPL-M%007'. Ab slashes ka koi jhanjhat nahi!
+                            $wildcardProfileId = str_replace('/', '%', $context->profile_id);
+
+                            $cq->whereIn('declaration_token', function ($subQuery) use ($wildcardProfileId) {
+                                $subQuery->select('token_no')
+                                    ->from('declaration_forms')
+                                    // Seedha wildcard match karega
+                                    ->where('declaration_form', 'LIKE', '%' . $wildcardProfileId . '%');
+                            });
                         });
-                    });
                 });
             } elseif (!$context->is_director && $context->branch_id) {
                 $query->where('branch_id', $context->branch_id);
@@ -726,12 +780,12 @@ class BookingApiController extends Controller
             }
 
             $booking->update(['status' => 'cancelled']);
-           \Illuminate\Support\Facades\DB::commit();
-            
+            \Illuminate\Support\Facades\DB::commit();
+
             // 🔥 NAYA: Cancellation hone par Email trigger 🔥
             // \App\Jobs\SendBookingCancellationJob::dispatch($booking->id);
 
-            foreach($rootsToCheck as $rootId => $root) {
+            foreach ($rootsToCheck as $rootId => $root) {
                 $this->attemptTreeMerge($rootId);
             }
 
@@ -819,7 +873,7 @@ class BookingApiController extends Controller
                     $unit = \App\Models\PropertyUnit::find($p['id']);
                     if (!$unit) continue;
 
-                   $rateQuery = \App\Models\PropertyRate::where('property_category_id', $booking->property_category_id)->where('status', 'active');
+                    $rateQuery = \App\Models\PropertyRate::where('property_category_id', $booking->property_category_id)->where('status', 'active');
                     if ($booking->property_sub_type_id) {
                         $rateQuery->where('property_sub_type_id', $booking->property_sub_type_id);
                     } else {
@@ -907,7 +961,7 @@ class BookingApiController extends Controller
         }
     }
 
- // 🔥 FIXED: Always return logged_in_position even when Customer is New (ID = 0) 🔥
+    // 🔥 FIXED: Always return logged_in_position even when Customer is New (ID = 0) 🔥
     public function checkCustomerDeclaration(Request $request, $ids)
     {
         try {
@@ -923,7 +977,7 @@ class BookingApiController extends Controller
                 }
             }
 
-            $idArray = array_filter(explode(',', $ids), function($val) {
+            $idArray = array_filter(explode(',', $ids), function ($val) {
                 return is_numeric($val) && (int)$val > 0;
             });
 
@@ -959,7 +1013,7 @@ class BookingApiController extends Controller
 
             $formattedForms = [];
             foreach ($forms as $f) {
-                $rows = $f->declaration_form;
+                $rows = $f->declaration_rows;
                 if (is_string($rows)) $rows = json_decode($rows, true);
                 if (is_string($rows)) $rows = json_decode($rows, true);
 
@@ -1004,7 +1058,7 @@ class BookingApiController extends Controller
         }
     }
 
-   // 🔥 UPDATE 2: getCadreLimits (Split Plot/Construction Limits + Logged-In Position) 🔥
+    // 🔥 UPDATE 2: getCadreLimits (Split Plot/Construction Limits + Logged-In Position) 🔥
     public function getCadreLimits(Request $request, $customerId)
     {
         try {
@@ -1019,7 +1073,7 @@ class BookingApiController extends Controller
             $declaration = \App\Models\DeclarationForm::where('token_no', $tokenToUse)->first();
             if (!$declaration) return response()->json(['success' => false, 'message' => 'Invalid Declaration Token.']);
 
-            $formRows = $declaration->declaration_form;
+            $formRows = $declaration->declaration_rows;
             if (is_string($formRows)) {
                 $formRows = json_decode($formRows, true);
             }
@@ -1191,10 +1245,10 @@ class BookingApiController extends Controller
                 'branch',
                 'bookingUnits.propertyUnit.category',
                 'bookingUnits.propertyUnit.type',
-                'cadreDiscounts.member', 
+                'cadreDiscounts.member',
                 'cadreDiscounts.fromDesignation',
                 'cadreDiscounts.toDesignation',
-                'emiPlan' 
+                'emiPlan'
             ])->findOrFail($id);
 
             // 🔥 FIX 3: Load Co-Applicants Completely 🔥
@@ -1224,7 +1278,7 @@ class BookingApiController extends Controller
     }
 
 
-   public function updateBooking(Request $request, $id)
+    public function updateBooking(Request $request, $id)
     {
         $request->validate([
             'base_amount' => 'required|numeric',
@@ -1235,7 +1289,7 @@ class BookingApiController extends Controller
         \Illuminate\Support\Facades\DB::beginTransaction();
         try {
             $booking = Booking::with('bookingUnits.propertyUnit')->findOrFail($id);
-            
+
             // 🔥 FIX: Update ke dauran Booking ka purana status hi rakhna hai 🔥
             $finalStatus = $booking->status;
             $plotStatus = ($finalStatus === 'pending') ? 'locked' : 'booked';
@@ -1283,7 +1337,7 @@ class BookingApiController extends Controller
                     $unit = \App\Models\PropertyUnit::find($p['id']);
                     if (!$unit) continue;
 
-                   $rateQuery = \App\Models\PropertyRate::where('property_category_id', $request->property_category_id)->where('status', 'active');
+                    $rateQuery = \App\Models\PropertyRate::where('property_category_id', $request->property_category_id)->where('status', 'active');
                     if ($request->property_sub_type_id) {
                         $rateQuery->where('property_sub_type_id', $request->property_sub_type_id);
                     } else {
@@ -1352,15 +1406,15 @@ class BookingApiController extends Controller
                 'booking_type' => $request->booking_type,
                 'temp_plot' => $request->booking_type === 'token' ? $request->temp_plot : null,
                 'temp_plot' => $request->booking_type === 'token' ? $request->temp_plot : null,
-                
-               'temp_plot' => $request->booking_type === 'token' ? $request->temp_plot : null,
-                
+
+                'temp_plot' => $request->booking_type === 'token' ? $request->temp_plot : null,
+
                 // 🔥 FIX 1: Yahan bhi fallback lagayein
                 'total_area' => $request->total_area ?: 0,
-                
+
                 'emi_plan_id' => $request->emi_plan_id,
                 'custom_emi_months' => $request->custom_emi_months,
-                
+
                 // 🔥 FIX 2: Fallback for base_amount
                 'base_amount' => $request->base_amount ?: 0,
                 'std_discount_percent' => $request->std_discount_percent ?? 0,
@@ -1376,38 +1430,55 @@ class BookingApiController extends Controller
                 if (isset($booking->id) && $request->isMethod('put')) {
                     $booking->cadreDiscounts()->delete();
                 }
+
+                $cadreDiscountJsonEntries = [];
+
                 if (is_array($sacrifices) && !empty($sacrifices)) {
                     foreach ($sacrifices as $sac) {
                         if (!isset($sac['member_id'], $sac['from_designation_id'], $sac['to_designation_id'], $sac['discount_type'])) continue;
+
                         $fromDesig = \App\Models\Designation::find($sac['from_designation_id']);
-                        $toDesig = \App\Models\Designation::find($sac['to_designation_id']);
-                        $type = $sac['discount_type'];
-                        $rowDiscount = 0;
+                        $toDesig   = \App\Models\Designation::find($sac['to_designation_id']);
+                        $type      = strtolower(trim($sac['discount_type']));
 
-                        if ($fromDesig && $toDesig && $fromDesig->position !== null && $toDesig->position !== null) {
-                            $minPos = min($fromDesig->position, $toDesig->position);
-                            $maxPos = max($fromDesig->position, $toDesig->position);
-                            if ($type == 'both' || $type == 'plot') {
-                                $rowDiscount += \App\Models\Designation::whereBetween('position', [$minPos, $maxPos])->where('status', 'active')->sum('plot_commission');
-                            }
-                            if ($type == 'both' || $type == 'construction') {
-                                $rowDiscount += \App\Models\Designation::whereBetween('position', [$minPos, $maxPos])->where('status', 'active')->sum('construction_commission');
-                            }
-                        }
+                        $calc = $this->calculateSacrificeCommission($fromDesig, $toDesig, $type);
+                        $plotDiscount  = $calc['plot'];
+                        $constDiscount = $calc['construction'];
+                        $rowDiscount   = round($plotDiscount + $constDiscount, 2);
 
-                        $associateMember = \App\Models\Member::where('member_id', $sac['member_id'])->orWhere('id', is_numeric($sac['member_id']) ? (int)$sac['member_id'] : 0)->first();
+                        $associateMember = \App\Models\Member::where('member_id', $sac['member_id'])
+                            ->orWhere('id', is_numeric($sac['member_id']) ? (int) $sac['member_id'] : 0)
+                            ->first();
+
                         if ($associateMember) {
                             \App\Models\BookingCadreDiscount::create([
-                                'booking_id' => $booking->id,
+                                'booking_id'          => $booking->id,
                                 'associate_member_id' => $associateMember->id,
                                 'from_designation_id' => $sac['from_designation_id'],
-                                'to_designation_id' => $sac['to_designation_id'],
-                                'discount_type' => $sac['discount_type'],
-                                'discount_percentage' => $rowDiscount
+                                'to_designation_id'   => $sac['to_designation_id'],
+                                'discount_type'       => $type,
+                                'discount_percentage' => $rowDiscount,
                             ]);
+
+                            $cadreDiscountJsonEntries[] = [
+                                'member_id'           => $associateMember->member_id,
+                                'from_designation_id' => $sac['from_designation_id'],
+                                'to_designation_id'   => $sac['to_designation_id'],
+                                'discount_type'       => $type,
+                                'discount'            => [
+                                    'plot'         => $plotDiscount,
+                                    'construction' => $constDiscount,
+                                ],
+                            ];
                         }
                     }
                 }
+
+                $this->syncCadreDiscountToDeclaration(
+                    $primaryCustomerId,
+                    $cadreDiscountJsonEntries,
+                    $request->input('declaration_token')
+                );
             }
 
             // =========================================================
@@ -1459,23 +1530,23 @@ class BookingApiController extends Controller
         }
     }
 
-        public function bulkDelete(Request $request)
-            {
-                $context = $this->getGlobalContext();
-                $livePerms = self::getLiveActivePermissions(auth()->user());
-                
-                // Agar permission check karna hai (optional)
-                if (!$context->is_god && !in_array('bookings_delete', $livePerms)) {
-                    return response()->json(['message' => 'Unauthorized!'], 403);
-                }
+    public function bulkDelete(Request $request)
+    {
+        $context = $this->getGlobalContext();
+        $livePerms = self::getLiveActivePermissions(auth()->user());
 
-                $request->validate(['ids' => 'required|array']);
-                
-                // Soft delete all selected bookings
-                \App\Models\Booking::whereIn('id', $request->ids)->delete();
-                
-                return response()->json(['success' => true, 'message' => count($request->ids) . ' Bookings deleted.']);
-            }
+        // Agar permission check karna hai (optional)
+        if (!$context->is_god && !in_array('bookings_delete', $livePerms)) {
+            return response()->json(['message' => 'Unauthorized!'], 403);
+        }
+
+        $request->validate(['ids' => 'required|array']);
+
+        // Soft delete all selected bookings
+        \App\Models\Booking::whereIn('id', $request->ids)->delete();
+
+        return response()->json(['success' => true, 'message' => count($request->ids) . ' Bookings deleted.']);
+    }
 
     // ==========================================
     // MAP TREE MERGING HELPERS
@@ -1526,32 +1597,31 @@ class BookingApiController extends Controller
     public function updateStatus(Request $request, $id)
     {
         $request->validate(['action' => 'required|in:approve,reject']);
-        
+
         \Illuminate\Support\Facades\DB::beginTransaction();
         try {
             $booking = Booking::with('bookingUnits.propertyUnit')->findOrFail($id);
 
             if ($request->action === 'approve') {
                 $booking->update(['status' => 'confirmed']);
-                
+
                 // Map par 'locked' se 'booked' karna
                 foreach ($booking->bookingUnits as $bu) {
                     if ($bu->propertyUnit) {
                         $bu->propertyUnit->update(['availability_status' => 'booked']);
                     }
                 }
-                
+
                 $msg = "Booking Approved & Confirmed!";
                 \App\Jobs\SendBookingConfirmationJob::dispatch($booking->id);
-
             } elseif ($request->action === 'reject') {
                 $booking->update(['status' => 'cancelled']);
-                
+
                 // Map par wapas release aur merge karna
                 $rootsToCheck = [];
                 foreach ($booking->bookingUnits as $bu) {
                     if ($bu->propertyUnit) {
-                       $bu->propertyUnit->update([
+                        $bu->propertyUnit->update([
                             'availability_status' => 'available',
                             'display_unit_number' => $bu->propertyUnit->unit_number
                         ]);
@@ -1573,11 +1643,31 @@ class BookingApiController extends Controller
 
             \Illuminate\Support\Facades\DB::commit();
             return response()->json(['success' => true, 'message' => $msg]);
-
         } catch (\Exception $e) {
             \Illuminate\Support\Facades\DB::rollBack();
             return response()->json(['success' => false, 'message' => $e->getMessage()]);
         }
     }
 
+    private function syncCadreDiscountToDeclaration($primaryCustomerId, array $cadreDiscountEntries, ?string $tokenNo = null): void
+    {
+        $customer = \App\Models\Customer::find($primaryCustomerId);
+        $targetToken = $tokenNo ?: ($customer->declaration_token ?? null);
+
+        $declaration = null;
+        if (!empty($targetToken)) {
+            $declaration = \App\Models\DeclarationForm::where('token_no', $targetToken)->latest('id')->first();
+        }
+        if (!$declaration && $primaryCustomerId) {
+            $declaration = \App\Models\DeclarationForm::where('customer_id', $primaryCustomerId)->latest('id')->first();
+        }
+        if (!$declaration) return;
+
+        $payload = $declaration->structured_payload;
+        $payload['cadre_discount'] = $cadreDiscountEntries;
+
+        $declaration->update([
+            'declaration_form' => $payload,
+        ]);
+    }
 }

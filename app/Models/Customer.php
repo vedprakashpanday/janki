@@ -10,8 +10,11 @@ use Illuminate\Database\Eloquent\SoftDeletes; // 🔥 NAYA: SoftDeletes Import
 class Customer extends Model
 {
     use HasFactory, Notifiable, SoftDeletes; // 🔥 NAYA: trait add kiya
-    
+
     protected $guarded = [];
+    protected $casts = [
+        'nominee_address_json' => 'array',
+    ];
 
     // Branch Relation
     public function branch()
@@ -43,7 +46,7 @@ class Customer extends Model
     // ==========================================
     // 🔥 NAYE RELATIONS FOR CALLING PORTAL 🔥
     // ==========================================
-    
+
     // Customer ki saari calls ki history
     public function callHistory()
     {
@@ -64,25 +67,24 @@ class Customer extends Model
     // 🔥 NAYA: Team Head ka naam fetch karne ke liye relation 🔥
     public function teamHeadMember()
     {
-       return $this->belongsTo(Member::class, 'team_head', 'member_id')
-                    ->select(['id', 'member_id', 'member_name']);
+        return $this->belongsTo(Member::class, 'team_head', 'member_id')
+            ->select(['id', 'member_id', 'member_name']);
     }
 
-  public function bank_details()
+    public function bank_details()
     {
         // 1st Arg: BankDetail Model
         // 2nd Arg: tbl_bank_details me Foreign Key (tum isme Code bhejte ho)
         // 3rd Arg: customers table me Local Key (yahan customer_code lenge)
-        
+
         return $this->hasOne(BankDetail::class, 'member_id', 'customer_code')
-                    ->where('status', 'active');
+            ->where('status', 'active');
     }
 
     // 🔥 NAYA: Associate Member ka naam lane ke liye relation
     public function associateMember()
     {
-       return $this->belongsTo(Member::class, 'member_id', 'member_id')
-                    ->select(['id', 'member_id', 'member_name']);
+        return $this->belongsTo(Member::class, 'member_id', 'member_id')
+            ->select(['id', 'member_id', 'member_name']);
     }
-
 }

@@ -16,18 +16,48 @@ class DeclarationForm extends Model
     ];
 
     /**
-     * Purane records me double-encoded JSON string ko safely array me convert karega
+     * Purane flat array aur naye structured JSON ({commissions, cadre_discount, site_visit})
+     * dono me se safely commission rows nikalega
      */
     public function getDeclarationRowsAttribute()
     {
-        $rows = $this->declaration_form;
-        if (is_string($rows)) {
-            $rows = json_decode($rows, true);
+        $data = $this->declaration_form;
+        if (is_string($data)) $data = json_decode($data, true);
+        if (is_string($data)) $data = json_decode($data, true);
+
+        if (!is_array($data)) return [];
+
+        // Naya structured format
+        if (array_key_exists('commissions', $data) && is_array($data['commissions'])) {
+            return $data['commissions'];
         }
-        if (is_string($rows)) {
-            $rows = json_decode($rows, true);
+
+        // Purana flat array format
+        return $data;
+    }
+
+    /**
+     * Poora unified JSON object return karega (commissions + cadre_discount + site_visit)
+     */
+    public function getStructuredPayloadAttribute(): array
+    {
+        $data = $this->declaration_form;
+        if (is_string($data)) $data = json_decode($data, true);
+        if (is_string($data)) $data = json_decode($data, true);
+
+        if (is_array($data) && array_key_exists('commissions', $data)) {
+            return [
+                'commissions'    => $data['commissions'] ?? [],
+                'cadre_discount' => $data['cadre_discount'] ?? [],
+                'site_visit'     => $data['site_visit'] ?? null,
+            ];
         }
-        return is_array($rows) ? $rows : [];
+
+        return [
+            'commissions'    => is_array($data) ? $data : [],
+            'cadre_discount' => [],
+            'site_visit'     => null,
+        ];
     }
 
     public function company()

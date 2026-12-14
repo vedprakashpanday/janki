@@ -5,11 +5,14 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Ledger extends Model
 {
-    use HasFactory, Notifiable;
+    use HasFactory, Notifiable, SoftDeletes;
     protected $guarded = [];
+
+
 
     // branch_id hata diya gaya hai, relation removed.
 
@@ -30,10 +33,14 @@ class Ledger extends Model
         return $this->belongsTo(Company::class, 'company_id');
     }
 
-// In Ledger.php (Parent Model)
+    public function branch()
+    {
+        return $this->belongsTo(Branch::class, 'branch_id');
+    }
+
+    // In Ledger.php (Parent Model)
     public function childLedgers()
     {
         return $this->hasMany(TblLedger::class, 'head_of_account_id');
     }
-
 }

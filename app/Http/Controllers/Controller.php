@@ -7,6 +7,7 @@ use Illuminate\Foundation\Validation\ValidatesRequests;
 use Illuminate\Routing\Controller as BaseController;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Http\Request;
 
 class Controller extends BaseController
 {
@@ -92,13 +93,63 @@ class Controller extends BaseController
             } else {
                 $context->privileged_modules = $allowedModules;
 
+                // A1. Privileged Employee ke liye CEO & Director dropdowns hamesha unlock rahein
+                if (request()->isMethod('get')) {
+                    $boardDropdowns = ['directors/active', 'super-admins'];
+                    foreach ($boardDropdowns as $kw) {
+                        if (str_contains($currentPath, $kw)) {
+                            $grantScopedRouteGod = true;
+                            break;
+                        }
+                    }
+                }
+
+                // A2. Head Operational Company (is_head = 1) ke Privileged HO User -> Unlock All Dropdowns
+                if (!$grantScopedRouteGod && $isHeadCompanyUser && request()->isMethod('get')) {
+                    $dropdownKeywords = [
+                        'get-active-companies',
+                        'search-companies',
+                        'companies/search-dynamic',
+                        'get-branches',
+                        'search-branches',
+                        'branches/search-dynamic',
+                        'branches',
+                        'get-departments',
+                        'search-departments',
+                        'departments/search-dynamic',
+                        'get-designations',
+                        'designations/search-dynamic',
+                        'directors/active',
+                        'super-admins',
+                        'dropdown/',
+                        'filters/'
+                    ];
+                    foreach ($dropdownKeywords as $kw) {
+                        if (str_contains($currentPath, $kw)) {
+                            $grantScopedRouteGod = true;
+                            break;
+                        }
+                    }
+                }
+
+
                 // A. Head Operational Company (is_head = 1) ke Privileged HO User -> Unlock All Dropdowns
                 if ($isHeadCompanyUser && request()->isMethod('get')) {
                     $dropdownKeywords = [
-                        'get-active-companies', 'search-companies', 'companies/search-dynamic',
-                        'get-branches', 'search-branches', 'branches/search-dynamic', 'branches',
-                        'get-departments', 'search-departments', 'departments/search-dynamic',
-                        'get-designations', 'designations/search-dynamic', 'dropdown/', 'filters/'
+                        'get-active-companies',
+                        'search-companies',
+                        'companies/search-dynamic',
+                        'get-branches',
+                        'search-branches',
+                        'branches/search-dynamic',
+                        'branches',
+                        'get-departments',
+                        'search-departments',
+                        'departments/search-dynamic',
+                        'get-designations',
+                        'designations/search-dynamic',
+                        'dropdown/',
+                        'filters/'
                     ];
                     foreach ($dropdownKeywords as $kw) {
                         if (str_contains($currentPath, $kw)) {
@@ -266,20 +317,36 @@ class Controller extends BaseController
                 ->join('permissions', 'model_has_permissions.permission_id', '=', 'permissions.id')
                 ->where('model_id', $user->id)
                 ->where('model_type', $modelClass)
-                ->where(function ($q) use ($today) { $q->whereNull('access_start_date')->orWhere('access_start_date', '<=', $today); })
-                ->where(function ($q) use ($today) { $q->whereNull('access_end_date')->orWhere('access_end_date', '>=', $today); })
-                ->where(function ($q) use ($time) { $q->whereNull('daily_start_time')->orWhere('daily_start_time', '<=', $time); })
-                ->where(function ($q) use ($time) { $q->whereNull('daily_end_time')->orWhere('daily_end_time', '>=', $time); })
+                ->where(function ($q) use ($today) {
+                    $q->whereNull('access_start_date')->orWhere('access_start_date', '<=', $today);
+                })
+                ->where(function ($q) use ($today) {
+                    $q->whereNull('access_end_date')->orWhere('access_end_date', '>=', $today);
+                })
+                ->where(function ($q) use ($time) {
+                    $q->whereNull('daily_start_time')->orWhere('daily_start_time', '<=', $time);
+                })
+                ->where(function ($q) use ($time) {
+                    $q->whereNull('daily_end_time')->orWhere('daily_end_time', '>=', $time);
+                })
                 ->pluck('permissions.name')->toArray();
 
             // 2. Grade / Role Permissions (Time-Bound)
             $validRolesIds = DB::table('model_has_roles')
                 ->where('model_id', $user->id)
                 ->where('model_type', $modelClass)
-                ->where(function ($q) use ($today) { $q->whereNull('access_start_date')->orWhere('access_start_date', '<=', $today); })
-                ->where(function ($q) use ($today) { $q->whereNull('access_end_date')->orWhere('access_end_date', '>=', $today); })
-                ->where(function ($q) use ($time) { $q->whereNull('daily_start_time')->orWhere('daily_start_time', '<=', $time); })
-                ->where(function ($q) use ($time) { $q->whereNull('daily_end_time')->orWhere('daily_end_time', '>=', $time); })
+                ->where(function ($q) use ($today) {
+                    $q->whereNull('access_start_date')->orWhere('access_start_date', '<=', $today);
+                })
+                ->where(function ($q) use ($today) {
+                    $q->whereNull('access_end_date')->orWhere('access_end_date', '>=', $today);
+                })
+                ->where(function ($q) use ($time) {
+                    $q->whereNull('daily_start_time')->orWhere('daily_start_time', '<=', $time);
+                })
+                ->where(function ($q) use ($time) {
+                    $q->whereNull('daily_end_time')->orWhere('daily_end_time', '>=', $time);
+                })
                 ->pluck('role_id')->toArray();
 
             $rolePerms = [];
@@ -346,5 +413,41 @@ class Controller extends BaseController
 
             return array_values($merged);
         });
+    }
+
+    /**
+     * Quick Register (Debit Voucher Paid To +) ke liye Nominee & Document rules ko optional banayega
+     */
+    protected function applyQuickAddRules(Request $request, array $rules): array
+    {
+        if (!filter_var($request->input('quick_add'), FILTER_VALIDATE_BOOLEAN)) {
+            return $rules;
+        }
+
+        $docKeys = [
+            'passport_photo',
+            'signature_photo',
+            'aadhar_pdf',
+            'pan_pdf',
+            'bank_passbook_pdf',
+            'driving_license_pdf',
+            'aadharcard',
+            'pancard',
+            'bankpassbook',
+            'sign'
+        ];
+
+        foreach ($rules as $field => $rule) {
+            if (
+                str_starts_with($field, 'nominee_') ||
+                str_starts_with($field, 'nom_') ||
+                in_array($field, $docKeys, true) ||
+                str_ends_with($field, '_pdf')
+            ) {
+                unset($rules[$field]);
+            }
+        }
+
+        return $rules;
     }
 }

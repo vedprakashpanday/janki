@@ -27,8 +27,7 @@ class GreetingNotification extends Notification
 
     public function via($notifiable)
     {
-        // 🔥 Yahan 'broadcasting' add kiya gaya hai live alert ke liye
-        return ['database', 'broadcasting'];
+        return ['database', 'broadcast'];
     }
 
     public function toArray($notifiable)

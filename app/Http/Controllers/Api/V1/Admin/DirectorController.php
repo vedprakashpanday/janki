@@ -13,13 +13,13 @@ class DirectorController extends Controller
     public function index(Request $request)
     {
         // 🔥 NAYA: with('company') add kiya
-        $query = Director::query(); 
+        $query = Director::query();
 
         if ($request->has('search') && $request->input('search.value')) {
             $search = $request->input('search.value');
             $query->where('full_name', 'LIKE', "%{$search}%")
-                  ->orWhere('director_id', 'LIKE', "%{$search}%")
-                  ->orWhere('contact_no', 'LIKE', "%{$search}%");
+                ->orWhere('director_id', 'LIKE', "%{$search}%")
+                ->orWhere('contact_no', 'LIKE', "%{$search}%");
         }
 
         $totalData = Director::count();
@@ -31,7 +31,7 @@ class DirectorController extends Controller
 
         $directors = $query->orderBy('id', 'desc')->get();
 
-      
+
 
         return response()->json([
             "draw" => intval($request->input('draw', 0)),
@@ -48,7 +48,7 @@ class DirectorController extends Controller
         // ==========================================
         $user = auth()->user();
         $developerEmails = ['admin@jankivilla.com', 'superadmin@example.com', 'vedprakash@infoera.in'];
-        
+
         if (!in_array($user->email, $developerEmails)) {
             return response()->json(['status' => 'error', 'message' => 'Strict Restriction: Only Master Admins can create new Director Profiles.'], 403);
         }
@@ -60,7 +60,7 @@ class DirectorController extends Controller
             'aadhar_no' => 'required|string|max:20',
             'email' => 'nullable|email|unique:directors,email',
             'password' => 'required|string|min:6'
-            
+
         ]);
 
         $data = $request->except(['_method', 'password']);
@@ -69,9 +69,13 @@ class DirectorController extends Controller
 
         $this->handleFiles($request, $data);
 
-        Director::create($data);
+        $director = Director::create($data);
 
-        return response()->json(['status' => 'success', 'message' => 'Director Profile Provisioned Successfully!']);
+        return response()->json([
+            'status'  => 'success',
+            'message' => 'Director Profile Provisioned Successfully!',
+            'data'    => ['id' => $director->id, 'director_id' => $director->director_id, 'full_name' => $director->full_name],
+        ]);
     }
 
     public function show($id)
@@ -88,7 +92,7 @@ class DirectorController extends Controller
         // ==========================================
         $user = auth()->user();
         $developerEmails = ['admin@jankivilla.com', 'superadmin@example.com', 'vedprakash@infoera.in'];
-        
+
         if (!in_array($user->email, $developerEmails)) {
             return response()->json(['status' => 'error', 'message' => 'Strict Restriction: Only Master Admins can modify Director Profiles.'], 403);
         }
@@ -103,7 +107,7 @@ class DirectorController extends Controller
             'full_name' => 'required|string|max:255',
             'contact_no' => 'required|string|max:15',
             'aadhar_no' => 'required|string|max:20',
-           
+
             'email' => 'nullable|email|unique:directors,email,' . $id,
         ]);
 
@@ -127,7 +131,7 @@ class DirectorController extends Controller
         // ==========================================
         $user = auth()->user();
         $developerEmails = ['admin@jankivilla.com', 'superadmin@example.com', 'vedprakash@infoera.in'];
-        
+
         if (!in_array($user->email, $developerEmails)) {
             return response()->json(['status' => 'error', 'message' => 'Strict Restriction: Only Master Admins can delete Director Profiles.'], 403);
         }
@@ -196,15 +200,12 @@ class DirectorController extends Controller
 
 
     public function getActiveDirectors()
-{
-    // Sirf active directors aur unki basic details
-    $directors = Director::where('status', 'active')
-                         ->select('id', 'full_name', 'director_id')
-                         ->get();
-                         
-    return response()->json(['status' => 'success', 'data' => $directors]);
-}
+    {
+        // Sirf active directors aur unki basic details
+        $directors = Director::where('status', 'active')
+            ->select('id', 'full_name', 'director_id')
+            ->get();
 
-
-
+        return response()->json(['status' => 'success', 'data' => $directors]);
+    }
 }

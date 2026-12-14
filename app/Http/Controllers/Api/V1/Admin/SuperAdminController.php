@@ -41,12 +41,12 @@ class SuperAdminController extends Controller
     public function store(Request $request)
     {
 
-    // ==========================================
+        // ==========================================
         // 🛡️ STRICT GOD-MODE CHECK (Master Profile Protection)
         // ==========================================
         $user = auth()->user();
         $developerEmails = ['admin@jankivilla.com', 'superadmin@example.com', 'vedprakash@infoera.in'];
-        
+
         if (!in_array($user->email, $developerEmails)) {
             return response()->json(['status' => 'error', 'message' => 'Strict Restriction: Only Master Developers can create new Super Admin (CEO) Profiles.'], 403);
         }
@@ -72,9 +72,13 @@ class SuperAdminController extends Controller
         // Handle Files
         $this->handleFiles($request, $data);
 
-        SuperAdmin::create($data);
+        $admin = SuperAdmin::create($data);
 
-        return response()->json(['status' => 'success', 'message' => 'Super Admin (CEO) Registered Successfully!']);
+        return response()->json([
+            'status'  => 'success',
+            'message' => 'Super Admin (CEO) Registered Successfully!',
+            'data'    => ['id' => $admin->id, 'ceo_id' => $admin->ceo_id, 'full_name' => $admin->full_name],
+        ]);
     }
 
     public function show($id)
@@ -88,12 +92,12 @@ class SuperAdminController extends Controller
     {
 
 
-    // ==========================================
+        // ==========================================
         // 🛡️ STRICT GOD-MODE CHECK
         // ==========================================
         $user = auth()->user();
         $developerEmails = ['admin@jankivilla.com', 'superadmin@example.com', 'vedprakash@infoera.in'];
-        
+
         if (!in_array($user->email, $developerEmails)) {
             return response()->json(['status' => 'error', 'message' => 'Strict Restriction: Only Master Developers can modify Super Admin (CEO) Profiles.'], 403);
         }
@@ -128,12 +132,12 @@ class SuperAdminController extends Controller
     public function destroy($id)
     {
 
-    // ==========================================
+        // ==========================================
         // 🛡️ STRICT GOD-MODE CHECK
         // ==========================================
         $user = auth()->user();
         $developerEmails = ['admin@jankivilla.com', 'superadmin@example.com', 'vedprakash@infoera.in'];
-        
+
         if (!in_array($user->email, $developerEmails)) {
             return response()->json(['status' => 'error', 'message' => 'Strict Restriction: Only Master Developers can delete Super Admin (CEO) Profiles.'], 403);
         }
@@ -213,7 +217,7 @@ class SuperAdminController extends Controller
     public function getNextId()
     {
         return response()->json([
-            'status' => 'success', 
+            'status' => 'success',
             'next_id' => $this->generateNextCeoId()
         ]);
     }
@@ -229,13 +233,10 @@ class SuperAdminController extends Controller
 
         // Last ID se number extract karna (e.g. 'CEO-05' -> '05' -> 5)
         $lastId = $lastAdmin->ceo_id;
-        $numberPart = preg_replace('/[^0-9]/', '', $lastId); 
+        $numberPart = preg_replace('/[^0-9]/', '', $lastId);
         $nextNumber = (int)$numberPart + 1;
 
         // 2-digit format maintain karna (01, 02... 10, 11)
         return 'CEO-' . str_pad($nextNumber, 2, '0', STR_PAD_LEFT);
     }
-
-
-
 }

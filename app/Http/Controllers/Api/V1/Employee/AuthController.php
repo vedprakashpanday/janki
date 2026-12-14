@@ -100,7 +100,46 @@ class AuthController extends Controller
     }
 
     // =========================================================================
-    // STEP 1 OF LOGIN: VERIFY PANEL ID
+    // HELPER: Build WebAuthn Challenge Options if Fingerprint is Registered
+    // =========================================================================
+    private function getBiometricChallengePayload(EmployeeLogin $login, ?Request $request = null, string $stage = 'login'): array
+    {
+        $employee = $this->resolveActiveEmployee($login);
+        if (!$employee || $employee->emp_status !== 'active' || $login->p_status !== 'allow') {
+            return ['registered' => false, 'options' => null];
+        }
+
+        $userId = $employee->member_id ?? (string) $employee->id;
+        $cred = DB::table('biometric_credentials')->where('user_id', $userId)->first();
+
+        if (!$cred || empty($cred->credential_id)) {
+            return ['registered' => false, 'options' => null];
+        }
+
+        $challengeB64 = rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
+        $cachePrefix = ($stage === 'passkey') ? 'webauthn_passkey_' : 'webauthn_login_';
+        \Illuminate\Support\Facades\Cache::put($cachePrefix . $login->panel_id, $challengeB64, now()->addMinutes(5));
+
+        return [
+            'registered' => true,
+            'options'    => [
+                'challenge'        => $challengeB64,
+                'rpId'             => $request ? $request->getHost() : request()->getHost(),
+                'userVerification' => 'required',
+                'timeout'          => 60000,
+                'allowCredentials' => [
+                    [
+                        'type'       => 'public-key',
+                        'id'         => $cred->credential_id,
+                        'transports' => ['internal'],
+                    ]
+                ]
+            ]
+        ];
+    }
+
+    // =========================================================================
+    // STEP 1 OF LOGIN: VERIFY PANEL ID + CHECK OFFICE / PERSONAL / SECONDARY LIST
     // =========================================================================
     public function verifyId(Request $request)
     {
@@ -111,11 +150,15 @@ class AuthController extends Controller
             'longitude'    => 'nullable|string',
         ]);
 
-        $login = EmployeeLogin::with('employee')->where('panel_id', $request->panel_id)->first();
+        $panelIdInput = trim($request->panel_id);
+        $login = EmployeeLogin::with('employee')
+            ->whereRaw('LOWER(panel_id) = ?', [strtolower($panelIdInput)])
+            ->first();
 
         if (!$login) {
             return response()->json(['status' => 'error', 'message' => 'Invalid Panel ID!'], 404);
         }
+
         $activeEmployee = $this->resolveActiveEmployee($login);
         if (!$activeEmployee || $activeEmployee->emp_status !== 'active') {
             return response()->json(['status' => 'error', 'message' => 'Access Denied! Account is inactive.'], 403);
@@ -127,96 +170,132 @@ class AuthController extends Controller
         $baseToken = $request->device_token;
         $empId = $login->user_id;
 
-        // 1. Blocked Device Check
-        $blockedDevices = $login->blocked_devices ?? [];
-        foreach ($blockedDevices as $bToken) {
-            if (str_ends_with($bToken, '_' . $baseToken)) {
-                return response()->json(['status' => 'error', 'message' => 'This device is BLOCKED!'], 403);
-            }
+        $isRegisteredOffice = $this->isRegisteredOfficeDevice($baseToken);
+        $isOwnPrimary       = !empty($login->primary_device) && str_ends_with($login->primary_device, '_' . $baseToken);
+
+        // 2. Agar yeh koi bhi Registered Office Primary Device hai -> Direct Layer 2 (Passkey -> OTP)
+        // Chahe employee ka apna primary/secondary slot khali hi kyu na ho, Office PC par binding nahi maangega
+        $deviceCategory = null;
+        if ($isOwnPrimary) {
+            $deviceCategory = ($login->primary_device_type === 'personal') ? 'personal' : 'office';
+        } elseif ($isRegisteredOffice) {
+            $deviceCategory = 'office_shared';
         }
 
-        // 2. First-Time Primary Device Binding
-        if (empty($login->primary_device)) {
+        // 3. First-Time Primary Device Binding (Sirf tab jab current device Office PC na ho)
+        if (!$deviceCategory && empty($login->primary_device)) {
             return response()->json([
                 'status'    => 'require_password',
+                'panel_id'  => $login->panel_id,
                 'bind_slot' => 'primary',
                 'message'   => 'First time login. Enter Password to bind your Primary device.'
             ]);
         }
 
-        // 3. Secondary Device Binding Slot Active
-        if ($login->s_status === 'allow' && empty($login->secondary_device)) {
-            if (!str_ends_with($login->primary_device, '_' . $baseToken)) {
-                if (!$this->isSecondaryWindowActive($login)) {
-                    return response()->json(['status' => 'error', 'message' => 'Secondary access time slot is not active or has expired!'], 403);
-                }
-                return response()->json([
-                    'status'    => 'require_password',
-                    'bind_slot' => 'secondary',
-                    'message'   => 'Secondary Slot Active. Enter Password to bind this device.'
-                ]);
-            }
-        }
-
-        // 4. Own Primary Device Matched -> Direct OTP
-        if (str_ends_with($login->primary_device, '_' . $baseToken)) {
-            return $this->sendOtp($login, 'Welcome back! OTP sent.');
-        }
-
-        // 5. Own Secondary Device Matched -> Check Time Window -> OTP
-        if (!empty($login->secondary_device) && str_ends_with($login->secondary_device, '_' . $baseToken)) {
+        // 4. Secondary Device Binding Slot Active (Sirf tab jab current device Office PC na ho)
+        if (!$deviceCategory && $login->s_status === 'allow' && empty($login->secondary_device)) {
             if (!$this->isSecondaryWindowActive($login)) {
-                return response()->json(['status' => 'error', 'message' => 'Secondary device access time has expired!'], 403);
+                return response()->json(['status' => 'error', 'message' => 'Secondary access time slot is not active or has expired!'], 403);
             }
-            return $this->sendOtp($login, 'Secondary Access Verified! OTP sent.');
-        }
-
-        // 6. Shared PRIMARY Device Check (Sirf kisi aur ka Primary Device allowed hai, Passkey ke saath)
-        $isSharedPrimaryDevice = EmployeeLogin::where('primary_device', 'LIKE', '%_' . $baseToken)->exists();
-
-        if ($isSharedPrimaryDevice) {
-            // Check Passkey Lock Status
-            if ($login->passkey_locked_until && now()->lessThan($login->passkey_locked_until)) {
-                $minsLeft = max(1, now()->diffInMinutes($login->passkey_locked_until) + 1);
-                return response()->json([
-                    'status'  => 'passkey_locked',
-                    'message' => "Too many wrong passkey attempts! Locked for {$minsLeft} minute(s)."
-                ], 423);
-            }
-
             return response()->json([
-                'status'  => 'require_passkey',
-                'message' => 'Shared Primary Device detected! Enter your 6-digit Passkey to continue.'
+                'status'    => 'require_password',
+                'panel_id'  => $login->panel_id,
+                'bind_slot' => 'secondary',
+                'message'   => 'Secondary Slot Active. Enter Password to bind this device.'
             ]);
         }
 
-        // 7. Unrecognized Device -> Log to other_devices & Block
-        $otherDevices = $login->other_devices ?? [];
-        $fullOtherToken = $empId . '_O_' . $baseToken;
-        $alreadyLogged = false;
-        foreach ($otherDevices as $od) {
-            if (str_ends_with($od['device_token'], '_' . $baseToken)) {
-                $alreadyLogged = true;
-                break;
+        // 5. Own Secondary Device Check
+        if (!$deviceCategory && !empty($login->secondary_device) && str_ends_with($login->secondary_device, '_' . $baseToken)) {
+            if (!$this->isSecondaryWindowActive($login)) {
+                return response()->json([
+                    'status'  => 'unauthorized_device',
+                    'message' => 'Secondary device access time has expired or is disabled!'
+                ], 403);
             }
+            $deviceCategory = 'secondary';
         }
 
-        if (!$alreadyLogged) {
-            $otherDevices[] = [
-                'device_token' => $fullOtherToken,
-                'latitude'     => $request->latitude ?? 'Location Denied',
-                'longitude'    => $request->longitude ?? 'Location Denied',
-                'time'         => now()->format('Y-m-d h:i A'),
-                'status'       => 'pending'
-            ];
-            $login->update(['other_devices' => $otherDevices]);
+        // 4D. Agar teeno list (Office / Personal / Secondary) mein nahi mila -> Save to other_devices & Unauthorized Access
+        if (!$deviceCategory) {
+            $otherDevices = $login->other_devices;
+            if (is_string($otherDevices)) {
+                $otherDevices = json_decode($otherDevices, true) ?: [];
+            }
+            if (!is_array($otherDevices)) {
+                $otherDevices = [];
+            }
+
+            $fullOtherToken = $empId . '_O_' . $baseToken;
+            $attemptTime    = Carbon::now('Asia/Kolkata')->format('Y-m-d h:i A');
+            $latVal         = $request->latitude ?: 'Location Denied';
+            $lngVal         = $request->longitude ?: 'Location Denied';
+            $updated        = false;
+
+            foreach ($otherDevices as &$od) {
+                if (isset($od['device_token']) && str_ends_with($od['device_token'], '_' . $baseToken)) {
+                    $od['latitude']  = $latVal;
+                    $od['longitude'] = $lngVal;
+                    $od['time']      = $attemptTime;
+                    $od['status']    = 'pending';
+                    $updated         = true;
+                    break;
+                }
+            }
+            unset($od);
+
+            if (!$updated) {
+                $otherDevices[] = [
+                    'device_token' => $fullOtherToken,
+                    'latitude'     => $latVal,
+                    'longitude'    => $lngVal,
+                    'time'         => $attemptTime,
+                    'status'       => 'pending'
+                ];
+            }
+
+            // Direct property save (fillable/mass-assignment issue bypass)
+            $login->other_devices = array_values($otherDevices);
+            $login->save();
+
+            return response()->json([
+                'status'  => 'unauthorized_device',
+                'message' => 'Unauthorized Access! Yeh device Office, Personal ya Secondary device list mein registered nahi hai.'
+            ], 403);
         }
 
-        return response()->json(['status' => 'unauthorized_device', 'message' => 'Unrecognized device blocked!'], 403);
+
+        // 5. Device Verified -> Check Passkey Lock & Move to Layer 2 (Passkey / Fingerprint)
+        if ($login->passkey_locked_until && now()->lessThan($login->passkey_locked_until)) {
+            $minsLeft = max(1, now()->diffInMinutes($login->passkey_locked_until) + 1);
+            return response()->json([
+                'status'  => 'passkey_locked',
+                'message' => "Too many wrong passkey attempts! Locked for {$minsLeft} minute(s)."
+            ], 423);
+        }
+
+        $bioPayload = $this->getBiometricChallengePayload($login, $request, 'passkey');
+
+        $deviceLabelMap = [
+            'office'        => 'Office Primary Device',
+            'office_shared' => 'Office Shared Device',
+            'personal'      => 'Personal Device',
+            'secondary'     => 'Secondary Device',
+        ];
+
+        return response()->json([
+            'status'               => 'require_passkey',
+            'panel_id'             => $login->panel_id,
+            'device_category'      => $deviceCategory,
+            'device_label'         => $deviceLabelMap[$deviceCategory] ?? 'Authorized Device',
+            'message'              => 'Device verified! Layer 2: Enter Passkey ya Fingerprint scan karein.',
+            'biometric_registered' => $bioPayload['registered'],
+            'biometric_options'    => $bioPayload['options'],
+        ]);
     }
 
     // =========================================================================
-    // NEW: VERIFY 6-DIGIT PASSKEY (WITH EXPONENTIAL LOCK: 5m -> 10m -> 20m...)
+    // LAYER 2: VERIFY 6-DIGIT PASSKEY -> PROCEED TO LAYER 3 (OTP / FINGERPRINT)
     // =========================================================================
     public function verifyPasskey(Request $request)
     {
@@ -226,20 +305,27 @@ class AuthController extends Controller
             'device_token' => 'required|string',
         ]);
 
-        $login = EmployeeLogin::with('employee')->where('panel_id', $request->panel_id)->first();
+        $login = EmployeeLogin::with('employee')
+            ->whereRaw('LOWER(panel_id) = ?', [strtolower(trim($request->panel_id))])
+            ->first();
 
         $activeEmployee = $login ? $this->resolveActiveEmployee($login) : null;
         if (!$login || !$activeEmployee || $activeEmployee->emp_status !== 'active' || $login->p_status !== 'allow') {
             return response()->json(['status' => 'error', 'message' => 'Access Denied!'], 403);
         }
 
-        // Confirm device is actually a registered Primary Device
-        $isSharedPrimaryDevice = EmployeeLogin::where('primary_device', 'LIKE', '%_' . $request->device_token)->exists();
-        if (!$isSharedPrimaryDevice) {
-            return response()->json(['status' => 'error', 'message' => 'Unauthorized device for passkey login!'], 403);
+        $baseToken = $request->device_token;
+        $isAuthorizedDevice = (!empty($login->primary_device) && str_ends_with($login->primary_device, '_' . $baseToken))
+            || (!empty($login->secondary_device) && str_ends_with($login->secondary_device, '_' . $baseToken) && $this->isSecondaryWindowActive($login))
+            || EmployeeLogin::where('primary_device', 'LIKE', '%_' . $baseToken)
+            ->where(function ($q) {
+                $q->where('primary_device_type', 'office')->orWhereNull('primary_device_type');
+            })->exists();
+
+        if (!$isAuthorizedDevice) {
+            return response()->json(['status' => 'error', 'message' => 'Unauthorized device!'], 403);
         }
 
-        // Check active lock
         if ($login->passkey_locked_until && now()->lessThan($login->passkey_locked_until)) {
             $minsLeft = max(1, now()->diffInMinutes($login->passkey_locked_until) + 1);
             return response()->json([
@@ -248,13 +334,11 @@ class AuthController extends Controller
             ], 423);
         }
 
-        // Wrong Passkey Handling
         if (empty($login->passkey) || $login->passkey !== $request->passkey) {
             $attempts = ($login->passkey_attempts ?? 0) + 1;
             $login->passkey_attempts = $attempts;
 
             if ($attempts >= 3) {
-                // 3rd attempt = 5 min, 4th = 10 min, 5th = 20 min, 6th = 40 min...
                 $lockMinutes = 5 * (2 ** ($attempts - 3));
                 $login->passkey_locked_until = now()->addMinutes($lockMinutes);
                 $login->save();
@@ -273,12 +357,62 @@ class AuthController extends Controller
             ], 401);
         }
 
-        // Correct Passkey -> Reset attempts & lock -> Send OTP
+        return $this->issueOtpAfterPasskey($login, $request);
+    }
+
+    // =========================================================================
+    // HELPER: Reset Passkey Attempts & Trigger Layer 3 (OTP / Fingerprint)
+    // =========================================================================
+    public function issueOtpAfterPasskey(EmployeeLogin $login, ?Request $request = null)
+    {
         $login->passkey_attempts = 0;
         $login->passkey_locked_until = null;
         $login->save();
 
-        return $this->sendOtp($login, 'Passkey Verified! Please enter the OTP.');
+        return $this->sendOtp($login, 'Passkey Verified! Layer 3: Fingerprint scan karein ya OTP enter karein.', $request);
+    }
+
+    // =========================================================================
+    // LAYER 3 GENERATOR: SEND OTP + FINGERPRINT CHALLENGE (FUTURE EMAIL OTP READY)
+    // =========================================================================
+    private function sendOtp($login, $message, ?Request $request = null)
+    {
+        $otp = str_pad((string) rand(0, 999999), 6, "0", STR_PAD_LEFT);
+        $login->panel_otp = $otp;
+        $login->otp_time_till = now()->addMinutes(3);
+        $login->save();
+
+        $employee = $this->resolveActiveEmployee($login);
+
+        // Future Email OTP Switch (Abhi false rahega; future mein env('EMPLOYEE_EMAIL_OTP_ENABLED', true) karte hi Email OTP active hoga)
+        $emailOtpEnabled = (bool) config('auth.employee_email_otp_enabled', env('EMPLOYEE_EMAIL_OTP_ENABLED', false));
+
+        if ($emailOtpEnabled && $employee && !empty($employee->email)) {
+            // Future Email Dispatch Hook:
+            // Mail::to($employee->email)->send(new \App\Mail\EmployeeLoginOtpMail($employee, $otp));
+            return response()->json([
+                'status'               => 'require_otp',
+                'panel_id'             => $login->panel_id,
+                'email_otp_mode'       => true,
+                'message'              => 'Passkey Verified! OTP aapke registered email (' . $employee->email . ') par bhej diya gaya hai.',
+                'mock_otp'             => null,
+                'biometric_registered' => false,
+                'biometric_options'    => null,
+            ]);
+        }
+
+        // Current Active Mode: Fingerprint OR OTP -> Direct Dashboard
+        $bioPayload = $this->getBiometricChallengePayload($login, $request, 'login');
+
+        return response()->json([
+            'status'               => 'require_otp',
+            'panel_id'             => $login->panel_id,
+            'email_otp_mode'       => false,
+            'message'              => $message ?: 'Passkey Verified! Fingerprint ya OTP se dashboard mein enter karein.',
+            'mock_otp'             => $otp,
+            'biometric_registered' => $bioPayload['registered'],
+            'biometric_options'    => $bioPayload['options'],
+        ]);
     }
 
     // =========================================================================
@@ -290,7 +424,7 @@ class AuthController extends Controller
             'panel_id'       => 'required|string',
             'panel_password' => 'required|string',
             'device_token'   => 'required|string',
-            'device_type'    => 'nullable|in:office,personal',
+            'device_type'    => 'nullable|in:office,personal,secondary',
             'latitude'       => 'nullable|string',
             'longitude'      => 'nullable|string',
         ]);
@@ -306,8 +440,7 @@ class AuthController extends Controller
         $deviceRole = '';
 
         if (empty($login->primary_device)) {
-            // Primary binding ke waqt Office ya Personal select karna zaroori hai
-            if (!$request->filled('device_type')) {
+            if (!in_array($request->device_type, ['office', 'personal'])) {
                 return response()->json([
                     'status'  => 'require_device_type',
                     'message' => 'Password matched! Please select Office Device or Personal Device.'
@@ -343,10 +476,9 @@ class AuthController extends Controller
             return response()->json(['status' => 'error', 'message' => 'Active master profile not found.'], 404);
         }
 
-
+        $employee->tokens()->delete();
         $token = $employee->createToken($fullTokenToSave)->plainTextToken;
 
-        // Log Login Session
         $this->logSessionEvent(
             $request,
             $login->user_id,
@@ -366,19 +498,8 @@ class AuthController extends Controller
         ]);
     }
 
-    private function sendOtp($login, $message)
-    {
-        $otp = str_pad((string) rand(0, 999999), 6, "0", STR_PAD_LEFT);
-        $login->panel_otp = $otp;
-        $login->otp_time_till = now()->addMinutes(3);
-        $login->save();
 
-        return response()->json([
-            'status'   => 'require_otp',
-            'message'  => $message ?: 'Device verified. Please enter the OTP shown below.',
-            'mock_otp' => $otp
-        ]);
-    }
+
 
     public function resendOtp(Request $request)
     {
@@ -392,7 +513,7 @@ class AuthController extends Controller
             return response()->json(['status' => 'error', 'message' => 'Invalid Panel ID!'], 404);
         }
 
-        return $this->sendOtp($login, 'A fresh OTP has been generated.');
+        return $this->sendOtp($login, 'A fresh OTP has been generated.', $request);
     }
 
     // =========================================================================
@@ -426,25 +547,30 @@ class AuthController extends Controller
                 return response()->json(['status' => 'error', 'message' => 'Active Employee Record Not Found!'], 404);
             }
 
-            $baseToken = $request->device_token;
-            $isOwnPrimary = !empty($loginRecord->primary_device) && str_ends_with($loginRecord->primary_device, '_' . $baseToken);
-            $isOwnSecondary = !empty($loginRecord->secondary_device) && str_ends_with($loginRecord->secondary_device, '_' . $baseToken);
+            $baseToken          = $request->device_token;
+            $isOwnPrimary       = !empty($loginRecord->primary_device) && str_ends_with($loginRecord->primary_device, '_' . $baseToken);
+            $isRegisteredOffice = $this->isRegisteredOfficeDevice($baseToken);
+            $isOwnSecondary     = !empty($loginRecord->secondary_device) && str_ends_with($loginRecord->secondary_device, '_' . $baseToken);
 
-            if ($isOwnSecondary) {
+            if ($isOwnPrimary) {
+                $prefix = '_P_';
+                $deviceRole = 'primary_' . ($loginRecord->primary_device_type ?? 'office');
+            } elseif ($isRegisteredOffice) {
+                // Koi bhi Office Primary Device hamesha Office Primary (_P_) hi khulega
+                $prefix = '_P_';
+                $deviceRole = 'shared_office_primary';
+            } elseif ($isOwnSecondary) {
                 if (!$this->isSecondaryWindowActive($loginRecord)) {
                     return response()->json(['status' => 'error', 'message' => 'Secondary device access time has expired!'], 403);
                 }
                 $prefix = '_S_';
                 $deviceRole = 'secondary';
-            } elseif ($isOwnPrimary) {
-                $prefix = '_P_';
-                $deviceRole = 'primary_' . ($loginRecord->primary_device_type ?? 'office');
             } else {
-                $prefix = '_P_';
-                $deviceRole = 'shared_primary';
+                return response()->json(['status' => 'error', 'message' => 'Unauthorized device!'], 403);
             }
 
             $fullTokenName = $loginRecord->user_id . $prefix . $baseToken;
+            $employee->tokens()->delete(); // Purane sabhi devices se silent logout
             $token = $employee->createToken($fullTokenName)->plainTextToken;
 
             $loginRecord->update([
@@ -506,7 +632,7 @@ class AuthController extends Controller
         // Office Primary Device ke liye koi geofence check nahi — sirf Secondary aur Personal Primary par lagega
         // Grade D (Drivers / Field Staff) ke liye 500m location restriction bypass
         $empGrade = strtolower(trim((string) ($user->grade ?? '')));
-        $isGradeD = in_array($empGrade, ['grade d', 'd'])
+        $isGradeD = in_array($empGrade, ['grade d', 'd', 'Grade D'])
             || (method_exists($user, 'hasRole') && $user->hasRole('Grade D'));
 
         // Office Primary Device aur Grade D ke liye koi 500m geofence check nahi
@@ -555,8 +681,9 @@ class AuthController extends Controller
 
 
 
-        $today = Carbon::now()->format('Y-m-d');
-        $systemTime = Carbon::now();
+        $nowIST = Carbon::now('Asia/Kolkata');
+        $today = $nowIST->format('Y-m-d');
+        $systemTime = $nowIST->copy();
 
         $timeWindow = AttendanceTimeWindow::where('company_id', $user->company_id)
             ->where(function ($q) use ($user) {
@@ -564,11 +691,61 @@ class AuthController extends Controller
                 else $q->whereNull('branch_id');
             })
             ->where('status', 'active')
+            ->where(function ($q) use ($today) {
+                $q->whereNull('start_date')->orWhere('start_date', '<=', $today);
+            })
+            ->where(function ($q) use ($today) {
+                $q->whereNull('end_date')->orWhere('end_date', '>=', $today);
+            })
             ->orderBy('branch_id', 'desc')
+            ->orderBy('id', 'desc')
             ->first();
 
+        // Strict Check 1: Early Duty Off active ho toh Punch In block
+        $isEarlyOffToday = DB::table('early_duty_offs')
+            ->where('date', $today)
+            ->where('company_id', $user->company_id)
+            ->where(function ($query) use ($user) {
+                $query->where('branch_id', $user->branch_id)
+                    ->orWhereNull('branch_id');
+            })->exists();
+
+        if ($isEarlyOffToday) {
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'Aaj Early Duty Off declared hai, ab Punch In allowed nahi hai.'
+            ], 422);
+        }
+
+        // Strict Check 2: Kewal Attendance Window ke Punch-In time mein hi allow karein
+        if (!$timeWindow || empty($timeWindow->login_start) || empty($timeWindow->login_end)) {
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'Aaj ke liye koi active Punch-In Time Window set nahi hai.'
+            ], 422);
+        }
+
+        $loginStart = Carbon::parse($today . ' ' . $timeWindow->login_start, 'Asia/Kolkata')->startOfMinute();
+        $loginEnd   = Carbon::parse($today . ' ' . $timeWindow->login_end, 'Asia/Kolkata')->endOfMinute();
+
+        if ($nowIST->lt($loginStart) || $nowIST->gt($loginEnd)) {
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'Punch In kewal set time (' . $loginStart->format('h:i A') . ' - ' . $loginEnd->format('h:i A') . ') ke andar hi allowed hai!'
+            ], 422);
+        }
+
+        // Strict Check 3: Duplicate Punch-In block
+        $existingAttendance = Attendance::where('user_id', $login->user_id)->where('date', $today)->first();
+        if ($existingAttendance && !empty($existingAttendance->login_time)) {
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'Aap aaj pehle hi Punch In kar chuke hain!'
+            ], 422);
+        }
+
         $claimedTimeStr = $request->claimed_time ?? $systemTime->format('H:i:s');
-        $claimedTime = Carbon::parse($today . ' ' . $claimedTimeStr);
+        $claimedTime = Carbon::parse($today . ' ' . $claimedTimeStr, 'Asia/Kolkata');
 
         $diffInMinutes = $systemTime->diffInMinutes($claimedTime);
         $needsProof = $diffInMinutes > 5;
@@ -768,9 +945,66 @@ class AuthController extends Controller
         }
 
         if ($login) {
-            $today = Carbon::now('Asia/Kolkata')->format('Y-m-d');
-            $currentTime = Carbon::now('Asia/Kolkata')->format('H:i:s');
+            $nowIST = Carbon::now('Asia/Kolkata');
+            $today = $nowIST->format('Y-m-d');
+            $currentTime = $nowIST->format('H:i:s');
+            $emp = Employee::where('member_id', $login->user_id)->first();
+
+            $isEarlyOffActive = false;
+            $todayWindow = null;
+
+            if ($emp) {
+                $isEarlyOffActive = DB::table('early_duty_offs')
+                    ->where('date', $today)
+                    ->where('company_id', $emp->company_id)
+                    ->where(function ($query) use ($emp) {
+                        $query->where('branch_id', $emp->branch_id)
+                            ->orWhereNull('branch_id');
+                    })->exists();
+
+                $todayWindow = AttendanceTimeWindow::where('company_id', $emp->company_id)
+                    ->where(function ($q) use ($emp) {
+                        if ($emp->branch_id) $q->where('branch_id', $emp->branch_id)->orWhereNull('branch_id');
+                        else $q->whereNull('branch_id');
+                    })
+                    ->where('status', 'active')
+                    ->where(function ($q) use ($today) {
+                        $q->whereNull('start_date')->orWhere('start_date', '<=', $today);
+                    })
+                    ->where(function ($q) use ($today) {
+                        $q->whereNull('end_date')->orWhere('end_date', '>=', $today);
+                    })
+                    ->orderBy('branch_id', 'desc')
+                    ->orderBy('id', 'desc')
+                    ->first();
+            }
+
+            if (!$isEarlyOffActive) {
+                if (!$todayWindow || empty($todayWindow->logout_start) || empty($todayWindow->logout_end)) {
+                    return response()->json([
+                        'status'  => 'error',
+                        'message' => 'Punch Out Time Window abhi active nahi hai!'
+                    ], 422);
+                }
+
+                $logoutStart = Carbon::parse($today . ' ' . $todayWindow->logout_start, 'Asia/Kolkata');
+                $logoutEnd   = Carbon::parse($today . ' ' . $todayWindow->logout_end, 'Asia/Kolkata');
+
+                if ($nowIST->lt($logoutStart) || $nowIST->gt($logoutEnd)) {
+                    return response()->json([
+                        'status'  => 'error',
+                        'message' => 'Punch Out kewal set time (' . $logoutStart->format('h:i A') . ' - ' . $logoutEnd->format('h:i A') . ') ke andar hi allowed hai!'
+                    ], 422);
+                }
+            }
+
             $attendance = Attendance::where('user_id', $login->user_id)->where('date', $today)->first();
+            if ($attendance && !empty($attendance->logout_time)) {
+                return response()->json([
+                    'status'  => 'error',
+                    'message' => 'Aap aaj pehle hi Punch Out kar chuke hain!'
+                ], 422);
+            }
 
             if ($attendance) {
                 $logs = $attendance->session_logs ? json_decode($attendance->session_logs, true) : [];
@@ -818,6 +1052,21 @@ class AuthController extends Controller
                     ]),
                 ]);
             }
+        }
+
+        // Punch Out hote hi aaj ka koi bhi "Missed Punch-Out" notification delete kar dein
+        if ($emp) {
+            $todayStartUtc = Carbon::parse($today . ' 00:00:00', 'Asia/Kolkata')->setTimezone('UTC');
+            DB::table('notifications')
+                ->where('notifiable_id', $emp->id)
+                ->whereIn('notifiable_type', ['App\\Models\\Employee', 'App\\Models\\User'])
+                ->where('created_at', '>=', $todayStartUtc)
+                ->where(function ($q) {
+                    $q->where('data', 'like', '%Punch-Out%')
+                        ->orWhere('data', 'like', '%Punch Out%')
+                        ->orWhere('data', 'like', '%punchout%');
+                })
+                ->delete();
         }
 
         return response()->json(['status' => 'success', 'message' => 'Punched Out Successfully!']);
@@ -883,6 +1132,7 @@ class AuthController extends Controller
     public function me(Request $request)
     {
         $user = $request->user();
+        $context = $this->getGlobalContext(); // 👈 NAYA: Global context fetch karein
         $permissions = \App\Http\Controllers\Controller::getLiveActivePermissions($user);
         $isSecondaryDevice = false;
         $primaryDeviceType = 'office';
@@ -895,12 +1145,15 @@ class AuthController extends Controller
             } elseif (str_contains($tokenName, '_P_')) {
                 $loginRecord = EmployeeLogin::where('user_id', $user->member_id)->first();
                 if ($loginRecord) {
-                    $primaryDeviceType = $loginRecord->primary_device_type ?? 'office';
-                    // Agar Personal Primary Device hai aur working hours (login_start -> logout_start) ke bahar hai
-                    if ($primaryDeviceType === 'personal' && $loginRecord->primary_device === $tokenName) {
-                        if (!$this->isWithinPersonalShift($loginRecord)) {
+                    if ($loginRecord->primary_device === $tokenName) {
+                        $primaryDeviceType = $loginRecord->primary_device_type ?? 'office';
+                        if ($primaryDeviceType === 'personal' && !$this->isWithinPersonalShift($loginRecord)) {
                             $isSecondaryDevice = true;
                         }
+                    } else {
+                        // Shared Office Primary Device -> hamesha Office Primary hi rahega
+                        $primaryDeviceType = 'office';
+                        $isSecondaryDevice = false;
                     }
                 }
             }
@@ -963,6 +1216,9 @@ class AuthController extends Controller
                 'branch_name'         => $branchName,
                 'primary_device_type' => $primaryDeviceType,
                 'is_secondary_device' => $isSecondaryDevice,
+                'is_god'              => $context->is_god ?? false,              // 👈 NAYA
+                'is_privileged'       => $context->is_privileged ?? false,       // 👈 NAYA
+                'privileged_modules'  => $context->privileged_modules ?? [],     // 👈 NAYA
                 'permissions'         => $permissions,
                 'appointment_letter'  => $empRecord ? $empRecord->appointment_letter : null,
                 'invitation_letter'   => $empRecord ? $empRecord->invitation_letter : null,
@@ -1391,14 +1647,98 @@ class AuthController extends Controller
         $extM = $totalExtMins % 60;
         $stats['extra_hours_str'] = "{$extH}h {$extM}m";
 
+        // Aaj ki exact active time window IST ke hisaab se resolve karein
+        $nowIST = Carbon::now('Asia/Kolkata');
+        $todayISTStr = $nowIST->format('Y-m-d');
+        $isBranchEmpty = empty($user->branch_id) || strtoupper((string) $user->branch_id) === 'HO';
+
+        $todayTimeWindow = $timeWindows->filter(function ($w) use ($user, $todayISTStr, $isBranchEmpty) {
+            $matchCompany = $w->company_id == $user->company_id;
+            $matchBranch  = $isBranchEmpty ? empty($w->branch_id) : ($w->branch_id == $user->branch_id);
+            $validStart   = empty($w->start_date) || $w->start_date <= $todayISTStr;
+            $validEnd     = empty($w->end_date) || $w->end_date >= $todayISTStr;
+            $isActive     = in_array(strtolower(trim((string) $w->status)), ['active', '1', ''], true);
+            return $matchCompany && $matchBranch && $validStart && $validEnd && $isActive;
+        })->sortByDesc('id')->first();
+
+        if (!$todayTimeWindow && $user->company_id) {
+            $todayTimeWindow = $timeWindows->filter(function ($w) use ($user, $todayISTStr) {
+                $isActive = in_array(strtolower(trim((string) $w->status)), ['active', '1', ''], true);
+                return $w->company_id == $user->company_id
+                    && empty($w->branch_id)
+                    && (empty($w->start_date) || $w->start_date <= $todayISTStr)
+                    && (empty($w->end_date) || $w->end_date >= $todayISTStr)
+                    && $isActive;
+            })->sortByDesc('id')->first();
+        }
+
+        $todayAttRecord = Attendance::where('user_id', $memberId)->where('date', $todayISTStr)->first();
+        $hasPunchedInToday  = $todayAttRecord && !empty($todayAttRecord->login_time) && $todayAttRecord->login_time !== '00:00:00';
+        $hasPunchedOutToday = $todayAttRecord && !empty($todayAttRecord->logout_time) && $todayAttRecord->logout_time !== '00:00:00';
+
+        $canPunchIn = false;
+        $canPunchOut = false;
+        $missedPunchOut = false;
+        $loginStartMins = null;
+        $loginEndMins = null;
+        $logoutStartMins = null;
+        $logoutEndMins = null;
+
+        if ($todayTimeWindow) {
+            $loginStartIST  = Carbon::parse($todayISTStr . ' ' . $todayTimeWindow->login_start, 'Asia/Kolkata')->startOfMinute();
+            $loginEndIST    = Carbon::parse($todayISTStr . ' ' . $todayTimeWindow->login_end, 'Asia/Kolkata')->endOfMinute();
+            if ($loginEndIST->lt($loginStartIST)) {
+                $loginEndIST = Carbon::parse($todayISTStr . ' 23:59:59', 'Asia/Kolkata');
+            }
+
+            $logoutStartIST = Carbon::parse($todayISTStr . ' ' . $todayTimeWindow->logout_start, 'Asia/Kolkata')->startOfMinute();
+            $logoutEndIST   = Carbon::parse($todayISTStr . ' ' . ($todayTimeWindow->logout_end ?: '23:59:59'), 'Asia/Kolkata')->endOfMinute();
+            if ($logoutEndIST->lt($logoutStartIST)) {
+                $logoutEndIST = Carbon::parse($todayISTStr . ' 23:59:59', 'Asia/Kolkata');
+            }
+
+            $loginStartMins  = ($loginStartIST->hour * 60) + $loginStartIST->minute;
+            $loginEndMins    = ($loginEndIST->hour * 60) + $loginEndIST->minute;
+            $logoutStartMins = ($logoutStartIST->hour * 60) + $logoutStartIST->minute;
+            $logoutEndMins   = ($logoutEndIST->hour * 60) + $logoutEndIST->minute;
+
+            if (!$hasPunchedOutToday) {
+                if (!$isEarlyOffToday && !$hasPunchedInToday && $nowIST->between($loginStartIST, $loginEndIST)) {
+                    $canPunchIn = true;
+                }
+
+                if ($isEarlyOffToday || $nowIST->between($logoutStartIST, $logoutEndIST)) {
+                    $canPunchOut = true;
+                } elseif ($hasPunchedInToday && $nowIST->gt($logoutEndIST)) {
+                    $missedPunchOut = true;
+                }
+            }
+        } elseif ($isEarlyOffToday && !$hasPunchedOutToday) {
+            $canPunchOut = true;
+        }
+
         return response()->json([
-            'status' => 'success',
-            'month' => $month,
-            'year' => $year,
-            'stats' => $stats,
-            'daily_data' => $dailyData,
-            'time_window' => $timeWindow,
-            'is_early_off' => $isEarlyOffToday // 🔥 Added for frontend Dashboard check
+            'status'       => 'success',
+            'month'        => $month,
+            'year'         => $year,
+            'stats'        => $stats,
+            'daily_data'   => $dailyData,
+            'time_window'  => $todayTimeWindow,
+            'is_early_off' => $isEarlyOffToday,
+            'window_state' => [
+                'can_punch_in'      => $canPunchIn,
+                'can_punch_out'     => $canPunchOut,
+                'can_mark_od'       => true,
+                'missed_punch_out'  => $missedPunchOut,
+                'has_punched_in'    => $hasPunchedInToday,
+                'has_punched_out'   => $hasPunchedOutToday,
+                'login_start_mins'  => $loginStartMins,
+                'login_end_mins'    => $loginEndMins,
+                'logout_start_mins' => $logoutStartMins,
+                'logout_end_mins'   => $logoutEndMins,
+                'server_ist_time'   => $nowIST->format('H:i'),
+                'server_ist_ms'     => $nowIST->timestamp * 1000,
+            ]
         ]);
     }
 
@@ -1449,5 +1789,19 @@ class AuthController extends Controller
         }
 
         return $emp;
+    }
+
+    // =========================================================================
+    // HELPER: Check if current device is ANY Registered Office Primary Device
+    // =========================================================================
+    private function isRegisteredOfficeDevice(string $baseToken): bool
+    {
+        return EmployeeLogin::where('primary_device', 'LIKE', '%_P_' . $baseToken)
+            ->where(function ($q) {
+                $q->whereRaw('LOWER(primary_device_type) = ?', ['office'])
+                    ->orWhereNull('primary_device_type')
+                    ->orWhere('primary_device_type', '');
+            })
+            ->exists();
     }
 }

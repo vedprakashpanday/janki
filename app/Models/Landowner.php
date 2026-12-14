@@ -5,18 +5,20 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Landowner extends Model
 {
-    use HasFactory,Notifiable;
-    protected $guarded = []; 
+    use HasFactory, Notifiable, SoftDeletes;
+    protected $guarded = [];
 
     // JSON Casting
     protected $casts = [
         'khesra_no' => 'array',
         'khata' => 'array',
         'rakuwa' => 'array',
-        'chauhaddi' => 'array', 
+        'chauhaddi' => 'array',
+        'nominee_address_json' => 'array',
     ];
 
     public function branch()
@@ -50,4 +52,8 @@ class Landowner extends Model
         return $this->hasMany(BankDetail::class, 'member_id', 'land_owner_id');
     }
 
+    public function creator()
+    {
+        return $this->morphTo('creator', 'created_by_type', 'created_by');
+    }
 }

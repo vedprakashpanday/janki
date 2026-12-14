@@ -4,14 +4,14 @@
         $user = auth()->user();
         $company = \App\Models\Company::find($user->company_id ?? 1);
     }
-    
+
     if (!isset($branch)) {
         $branch = null;
     }
 
     // 🔥 CHAIN WISE LOGIC (H.O. & B.O.) 🔥
     $topCompany = $company;
-    
+
     if ($topCompany) {
         while ($topCompany->parent_id) {
             $parent = \App\Models\Company::find($topCompany->parent_id);
@@ -116,12 +116,31 @@
 
     /* 🌟 MOBILE VIEW FIXES 🌟 */
     @media (max-width: 767.98px) {
-        .header-wrap { flex-direction: column; padding-bottom: 8px; }
-        .header-logo { width: 100%; }
-        .logo-image, .iso { display: none !important; }
-        .header-text { width: 100%; }
-        .company-title { font-size: 16px; }
-        .small-text { font-size: 9px; }
+        .header-wrap {
+            flex-direction: column;
+            padding-bottom: 8px;
+        }
+
+        .header-logo {
+            width: 100%;
+        }
+
+        .logo-image,
+        .iso {
+            display: none !important;
+        }
+
+        .header-text {
+            width: 100%;
+        }
+
+        .company-title {
+            font-size: 16px;
+        }
+
+        .small-text {
+            font-size: 9px;
+        }
     }
 
     /* 🌟 BASE PRINT FIXES & PORTRAIT (DEFAULT) 🌟 */
@@ -131,8 +150,14 @@
             print-color-adjust: exact !important;
         }
 
-        .bg-danger { background-color: #dc3545 !important; color: #fff !important; }
-        .text-danger { color: #dc3545 !important; }
+        .bg-danger {
+            background-color: #dc3545 !important;
+            color: #fff !important;
+        }
+
+        .text-danger {
+            color: #dc3545 !important;
+        }
 
         .header-wrap {
             display: flex !important;
@@ -166,7 +191,7 @@
         .logo-image {
             display: block !important;
             width: 100% !important;
-            max-height: 65px !important; 
+            max-height: 65px !important;
             object-fit: contain !important;
             margin: 0 !important;
         }
@@ -179,7 +204,7 @@
         }
 
         .company-title {
-            font-size: 21px !important; 
+            font-size: 21px !important;
             margin-bottom: 3px !important;
             text-align: center !important;
         }
@@ -190,7 +215,7 @@
         }
 
         .small-text {
-            font-size: 10px !important; 
+            font-size: 10px !important;
             line-height: 1.3 !important;
             text-align: center !important;
         }
@@ -202,6 +227,7 @@
             width: 30% !important;
             flex: 0 0 30% !important;
         }
+
         .landscape-mode .header-text {
             width: 70% !important;
             flex: 0 0 70% !important;
@@ -209,18 +235,22 @@
 
         /* Landscape me font, image size, aur proper text border */
         .landscape-mode .logo-image {
-            max-height: 85px !important; 
+            max-height: 85px !important;
         }
+
         .landscape-mode .company-title {
-            font-size: 28px !important; 
+            font-size: 28px !important;
             padding: 4px 12px !important;
         }
+
         .landscape-mode .small-text {
-            font-size: 12px !important; 
+            font-size: 12px !important;
         }
+
         .landscape-mode .cin-text {
             font-size: 11px !important;
         }
+
         .landscape-mode .iso {
             font-size: 9px !important;
         }
@@ -238,10 +268,10 @@
 
         @if ($company->iso_no)
             <div class="iso text-danger">
-            {{ '(An ISO ' . ($company->iso_no ?? '9001:2015') . ' Certified)' }}
-        </div>
+                {{ '(An ISO ' . ($company->iso_no ?? '9001:2015') . ' Certified)' }}
+            </div>
         @endif
-        
+
     </div>
 
     <div class="header-text">
@@ -250,7 +280,8 @@
         </div>
 
         <div class="cin-text">
-            <span class="bg-danger text-white p-1 rounded">CIN NO. : {{ $company->cin_no ?? 'U43299BR2024PTC072712' }}</span>
+            <span class="bg-danger text-white p-1 rounded">CIN NO. :
+                {{ $company->cin_no ?? 'U43299BR2024PTC072712' }}</span>
         </div>
 
         <div class="small-text">
@@ -267,7 +298,7 @@
             | <strong>Whatsapp(<i class="fa-brands fa-whatsapp"></i>) - </strong>
             {{ $branch->whatsapp ?? ($company->whatsapp_no ?? '94724670') }}
             | <strong>Website(<i class="fa-solid fa-globe"></i>) - </strong>
-            {{ $company->website ?? 'www.jankivilla.com' }}
+            {{ $company->website ?? 'www.jankivilla.in' }}
         </div>
     </div>
 </div>

@@ -147,6 +147,9 @@ $sharedWebRoutes = function () {
 
     Route::get('/debit_vouchers/create', [\App\Http\Controllers\Admin\DebitVoucherWebController::class, 'create'])->name('debit_vouchers.create');
     Route::get('/debit_vouchers/print/{id}', [\App\Http\Controllers\Admin\DebitVoucherWebController::class, 'print'])->name('debit_vouchers.print');
+    Route::get('/debit_vouchers/export-excel', [\App\Http\Controllers\Api\V1\Admin\DebitVoucherApiController::class, 'exportExcel'])->name('debit_vouchers.export_excel');
+    Route::get('/debit_vouchers/print-list', [\App\Http\Controllers\Api\V1\Admin\DebitVoucherApiController::class, 'printList'])->name('debit_vouchers.print_list');
+    Route::get('/debit_vouchers/print-history', [\App\Http\Controllers\Api\V1\Admin\DebitVoucherApiController::class, 'printHistory'])->name('debit_vouchers.print_history');
 
     // 🟢 CRM, Network & Associates
     // Route::get('/customers', function () {
@@ -217,6 +220,7 @@ $sharedWebRoutes = function () {
 
     // 🔥 NAYA: List (Puri Table) Print Route 🔥
     Route::get('/landowners/print-list', [\App\Http\Controllers\Api\V1\Admin\LandownerController::class, 'printList'])->name('landowners.print_list');
+    Route::get('/landowners/export-excel', [\App\Http\Controllers\Api\V1\Admin\LandownerController::class, 'exportExcel'])->name('landowners.export');
 
     // 🟢 Vendors / Landowners UI Routes
 
@@ -283,6 +287,7 @@ $sharedWebRoutes = function () {
     })->name('letterheads.directory');
 
     Route::get('/letterheads/print/{id}', [\App\Http\Controllers\Api\V1\Admin\LetterheadController::class, 'printPreview'])->name('letterheads.print');
+    Route::get('/letterheads/print-bulk', [\App\Http\Controllers\Api\V1\Admin\LetterheadController::class, 'printBulkPreview'])->name('letterheads.print_bulk');
     Route::get('/id-cards', function () {
         return view('admin.id_cards');
     })->name('id_cards');
@@ -722,6 +727,8 @@ $sharedWebRoutes = function () {
 
 
     Route::get('/kyc/{id}', [App\Http\Controllers\Api\V1\Admin\EmployeeController::class, 'kycView'])->name('employee.kyc');
+    Route::get('/customer-kyc/{id}', [\App\Http\Controllers\Api\V1\Admin\CustomerController::class, 'kycView'])->name('customer.kyc');
+
 
     // 1. Daily View (Sirf Aaj ka data)
     Route::get('/employee-noc', function () {
@@ -751,6 +758,71 @@ $sharedWebRoutes = function () {
 
     Route::get('/declaration-forms/print/{id}', [\App\Http\Controllers\Api\V1\Admin\DeclarationFormApiController::class, 'printPreview'])->name('declaration_forms.print');
     Route::get('/declaration-forms/download-blank', [\App\Http\Controllers\Api\V1\Admin\DeclarationFormApiController::class, 'downloadBlankPdf'])->name('declaration_forms.download_blank');
+
+    Route::get('/vendors/print-list', [\App\Http\Controllers\Api\V1\Admin\VendorController::class, 'printList'])->name('vendors.print_list');
+    Route::get('/vendors/export-excel', [\App\Http\Controllers\Api\V1\Admin\VendorController::class, 'exportExcel'])->name('vendors.export_excel');
+
+    Route::get('/customers/print-list', [\App\Http\Controllers\Api\V1\Admin\CustomerController::class, 'printList'])->name('customers.print_list');
+    Route::get('/customers/export-excel', [\App\Http\Controllers\Api\V1\Admin\CustomerController::class, 'exportExcel'])->name('customers.export_excel');
+
+
+    // ==========================================
+    // 🔥 ASSOCIATE MEMBER COMMISSION SHEET UI, PRINT & EXPORT ROUTES 🔥
+    // ==========================================
+    Route::get('/commission-sheet/generate', function () {
+        return view('admin.commissions.generate');
+    })->name('commission_sheet.generate');
+
+    Route::get('/commission-sheet/view', function () {
+        return view('admin.commissions.sheet');
+    })->name('commission_sheet.view');
+
+    Route::get('/commission-sheet/print', [\App\Http\Controllers\Api\V1\Admin\CommissionSheetController::class, 'printSheet'])
+        ->name('commission_sheet.print');
+
+    Route::get('/commission-sheet/export-csv', [\App\Http\Controllers\Api\V1\Admin\CommissionSheetController::class, 'exportCsv'])
+        ->name('commission_sheet.export_csv');
+
+    // ==========================================
+    // 🔥 GENERATE LEDGER & ALL EXPENSE REGISTER ROUTES 🔥
+    // ==========================================
+    Route::get('/ledger-register/generate', function () {
+        return view('admin.ledger_register.generate');
+    })->name('ledger_register.generate');
+
+    Route::get('/ledger-register/view', function () {
+        return view('admin.ledger_register.view');
+    })->name('ledger_register.view');
+
+    Route::get('/ledger-register/print', [\App\Http\Controllers\Api\V1\Admin\LedgerRegisterController::class, 'printReport'])
+        ->name('ledger_register.print');
+
+    Route::prefix('executive-commission-sheet')->group(function () {
+        Route::get('/generate', fn() => view('admin.commissions.exec_generate'));
+        Route::get('/view', fn() => view('admin.commissions.exec_sheet'));
+        Route::get('/export-csv', [\App\Http\Controllers\Api\V1\Admin\ExecutiveCommissionSheetController::class, 'exportCsv']);
+        Route::get('/print', [\App\Http\Controllers\Api\V1\Admin\ExecutiveCommissionSheetController::class, 'printSheet']);
+    });
+
+    // ==========================================
+    // CUSTOMER AGREEMENTS MODULE UI & PRINT ROUTES
+    // ==========================================
+    Route::prefix('customer-agreements')->group(function () {
+        Route::get('/', fn() => view('admin.customer_agreements.generate'))->name('customer_agreements.index');
+        Route::get('/generate', fn() => view('admin.customer_agreements.generate'))->name('customer_agreements.generate');
+        Route::get('/view', fn() => view('admin.customer_agreements.view'))->name('customer_agreements.view');
+        Route::get('/print-bulk', [\App\Http\Controllers\Api\V1\Admin\CustomerAgreementApiController::class, 'printBulkPdf'])->name('customer_agreements.print_bulk');
+        Route::get('/print/{id}', [\App\Http\Controllers\Api\V1\Admin\CustomerAgreementApiController::class, 'printPdf'])->name('customer_agreements.print');
+    });
+
+    // ==========================================
+    // CUSTOMER ALLOTMENTS MODULE UI & PRINT ROUTES
+    // ==========================================
+    Route::prefix('customer-allotments')->group(function () {
+        Route::get('/view', fn() => view('admin.customer_agreements.allotment_view'))->name('customer_allotments.view');
+        Route::get('/print-bulk', [\App\Http\Controllers\Api\V1\Admin\CustomerAllotmentApiController::class, 'printBulkPdf'])->name('customer_allotments.print_bulk');
+        Route::get('/print/{id}', [\App\Http\Controllers\Api\V1\Admin\CustomerAllotmentApiController::class, 'printPdf'])->name('customer_allotments.print');
+    });
 };
 
 //  Shared routes ends here
@@ -769,7 +841,9 @@ Route::prefix('admin')->name('admin.')->group(function () use ($sharedWebRoutes)
     })->name('login.view');
 
 
-
+    Route::get('/tds-settings', function () {
+        return view('admin.tds_settings.index');
+    })->name('tds_settings.index');
 
     // 🔥 ADD THIS LINE (The Alias) so the system doesn't crash on redirect
     Route::get('/general-leads/export', [\App\Http\Controllers\Api\V1\Admin\InterestedCustomerController::class, 'downloadExport'])->name('general_leads.export');

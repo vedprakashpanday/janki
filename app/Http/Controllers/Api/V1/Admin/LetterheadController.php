@@ -10,12 +10,15 @@ use Illuminate\Support\Facades\DB;
 use Spatie\Browsershot\Browsershot;
 use App\Jobs\SendLetterheadEmailJob;
 
+
 class LetterheadController extends Controller
 {
     public function index(Request $request)
     {
         $context = $this->getGlobalContext();
-        $query = Letterhead::with('branch', 'company')->orderBy('id', 'desc');
+        $query = Letterhead::with('branch', 'company')
+            ->orderByRaw("CAST(SUBSTRING_INDEX(SUBSTRING_INDEX(ref_no, '/', -2), '/', 1) AS UNSIGNED) DESC")
+            ->orderBy('id', 'desc');
 
         // ==========================================
         // 🛡️ 1. DATA FILTER LOGIC (Daily vs Directory)
@@ -44,7 +47,86 @@ class LetterheadController extends Controller
             }
         }
 
-        return response()->json(['status' => 'success', 'data' => $query->get()]);
+        $records = $query->get();
+
+        // Collect all unique emp_codes (excluding Manual, All, etc.)
+        $codes = $records->pluck('emp_code')
+            ->filter(fn($c) => !empty($c) && !in_array(strtolower(trim($c)), ['manual', 'all', 'all employees', 'all members', 'all directors', 'all ceos']))
+            ->unique()
+            ->values()
+            ->toArray();
+
+        $entityMap = [];
+        if (!empty($codes)) {
+            // 1. Employees (adm_regist -> member_id)
+            DB::table('adm_regist')->whereIn('member_id', $codes)->get(['member_id', 'full_name'])
+                ->each(function ($r) use (&$entityMap) {
+                    $entityMap[$r->member_id] = "{$r->full_name} ({$r->member_id})";
+                });
+
+            // 2. Members (members -> member_id)
+            DB::table('members')->whereIn('member_id', $codes)->get(['member_id', 'member_name'])
+                ->each(function ($r) use (&$entityMap) {
+                    if (!isset($entityMap[$r->member_id])) {
+                        $entityMap[$r->member_id] = "{$r->member_name} ({$r->member_id})";
+                    }
+                });
+
+            // 3. Customers (customers -> customer_id)
+            DB::table('customers')->whereIn('customer_id', $codes)->get(['customer_id', 'customer_name'])
+                ->each(function ($r) use (&$entityMap) {
+                    if (!isset($entityMap[$r->customer_id])) {
+                        $entityMap[$r->customer_id] = "{$r->customer_name} ({$r->customer_id})";
+                    }
+                });
+
+            // 4. Vendors (vendors -> vendor_id)
+            DB::table('vendors')->whereIn('vendor_id', $codes)->get(['vendor_id', 'full_name'])
+                ->each(function ($r) use (&$entityMap) {
+                    if (!isset($entityMap[$r->vendor_id])) {
+                        $entityMap[$r->vendor_id] = "{$r->full_name} ({$r->vendor_id})";
+                    }
+                });
+
+            // 5. Landowners (landowners -> land_owner_id)
+            DB::table('landowners')->whereIn('land_owner_id', $codes)->get(['land_owner_id', 'land_owner_name'])
+                ->each(function ($r) use (&$entityMap) {
+                    if (!isset($entityMap[$r->land_owner_id])) {
+                        $entityMap[$r->land_owner_id] = "{$r->land_owner_name} ({$r->land_owner_id})";
+                    }
+                });
+
+            // 6. Directors (directors -> director_id)
+            DB::table('directors')->whereIn('director_id', $codes)->get(['director_id', 'full_name'])
+                ->each(function ($r) use (&$entityMap) {
+                    if (!isset($entityMap[$r->director_id])) {
+                        $entityMap[$r->director_id] = "{$r->full_name} ({$r->director_id})";
+                    }
+                });
+
+            // 7. CEOs / Super Admins (super_admins -> ceo_id)
+            DB::table('super_admins')->whereIn('ceo_id', $codes)->get(['ceo_id', 'full_name'])
+                ->each(function ($r) use (&$entityMap) {
+                    if (!isset($entityMap[$r->ceo_id])) {
+                        $entityMap[$r->ceo_id] = "{$r->full_name} ({$r->ceo_id})";
+                    }
+                });
+        }
+
+        // Har row me `assigned_display` attach kar dein
+        $records->transform(function ($row) use ($entityMap) {
+            $code = trim((string)($row->emp_code ?? ''));
+            if (strtolower($code) === 'manual') {
+                $row->assigned_display = !empty($row->paid_to) ? "{$row->paid_to} (Manual)" : 'Manual';
+            } elseif (isset($entityMap[$code])) {
+                $row->assigned_display = $entityMap[$code];
+            } else {
+                $row->assigned_display = $code ?: '-';
+            }
+            return $row;
+        });
+
+        return response()->json(['status' => 'success', 'data' => $records]);
     }
 
     public function store(Request $request)
@@ -91,12 +173,12 @@ class LetterheadController extends Controller
             $branchSeq = 'HO';
             if ($company) {
                 $stateLower = strtolower(trim($company->state));
-                $stateMap = ['bihar' => 'BIH', 'uttar pradesh' => 'UP', 'delhi' => 'DL', 'jharkhand' => 'JHA', 'west bengal' => 'WB'];
+                $stateMap = ['bihar' => 'BIH', 'uttar pradesh' => 'UP', 'delhi' => 'DL', 'jharkhand' => 'JH', 'west bengal' => 'WB'];
                 $stateCode = $stateMap[$stateLower] ?? strtoupper(substr($stateLower, 0, 3));
                 if (empty($stateCode)) $stateCode = 'ST';
 
                 $distLower = strtolower(trim($company->district));
-                $distMap = ['madhubani' => 'MAD', 'darbhanga' => 'DBJ', 'gopalganj' => 'GOPJ', 'saharsa' => 'SAH', 'patna' => 'PAT'];
+                $distMap = ['madhubani' => 'MAD', 'darbhanga' => 'DBG', 'gopalganj' => 'GOPJ', 'saharsa' => 'SH', 'patna' => 'PAT'];
                 $distCode = $distMap[$distLower] ?? strtoupper(substr($distLower, 0, 3));
                 if (empty($distCode)) $distCode = 'DIST';
             }
@@ -331,9 +413,9 @@ class LetterheadController extends Controller
                                 </div>
                                </div>';
 
-                    $footer = '<div style="margin-top: 50px; padding-top: 15px; border-top: 2px dashed #cbd5e1; font-size: 13px; color: #64748b; text-align: justify; font-family: Arial, sans-serif;">
-                                <strong>Note:</strong> This document is issued strictly for the use of authorized company employees/members only. It shall not be deemed legally valid or enforceable without the physical signature of an authorized signatory and the official company seal.
-                               </div>';
+                    $footer = '<div style="margin-top: 8px; padding-top: 6px; border-top: 1px dashed #cbd5e1; font-size: 12px; color: #64748b; text-align: justify; font-family: Arial, sans-serif;">
+            <strong>Note:</strong> This document is issued strictly for the use of authorized company employees/members only. It shall not be deemed legally valid or enforceable without the physical signature of an authorized signatory and the official company seal.
+           </div>';
 
                     $noticeContent = $header . $letterhead->message . $footer;
                 }
@@ -461,7 +543,7 @@ class LetterheadController extends Controller
         }
     }
 
-  public function printPreview($id)
+    public function printPreview($id)
     {
         $letterhead = \App\Models\Letterhead::with('branch', 'company')->findOrFail($id);
 
@@ -482,6 +564,7 @@ class LetterheadController extends Controller
         $paid_to_relation = null;
         $paid_to_relation_label = "Father's Name"; // 🔥 NAYA: Default label
         $paid_to_doj = '-';
+        $paid_to_doj_label = "Date of Joining"; // 🔥 NAYA: Dynamic Date Label
         $paid_to_designation = null;
 
         if ($empCode && strtolower($empCode) !== 'all') {
@@ -493,7 +576,7 @@ class LetterheadController extends Controller
                 $paid_to_mobile = $emp->contact_no ?? $emp->mobile ?? null;
                 $paid_to_address = $emp->communication_address ?? $emp->address ?? null;
                 $paid_to_doj = $emp->doj ?? '-';
-                
+
                 // 🔥 NAYA FIX: Marital Status Check for Employee
                 $marital_status = $emp->marital_status ?? 'Unmarried';
                 if (strtolower(trim($marital_status)) === 'married' && !empty($emp->spouse_name)) {
@@ -517,7 +600,10 @@ class LetterheadController extends Controller
                     $paid_to_name = $mem->member_name ?? $mem->full_name ?? null;
                     $paid_to_id = $mem->member_id;
                     $paid_to_mobile = $mem->mobile ?? null;
-                    $paid_to_address = $mem->address ?? null;
+                    $paid_to_address = !empty($mem->communication_address)
+                        ? $mem->communication_address
+                        : ($mem->address ?? null);
+
                     $paid_to_doj = $mem->doj ?? '-';
                     $paid_to_designation = $mem->designation ?? 'Member';
 
@@ -539,8 +625,10 @@ class LetterheadController extends Controller
                     $paid_to_name = $cust->customer_name ?? $cust->full_name ?? null;
                     $paid_to_id = $cust->customer_id;
                     $paid_to_mobile = $cust->mobile ?? $cust->customer_mobile ?? null;
-                    $paid_to_address = $cust->address ?? null;
-                    $paid_to_doj = $cust->booking_date ?? '-';
+                    $paid_to_address = $cust->communication_address ?? $cust->present_address ?? $cust->address ?? $cust->permanent_address ?? null;
+                    $paid_to_doj_label = 'Date of Registration';
+                    $rawRegDate = $cust->registration_date ?? $cust->booking_date ?? null;
+                    $paid_to_doj = $rawRegDate ? \Carbon\Carbon::parse($rawRegDate)->format('d/m/Y') : '-';
                     $paid_to_designation = 'Customer';
 
                     // 🔥 NAYA FIX: Marital Status Check for Customer
@@ -613,6 +701,7 @@ class LetterheadController extends Controller
             'paid_to_relation' => $paid_to_relation,
             'paid_to_relation_label' => $paid_to_relation_label, // 🔥 NAYA: Dynamic label pass kar diya
             'paid_to_doj' => $paid_to_doj,
+            'paid_to_doj_label' => $paid_to_doj_label, // 🔥 NAYA: Dynamic Date Label
             'paid_to_designation' => $paid_to_designation
         ];
 
@@ -716,5 +805,422 @@ class LetterheadController extends Controller
                 'message' => 'Failed to queue email: ' . $e->getMessage()
             ], 500);
         }
+    }
+
+
+    public function prepareWhatsapp($id)
+    {
+        $letterhead = Letterhead::with('branch', 'company')->findOrFail($id);
+        $empCode = $letterhead->emp_code;
+
+        $mobile = null;
+        $personName = $letterhead->paid_to ?: 'Sir/Madam';
+        $personAddress = $letterhead->paid_to_address ?? null;
+        $personRelation = null;
+        $personRelationLabel = "Father's Name";
+        $personDoj = '-';
+        $personDojLabel = "Date of Joining";
+        $personDesignation = null;
+
+        if ($empCode && !in_array(strtolower(trim($empCode)), ['all', 'all employees', 'all members', 'all directors', 'all ceos', 'manual'])) {
+            $found = false;
+
+            // 1. Check Employee
+            $emp = DB::table('adm_regist')->where('member_id', $empCode)->first();
+            if ($emp) {
+                $found = true;
+                $personName = $emp->full_name ?? $personName;
+                $mobile = $emp->contact_no ?? $emp->mobile ?? null;
+                $personAddress = $emp->communication_address ?? $emp->address ?? $personAddress;
+                $personDoj = !empty($emp->doj) ? \Carbon\Carbon::parse($emp->doj)->format('d/m/Y') : '-';
+
+                $maritalStatus = $emp->marital_status ?? 'Unmarried';
+                if (strtolower(trim($maritalStatus)) === 'married' && !empty($emp->spouse_name)) {
+                    $personRelationLabel = "Spouse's Name";
+                    $personRelation = $emp->spouse_name;
+                } else {
+                    $personRelationLabel = "Father's Name";
+                    $personRelation = $emp->father_name ?? null;
+                }
+
+                $personDesignation = 'Employee';
+                if (!empty($emp->designation_id)) {
+                    $desg = DB::table('designations')->where('id', $emp->designation_id)->first();
+                    if ($desg) $personDesignation = $desg->designation_name;
+                }
+            }
+
+            // 2. Check Member
+            if (!$found) {
+                $mem = DB::table('members')->where('member_id', $empCode)->first();
+                if ($mem) {
+                    $found = true;
+                    $personName = $mem->member_name ?? $mem->full_name ?? $personName;
+                    $mobile = $mem->mobile ?? null;
+                    $personAddress = $mem->communication_address ?? $mem->address ?? $personAddress;
+                    $personDoj = !empty($mem->doj) ? \Carbon\Carbon::parse($mem->doj)->format('d/m/Y') : '-';
+                    $personDesignation = $mem->designation ?? 'Member';
+
+                    $maritalStatus = $mem->marital_status ?? 'Unmarried';
+                    if (strtolower(trim($maritalStatus)) === 'married' && !empty($mem->spouse_name)) {
+                        $personRelationLabel = "Spouse's Name";
+                        $personRelation = $mem->spouse_name;
+                    } else {
+                        $personRelationLabel = "Father's Name";
+                        $personRelation = $mem->father_name ?? null;
+                    }
+                }
+            }
+
+            // 3. Check Customer (Date of Registration in DD/MM/YYYY)
+            if (!$found) {
+                $cust = DB::table('customers')->where('customer_id', $empCode)->first();
+                if ($cust) {
+                    $found = true;
+                    $personName = $cust->customer_name ?? $cust->full_name ?? $personName;
+                    $mobile = $cust->mobile ?? $cust->customer_mobile ?? null;
+                    $personAddress = $cust->communication_address ?? $cust->present_address ?? $cust->address ?? $cust->permanent_address ?? $personAddress;
+
+                    $personDojLabel = 'Date of Registration';
+                    $rawRegDate = $cust->registration_date ?? $cust->booking_date ?? null;
+                    $personDoj = $rawRegDate ? \Carbon\Carbon::parse($rawRegDate)->format('d/m/Y') : '-';
+                    $personDesignation = 'Customer';
+
+                    $maritalStatus = $cust->marital_status ?? 'Unmarried';
+                    if (strtolower(trim($maritalStatus)) === 'married' && !empty($cust->spouse_name)) {
+                        $personRelationLabel = "Spouse's Name";
+                        $personRelation = $cust->spouse_name;
+                    } else {
+                        $personRelationLabel = "Father's Name";
+                        $personRelation = $cust->father_name ?? null;
+                    }
+                }
+            }
+
+            // 4. Check Vendor
+            if (!$found) {
+                $ven = DB::table('vendors')->where('vendor_id', $empCode)->first();
+                if ($ven) {
+                    $found = true;
+                    $personName = $ven->full_name ?? $ven->vendor_name ?? $personName;
+                    $mobile = $ven->contact_no ?? $ven->mobile ?? null;
+                    $personAddress = $ven->communication_address ?? $ven->address ?? $personAddress;
+                    $personDesignation = $ven->vendor_type ?? 'Vendor';
+
+                    $maritalStatus = $ven->marital_status ?? 'Unmarried';
+                    if (strtolower(trim($maritalStatus)) === 'married' && !empty($ven->spouse_name)) {
+                        $personRelationLabel = "Spouse's Name";
+                        $personRelation = $ven->spouse_name;
+                    } else {
+                        $personRelationLabel = "Father's Name";
+                        $personRelation = $ven->father_name ?? null;
+                    }
+                }
+            }
+
+            // 5. Check Land Owner
+            if (!$found) {
+                $land = DB::table('landowners')->where('land_owner_id', $empCode)->first();
+                if ($land) {
+                    $found = true;
+                    $personName = $land->land_owner_name ?? $land->landowner_name ?? $land->full_name ?? $personName;
+                    $mobile = $land->mobile1 ?? $land->mobile ?? null;
+                    $personAddress = $land->communication_address ?? $land->address ?? $personAddress;
+                    $personDesignation = 'Land Owner';
+
+                    $maritalStatus = $land->marital_status ?? 'Unmarried';
+                    if (strtolower(trim($maritalStatus)) === 'married' && !empty($land->spouse_name)) {
+                        $personRelationLabel = "Spouse's Name";
+                        $personRelation = $land->spouse_name;
+                    } else {
+                        $personRelationLabel = "Father's Name";
+                        $personRelation = $land->father_name ?? null;
+                    }
+                }
+            }
+        }
+
+        // Format Indian 10-digit mobile to 91XXXXXXXXXX
+        $cleanPhone = preg_replace('/[^0-9]/', '', (string)$mobile);
+        if (strlen($cleanPhone) === 10) {
+            $cleanPhone = '91' . $cleanPhone;
+        }
+
+        // Generate or reuse PDF via Browsershot
+        if (!empty($letterhead->signed_file_path) && file_exists(public_path($letterhead->signed_file_path))) {
+            $pdfUrl = asset($letterhead->signed_file_path);
+        } else {
+            $pdfDir = public_path('uploads/pdfs');
+            if (!file_exists($pdfDir)) {
+                mkdir($pdfDir, 0777, true);
+            }
+
+            $safeRef = preg_replace('/[^A-Za-z0-9_-]/', '_', $letterhead->ref_no);
+            $fileName = "LH_{$letterhead->id}_{$safeRef}.pdf";
+            $fullPath = $pdfDir . '/' . $fileName;
+
+            // Render print view HTML & convert to PDF via Browsershot
+            $companyForHeader = (empty($letterhead->company_id) || $letterhead->company_id === 'global')
+                ? (Company::whereNull('parent_id')->first() ?? Company::find(1))
+                : Company::find($letterhead->company_id);
+            $branchForHeader = (empty($letterhead->branch_id) || $letterhead->branch_id === 'all')
+                ? null
+                : \App\Models\Branch::find($letterhead->branch_id);
+
+            $records = [
+                'ref_no'                  => $letterhead->ref_no,
+                'letter_date'             => $letterhead->letter_date,
+                'letter_title'            => $letterhead->subject ?? 'LETTERHEAD',
+                'message'                 => $letterhead->message,
+                'emp_code'                => $letterhead->emp_code,
+                'paid_to_name'            => $personName,
+                'paid_to_id'              => $empCode,
+                'paid_to_mobile'          => $mobile,
+                'paid_to_address'         => $personAddress,
+                'paid_to_relation'        => $personRelation,
+                'paid_to_relation_label'  => $personRelationLabel,
+                'paid_to_doj'             => $personDoj,
+                'paid_to_doj_label'       => $personDojLabel,
+                'paid_to_designation'     => $personDesignation,
+            ];
+
+            $html = view('admin.print_letterhead', compact('records', 'companyForHeader', 'branchForHeader'))->render();
+
+            $chromePath = file_exists('/usr/bin/google-chrome-stable')
+                ? '/usr/bin/google-chrome-stable'
+                : (file_exists('/usr/bin/chromium-browser') ? '/usr/bin/chromium-browser' : '/usr/bin/chromium');
+
+            $chromeDataDir = '/tmp/chrome_www_data';
+            if (!file_exists($chromeDataDir)) {
+                @mkdir($chromeDataDir, 0777, true);
+            }
+
+            Browsershot::html($html)
+                ->setChromePath($chromePath)
+                ->setEnvironmentOptions([
+                    'HOME' => '/tmp',
+                    'XDG_CONFIG_HOME' => '/tmp/.chromium',
+                    'XDG_CACHE_HOME' => '/tmp/.chromium',
+                ])
+                ->addChromiumArguments([
+                    'no-sandbox',
+                    'disable-setuid-sandbox',
+                    'disable-dev-shm-usage',
+                    'disable-gpu',
+                    'disable-crash-reporter',
+                    'user-data-dir=' . $chromeDataDir,
+                ])
+                ->format('A4')
+                ->showBackground()
+                ->save($fullPath);
+
+            $pdfUrl = asset('uploads/pdfs/' . $fileName);
+        }
+
+        return response()->json([
+            'status'  => 'success',
+            'phone'   => $cleanPhone,
+            'name'    => $personName,
+            'ref_no'  => $letterhead->ref_no,
+            'subject' => $letterhead->subject ?? 'Official Letterhead',
+            'pdf_url' => $pdfUrl,
+        ]);
+    }
+
+    /**
+     * 🔥 BULK PRINT PREVIEW (Selected Letterheads)
+     * URL: /{portal}/letterheads/print-bulk?ids=1,2,3
+     */
+    public function printBulkPreview(Request $request)
+    {
+        $idsParam = $request->query('ids', '');
+        $ids = array_filter(array_map('intval', explode(',', $idsParam)));
+
+        if (empty($ids)) {
+            abort(400, 'No letterheads selected for bulk print.');
+        }
+
+        $query = \App\Models\Letterhead::with('branch', 'company')->whereIn('id', $ids);
+
+        $authUser = auth('sanctum')->user() ?? auth()->user();
+        $developerEmails = ['admin@jankivilla.com', 'superadmin@example.com', 'vedprakash@infoera.in'];
+
+        if ($authUser && !$authUser->hasRole(['CEO', 'Director']) && !in_array($authUser->email, $developerEmails)) {
+            if (!empty($authUser->branch_id)) {
+                $query->where('branch_id', $authUser->branch_id);
+            }
+        }
+
+        $letterheads = $query->orderByRaw("FIELD(id, " . implode(',', $ids) . ")")->get();
+
+        if ($letterheads->isEmpty()) {
+            abort(404, 'No accessible letterheads found.');
+        }
+
+        $bulkItems = [];
+        foreach ($letterheads as $lh) {
+            $bulkItems[] = $this->buildPrintPayload($lh);
+        }
+
+        return view('admin.print_letterhead_bulk', compact('bulkItems'));
+    }
+
+    /**
+     * Reusable Payload Builder for Single & Bulk Print
+     */
+    private function buildPrintPayload($letterhead)
+    {
+        $empCode = $letterhead->emp_code;
+        $paid_to_name = null;
+        $paid_to_id = null;
+        $paid_to_mobile = null;
+        $paid_to_address = null;
+        $paid_to_relation = null;
+        $paid_to_relation_label = "Father's Name";
+        $paid_to_doj = '-';
+        $paid_to_doj_label = "Date of Joining";
+        $paid_to_designation = null;
+
+        if ($empCode && !in_array(strtolower(trim($empCode)), ['all', 'all employees', 'all members', 'all directors', 'all ceos', 'manual'])) {
+            // 1. Check Employee
+            $emp = DB::table('adm_regist')->where('member_id', $empCode)->first();
+            if ($emp) {
+                $paid_to_name = $emp->full_name ?? null;
+                $paid_to_id = $emp->member_id;
+                $paid_to_mobile = $emp->contact_no ?? $emp->mobile ?? null;
+                $paid_to_address = $emp->communication_address ?? $emp->address ?? null;
+                $paid_to_doj = $emp->doj ?? '-';
+
+                $marital_status = $emp->marital_status ?? 'Unmarried';
+                if (strtolower(trim($marital_status)) === 'married' && !empty($emp->spouse_name)) {
+                    $paid_to_relation_label = "Spouse's Name";
+                    $paid_to_relation = $emp->spouse_name;
+                } else {
+                    $paid_to_relation_label = "Father's Name";
+                    $paid_to_relation = $emp->father_name ?? null;
+                }
+
+                $paid_to_designation = 'Employee';
+                if (!empty($emp->designation_id)) {
+                    $desg = DB::table('designations')->where('id', $emp->designation_id)->first();
+                    if ($desg) $paid_to_designation = $desg->designation_name;
+                }
+            }
+
+            // 2. Check Member
+            if (!$paid_to_name) {
+                $mem = DB::table('members')->where('member_id', $empCode)->first();
+                if ($mem) {
+                    $paid_to_name = $mem->member_name ?? $mem->full_name ?? null;
+                    $paid_to_id = $mem->member_id;
+                    $paid_to_mobile = $mem->mobile ?? null;
+                    $paid_to_address = !empty($mem->communication_address) ? $mem->communication_address : ($mem->address ?? null);
+                    $paid_to_doj = $mem->doj ?? '-';
+                    $paid_to_designation = $mem->designation ?? 'Member';
+
+                    $marital_status = $mem->marital_status ?? 'Unmarried';
+                    if (strtolower(trim($marital_status)) === 'married' && !empty($mem->spouse_name)) {
+                        $paid_to_relation_label = "Spouse's Name";
+                        $paid_to_relation = $mem->spouse_name;
+                    } else {
+                        $paid_to_relation_label = "Father's Name";
+                        $paid_to_relation = $mem->father_name ?? null;
+                    }
+                }
+            }
+
+            // 3. Check Customer
+            if (!$paid_to_name) {
+                $cust = DB::table('customers')->where('customer_id', $empCode)->first();
+                if ($cust) {
+                    $paid_to_name = $cust->customer_name ?? $cust->full_name ?? null;
+                    $paid_to_id = $cust->customer_id;
+                    $paid_to_mobile = $cust->mobile ?? $cust->customer_mobile ?? null;
+                    $paid_to_address = $cust->communication_address ?? $cust->present_address ?? $cust->address ?? $cust->permanent_address ?? null;
+                    $paid_to_doj_label = 'Date of Registration';
+                    $rawRegDate = $cust->registration_date ?? $cust->booking_date ?? null;
+                    $paid_to_doj = $rawRegDate ? \Carbon\Carbon::parse($rawRegDate)->format('d/m/Y') : '-';
+                    $paid_to_designation = 'Customer';
+
+                    $marital_status = $cust->marital_status ?? 'Unmarried';
+                    if (strtolower(trim($marital_status)) === 'married' && !empty($cust->spouse_name)) {
+                        $paid_to_relation_label = "Spouse's Name";
+                        $paid_to_relation = $cust->spouse_name;
+                    } else {
+                        $paid_to_relation_label = "Father's Name";
+                        $paid_to_relation = $cust->father_name ?? null;
+                    }
+                }
+            }
+
+            // 4. Check Vendor
+            if (!$paid_to_name) {
+                $ven = DB::table('vendors')->where('vendor_id', $empCode)->first();
+                if ($ven) {
+                    $paid_to_name = $ven->full_name ?? $ven->vendor_name ?? null;
+                    $paid_to_id = $ven->vendor_id;
+                    $paid_to_mobile = $ven->contact_no ?? $ven->mobile ?? null;
+                    $paid_to_address = $ven->communication_address ?? $ven->address ?? null;
+                    $paid_to_designation = $ven->vendor_type ?? 'Vendor';
+
+                    $marital_status = $ven->marital_status ?? 'Unmarried';
+                    if (strtolower(trim($marital_status)) === 'married' && !empty($ven->spouse_name)) {
+                        $paid_to_relation_label = "Spouse's Name";
+                        $paid_to_relation = $ven->spouse_name;
+                    } else {
+                        $paid_to_relation_label = "Father's Name";
+                        $paid_to_relation = $ven->father_name ?? null;
+                    }
+                }
+            }
+
+            // 5. Check Land Owner
+            if (!$paid_to_name) {
+                $land = DB::table('landowners')->where('land_owner_id', $empCode)->first();
+                if ($land) {
+                    $paid_to_name = $land->land_owner_name ?? $land->landowner_name ?? $land->full_name ?? null;
+                    $paid_to_id = $land->land_owner_id ?? $land->landowner_id ?? null;
+                    $paid_to_mobile = $land->mobile1 ?? $land->mobile ?? null;
+                    $paid_to_address = $land->communication_address ?? $land->address ?? null;
+                    $paid_to_designation = 'Land Owner';
+
+                    $marital_status = $land->marital_status ?? 'Unmarried';
+                    if (strtolower(trim($marital_status)) === 'married' && !empty($land->spouse_name)) {
+                        $paid_to_relation_label = "Spouse's Name";
+                        $paid_to_relation = $land->spouse_name;
+                    } else {
+                        $paid_to_relation_label = "Father's Name";
+                        $paid_to_relation = $land->father_name ?? null;
+                    }
+                }
+            }
+        }
+
+        $records = [
+            'ref_no'                 => $letterhead->ref_no,
+            'letter_date'            => $letterhead->letter_date,
+            'letter_title'           => $letterhead->subject ?? 'LETTERHEAD',
+            'message'                => $letterhead->message,
+            'emp_code'               => $letterhead->emp_code,
+            'paid_to_name'           => $paid_to_name ?: $letterhead->paid_to,
+            'paid_to_id'             => $paid_to_id,
+            'paid_to_mobile'         => $paid_to_mobile,
+            'paid_to_address'        => $paid_to_address ?: $letterhead->paid_to_address,
+            'paid_to_relation'       => $paid_to_relation,
+            'paid_to_relation_label' => $paid_to_relation_label,
+            'paid_to_doj'            => $paid_to_doj,
+            'paid_to_doj_label'      => $paid_to_doj_label,
+            'paid_to_designation'    => $paid_to_designation
+        ];
+
+        $companyForHeader = (empty($letterhead->company_id) || $letterhead->company_id === 'global')
+            ? (\App\Models\Company::whereNull('parent_id')->first() ?? \App\Models\Company::find(1))
+            : \App\Models\Company::find($letterhead->company_id);
+
+        $branchForHeader = (empty($letterhead->branch_id) || $letterhead->branch_id === 'all')
+            ? null
+            : \App\Models\Branch::find($letterhead->branch_id);
+
+        return compact('records', 'companyForHeader', 'branchForHeader');
     }
 }

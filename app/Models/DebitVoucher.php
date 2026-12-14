@@ -11,12 +11,15 @@ class DebitVoucher extends Model
 {
     use HasFactory, Notifiable, SoftDeletes; // 🔥 NAYA: Trait use kiya
 
-    protected $guarded = []; 
+    protected $guarded = [];
+    protected $casts = [
+        'proof_paths' => 'array',
+    ];
 
     // ==========================================
     // 🔗 Relationships (Data Scoping ke liye)
     // ==========================================
-    
+
     // Company ke sath relation
     public function company()
     {

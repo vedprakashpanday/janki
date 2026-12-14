@@ -5,7 +5,60 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>JankiVila | Portal</title>
+    @php
+        $allModules = $allModules ?? \App\Models\Module::where('status', 'active')->orderBy('sequence', 'asc')->get();
+
+        $currentSegment = trim(request()->path(), '/');
+        $cleanCurrentRoute = preg_replace('/^(admin|employee|customer|member)\//i', '', $currentSegment);
+
+        // 1. Database Module se current page ka naam check karein
+        $matchedModule = $allModules->first(function ($mod) use ($cleanCurrentRoute) {
+            $modRoute = trim($mod->route ?? '', '/');
+            $cleanModRoute = preg_replace('/^(admin|employee|customer|member)\//i', '', $modRoute);
+            return $cleanModRoute !== '' &&
+                $cleanModRoute !== '#' &&
+                ($cleanCurrentRoute === $cleanModRoute || str_starts_with($cleanCurrentRoute, $cleanModRoute . '/'));
+        });
+
+        // 2. Fixed/Static routes ke liye clean mapping
+        $staticTitles = [
+            'dashboard' => 'Dashboard',
+            'welcome-letter' => 'Welcome Letter',
+            'tasks/staff' => 'Staff Tasks',
+            'tasks/associates' => 'Associate Tasks',
+            'phases' => 'Phases',
+            'leave-applications' => 'Leaves & Applications',
+            'member-leave-applications' => 'Leaves & Applications',
+            'my-notices' => 'My Notices',
+            'my-penalties' => 'My Fine & Penalties',
+            'travel-allowances' => 'Travel Allowances',
+            'rules-regulations' => 'Rules & Regulations',
+            'my-profile' => 'My Profile',
+            'terms-conditions' => 'Terms & Conditions',
+            'my-alerts' => 'All Notifications',
+        ];
+
+        $resolvedPageTitle = null;
+
+        if ($matchedModule) {
+            $resolvedPageTitle = $matchedModule->module_name;
+        } elseif (isset($staticTitles[$cleanCurrentRoute])) {
+            $resolvedPageTitle = $staticTitles[$cleanCurrentRoute];
+        } elseif (!empty($cleanCurrentRoute)) {
+            $lastSlug = basename($cleanCurrentRoute);
+            $resolvedPageTitle = ucwords(str_replace(['-', '_'], ' ', $lastSlug));
+        }
+    @endphp
+
+    <title>
+        @hasSection('title')
+            @yield('title') | JankiVilla
+        @elseif($resolvedPageTitle)
+            {{ $resolvedPageTitle }} | JankiVilla
+        @else
+            JankiVilla | Portal
+        @endif
+    </title>
 
     <link rel="shortcut icon" href="{{ asset('uploads/harihomes1-fevicon.png') }}" type="image/x-icon" id="dynamicFavicon">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
@@ -41,8 +94,132 @@
             display: none !important;
         }
 
+        /* 🔥 DESKTOP GLOBAL NAV SEARCH STYLES 🔥 */
+        .nav-search-dropdown {
+            position: absolute;
+            top: 100%;
+            right: 0;
+            width: 340px;
+            background: #ffffff;
+            border: 1px solid var(--border-color);
+            border-radius: 10px;
+            box-shadow: 0 12px 30px rgba(0, 0, 0, 0.14);
+            z-index: 1060;
+            margin-top: 12px;
+            display: none;
+            overflow: hidden;
+        }
+
+        .nav-search-dropdown.show {
+            display: block;
+            animation: fadeInDown 0.18s ease-out;
+        }
+
+        @keyframes fadeInDown {
+            from {
+                opacity: 0;
+                transform: translateY(-6px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        /* 🔥 MOBILE BOTTOM UPWARD SEARCH POPUP STYLES 🔥 */
+        .mobile-bottom-search-popup {
+            position: fixed;
+            bottom: calc(72px + env(safe-area-inset-bottom));
+            left: 12px;
+            right: 12px;
+            background: #ffffff;
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.16);
+            z-index: 1040;
+            display: none;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .mobile-bottom-search-popup.show {
+            display: flex;
+            animation: fadeInUp 0.18s ease-out;
+        }
+
+        @keyframes fadeInUp {
+            from {
+                opacity: 0;
+                transform: translateY(8px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .nav-search-results {
+            max-height: 310px;
+            overflow-y: auto;
+        }
+
+        .nav-search-results::-webkit-scrollbar {
+            width: 5px;
+        }
+
+        .nav-search-results::-webkit-scrollbar-thumb {
+            background: #CBD5E1;
+            border-radius: 4px;
+        }
+
+        .nav-search-result-item {
+            display: flex;
+            align-items: center;
+            padding: 10px 14px;
+            text-decoration: none;
+            color: var(--text-main);
+            border-bottom: 1px solid #F1F5F9;
+            transition: background 0.15s;
+        }
+
+        .nav-search-result-item:last-child {
+            border-bottom: none;
+        }
+
+        .nav-search-result-item:hover,
+        .nav-search-result-item.active-item {
+            background-color: #EDF2F7;
+            color: var(--sidebar-bg);
+        }
+
+        .nav-search-icon-box {
+            width: 34px;
+            height: 34px;
+            border-radius: 8px;
+            background: #F8FAFC;
+            border: 1px solid #E2E8F0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-right: 12px;
+            flex-shrink: 0;
+            color: var(--sidebar-bg);
+            font-size: 14px;
+        }
+
+        .nav-search-parent-badge {
+            font-size: 11px;
+            color: #718096;
+            display: block;
+            margin-top: 2px;
+        }
+
         @media (min-width: 768px) {
-            .app-sidebar {
+
+            .app-sidebar,
+            .mobile-bottom-search-popup {
                 display: none !important;
             }
 
@@ -119,37 +296,39 @@
                 box-shadow: -4px 0 8px rgba(0, 0, 0, 0.1);
             }
 
- .nav-scroll-wrapper {
-    flex: 1;
-    width: 100%;
-    padding: 0 35px;
-    position: relative;
-    overflow-x: clip;    /* WAPAS CLIP KAR DEIN */
-    overflow-y: visible; /* ISSE DROPDOWN WAPAS DIKHNE LAGENGE */
-    background-color: var(--sidebar-bg);
-    border-radius: 8px;
-    min-height: 45px;
-    display: flex;
-    align-items: center;
-    cursor: grab;
-    user-select: none;
-}
+            .nav-scroll-wrapper {
+                flex: 1;
+                width: 100%;
+                padding: 0 35px;
+                position: relative;
+                overflow-x: clip;
+                overflow-y: visible;
+                background-color: var(--sidebar-bg);
+                border-radius: 8px;
+                min-height: 45px;
+                display: flex;
+                align-items: center;
+                cursor: grab;
+                user-select: none;
+            }
 
-/* NAYA CODE: Scrollbar ko chhota aur visible banane ke liye */
-.nav-scroll-wrapper::-webkit-scrollbar {
-    height: 6px; /* Scrollbar ki motai */
-}
-.nav-scroll-wrapper::-webkit-scrollbar-track {
-    background: rgba(0, 0, 0, 0.15); /* Track ka color */
-    border-radius: 4px;
-}
-.nav-scroll-wrapper::-webkit-scrollbar-thumb {
-    background: rgba(255, 255, 255, 0.4); /* Scrollbar ka color */
-    border-radius: 4px;
-}
-.nav-scroll-wrapper::-webkit-scrollbar-thumb:hover {
-    background: rgba(255, 255, 255, 0.7); /* Hover karne par highlight */
-}
+            .nav-scroll-wrapper::-webkit-scrollbar {
+                height: 6px;
+            }
+
+            .nav-scroll-wrapper::-webkit-scrollbar-track {
+                background: rgba(0, 0, 0, 0.15);
+                border-radius: 4px;
+            }
+
+            .nav-scroll-wrapper::-webkit-scrollbar-thumb {
+                background: rgba(255, 255, 255, 0.4);
+                border-radius: 4px;
+            }
+
+            .nav-scroll-wrapper::-webkit-scrollbar-thumb:hover {
+                background: rgba(255, 255, 255, 0.7);
+            }
 
             .nav-scroll-wrapper:active {
                 cursor: grabbing;
@@ -203,38 +382,36 @@
                 box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.05);
             }
 
-           .desktop-dropdown {
-    position: absolute;
-    top: 100%;
-    left: 0;
-    background: #ffffff;
-    min-width: 240px;
-    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
-    border-radius: 6px;
-    border: 1px solid var(--border-color);
-    opacity: 0;
-    visibility: hidden;
-    transform: translateY(10px);
-    transition: all 0.2s ease;
-    display: block;
-    list-style: none;
-    padding: 8px 0;
-    margin: 0;
-    z-index: 1050;
-    
-    /* NAYE CHANGES YAHAN HAIN */
-    max-height: calc(100vh - 100px); /* Screen ki height ke hisaab se adjust hoga */
-    overflow-y: auto; /* Lamba hone par vertical scroll aa jayega */
-}
+            .desktop-dropdown {
+                position: absolute;
+                top: 100%;
+                left: 0;
+                background: #ffffff;
+                min-width: 240px;
+                box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
+                border-radius: 6px;
+                border: 1px solid var(--border-color);
+                opacity: 0;
+                visibility: hidden;
+                transform: translateY(10px);
+                transition: all 0.2s ease;
+                display: block;
+                list-style: none;
+                padding: 8px 0;
+                margin: 0;
+                z-index: 1050;
+                max-height: calc(100vh - 100px);
+                overflow-y: auto;
+            }
 
-/* Dropdown ke scrollbar ko thoda patla aur stylish banane ke liye (Optional) */
-.desktop-dropdown::-webkit-scrollbar {
-    width: 6px;
-}
-.desktop-dropdown::-webkit-scrollbar-thumb {
-    background: #CBD5E1;
-    border-radius: 4px;
-}
+            .desktop-dropdown::-webkit-scrollbar {
+                width: 6px;
+            }
+
+            .desktop-dropdown::-webkit-scrollbar-thumb {
+                background: #CBD5E1;
+                border-radius: 4px;
+            }
 
             .desktop-nav li.has-sub {
                 position: relative;
@@ -325,7 +502,7 @@
                 backdrop-filter: blur(10px);
                 border-top: 1px solid var(--border-color);
                 z-index: 1030;
-                padding: 0 10px;
+                padding: 0 6px;
                 padding-bottom: env(safe-area-inset-bottom);
                 box-shadow: 0 -2px 10px var(--shadow-color);
             }
@@ -343,7 +520,7 @@
 
             .mobile-bottom-nav a i {
                 display: block;
-                font-size: 20px;
+                font-size: 19px;
                 margin-bottom: 3px;
             }
 
@@ -560,7 +737,7 @@
                     $perm = $mod->permission_base ? $mod->permission_base . '_view' : 'node_parent';
                     $parentIdAttr = $mod->parent_id ? 'data-parent-id="' . $mod->parent_id . '"' : '';
 
-                   $rawRoute = trim($mod->route ?? '', '/');
+                    $rawRoute = trim($mod->route ?? '', '/');
                     if ($rawRoute && $rawRoute !== '#') {
                         $cleanRoute = preg_replace('/^(admin|employee|customer|member)\//', '', $rawRoute);
                         $url = url($portalPrefix . '/' . $cleanRoute);
@@ -703,7 +880,7 @@
                             </li>
                         @endif
 
-                        <li class="secured-item" data-permission="phases_view">
+                        <li class="secured-item" data-permission="phases_view" data-privileged-only="1">
                             <a href="{{ url($currentPortalPrefix . '/phases') }}"
                                 class="{{ request()->is('*/phases') ? 'active' : '' }}">
                                 <i class="fas fa-building text-warning"></i> Phases
@@ -745,6 +922,31 @@
 
             <div class="d-flex align-items-center gap-3">
 
+                <!-- 🔥 DESKTOP ONLY: GLOBAL SEARCH BUTTON & DROPDOWN 🔥 -->
+                <div class="position-relative d-none d-md-block" id="globalNavSearchWrapper">
+                    <button type="button" class="btn btn-light rounded-circle border-0 text-secondary shadow-sm"
+                        id="btnToggleNavSearch" title="Quick Navigation Search">
+                        <i class="fas fa-search text-dark"></i>
+                    </button>
+
+                    <div class="nav-search-dropdown" id="navSearchDropdown">
+                        <div class="p-2 border-bottom bg-light d-flex align-items-center gap-2">
+                            <i class="fas fa-search text-muted ms-2"></i>
+                            <input type="text" id="globalNavSearchInput"
+                                class="form-control form-control-sm border-0 bg-transparent shadow-none"
+                                placeholder="Search pages or modules..." autocomplete="off">
+                            <button type="button" class="btn btn-sm text-muted p-1 d-none" id="btnClearNavSearch">
+                                <i class="fas fa-times"></i>
+                            </button>
+                        </div>
+                        <div class="nav-search-results" id="globalNavSearchResults">
+                            <div class="p-3 text-center text-muted small">
+                                Type to search navigation pages...
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
                 <button class="btn btn-light rounded-circle border-0 text-secondary shadow-sm"
                     onclick="window.location.href='{{ url($currentPortalPrefix . '/travel-allowances') }}'"
                     title="Travel Allowances">
@@ -757,46 +959,44 @@
                     <i class="fas fa-gavel text-primary"></i>
                 </button>
 
-           <div class="dropdown" id="globalNotificationDropdown">
+                <div class="dropdown" id="globalNotificationDropdown">
                     <button class="btn btn-light rounded-circle border-0 text-secondary shadow-sm position-relative"
                         data-bs-toggle="dropdown" aria-expanded="false">
                         <i class="fas fa-bell"></i>
-                        <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger d-none"
+                        <span
+                            class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger d-none"
                             id="globalUnreadCount" style="font-size: 0.65rem; padding: 0.35em 0.5em;">0</span>
                     </button>
-                    
-                    <!-- 🛠️ FIX: 'd-flex flex-column' yahan se hata diya hai taaki Bootstrap ka show/hide sahi se kaam kare -->
+
                     <ul class="dropdown-menu dropdown-menu-end shadow border-0 mt-3 p-0" id="notificationList"
                         style="width: 320px; max-height: 400px; overflow-y: auto;">
-                        
-                        <!-- Notifications yahan load hongi -->
+
                         <div id="notificationItems">
-                            <li class="p-4 text-center text-muted small" id="noNotifMessage" style="list-style: none;">
+                            <li class="p-4 text-center text-muted small" id="noNotifMessage"
+                                style="list-style: none;">
                                 <i class="fas fa-bell-slash fs-4 mb-2 d-block text-secondary opacity-50"></i>
                                 No new notifications
                             </li>
                         </div>
 
-                        <!-- View All Button -->
-                        <li class="text-center border-top bg-white" style="list-style: none; position: sticky; bottom: 0;">
-                            <a href="#" id="viewAllNotifsBtn" class="dropdown-item py-2 text-primary fw-bold bg-light" style="font-size: 13px;">
+                        <li class="text-center border-top bg-white"
+                            style="list-style: none; position: sticky; bottom: 0;">
+                            <a href="#" id="viewAllNotifsBtn"
+                                class="dropdown-item py-2 text-primary fw-bold bg-light" style="font-size: 13px;">
                                 View All Notifications <i class="fas fa-arrow-right ms-1"></i>
                             </a>
                         </li>
                     </ul>
                 </div>
 
-                <!-- 🔥 NAYA: Header Profile Avatar and Dropdown Update 🔥 -->
                 <div class="dropdown">
                     <a href="#" class="text-decoration-none d-flex align-items-center gap-2"
                         data-bs-toggle="dropdown" style="color: var(--text-main);">
-                        <!-- Yahan se text (name display) hata diya gaya hai -->
                         <img src="https://ui-avatars.com/api/?name=User&background=1A365D&color=fff" alt="User"
                             class="rounded-circle user-avatar-img shadow-sm border" width="38" height="38"
                             style="object-fit: cover;">
                     </a>
                     <ul class="dropdown-menu dropdown-menu-end shadow border-0 mt-3 p-2" style="min-width: 200px;">
-                        <!-- 🔥 NAYA: User Greeting Info in Dropdown 🔥 -->
                         <li class="px-3 py-2 border-bottom mb-2 bg-light rounded text-center">
                             <span class="d-block text-muted"
                                 style="font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px;">Hi,</span>
@@ -864,7 +1064,7 @@
 
                 <a href="{{ url($currentPortalPrefix . '/phases') }}"
                     class="nav-item-custom secured-item border-bottom mb-2 {{ request()->is('*/phases') ? 'active' : '' }}"
-                    data-permission="phases_view">
+                    data-permission="phases_view" data-privileged-only="1">
                     <div><i class="fas fa-building text-warning menu-icon"></i> Phases</div>
                 </a>
 
@@ -927,6 +1127,28 @@
         @yield('content')
     </main>
 
+    <!-- 🔥 MOBILE BOTTOM UPWARD SEARCH POPUP (Suggestions upar, Input niche) 🔥 -->
+    <div class="mobile-bottom-search-popup" id="mobileBottomSearchPopup">
+        <div class="nav-search-results" id="mobileNavSearchResults">
+            <div class="p-3 text-center text-muted small">
+                Type below to search navigation pages...
+            </div>
+        </div>
+        <div class="p-2 border-top bg-light d-flex align-items-center gap-2">
+            <i class="fas fa-search text-muted ms-2"></i>
+            <input type="text" id="mobileNavSearchInput"
+                class="form-control form-control-sm border-0 bg-transparent shadow-none"
+                placeholder="Search pages or modules..." autocomplete="off">
+            <button type="button" class="btn btn-sm text-muted p-1 d-none" id="btnClearMobileNavSearch">
+                <i class="fas fa-times"></i>
+            </button>
+            <button type="button" class="btn btn-sm text-secondary p-1" id="btnCloseMobileNavSearch"
+                title="Close">
+                <i class="fas fa-chevron-down"></i>
+            </button>
+        </div>
+    </div>
+
     <nav class="mobile-bottom-nav shadow-sm">
         <a href="{{ url($currentPortalPrefix . '/dashboard') }}"
             class="{{ request()->is('*/dashboard') ? 'active' : '' }}"><i class="fas fa-layer-group"></i>Home</a>
@@ -946,6 +1168,11 @@
                 <i class="fas fa-tasks"></i>Tasks
             </a>
         @endif
+
+        <!-- 🔥 MOBILE BOTTOM NAV: TASKS KE BAGAL MEIN SEARCH ICON 🔥 -->
+        <a href="javascript:void(0)" id="btnToggleMobileBottomSearch">
+            <i class="fas fa-search"></i>Search
+        </a>
 
         <a href="#" data-bs-toggle="offcanvas" data-bs-target="#mobileSidebar"><i
                 class="fas fa-bars"></i>Menu</a>
@@ -973,7 +1200,7 @@
                 tokenKey = 'emp_token';
                 loginUrl = '/employee/login';
                 authApiUrl = '/api/v1/employee/auth/me';
-                logoutApiUrl = '/api/v1/employee/logout'; // 🔥 FIX: Pehle /auth/logout-current tha jo 404 de raha tha
+                logoutApiUrl = '/api/v1/employee/logout';
             } else if (currentPath.startsWith('/customer')) {
                 currentPortal = 'customer';
                 tokenKey = 'customer_token';
@@ -1034,13 +1261,16 @@
                         url: logoutApiUrl,
                         type: 'POST',
                         data: finalPayload,
-                        success: function() { clearLocalDataAndRedirect(); },
-                        error: function() { clearLocalDataAndRedirect(); }
+                        success: function() {
+                            clearLocalDataAndRedirect();
+                        },
+                        error: function() {
+                            clearLocalDataAndRedirect();
+                        }
                     });
                 }
 
                 function executeLogout() {
-                    // Auto-logout par bina GPS delay ke turant log record karo
                     if (isAuto) {
                         sendLogoutRequest(payload);
                         return;
@@ -1050,7 +1280,9 @@
                         title: 'Recording Logout Location...',
                         text: 'Please wait...',
                         allowOutsideClick: false,
-                        didOpen: () => { Swal.showLoading(); }
+                        didOpen: () => {
+                            Swal.showLoading();
+                        }
                     });
 
                     if (navigator.geolocation) {
@@ -1063,7 +1295,10 @@
                         }, function(error) {
                             console.warn("Location off hai, direct logout kar rahe hain.");
                             sendLogoutRequest(payload);
-                        }, { enableHighAccuracy: true, timeout: 8000 });
+                        }, {
+                            enableHighAccuracy: true,
+                            timeout: 8000
+                        });
                     } else {
                         sendLogoutRequest(payload);
                     }
@@ -1121,7 +1356,226 @@
                 startInactivityTracker();
             }
 
+            // 🔥 GLOBAL NAVIGATION SEARCH INDEXER & RENDERER 🔥
+            window.searchableNavItems = [];
+
+            window.buildNavSearchIndex = function() {
+                let items = [];
+                let seenUrls = new Set();
+
+                $('#desktopNavScrollArea li.secured-item.is-visible-node').each(function() {
+                    let $li = $(this);
+                    let $link = $li.children('a').first();
+                    let href = $link.attr('href');
+
+                    if (!href || href === '#' || href.startsWith('javascript')) return;
+                    if (seenUrls.has(href)) return;
+                    seenUrls.add(href);
+
+                    let title = $link.clone().children().remove().end().text().trim();
+                    let iconClass = $link.find('i').first().attr('class') || 'fas fa-file-alt';
+
+                    let parents = [];
+                    $li.parents('li.has-sub').each(function() {
+                        let parentName = $(this).children('a').first().clone().children().remove()
+                            .end().text().trim();
+                        if (parentName) {
+                            parents.unshift(parentName);
+                        }
+                    });
+
+                    let parentPath = parents.length > 0 ? parents.join(' › ') : 'Main Menu';
+
+                    items.push({
+                        title: title,
+                        parentPath: parentPath,
+                        url: href,
+                        icon: iconClass
+                    });
+                });
+
+                let extraLinks = [{
+                        title: 'Travel Allowances',
+                        parentPath: 'Header Shortcuts',
+                        url: '/' + currentPortal + '/travel-allowances',
+                        icon: 'fas fa-car-side text-success'
+                    },
+                    {
+                        title: 'Rules & Regulations',
+                        parentPath: 'Header Shortcuts',
+                        url: '/' + currentPortal + '/rules-regulations',
+                        icon: 'fas fa-gavel text-primary'
+                    },
+                    {
+                        title: 'My Profile',
+                        parentPath: 'Account Settings',
+                        url: '/' + currentPortal + '/my-profile',
+                        icon: 'fas fa-user-circle text-success'
+                    },
+                    {
+                        title: 'Terms & Conditions',
+                        parentPath: 'Account Settings',
+                        url: '/' + currentPortal + '/terms-conditions',
+                        icon: 'fas fa-file-contract text-primary'
+                    }
+                ];
+
+                extraLinks.forEach(item => {
+                    if (!seenUrls.has(item.url)) {
+                        seenUrls.add(item.url);
+                        items.push(item);
+                    }
+                });
+
+                window.searchableNavItems = items;
+            };
+
+            function renderNavSearchResults(query, $container, scrollToBottom = false) {
+                let q = (query || '').toLowerCase().trim();
+                let list = window.searchableNavItems || [];
+
+                if (q.length > 0) {
+                    list = list.filter(item =>
+                        item.title.toLowerCase().includes(q) ||
+                        item.parentPath.toLowerCase().includes(q)
+                    );
+                }
+
+                if (list.length === 0) {
+                    $container.html(`
+                        <div class="p-3 text-center text-muted small">
+                            <i class="fas fa-search-minus d-block fs-5 mb-1 opacity-50"></i>
+                            No matching page found
+                        </div>
+                    `);
+                    return;
+                }
+
+                let html = list.map((item, idx) => `
+                    <a href="${item.url}" class="nav-search-result-item ${idx === 0 && q.length > 0 ? 'active-item' : ''}">
+                        <div class="nav-search-icon-box">
+                            <i class="${item.icon}"></i>
+                        </div>
+                        <div class="overflow-hidden">
+                            <div class="fw-semibold text-truncate" style="font-size: 13px;">${item.title}</div>
+                            <span class="nav-search-parent-badge text-truncate">
+                                <i class="fas fa-folder-open me-1 opacity-75" style="font-size: 10px;"></i>${item.parentPath}
+                            </span>
+                        </div>
+                    </a>
+                `).join('');
+
+                $container.html(html);
+                if (scrollToBottom) {
+                    $container.scrollTop(0);
+                }
+            }
+
             $(document).ready(function() {
+
+                // 1. Desktop Search Toggle
+                const $searchDropdown = $('#navSearchDropdown');
+                const $searchInput = $('#globalNavSearchInput');
+                const $searchResults = $('#globalNavSearchResults');
+                const $clearBtn = $('#btnClearNavSearch');
+
+                $('#btnToggleNavSearch').on('click', function(e) {
+                    e.stopPropagation();
+                    $searchDropdown.toggleClass('show');
+                    if ($searchDropdown.hasClass('show')) {
+                        if (window.searchableNavItems.length === 0) {
+                            window.buildNavSearchIndex();
+                        }
+                        renderNavSearchResults($searchInput.val(), $searchResults);
+                        setTimeout(() => $searchInput.focus(), 50);
+                    }
+                });
+
+                $searchInput.on('input', function() {
+                    let val = $(this).val();
+                    $clearBtn.toggleClass('d-none', val.length === 0);
+                    renderNavSearchResults(val, $searchResults);
+                });
+
+                $searchInput.on('keydown', function(e) {
+                    if (e.key === 'Enter') {
+                        e.preventDefault();
+                        let firstLink = $searchResults.find('a.nav-search-result-item').first().attr(
+                            'href');
+                        if (firstLink) window.location.href = firstLink;
+                    } else if (e.key === 'Escape') {
+                        $searchDropdown.removeClass('show');
+                    }
+                });
+
+                $clearBtn.on('click', function() {
+                    $searchInput.val('').focus();
+                    $(this).addClass('d-none');
+                    renderNavSearchResults('', $searchResults);
+                });
+
+                // 2. Mobile Bottom Upward Search Toggle
+                const $mobilePopup = $('#mobileBottomSearchPopup');
+                const $mobileBtn = $('#btnToggleMobileBottomSearch');
+                const $mobileInput = $('#mobileNavSearchInput');
+                const $mobileResults = $('#mobileNavSearchResults');
+                const $mobileClearBtn = $('#btnClearMobileNavSearch');
+
+                $mobileBtn.on('click', function(e) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    $mobilePopup.toggleClass('show');
+                    $mobileBtn.toggleClass('active', $mobilePopup.hasClass('show'));
+
+                    if ($mobilePopup.hasClass('show')) {
+                        if (window.searchableNavItems.length === 0) {
+                            window.buildNavSearchIndex();
+                        }
+                        renderNavSearchResults($mobileInput.val(), $mobileResults, true);
+                        setTimeout(() => $mobileInput.focus(), 50);
+                    }
+                });
+
+                $('#btnCloseMobileNavSearch').on('click', function() {
+                    $mobilePopup.removeClass('show');
+                    $mobileBtn.removeClass('active');
+                });
+
+                $mobileInput.on('input', function() {
+                    let val = $(this).val();
+                    $mobileClearBtn.toggleClass('d-none', val.length === 0);
+                    renderNavSearchResults(val, $mobileResults, true);
+                });
+
+                $mobileInput.on('keydown', function(e) {
+                    if (e.key === 'Enter') {
+                        e.preventDefault();
+                        let firstLink = $mobileResults.find('a.nav-search-result-item').first().attr(
+                            'href');
+                        if (firstLink) window.location.href = firstLink;
+                    } else if (e.key === 'Escape') {
+                        $mobilePopup.removeClass('show');
+                        $mobileBtn.removeClass('active');
+                    }
+                });
+
+                $mobileClearBtn.on('click', function() {
+                    $mobileInput.val('').focus();
+                    $(this).addClass('d-none');
+                    renderNavSearchResults('', $mobileResults, true);
+                });
+
+                // Bahar click karne par Desktop & Mobile dono search popup band honge
+                $(document).on('click', function(e) {
+                    if (!$(e.target).closest('#globalNavSearchWrapper').length) {
+                        $searchDropdown.removeClass('show');
+                    }
+                    if (!$(e.target).closest('#mobileBottomSearchPopup, #btnToggleMobileBottomSearch')
+                        .length) {
+                        $mobilePopup.removeClass('show');
+                        $mobileBtn.removeClass('active');
+                    }
+                });
 
                 const navArea = document.getElementById('desktopNavScrollArea');
                 const wrapper = document.getElementById('navScrollWrapper');
@@ -1212,26 +1666,23 @@
                         });
                     });
 
-                   wrapper.addEventListener('wheel', function(e) {
-    // 🚀 NAYA CODE YAHAN SE SHURU HOTA HAI
-    // Check karna ki kya user dropdown menu ke andar scroll kar raha hai
-    if (e.target.closest('.desktop-dropdown')) {
-        return; // Agar haan, toh yahin se ruk jao aur horizontal scroll mat karo
-    }
-    // 🚀 NAYA CODE YAHAN KHATAM HOTA HAI
+                    wrapper.addEventListener('wheel', function(e) {
+                        if (e.target.closest('.desktop-dropdown')) {
+                            return;
+                        }
 
-    if (e.deltaY !== 0) {
-        e.preventDefault();
-        let maxScroll = navArea.scrollWidth - wrapper.clientWidth;
-        currentNavScroll += e.deltaY > 0 ? 150 : -150;
-        if (currentNavScroll < 0) currentNavScroll = 0;
-        if (currentNavScroll > maxScroll) currentNavScroll = maxScroll;
-        navArea.style.transform = `translateX(-${currentNavScroll}px)`;
-        updateScrollButtons();
-    }
-}, {
-    passive: false
-});
+                        if (e.deltaY !== 0) {
+                            e.preventDefault();
+                            let maxScroll = navArea.scrollWidth - wrapper.clientWidth;
+                            currentNavScroll += e.deltaY > 0 ? 150 : -150;
+                            if (currentNavScroll < 0) currentNavScroll = 0;
+                            if (currentNavScroll > maxScroll) currentNavScroll = maxScroll;
+                            navArea.style.transform = `translateX(-${currentNavScroll}px)`;
+                            updateScrollButtons();
+                        }
+                    }, {
+                        passive: false
+                    });
 
                     if (window.ResizeObserver) {
                         const resizeObserver = new ResizeObserver(() => {
@@ -1311,33 +1762,28 @@
                             perms = Object.values(u.permissions).map(p => p.name || p);
                         }
 
-                        // 🔥 NAYA: Update Names and Avatars with passport_photo logic 🔥
                         let displayUserName = u.name || u.full_name || u.employee_name || u
                             .member_name || 'User';
 
-                        $('.user-name-display').text(displayUserName); // Mobile side menu name
-                        $('.user-greeting-name').text(
-                        displayUserName); // Desktop Dropdown greeting name
+                        $('.user-name-display').text(displayUserName);
+                        $('.user-greeting-name').text(displayUserName);
 
                         $('.user-role-display').text(isGodMode ? 'Master Access' : (u
                             .designation_name || u.designation || currentPortal
                             .toUpperCase()));
 
-                        // Handle Profile Image fetch from passport_photo (Employees[cite: 5], Members[cite: 6], SuperAdmins[cite: 7], Customers[cite: 3])
                         let profileImageUrl =
                             `https://ui-avatars.com/api/?name=${encodeURIComponent(displayUserName)}&background=1A365D&color=fff`;
 
                         if (u.passport_photo) {
-                            // Prepend root slash directly to load from public root if it's not an absolute URL
                             profileImageUrl = u.passport_photo.startsWith('http') ? u
                                 .passport_photo : '/' + u.passport_photo;
                         }
 
                         $('.user-avatar-img').attr('src', profileImageUrl).on('error', function() {
-                            // Fallback if image path is broken
                             $(this).attr('src',
                                 `https://ui-avatars.com/api/?name=${encodeURIComponent(displayUserName)}&background=1A365D&color=fff`
-                                );
+                            );
                         });
 
                         if (u.company_logo) {
@@ -1346,14 +1792,18 @@
                         }
 
                         window.userGodMode = isGodMode;
+                        window.userIsPrivileged = Boolean(u.is_privileged);
                         window.userPerms = perms;
 
                         window.applyPermissions = function() {
                             $('.secured-item').each(function() {
                                 let reqPerm = $(this).data('permission');
+                                let isPrivItem = $(this).data('privileged-only') == 1;
                                 let isPermitted = false;
 
                                 if (reqPerm === 'public' || window.userGodMode) {
+                                    isPermitted = true;
+                                } else if (isPrivItem && window.userIsPrivileged) {
                                     isPermitted = true;
                                 } else if (reqPerm && reqPerm !== 'node_parent') {
                                     let base = reqPerm.replace('_view', '');
@@ -1393,6 +1843,8 @@
                                     }
                                 });
                             }
+
+                            window.buildNavSearchIndex();
                         };
 
                         window.applyPermissions();
@@ -1486,7 +1938,7 @@
                                     .notification(processNotification);
                             });
 
-                            function loadDatabaseNotifications() {
+                            window.loadDatabaseNotifications = function() {
                                 $.get('/api/v1/notifications/unread', function(response) {
                                     if (response.success && response.data.length > 0) {
                                         let unreadCount = response.data.length;
@@ -1496,44 +1948,54 @@
                                             let payload = notif.data;
                                             let targetUrl = payload.url || '#';
 
-                                            if (targetUrl.match(/\/tasks\/?$/)) {
-                                                if (currentPortal === 'member') {
-                                                    targetUrl = targetUrl.replace(
-                                                        /\/tasks\/?$/,
-                                                        '/tasks/associates');
+                                            if (targetUrl.match(
+                                                    /\/tasks\/?$/)) {
+                                                if (currentPortal ===
+                                                    'member') {
+                                                    targetUrl = targetUrl
+                                                        .replace(/\/tasks\/?$/,
+                                                            '/tasks/associates'
+                                                        );
                                                 } else if (currentPortal ===
                                                     'employee') {
-                                                    targetUrl = targetUrl.replace(
-                                                        /\/tasks\/?$/,
-                                                        '/tasks/staff');
+                                                    targetUrl = targetUrl
+                                                        .replace(/\/tasks\/?$/,
+                                                            '/tasks/staff');
                                                 } else {
-                                                    if (payload.message && (payload
-                                                            .message.toLowerCase()
+                                                    if (payload.message && (
+                                                            payload.message
+                                                            .toLowerCase()
                                                             .includes(
                                                                 'associate') ||
-                                                            payload
-                                                            .message.toLowerCase()
-                                                            .includes('member'))) {
+                                                            payload.message
+                                                            .toLowerCase()
+                                                            .includes('member')
+                                                        )) {
                                                         targetUrl = targetUrl
-                                                            .replace(/\/tasks\/?$/,
+                                                            .replace(
+                                                                /\/tasks\/?$/,
                                                                 '/tasks/associates'
                                                             );
                                                     } else {
                                                         targetUrl = targetUrl
-                                                            .replace(/\/tasks\/?$/,
+                                                            .replace(
+                                                                /\/tasks\/?$/,
                                                                 '/tasks/staff');
                                                     }
                                                 }
                                             }
                                             if (currentPortal === 'member' &&
-                                                targetUrl.includes('/customer/')) {
+                                                targetUrl.includes('/customer/')
+                                            ) {
                                                 targetUrl = targetUrl.replace(
-                                                    '/customer/', '/member/');
+                                                    '/customer/', '/member/'
+                                                );
                                             }
 
-                                            let icon = payload.icon || 'fa-bell';
-                                            let colorClass = payload.colorClass ||
-                                                'text-primary';
+                                            let icon = payload.icon ||
+                                                'fa-bell';
+                                            let colorClass = payload
+                                                .colorClass || 'text-primary';
 
                                             notifHtmlList += `
                                                 <li class="border-bottom bg-light">
@@ -1559,12 +2021,21 @@
                                         $('#globalUnreadCount').text(unreadCount)
                                             .removeClass('d-none');
                                         $('#noNotifMessage').addClass('d-none');
-                                       $('#notificationItems').html(notifHtmlList);
+                                        $('#notificationItems').html(notifHtmlList);
+                                    } else {
+                                        $('#globalUnreadCount').text('0').addClass(
+                                            'd-none');
+                                        $('#notificationItems').html(`
+                                            <li class="p-4 text-center text-muted small" id="noNotifMessage" style="list-style: none;">
+                                                <i class="fas fa-bell-slash fs-4 mb-2 d-block text-secondary opacity-50"></i>
+                                                No new notifications
+                                            </li>
+                                        `);
                                     }
                                 });
-                            }
+                            };
 
-                            loadDatabaseNotifications();
+                            window.loadDatabaseNotifications();
 
                             $('#globalNotificationDropdown').on('show.bs.dropdown', function() {
                                 let count = parseInt($('#globalUnreadCount').text()) || 0;
@@ -1586,10 +2057,6 @@
                 $('.handle-logout').on('click', function(e) {
                     performNormalLogout();
                 });
-
-
-
-
 
             });
         })();

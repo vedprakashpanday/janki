@@ -52,6 +52,11 @@
 
 <body onload="window.print()">
 
+    @if (isset($company) && $company->company_logo)
+        <img src="{{ asset($company->company_logo) }}" class="watermark" alt="Watermark"
+            style="position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); opacity:0.08; z-index:1; pointer-events:none; width:55%; max-width:480px;">
+    @endif
+
     <!-- Print Header Component -->
     <x-print-header :company="$company" :branch="$branch" />
 

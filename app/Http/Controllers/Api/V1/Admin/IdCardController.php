@@ -5,201 +5,347 @@ namespace App\Http\Controllers\Api\V1\Admin;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use App\Models\Company;
-use App\Models\Branch;
+use App\Models\SuperAdmin;
 
 class IdCardController extends Controller
 {
+    private function pickColumn(string $table, array $candidates): ?string
+    {
+        foreach ($candidates as $col) {
+            if (Schema::hasColumn($table, $col)) {
+                return $col;
+            }
+        }
+        return null;
+    }
+
     // ==========================================
-    // 1. FILTERED STAFF LIST API (For UI Dropdowns)
+    // 1. FILTERED STAFF LIST API (CEO, Director, Employee, Member, Vendor)
     // ==========================================
-    public function getStaffList(\Illuminate\Http\Request $request)
+    public function getStaffList(Request $request)
     {
         $context = $this->getGlobalContext();
+        $user = auth()->user();
+        $developerEmails = ['admin@jankivilla.com', 'superadmin@example.com', 'vedprakash@infoera.in'];
+        $isGodMode = $user && (
+            in_array($user->email ?? '', $developerEmails) ||
+            class_basename($user) === 'SuperAdmin' ||
+            ($context && $context->is_god)
+        );
 
+        $hasDeptOrDesigFilter = $request->filled('department_id') || $request->filled('designation_id');
+        $staff = collect();
+
+        // 1. EMPLOYEES (adm_regist)
         $empQuery = DB::table('adm_regist')
             ->select('member_id as id', 'full_name as name', DB::raw("'Employee' as type"))
             ->where('emp_status', 'active');
 
+        // 2. MEMBERS (members)
         $memQuery = DB::table('members')
             ->select('member_id as id', 'member_name as name', DB::raw("'Member' as type"))
             ->where('status', 'active');
 
-        // 🔥 1. COMPANY FILTER
         if ($request->filled('company_id')) {
             $empQuery->where('company_id', $request->company_id);
             $memQuery->where('company_id', $request->company_id);
         }
-
-        // 🔥 2. BRANCH FILTER
         if ($request->filled('branch_id')) {
             if ($request->branch_id === 'HO') {
-                $empQuery->where(function($q) { $q->whereNull('branch_id')->orWhere('branch_id', ''); });
-                $memQuery->where(function($q) { $q->whereNull('branch_id')->orWhere('branch_id', ''); });
+                $empQuery->where(function ($q) {
+                    $q->whereNull('branch_id')->orWhere('branch_id', '');
+                });
+                $memQuery->where(function ($q) {
+                    $q->whereNull('branch_id')->orWhere('branch_id', '');
+                });
             } else {
                 $empQuery->where('branch_id', $request->branch_id);
                 $memQuery->where('branch_id', $request->branch_id);
             }
         }
-
-        // 🔥 3. DEPARTMENT FILTER
         if ($request->filled('department_id')) {
             $empQuery->where('department_id', $request->department_id);
-            $memQuery->where('department_id', $request->department_id); // Ab members bhi properly filter honge
+            $memQuery->where('department_id', $request->department_id);
         }
-
-        // 🔥 4. DESIGNATION FILTER
         if ($request->filled('designation_id')) {
             $empQuery->where('designation_id', $request->designation_id);
-            $memQuery->where('designation_id', $request->designation_id); // Ab associate designations par associate aayenge
-        }
-        // ==========================================
-        // 🛡️ SECURITY SCOPING LOGIC (God Mode Check)
-        // ==========================================
-        $user = auth()->user();
-        $developerEmails = ['admin@jankivilla.com', 'superadmin@example.com', 'vedprakash@infoera.in'];
-        $isGodMode = false;
-        
-        // CEO aur Developers ko bypass karne ka pakka intezaam
-        if ($user && (in_array($user->email ?? '', $developerEmails) || class_basename($user) === 'SuperAdmin' || $context->is_god)) {
-            $isGodMode = true;
+            $memQuery->where('designation_id', $request->designation_id);
         }
 
-        if (!$isGodMode) {
-            // Agar normal user hai to sirf uski company/branch lock hogi
+        if (!$isGodMode && $context) {
             $empQuery->where('company_id', $context->company_id);
             $memQuery->where('company_id', $context->company_id);
-
             if (!$context->is_director && !empty($context->branch_id)) {
                 $empQuery->where('branch_id', $context->branch_id);
                 $memQuery->where('branch_id', $context->branch_id);
             }
         }
-        // ==========================================
 
-        $employees = $empQuery->get();
-        $members = $memQuery->get();
+        $staff = $staff->merge($empQuery->get())->merge($memQuery->get());
 
-        $staff = $employees->merge($members)->sortBy('name')->values();
+        // Jab Department/Designation filter na laga ho tab CEO, Directors, Vendors bhi include karein
+        if (!$hasDeptOrDesigFilter) {
+            // 3. CEO / SUPER ADMINS
+            if ($isGodMode && Schema::hasTable('super_admins')) {
+                $idCol = $this->pickColumn('super_admins', ['ceo_id', 'member_id', 'id']);
+                $nameCol = $this->pickColumn('super_admins', ['full_name', 'name']);
+                if ($idCol && $nameCol) {
+                    $ceoQuery = DB::table('super_admins')
+                        ->select(DB::raw("{$idCol} as id"), DB::raw("{$nameCol} as name"), DB::raw("'CEO' as type"));
+                    if (Schema::hasColumn('super_admins', 'status')) {
+                        $ceoQuery->where('status', 'active');
+                    }
+                    $staff = $staff->merge($ceoQuery->get());
+                }
+            }
+
+            // 4. DIRECTORS
+            if (Schema::hasTable('directors')) {
+                $idCol = $this->pickColumn('directors', ['director_id', 'member_id', 'id']);
+                $nameCol = $this->pickColumn('directors', ['full_name', 'director_name', 'name']);
+                if ($idCol && $nameCol) {
+                    $dirQuery = DB::table('directors')
+                        ->select(DB::raw("{$idCol} as id"), DB::raw("{$nameCol} as name"), DB::raw("'Director' as type"));
+                    if (Schema::hasColumn('directors', 'status')) {
+                        $dirQuery->where('status', 'active');
+                    }
+                    if ($request->filled('company_id') && Schema::hasColumn('directors', 'company_id')) {
+                        $dirQuery->where('company_id', $request->company_id);
+                    }
+                    if (!$isGodMode && $context && Schema::hasColumn('directors', 'company_id')) {
+                        $dirQuery->where('company_id', $context->company_id);
+                    }
+                    $staff = $staff->merge($dirQuery->get());
+                }
+            }
+
+            // 5. VENDORS
+            if (Schema::hasTable('vendors')) {
+                $idCol = $this->pickColumn('vendors', ['vendor_id', 'member_id', 'id']);
+                $nameCol = $this->pickColumn('vendors', ['vendor_name', 'full_name', 'name']);
+                if ($idCol && $nameCol) {
+                    $venQuery = DB::table('vendors')
+                        ->select(DB::raw("{$idCol} as id"), DB::raw("{$nameCol} as name"), DB::raw("'Vendor' as type"));
+                    if (Schema::hasColumn('vendors', 'status')) {
+                        $venQuery->where('status', 'active');
+                    }
+                    if ($request->filled('company_id') && Schema::hasColumn('vendors', 'company_id')) {
+                        $venQuery->where('company_id', $request->company_id);
+                    }
+                    if ($request->filled('branch_id') && Schema::hasColumn('vendors', 'branch_id')) {
+                        if ($request->branch_id === 'HO') {
+                            $venQuery->where(function ($q) {
+                                $q->whereNull('branch_id')->orWhere('branch_id', '');
+                            });
+                        } else {
+                            $venQuery->where('branch_id', $request->branch_id);
+                        }
+                    }
+                    if (!$isGodMode && $context && Schema::hasColumn('vendors', 'company_id')) {
+                        $venQuery->where('company_id', $context->company_id);
+                        if (!$context->is_director && !empty($context->branch_id) && Schema::hasColumn('vendors', 'branch_id')) {
+                            $venQuery->where('branch_id', $context->branch_id);
+                        }
+                    }
+                    $staff = $staff->merge($venQuery->get());
+                }
+            }
+        }
+
+        $staff = $staff
+            ->filter(fn($row) => !empty($row->id))
+            ->unique(fn($row) => $row->type . ':' . $row->id)
+            ->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)
+            ->values();
 
         return response()->json(['status' => 'success', 'data' => $staff]);
     }
 
-
-   // ==========================================
+    // ==========================================
     // 2. DYNAMIC PRINT PREVIEW RENDERER
     // ==========================================
-    public function printPreview(\Illuminate\Http\Request $request, $type)
+    public function printPreview(Request $request, $type)
     {
-        $id = $request->query('member_id');
+        if (!auth()->check() && $request->filled('token')) {
+            $accessToken = \Laravel\Sanctum\PersonalAccessToken::findToken($request->query('token'));
+            if ($accessToken) {
+                auth()->login($accessToken->tokenable);
+            }
+        }
+
+        $id = trim((string)$request->query('member_id'));
         if (!$id) abort(404, 'ID is missing in the request!');
 
-        $user = DB::table('adm_regist')->where('member_id', $id)->first();
-        $isEmployee = true;
+        $record = null;
+        $entityType = null; // Employee | Member | CEO | Director | Vendor
 
-        if (!$user) {
-            $user = DB::table('members')->where('member_id', $id)->first();
-            $isEmployee = false;
+        // 1. adm_regist (Employee)
+        $record = DB::table('adm_regist')->where('member_id', $id)->first();
+        if ($record) $entityType = 'Employee';
+
+        // 2. members (Member)
+        if (!$record) {
+            $record = DB::table('members')->where('member_id', $id)->first();
+            if ($record) $entityType = 'Member';
         }
 
-        if (!$user) abort(404, 'Staff Member Not Found!');
+        // 3. super_admins (CEO)
+        if (!$record && Schema::hasTable('super_admins')) {
+            $idCol = $this->pickColumn('super_admins', ['ceo_id', 'member_id', 'id']);
+            if ($idCol) {
+                $record = DB::table('super_admins')->where($idCol, $id)->first();
+                if ($record) $entityType = 'CEO';
+            }
+        }
 
-        // 🛡️ SECURITY & OWNERSHIP CHECK
-        $authUser = auth('sanctum')->user() ?? auth()->user(); 
+        // 4. directors (Director)
+        if (!$record && Schema::hasTable('directors')) {
+            $idCol = $this->pickColumn('directors', ['director_id', 'member_id', 'id']);
+            if ($idCol) {
+                $record = DB::table('directors')->where($idCol, $id)->first();
+                if ($record) $entityType = 'Director';
+            }
+        }
+
+        // 5. vendors (Vendor)
+        if (!$record && Schema::hasTable('vendors')) {
+            $idCol = $this->pickColumn('vendors', ['vendor_id', 'member_id', 'id']);
+            if ($idCol) {
+                $record = DB::table('vendors')->where($idCol, $id)->first();
+                if ($record) $entityType = 'Vendor';
+            }
+        }
+
+        if (!$record) abort(404, 'Staff Member Not Found!');
+
+        // SECURITY & OWNERSHIP CHECK
+        $authUser = auth('sanctum')->user() ?? auth()->user();
         $developerEmails = ['admin@jankivilla.com', 'superadmin@example.com', 'vedprakash@infoera.in'];
-        $isGodMode = false;
-        if ($authUser && (in_array($authUser->email ?? '', $developerEmails) || class_basename($authUser) === 'SuperAdmin')) {
-            $isGodMode = true;
-        }
-        if (!$isGodMode && $authUser && !$authUser->hasRole(['CEO', 'Director'])) {
-            if (isset($user->company_id) && $user->company_id != $authUser->company_id) {
+        $isGodMode = $authUser && (
+            in_array($authUser->email ?? '', $developerEmails) ||
+            class_basename($authUser) === 'SuperAdmin'
+        );
+        if (!$isGodMode && $authUser && method_exists($authUser, 'hasRole') && !$authUser->hasRole(['CEO', 'Director'])) {
+            if (isset($record->company_id) && $record->company_id != $authUser->company_id) {
                 abort(403, 'Strict Security: You are not authorized to view or print Cards for other Companies.');
             }
         }
 
-        // 🏢 FETCH COMPANY DATA (Hamesha Head Office ka address lagega)
-        $company = \App\Models\Company::find($user->company_id ?? 1);
+        $userArr = (array)$record;
+        $isMember = ($entityType === 'Member');
 
-        // 🖋️ FETCH CEO SIGNATURE (From super_admins table)
-        $superAdmin = \App\Models\SuperAdmin::where('status', 'active')->first();
+        // COMPANY DATA (Head Office)
+        $company = Company::find($userArr['company_id'] ?? 1) ?: Company::first();
+
+        // CEO SIGNATURE
+        $superAdmin = SuperAdmin::where('status', 'active')->first();
         $ceoSignature = $superAdmin ? $superAdmin->signature_photo : null;
 
-        // 🧑‍💼 DYNAMIC EMPLOYEE / MEMBER LOGIC
-        $isEmpCode = strpos($id, '-A/') !== false;
-        $typeText = $isEmpCode ? 'Employee' : 'Member';
-        $codeLabel = $isEmpCode ? 'Employee Code' : 'Member Code';
+        // MEMBER KO CHHODKAR BAAKI SABHI (CEO, Director, Employee, Vendor) -> Emp ID
+        $codeLabel = $isMember ? 'MEMBER CODE' : 'EMP ID';
+        $typeText  = $entityType;
 
-        $userArr = (array) $user;
+        // DESIGNATION
+        $defaultDesigMap = [
+            'CEO'      => 'Chief Executive Officer',
+            'Director' => 'Director',
+            'Vendor'   => 'Vendor',
+            'Employee' => 'Employee',
+            'Member'   => 'Member',
+        ];
+        $designationName = $defaultDesigMap[$entityType] ?? 'Employee';
 
-        // 🔥 NAYA FIX: Fetch Designation Name using designation_id
-        $designationName = $isEmployee ? 'Employee' : 'Member'; // Default fallback
-        
         if (!empty($userArr['designation_id'])) {
-            // ID se table hit karke real name nikal rahe hain
             $fetchedDesignation = DB::table('designations')->where('id', $userArr['designation_id'])->value('designation_name');
             if ($fetchedDesignation) {
                 $designationName = $fetchedDesignation;
             }
         } elseif (!empty($userArr['designation'])) {
-            // Agar designation_id null hai but purana text designation majood hai toh usko fallback bana do
             $designationName = $userArr['designation'];
         }
-// 🔥 NAYA FIX: Female aur Married check karke Spouse Name aur Label decide karo 🔥
-        $gender = strtolower(trim($userArr['gender'] ?? ''));
-        $maritalStatus = strtolower(trim($userArr['marital_status'] ?? ''));
-        
-        $relationLabel = "Father's Name";
-        // Default father name setup
-        $relationName = $isEmployee ? ($userArr['father_spouse_name'] ?? '') : ($userArr['so_do_name'] ?? $userArr['father_spouse_name'] ?? '');
 
-        // LOGIC: Agar gender 'female' hai YA spouse_name me koi data enter kiya gaya hai, aur status 'married' hai
+        // RELATION LABEL (Father's Name / Spouse's Name)
+        $gender = strtolower(trim((string) ($userArr['gender'] ?? '')));
+        $maritalStatus = strtolower(trim((string) ($userArr['marital_status'] ?? '')));
+
+        $relationLabel = "Father's Name";
+        $relationName = $userArr['father_name']
+            ?? $userArr['father_spouse_name']
+            ?? $userArr['so_do_name']
+            ?? '';
+
         if (($gender === 'female' || !empty($userArr['spouse_name'])) && $maritalStatus === 'married') {
-            
             $relationLabel = "Spouse's Name";
-            
-            // Jo naya column database me banaya hai wahan se naam uthayega
             if (!empty($userArr['spouse_name'])) {
                 $relationName = $userArr['spouse_name'];
             }
         }
 
-        $data = [
-            'id' => $id,
-            'name' => $isEmployee ? ($userArr['full_name'] ?? '') : ($userArr['member_name'] ?? $userArr['full_name'] ?? ''),
-            // 👇 Yahan Naya relationLabel aur relationName set ho raha hai
-            'relation_label' => $relationLabel,
-            'father_name' => $relationName,
-            'designation' => $designationName,
-            'dob' => $isEmployee ? ($userArr['dob'] ?? '') : ($userArr['dob'] ?? $userArr['date_of_birth'] ?? ''),
-            // ID cards parameters omitted for security
-            'aadhar' => $isEmployee ? ($userArr['aadhar_no'] ?? '') : ($userArr['aadhar_no'] ?? $userArr['aadhar_number'] ?? ''),
-            'blood_group' => $userArr['blood_group'] ?? 'N/A',
-            'photo' => $userArr['passport_photo'] ?? $userArr['photo'] ?? null,
-            'mobile' => $isEmployee ? ($userArr['contact_no'] ?? $userArr['mobile'] ?? '') : ($userArr['mobile'] ?? $userArr['m_num'] ?? $userArr['contact_no'] ?? ''),
-            'email' => $isEmployee ? ($userArr['email'] ?? '') : ($userArr['email'] ?? $userArr['m_email'] ?? ''),
-            
-            // 🔥 DYNAMIC LABELS
-            'type_text' => $typeText,
-            'code_label' => $codeLabel,
+        $photoPath = $userArr['passport_photo']
+            ?? $userArr['photo']
+            ?? $userArr['profile_photo']
+            ?? null;
 
-            // 🔥 DYNAMIC COMPANY DETAILS (Always Head Office)
-            'company_name' => $company ? $company->company_name : 'N/A',
-            'company_logo' => ($company && $company->company_logo) ? asset($company->company_logo) : asset('uploads/harihomes1-logo.png'),
-            'cin_no' => $company ? $company->cin_no : 'N/A',
-            'iso_no' => $company ? $company->iso_no : 'iso_no',
+        $rawDob = $userArr['dob'] ?? $userArr['date_of_birth'] ?? '';
+
+        $companyId = $company ? $company->id : 1;
+        $savedSettings = Schema::hasTable('id_card_settings')
+            ? DB::table('id_card_settings')->where('company_id', $companyId)->first()
+            : null;
+
+        $originalCompanyLogo = ($company && $company->company_logo)
+            ? asset($company->company_logo)
+            : asset('uploads/harihomes1-logo.png');
+
+        $effectiveCompanyLogo = $originalCompanyLogo;
+        if ($savedSettings && !empty($savedSettings->custom_logo_path) && file_exists(public_path($savedSettings->custom_logo_path))) {
+            $effectiveCompanyLogo = asset($savedSettings->custom_logo_path);
+        }
+
+
+        $data = [
+            'id'              => $id,
+            'name'            => $userArr['full_name'] ?? $userArr['member_name'] ?? $userArr['vendor_name'] ?? $userArr['director_name'] ?? $userArr['name'] ?? '',
+            'relation_label'  => $relationLabel,
+            'father_name'     => $relationName ?: 'N/A',
+            'designation'     => $designationName,
+            'dob'             => ($rawDob && $rawDob != '0000-00-00') ? date('d-m-Y', strtotime($rawDob)) : '-',
+            'aadhar'          => $userArr['aadhar_no'] ?? $userArr['aadhar_number'] ?? $userArr['aadhar'] ?? 'N/A',
+            'blood_group'     => $userArr['blood_group'] ?? 'N/A',
+            'photo'           => $photoPath,
+            'photo_url'       => !empty($photoPath) ? asset($photoPath) : asset('image/default-user.png'),
+            'mobile'          => $userArr['contact_no'] ?? $userArr['mobile'] ?? $userArr['m_num'] ?? $userArr['phone'] ?? '',
+            'email'           => $userArr['email'] ?? $userArr['m_email'] ?? '',
+            'type_text'       => $typeText,
+            'code_label'      => $codeLabel,
+            'company_name'    => $company ? $company->company_name : 'N/A',
+            'company_id'            => $companyId,
+            'company_logo'          => $effectiveCompanyLogo,
+            'original_company_logo' => $originalCompanyLogo,
+            'saved_settings'        => [
+                'logo_width_cm'  => (float) ($savedSettings->logo_width_cm ?? 4.00),
+                'logo_height_cm' => (float) ($savedSettings->logo_height_cm ?? 1.25),
+                'logo_fit_mode'  => $savedSettings->logo_fit_mode ?? 'cover',
+                'card_width_cm'  => (float) ($savedSettings->card_width_cm ?? 5.50),
+                'card_height_cm' => (float) ($savedSettings->card_height_cm ?? 8.60),
+                'card_border_cm' => (float) ($savedSettings->card_border_cm ?? 0.040),
+                'font_family'    => $savedSettings->font_family ?? 'Segoe UI',
+                'text_case'      => $savedSettings->text_case ?? 'default',
+                'text_scale'     => (int) ($savedSettings->text_scale ?? 100),
+            ],
+
+            'cin_no'          => $company ? $company->cin_no : 'N/A',
+            'iso_no'          => $company ? $company->iso_no : 'N/A',
             'company_address' => $company ? $company->address : 'N/A',
-            'company_phone' => $company ? $company->phone : '',
-            'company_email' => $company ? $company->email : 'N/A',
-            // 👇 YE 2 LINES ADD KARNI HAIN ERROR FIX KARNE KE LIYE 👇
-            'is_ho' => true, 
-            'branch_address' => $company ? $company->address : 'N/A',
-            
-            // 🔥 CEO SIGNATURE
-            'signature' => $ceoSignature ? asset($ceoSignature) : null,
+            'company_phone'   => $company ? $company->phone : '',
+            'company_email'   => $company ? $company->email : 'N/A',
+            'is_ho'           => true,
+            'branch_address'  => $company ? $company->address : 'N/A',
+            'signature'       => $ceoSignature ? asset($ceoSignature) : null,
         ];
 
-        $data['dob'] = ($data['dob'] && $data['dob'] != '0000-00-00') ? date('d-m-Y', strtotime($data['dob'])) : '-';
-        $data['photo_url'] = !empty($data['photo']) ? asset($data['photo']) : asset("image/default-user.png");
         $data['first_letter'] = !empty($data['name']) ? strtoupper(substr(trim($data['name']), 0, 1)) : 'A';
 
         if ($type === 'id_card') return view('admin.prints.id_cards', compact('data'));
@@ -207,5 +353,113 @@ class IdCardController extends Controller
         if ($type === 'visiting_premium') return view('admin.prints.visiting_card2', compact('data'));
 
         abort(404);
+    }
+
+    // ==========================================
+    // 3. SAVE COMPANY LOGO & CARD LAYOUT SETTINGS (GLOBAL / CROSS-USER)
+    // ==========================================
+    public function saveCardSettings(Request $request)
+    {
+        $request->validate([
+            'company_id'     => 'required|integer',
+            'logo_base64'    => 'nullable|string',
+            'logo_width_cm'  => 'nullable|numeric|min:1.5|max:6.0',
+            'logo_height_cm' => 'nullable|numeric|min:0.5|max:3.0',
+            'logo_fit_mode'  => 'nullable|in:cover,contain,fill',
+            'card_width_cm'  => 'nullable|numeric|min:5.5|max:9.0',
+            'card_height_cm' => 'nullable|numeric|min:8.6|max:13.0',
+
+            'card_border_cm' => 'nullable|numeric|min:0|max:0.25',
+            'font_family'    => 'nullable|string|max:100',
+            'text_case'      => 'nullable|in:default,uppercase,lowercase,title,camel,snake',
+            'text_scale'     => 'nullable|integer|min:70|max:150',
+        ]);
+
+        $companyId = (int) $request->company_id;
+        $user = auth()->user();
+        $updatedBy = $user ? ($user->member_id ?? $user->ceo_id ?? $user->director_id ?? (string) $user->id) : 'SYS';
+
+        $existing = DB::table('id_card_settings')->where('company_id', $companyId)->first();
+        $logoPath = $existing->custom_logo_path ?? null;
+
+        // Agar naya cropped/resized logo bheja gaya hai to directly public/uploads/id_card_logos me save karo
+        if ($request->filled('logo_base64') && preg_match('/^data:image\/(png|jpeg|jpg|webp);base64,/', $request->logo_base64, $matches)) {
+            $ext = $matches[1] === 'jpeg' ? 'jpg' : $matches[1];
+            $rawData = substr($request->logo_base64, strpos($request->logo_base64, ',') + 1);
+            $decoded = base64_decode($rawData);
+
+            if ($decoded !== false) {
+                $dir = public_path('uploads/id_card_logos');
+                if (!is_dir($dir)) {
+                    mkdir($dir, 0775, true);
+                }
+
+                $fileName = 'company_' . $companyId . '_' . time() . '.' . $ext;
+                $fullPath = $dir . DIRECTORY_SEPARATOR . $fileName;
+                file_put_contents($fullPath, $decoded);
+
+                // Purana custom logo file clean kar do
+                if ($logoPath && str_starts_with($logoPath, 'uploads/id_card_logos/') && file_exists(public_path($logoPath))) {
+                    @unlink(public_path($logoPath));
+                }
+
+                $logoPath = 'uploads/id_card_logos/' . $fileName;
+            }
+        }
+
+        $payload = [
+            'custom_logo_path' => $logoPath,
+            'logo_width_cm'    => $request->input('logo_width_cm', $existing->logo_width_cm ?? 4.00),
+            'logo_height_cm'   => $request->input('logo_height_cm', $existing->logo_height_cm ?? 1.25),
+            'logo_fit_mode'    => $request->input('logo_fit_mode', $existing->logo_fit_mode ?? 'cover'),
+            'card_width_cm'    => $request->input('card_width_cm', $existing->card_width_cm ?? 5.50),
+            'card_height_cm'   => $request->input('card_height_cm', $existing->card_height_cm ?? 8.60),
+            'card_border_cm'   => $request->input('card_border_cm', $existing->card_border_cm ?? 0.040),
+            'font_family'      => $request->input('font_family', $existing->font_family ?? 'Segoe UI'),
+            'text_case'        => $request->input('text_case', $existing->text_case ?? 'default'),
+            'text_scale'       => $request->input('text_scale', $existing->text_scale ?? 100),
+            'updated_by'       => $updatedBy,
+            'updated_at'       => now(),
+        ];
+
+        if ($existing) {
+            DB::table('id_card_settings')->where('company_id', $companyId)->update($payload);
+        } else {
+            $payload['company_id'] = $companyId;
+            $payload['created_at'] = now();
+            DB::table('id_card_settings')->insert($payload);
+        }
+
+        return response()->json([
+            'status'   => 'success',
+            'message'  => 'Company logo & card settings permanently saved!',
+            'logo_url' => $logoPath ? asset($logoPath) : null,
+            'settings' => $payload,
+        ]);
+    }
+
+    // ==========================================
+    // 4. RESET COMPANY LOGO & SETTINGS TO DEFAULT
+    // ==========================================
+    public function resetCardSettings(Request $request)
+    {
+        $request->validate(['company_id' => 'required|integer']);
+        $companyId = (int) $request->company_id;
+
+        $existing = DB::table('id_card_settings')->where('company_id', $companyId)->first();
+        if ($existing) {
+            if (!empty($existing->custom_logo_path) && str_starts_with($existing->custom_logo_path, 'uploads/id_card_logos/')) {
+                $oldFile = public_path($existing->custom_logo_path);
+                if (file_exists($oldFile)) {
+                    @unlink($oldFile);
+                }
+            }
+            DB::table('id_card_settings')->where('company_id', $companyId)->delete();
+        }
+
+        return response()->json([
+            'status'  => 'success',
+            'message' => 'Company logo & settings reset to default!',
+        ]);
     }
 }

@@ -1,4 +1,5 @@
 <?php
+
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -11,12 +12,16 @@ use Illuminate\Notifications\Notifiable;
 
 class Employee extends Authenticatable
 {
-    use HasApiTokens,HasFactory, HasRoles,Notifiable;
+    use HasApiTokens, HasFactory, HasRoles, Notifiable;
 
     protected $guard_name = 'web';
 
     protected $table = 'adm_regist';
     protected $guarded = [];
+
+    protected $casts = [
+        'nominee_address_json' => 'array',
+    ];
 
     // Naya Relation Add Kiya 👇
     public function company()
@@ -47,7 +52,7 @@ class Employee extends Authenticatable
 
     // Nayi Designation ID ka relation
     // Sahi naam: 'designation'
-    public function designation() 
+    public function designation()
     {
         return $this->belongsTo(Designation::class, 'designation_id', 'id');
     }
@@ -94,29 +99,25 @@ class Employee extends Authenticatable
     }
 
     public function siteAllocations()
-{
-    // Tasks received as Site Incharge
-    return $this->hasMany(SiteAllocation::class, 'employee_id');
-}
+    {
+        // Tasks received as Site Incharge
+        return $this->hasMany(SiteAllocation::class, 'employee_id');
+    }
 
-public function siteDailyEntries()
-{
-    // Daily reports submitted by this employee
-    return $this->hasMany(SiteDailyEntry::class, 'employee_id');
-}
+    public function siteDailyEntries()
+    {
+        // Daily reports submitted by this employee
+        return $this->hasMany(SiteDailyEntry::class, 'employee_id');
+    }
 
 
-// ==========================================
+    // ==========================================
     // 🔥 NAYE RELATIONS FOR CALLING PORTAL 🔥
     // ==========================================
-    
+
     // Telecaller ne jitni bhi calls ki hain
     public function customerCalls()
     {
         return $this->hasMany(CustomerCalling::class, 'employee_id');
     }
-
-
-
-
 }

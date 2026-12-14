@@ -128,84 +128,71 @@ class AgentController extends Controller
     // ==========================================
     public function store(Request $request)
     {
-        $request->validate([
-            'company_id'           => 'required',
-            'joining_date'         => 'required|date',
-            'full_name'            => 'required',
-            'father_name'   => 'required',
-            'gender'               => 'required',
-            'marital_status'       => 'required',
-            'dob'                  => 'required|date',
-            'contact_no'           => 'required|digits:10',
-            'alternate_no'         => 'required|digits:10',
-            'aadhar_no'            => 'required|digits:12',
-            'comm_ward_no'         => 'required',
-            'comm_mohalla'         => 'required',
-            'comm_panchayat'       => 'required',
-            'comm_po'              => 'required',
-            'comm_ps'              => 'required',
-            'comm_block'           => 'required',
-            'comm_district'        => 'required',
-            'comm_state'           => 'required',
-            'comm_pincode'         => 'required|digits:6',
-            'comm_landmark'        => 'required',
-            'corr_ward_no'         => 'required',
-            'corr_mohalla'         => 'required',
-            'corr_panchayat'       => 'required',
-            'corr_po'              => 'required',
-            'corr_ps'              => 'required',
-            'corr_block'           => 'required',
-            'corr_district'        => 'required',
-            'corr_state'           => 'required',
-            'corr_pincode'         => 'required|digits:6',
-            'corr_landmark'        => 'required',
-            'banks'                => 'required|array|min:1',
-            'banks.*.account_name' => 'required',
-            'banks.*.account_no'   => 'required',
-            'banks.*.account_type' => 'required',
-            'banks.*.bank_name'    => 'required',
-            'banks.*.branch'       => 'required',
-            'banks.*.ifsc_code'    => 'required',
-            'nominee_name'         => 'required',
-            'nominee_father_name'     => 'required',
-            'nominee_mobile'       => 'required|digits:10',
-            'nominee_aadhar'       => 'required|digits:12',
-            'nom_comm_ward_no'     => 'required',
-            'nom_comm_mohalla'     => 'required',
-            'nom_comm_panchayat'   => 'required',
-            'nom_comm_po'          => 'required',
-            'nom_comm_ps'          => 'required',
-            'nom_comm_block'       => 'required',
-            'nom_comm_district'    => 'required',
-            'nom_comm_state'       => 'required',
-            'nom_comm_pincode'     => 'required|digits:6',
-            'nom_comm_landmark'    => 'required',
-            'nom_corr_ward_no'     => 'required',
-            'nom_corr_mohalla'     => 'required',
-            'nom_corr_panchayat'   => 'required',
-            'nom_corr_po'          => 'required',
-            'nom_corr_ps'          => 'required',
-            'nom_corr_block'       => 'required',
-            'nom_corr_district'    => 'required',
-            'nom_corr_state'       => 'required',
-            'nom_corr_pincode'     => 'required|digits:6',
-            'nom_corr_landmark'    => 'required',
-            'aadhar_pdf'            => 'required_without:old_aadhar_pdf|file|mimes:pdf|max:5120',
-            'pan_pdf'               => 'required_without:old_pan_pdf|file|mimes:pdf|max:5120',
-            'bank_passbook_pdf'     => 'required_without:old_bank_passbook_pdf|file|mimes:pdf|max:5120',
-            'passport_photo'        => 'required_without:old_passport_photo|image|max:5120',
-            'nom_aadhar_pdf'        => 'required_without:old_nom_aadhar_pdf|file|mimes:pdf|max:5120',
-            'nom_pan_pdf'           => 'required_without:old_nom_pan_pdf|file|mimes:pdf|max:5120',
-            'nom_bank_passbook_pdf' => 'required_without:old_nom_bank_passbook_pdf|file|mimes:pdf|max:5120',
-            'nom_passport_photo'    => 'required_without:old_nom_passport_photo|image|max:5120',
-        ]);
+        $isDraft = $request->boolean('is_draft');
+
+        if ($isDraft) {
+            $request->validate([
+                'company_id' => 'required',
+                'full_name'  => 'required|string|max:255',
+                'contact_no' => 'nullable|digits:10|required_without:aadhar_no',
+                'aadhar_no'  => 'nullable|digits:12|required_without:contact_no',
+            ]);
+        } else {
+            $rules = $this->applyQuickAddRules($request, [
+                'company_id'           => 'required',
+                'joining_date'         => 'required|date',
+                'full_name'            => 'required',
+                'father_name'          => 'required',
+                'gender'               => 'required',
+                'marital_status'       => 'required',
+                'dob'                  => 'required|date',
+                'contact_no'           => 'nullable|digits:10|required_without:aadhar_no',
+                'aadhar_no'            => 'nullable|digits:12|required_without:contact_no',
+                'alternate_no'         => 'nullable|digits:10',
+                'comm_ward_no'         => 'required',
+                'comm_mohalla'         => 'required',
+                'comm_panchayat'       => 'required',
+                'comm_po'              => 'required',
+                'comm_ps'              => 'required',
+                'comm_block'           => 'required',
+                'comm_district'        => 'required',
+                'comm_state'           => 'required',
+                'comm_pincode'         => 'required|digits:6',
+                'comm_landmark'        => 'required',
+                'corr_ward_no'         => 'required',
+                'corr_mohalla'         => 'required',
+                'corr_panchayat'       => 'required',
+                'corr_po'              => 'required',
+                'corr_ps'              => 'required',
+                'corr_block'           => 'required',
+                'corr_district'        => 'required',
+                'corr_state'           => 'required',
+                'corr_pincode'         => 'required|digits:6',
+                'corr_landmark'        => 'required',
+                'banks'                => 'required|array|min:1',
+                'banks.*.account_name' => 'required',
+                'banks.*.account_no'   => 'required',
+                'banks.*.account_type' => 'required',
+                'banks.*.bank_name'    => 'required',
+                'banks.*.branch'       => 'required',
+                'banks.*.ifsc_code'    => 'required',
+                'aadhar_pdf'           => 'nullable|file|mimes:pdf|max:5120',
+                'pan_pdf'              => 'nullable|file|mimes:pdf|max:5120',
+                'bank_passbook_pdf'    => 'nullable|file|mimes:pdf|max:5120',
+                'passport_photo'       => 'nullable|image|max:5120',
+            ]);
+            $request->validate($rules);
+        }
+
 
         $data = $request->except([
             '_token',
+            'quick_add',
             'page_type',
             'agent_id',
             '_method',
             'banks',
+            'is_draft',
             'comm_ward_no',
             'comm_mohalla',
             'comm_panchayat',
@@ -301,14 +288,17 @@ class AgentController extends Controller
 
             $firstName = explode(' ', $request->full_name)[0];
             $namePart = ucfirst(strtolower(substr($firstName, 0, 3)));
-            $aadharPart = substr(preg_replace('/\D/', '', $request->aadhar_no ?? '0000'), -4);
+            $idDigits = preg_replace('/\D/', '', (string) ($request->aadhar_no ?: ($request->contact_no ?: '0000')));
+            $aadharPart = substr($idDigits, -4);
             $data['password'] = $namePart . '@' . str_pad($aadharPart, 4, '0', STR_PAD_LEFT);
 
             $pageType = $request->input('page_type', 'daily');
             $permPrefix = ($pageType === 'directory') ? 'agent_dir_' : 'agent_';
             $livePerms = self::getLiveActivePermissions($user);
 
-            if ($isAdminPower || in_array($permPrefix . 'add_direct', $livePerms)) {
+            if ($isDraft) {
+                $data['agent_status'] = 'draft';
+            } elseif ($isAdminPower || in_array($permPrefix . 'add_direct', $livePerms)) {
                 $data['agent_status'] = 'active';
                 $data['approved_by'] = $user->member_id ?? $user->ceo_id ?? $user->director_id ?? (string) $user->id;
             } else {
@@ -438,7 +428,7 @@ class AgentController extends Controller
             }
 
             DB::commit();
-            return response()->json(['status' => 'success', 'message' => "Agent saved! ID: {$agent->agent_id}"]);
+            return response()->json(['status' => 'success', 'message' => "Agent saved! ID: {$agent->agent_id}", 'data' => ['id' => $agent->id, 'agent_id' => $agent->agent_id, 'full_name' => $agent->full_name]]);
         } catch (\Exception $e) {
             DB::rollBack();
             return response()->json(['status' => 'error', 'message' => $e->getMessage()], 500);
@@ -483,6 +473,7 @@ class AgentController extends Controller
             'page_type',
             'agent_id',
             '_method',
+            'is_draft',
             'banks',
             'comm_ward_no',
             'comm_mohalla',
@@ -647,6 +638,22 @@ class AgentController extends Controller
             DB::beginTransaction();
 
             $data = array_filter($data, fn($key) => !str_starts_with((string) $key, 'old_'), ARRAY_FILTER_USE_KEY);
+
+            $isDraft = $request->boolean('is_draft');
+            if ($isDraft) {
+                $data['agent_status'] = 'draft';
+            } elseif ($agent->agent_status === 'draft') {
+                $pageType = $request->input('page_type', 'daily');
+                $permPrefix = ($pageType === 'directory') ? 'agent_dir_' : 'agent_';
+                $livePerms = self::getLiveActivePermissions($user);
+
+                if ($isAdminPower || in_array($permPrefix . 'add_direct', $livePerms)) {
+                    $data['agent_status'] = 'active';
+                    $data['approved_by'] = $user->member_id ?? $user->ceo_id ?? $user->director_id ?? (string) $user->id;
+                } else {
+                    $data['agent_status'] = 'pending';
+                }
+            }
             $agent->update($data);
 
             // Sync Multiple Banks
@@ -673,7 +680,11 @@ class AgentController extends Controller
             }
 
             DB::commit();
-            return response()->json(['status' => 'success', 'message' => 'Agent updated successfully']);
+            return response()->json([
+                'status'  => 'success',
+                'message' => $isDraft ? 'Draft saved!' : 'Agent updated successfully',
+                'data'    => ['id' => $agent->id, 'agent_id' => $agent->agent_id],
+            ]);
         } catch (\Exception $e) {
             DB::rollBack();
             return response()->json(['status' => 'error', 'message' => $e->getMessage()], 500);
@@ -872,12 +883,19 @@ class AgentController extends Controller
 
     public function checkAadhar(Request $request)
     {
-        $aadhar = trim($request->aadhar);
-        if (empty($aadhar) || strlen($aadhar) !== 12) {
-            return response()->json(['status' => 'error', 'message' => 'Invalid Aadhar'], 400);
+        $raw = preg_replace('/\D/', '', (string) ($request->input('identifier') ?? $request->input('aadhar') ?? ''));
+
+        if (strlen($raw) !== 10 && strlen($raw) !== 12) {
+            return response()->json(['status' => 'error', 'message' => 'Enter a valid 10-digit Mobile or 12-digit Aadhar number.'], 422);
         }
 
-        $agent = Agent::withTrashed()->where('aadhar_no', $aadhar)->latest('id')->first();
+        $matchedColumn = (strlen($raw) === 12) ? 'aadhar_no' : 'contact_no';
+
+        $agent = Agent::withTrashed()
+            ->where($matchedColumn, $raw)
+            ->latest('id')
+            ->first();
+
         if ($agent) {
             $data = $agent->toArray();
             $data['banks'] = DB::table('tbl_bank_details')
@@ -885,10 +903,18 @@ class AgentController extends Controller
                 ->get()
                 ->toArray();
 
-            return response()->json(['status' => 'success', 'data' => $data]);
+            return response()->json([
+                'status'     => 'success',
+                'matched_by' => $matchedColumn,
+                'data'       => $data,
+            ]);
         }
 
-        return response()->json(['status' => 'not_found', 'data' => null]);
+        return response()->json([
+            'status'     => 'not_found',
+            'matched_by' => $matchedColumn,
+            'data'       => null,
+        ]);
     }
 
     public function exportExcel(Request $request)
@@ -983,5 +1009,44 @@ class AgentController extends Controller
             : null;
 
         return view('admin.agents_print', compact('agents', 'company', 'branch'));
+    }
+
+    public function updateStatus(Request $request, $id)
+    {
+        $request->validate([
+            'status' => 'required|in:active,pending,inactive',
+        ]);
+
+        $user = auth('sanctum')->user() ?? request()->user();
+        $context = $this->getGlobalContext();
+        $isAdminPower = $this->hasAgentAdminPower($context);
+        $livePerms = self::getLiveActivePermissions($user);
+
+        $canToggle = $isAdminPower
+            || in_array('agent_appr', $livePerms)
+            || in_array('agent_dir_appr', $livePerms)
+            || in_array('agent_rej', $livePerms)
+            || in_array('agent_dir_rej', $livePerms)
+            || in_array('agent_add_direct', $livePerms)
+            || in_array('agent_dir_add_direct', $livePerms);
+
+        if (!$canToggle) {
+            return response()->json(['status' => 'error', 'message' => 'Unauthorized! You do not have permission to change status.'], 403);
+        }
+
+        $agent = Agent::withTrashed()->findOrFail($id);
+        $agent->agent_status = $request->status;
+
+        if ($request->status === 'active') {
+            $agent->approved_by = $user->member_id ?? $user->ceo_id ?? $user->director_id ?? (string) $user->id;
+            $agent->d_o_l = null;
+            $agent->leaving_remarks = null;
+        }
+        $agent->save();
+
+        return response()->json([
+            'status'  => 'success',
+            'message' => 'Agent status updated to ' . ucfirst($request->status) . '!',
+        ]);
     }
 }
