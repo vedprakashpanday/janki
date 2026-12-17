@@ -197,7 +197,7 @@
             font-family: 'Cambria', 'Caladea', 'Liberation Serif', Georgia, serif;
             font-size: 11pt;
             line-height: 1.42;
-            padding: 9mm 14mm 11mm 14mm;
+            padding: 6mm 14mm 22mm 14mm;
             box-sizing: border-box;
             box-shadow: 0 10px 28px rgba(0, 0, 0, 0.20);
             overflow: hidden;
@@ -286,7 +286,7 @@
             text-align: right;
             font-size: 9.5pt;
             font-weight: 700;
-            margin-bottom: 1.5mm;
+            margin: 0 -9mm 1.5mm -9mm;
             color: #000000;
         }
 
@@ -299,8 +299,9 @@
             font-size: 10.5pt;
             font-weight: 700;
             color: #000000;
-            padding-bottom: 3mm;
-            margin-bottom: 2.5mm;
+            padding: 0;
+            margin: 0 -9mm 3mm -9mm;
+            /* 14mm - 9mm = left/right 5mm */
         }
 
         .a4-content {
@@ -311,14 +312,41 @@
 
         .a4-footer {
             position: absolute;
-            bottom: 7mm;
-            left: 14mm;
-            right: 14mm;
-            text-align: right;
+            bottom: 6mm;
+            left: 5mm;
+            right: 5mm;
+            padding-top: 2mm;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            gap: 6mm;
             font-size: 10pt;
             font-weight: 700;
             color: #000000;
             z-index: 2;
+        }
+
+        .a4-footer:not(:has(.footer-sig-item)) {
+            justify-content: flex-end;
+        }
+
+        .footer-sig-item {
+            min-width: 38mm;
+            border-top: 1px solid #000000;
+            padding-top: 1mm;
+            text-align: center;
+            font-size: 9pt;
+            font-weight: 700;
+            line-height: 1.1;
+            color: #000000;
+        }
+
+        .footer-page-no {
+            white-space: nowrap;
+            font-size: 10pt;
+            font-weight: 700;
+            line-height: 1.1;
+            color: #000000;
         }
 
         /* Page 1 Specific */
@@ -546,6 +574,11 @@
                     <i class="fas fa-undo me-1"></i> Reset Original
                 </button>
 
+                <button type="button" class="btn btn-outline-info btn-sm text-dark fw-semibold d-none"
+                    id="btnApplyLatestFormat" title="Latest code changes apply karein aur apni formatting barkarar rakhein">
+                    <i class="fas fa-sync-alt me-1"></i> Apply Latest Format
+                </button>
+
                 <button type="button" class="btn btn-primary btn-sm px-3 fw-semibold d-none" id="btnFinalizeTemplate"
                     title="Save this layout & formatting as the master template for all future allotment letters">
                     <i class="fas fa-star me-1"></i> Finalize Template
@@ -567,7 +600,7 @@
                 <i class="fas fa-pen-nib text-primary me-1"></i>
                 <strong>Direct Edit Enabled:</strong> Kisi bhi line par click/tap karke text edit kar sakte hain, aur text
                 select (mouse ya long-press) karke floating toolbar se font size, weight, color aur highlight badal sakte
-                hain.
+                hain. Overflowing text apne aap next page par adjust hoga.
             </div>
         </div>
 
@@ -672,6 +705,188 @@
             let currentPayload = null;
             let userPerms = {};
             let defaultTemplateHtml = null;
+            let systemDefaultHtml = null;
+            const SESSION_PREFIX = 'cust_allot_edit_session_';
+
+            function getActiveEditRecordId() {
+                return savedAllotmentId || editId || (currentPayload && currentPayload.edit_id ? Number(currentPayload
+                    .edit_id) : null);
+            }
+
+            function isEditModeContext() {
+                return Boolean(getActiveEditRecordId());
+            }
+
+            function getEditSessionKey() {
+                const recId = getActiveEditRecordId();
+                return recId ? (SESSION_PREFIX + recId) : null;
+            }
+
+            function cleanupStaleEditSessions() {
+                const curToken = getAuthToken();
+                for (let i = sessionStorage.length - 1; i >= 0; i--) {
+                    const k = sessionStorage.key(i);
+                    if (!k || !k.startsWith(SESSION_PREFIX)) continue;
+                    try {
+                        const parsed = JSON.parse(sessionStorage.getItem(k) || 'null');
+                        if (!curToken || !parsed || parsed.token !== curToken) {
+                            sessionStorage.removeItem(k);
+                        }
+                    } catch (e) {
+                        sessionStorage.removeItem(k);
+                    }
+                }
+            }
+
+            function saveEditSessionHtml(html) {
+                const key = getEditSessionKey();
+                const curToken = getAuthToken();
+                if (!key || !curToken || !html) return;
+                try {
+                    sessionStorage.setItem(key, JSON.stringify({
+                        token: curToken,
+                        html: html,
+                        ts: Date.now()
+                    }));
+                } catch (e) {}
+            }
+
+            function loadEditSessionHtml() {
+                const key = getEditSessionKey();
+                const curToken = getAuthToken();
+                if (!key || !curToken) return null;
+                try {
+                    const raw = sessionStorage.getItem(key);
+                    if (!raw) return null;
+                    const parsed = JSON.parse(raw);
+                    if (parsed && parsed.token === curToken && parsed.html) {
+                        return parsed.html;
+                    }
+                    sessionStorage.removeItem(key);
+                } catch (e) {
+                    sessionStorage.removeItem(key);
+                }
+                return null;
+            }
+
+            function clearEditSessionHtml() {
+                const key = getEditSessionKey();
+                if (key) sessionStorage.removeItem(key);
+            }
+
+            function syncApplyLatestButton() {
+                if (canInlineEdit && isEditModeContext() && systemDefaultHtml) {
+                    $('#btnApplyLatestFormat').removeClass('d-none');
+                } else {
+                    $('#btnApplyLatestFormat').addClass('d-none');
+                }
+            }
+
+            function mergeFormattingIntoLatestFormat(currentHtml, latestCodeHtml, fieldAttr) {
+                if (!latestCodeHtml) return currentHtml;
+                if (!currentHtml) return latestCodeHtml;
+
+                const curWrap = document.createElement('div');
+                curWrap.innerHTML = currentHtml;
+
+                const newWrap = document.createElement('div');
+                newWrap.innerHTML = latestCodeHtml;
+
+                const styleProps = ['fontSize', 'fontWeight', 'color', 'backgroundColor', 'webkitTextStroke',
+                    'padding'
+                ];
+
+                // 1. Dynamic fields par user ki formatting preserve karo (value latest code/DB se aayegi)
+                const fieldStyles = {};
+                curWrap.querySelectorAll(`[${fieldAttr}]`).forEach(el => {
+                    const key = el.getAttribute(fieldAttr);
+                    if (!key || fieldStyles[key]) return;
+                    const fmt = el.querySelector('.ag-fmt');
+                    const src = fmt || el;
+                    const captured = {};
+                    let hasAny = false;
+                    styleProps.forEach(p => {
+                        if (src.style && src.style[p]) {
+                            captured[p] = src.style[p];
+                            hasAny = true;
+                        }
+                    });
+                    if (hasAny) fieldStyles[key] = captured;
+                });
+
+                newWrap.querySelectorAll(`[${fieldAttr}]`).forEach(el => {
+                    const key = el.getAttribute(fieldAttr);
+                    if (!key || !fieldStyles[key]) return;
+                    Object.entries(fieldStyles[key]).forEach(([p, val]) => {
+                        el.style[p] = val;
+                    });
+                });
+
+                // 2. Static text par lagi .ag-fmt formatting ko latest layout par carry-forward karo
+                const curSheets = Array.from(curWrap.querySelectorAll('.a4-sheet'));
+                const newSheets = Array.from(newWrap.querySelectorAll('.a4-sheet'));
+
+                const applyTextSnippetStyle = (container, snippetText, styleAttr) => {
+                    if (!snippetText || !styleAttr) return false;
+                    const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT, null, false);
+                    let targetNode = null;
+                    let n;
+                    while ((n = walker.nextNode())) {
+                        if (n.parentElement && n.parentElement.closest(`[${fieldAttr}]`)) continue;
+                        if (n.parentElement && n.parentElement.classList.contains('ag-fmt')) continue;
+                        if (n.nodeValue && n.nodeValue.includes(snippetText)) {
+                            targetNode = n;
+                            break;
+                        }
+                    }
+                    if (!targetNode) return false;
+                    const idx = targetNode.nodeValue.indexOf(snippetText);
+                    if (idx === -1) return false;
+
+                    let matchNode = targetNode;
+                    if (idx > 0) matchNode = matchNode.splitText(idx);
+                    if (snippetText.length < matchNode.nodeValue.length) {
+                        matchNode.splitText(snippetText.length);
+                    }
+                    const span = document.createElement('span');
+                    span.className = 'ag-fmt';
+                    span.setAttribute('style', styleAttr);
+                    matchNode.parentNode.insertBefore(span, matchNode);
+                    span.appendChild(matchNode);
+                    return true;
+                };
+
+                curSheets.forEach((curSheet, sIdx) => {
+                    const curContent = curSheet.querySelector('.a4-content');
+                    const newSheet = newSheets[sIdx];
+                    const newContent = newSheet ? newSheet.querySelector('.a4-content') : null;
+                    if (!curContent || !newContent) return;
+
+                    styleProps.forEach(p => {
+                        if (curContent.style && curContent.style[p]) {
+                            newContent.style[p] = curContent.style[p];
+                        }
+                    });
+
+                    curContent.querySelectorAll('.ag-fmt').forEach(fmtEl => {
+                        if (fmtEl.closest(`[${fieldAttr}]`)) return;
+                        const styleAttr = (fmtEl.getAttribute('style') || '').trim();
+                        const txt = fmtEl.textContent || '';
+                        if (!styleAttr || txt.trim().length === 0) return;
+
+                        if (!applyTextSnippetStyle(newContent, txt, styleAttr)) {
+                            for (let j = 0; j < newSheets.length; j++) {
+                                if (j === sIdx) continue;
+                                const altContent = newSheets[j].querySelector('.a4-content');
+                                if (altContent && applyTextSnippetStyle(altContent, txt, styleAttr))
+                                    break;
+                            }
+                        }
+                    });
+                });
+
+                return newWrap.innerHTML;
+            }
             let canInlineEdit = false;
             let isDirty = false;
             let hasManualInlineChanges = false;
@@ -722,6 +937,15 @@
                 if (defaultTemplateHtml) {
                     $('#btnResetDefault').removeClass('d-none');
                 }
+
+                const latestCleanHtml = getCleanDocumentHtml();
+                if (isEditModeContext()) {
+                    saveEditSessionHtml(latestCleanHtml);
+                }
+                if (mode === 'draft' && !savedAllotmentId && currentPayload) {
+                    currentPayload.draft_custom_html = latestCleanHtml;
+                    sessionStorage.setItem('cust_allotment_draft', JSON.stringify(currentPayload));
+                }
             }
 
             function getCleanDocumentHtml() {
@@ -734,12 +958,292 @@
                 return $clone.prop('outerHTML');
             }
 
+            // ========================================================
+            // WORD-LIKE AUTO PAGE REFLOW (OVERFLOW -> NEXT, SHRINK -> PREV)
+            // ========================================================
+            let reflowTimer = null;
+            let isReflowing = false;
+            let splitListSeq = 1;
+
+            function getRenderableChildren(container) {
+                return Array.from(container.children).filter(el => el.tagName !== 'SCRIPT' && el.tagName !== 'STYLE');
+            }
+
+            function getSafeBottomPx(sheet) {
+                const footer = sheet.querySelector('.a4-footer');
+                if (footer) {
+                    return footer.getBoundingClientRect().top - 14;
+                }
+                return sheet.getBoundingClientRect().bottom - 78;
+            }
+
+            function isSheetOverflowing(sheet) {
+                const content = sheet.querySelector('.a4-content');
+                if (!content) return false;
+                const safeBottom = getSafeBottomPx(sheet);
+                const kids = getRenderableChildren(content);
+                if (kids.length === 0) return false;
+                const last = kids[kids.length - 1];
+                if ((last.tagName === 'OL' || last.tagName === 'UL') && last.lastElementChild) {
+                    return last.lastElementChild.getBoundingClientRect().bottom > safeBottom;
+                }
+                return last.getBoundingClientRect().bottom > safeBottom;
+            }
+
+            function isHeadingElement(el) {
+                if (!el) return false;
+                return el.classList.contains('al-section-heading') ||
+                    el.classList.contains('al-sub-heading') ||
+                    el.classList.contains('al-in-favour-title');
+            }
+
+            function ensureSplitGroupId(olEl) {
+                if (!olEl.dataset.splitList) {
+                    if (olEl.classList.contains('al-clauses-list')) {
+                        olEl.dataset.splitList = 'al_clauses_chain';
+                    } else {
+                        olEl.dataset.splitList = 'al_list_' + (splitListSeq++);
+                    }
+                }
+                return olEl.dataset.splitList;
+            }
+
+            function createContinuationSheet(templateSheet, $bundle) {
+                // Prefer cloning a non-Page-1 sheet so continuation page has .a4-header instead of PrintHeader
+                const existingHeaderSheet = $bundle.find('> .a4-sheet').filter(function() {
+                    return $(this).find('.a4-header').length > 0;
+                }).last()[0];
+
+                const sourceSheet = existingHeaderSheet || templateSheet;
+                const clone = sourceSheet.cloneNode(true);
+                const hdrSlot = clone.querySelector('.allotment-header-slot');
+                if (hdrSlot) hdrSlot.remove();
+                const topPageNo = clone.querySelector('.a4-top-pageno');
+                if (topPageNo) topPageNo.remove();
+
+                const content = clone.querySelector('.a4-content');
+                if (content) {
+                    content.innerHTML = '';
+                    if (canInlineEdit) {
+                        content.setAttribute('contenteditable', 'true');
+                        content.setAttribute('spellcheck', 'false');
+                    }
+                }
+                clone.dataset.autoPage = '1';
+                return clone;
+            }
+
+            function updateSheetNumbersAndLists($bundle) {
+                const sheets = Array.from($bundle.find('> .a4-sheet'));
+                const total = sheets.length;
+
+                sheets.forEach((sheet, idx) => {
+                    const num = idx + 1;
+                    const topPageNo = sheet.querySelector('.a4-top-pageno');
+                    if (topPageNo) topPageNo.textContent = `Page ${num} of ${total}`;
+                    const hdrRight = sheet.querySelector('.a4-header-right');
+                    if (hdrRight) hdrRight.textContent = `Page ${num} of ${total}`;
+                    const ftrNo = sheet.querySelector('.footer-page-no');
+                    if (ftrNo) ftrNo.textContent = `${num} | Page`;
+                });
+
+                const groupCounts = {};
+                $bundle.find('ol.al-clauses-list, ol[data-split-list]').each(function() {
+                    const gKey = this.dataset.splitList || (this.classList.contains('al-clauses-list') ?
+                        'al_clauses_chain' : null);
+                    if (!gKey) return;
+                    this.dataset.splitList = gKey;
+
+                    const countBefore = groupCounts[gKey] || 0;
+                    if (countBefore > 0) {
+                        this.setAttribute('start', String(countBefore + 1));
+                    } else {
+                        this.removeAttribute('start');
+                    }
+                    groupCounts[gKey] = countBefore + this.querySelectorAll(':scope > li').length;
+                });
+            }
+
+            function reflowAllPages(allowPullBack = false, activeEl = null) {
+                if (isReflowing) return;
+                const $bundle = $('#allotmentPagesContainer .allotment-doc-bundle').first();
+                if ($bundle.length === 0) return;
+
+                isReflowing = true;
+                let changed = false;
+
+                try {
+                    const activeSheet = activeEl && activeEl.closest ? activeEl.closest('.a4-sheet') : null;
+                    let sheets = Array.from($bundle.find('> .a4-sheet'));
+                    const startPullIdx = activeSheet ? Math.max(0, sheets.indexOf(activeSheet)) : 0;
+
+                    // PASS 1: PUSH OVERFLOWING CONTENT FORWARD
+                    for (let i = 0; i < sheets.length; i++) {
+                        let sheet = sheets[i];
+                        let content = sheet.querySelector('.a4-content');
+                        if (!content) continue;
+
+                        let guard = 0;
+                        while (isSheetOverflowing(sheet) && guard < 40) {
+                            guard++;
+                            const kids = getRenderableChildren(content);
+                            if (kids.length === 0) break;
+
+                            const lastEl = kids[kids.length - 1];
+                            const isSplittableList = (lastEl.tagName === 'OL' || lastEl.tagName === 'UL') && lastEl
+                                .children.length > 1;
+
+                            if (kids.length === 1 && !isSplittableList) break;
+
+                            let nextSheet = sheets[i + 1];
+                            if (!nextSheet) {
+                                nextSheet = createContinuationSheet(sheet, $bundle);
+                                sheet.after(nextSheet);
+                                sheets = Array.from($bundle.find('> .a4-sheet'));
+                            }
+                            const nextContent = nextSheet.querySelector('.a4-content');
+                            if (!nextContent) break;
+
+                            if (lastEl.tagName === 'OL' || lastEl.tagName === 'UL') {
+                                const groupId = ensureSplitGroupId(lastEl);
+                                const lastLi = lastEl.lastElementChild;
+                                if (!lastLi) break;
+
+                                const nextFirst = nextContent.firstElementChild;
+                                if (nextFirst && nextFirst.tagName === lastEl.tagName && ensureSplitGroupId(
+                                        nextFirst) === groupId) {
+                                    nextFirst.insertBefore(lastLi, nextFirst.firstChild);
+                                } else {
+                                    const newList = document.createElement(lastEl.tagName);
+                                    newList.className = lastEl.className;
+                                    newList.dataset.splitList = groupId;
+                                    newList.appendChild(lastLi);
+                                    nextContent.insertBefore(newList, nextContent.firstChild);
+                                }
+
+                                if (lastEl.children.length === 0) {
+                                    lastEl.remove();
+                                }
+                            } else {
+                                nextContent.insertBefore(lastEl, nextContent.firstChild);
+                            }
+
+                            changed = true;
+                        }
+                    }
+
+                    // PASS 2: PULL CONTENT BACK FROM NEXT PAGE WHEN SPACE OPENS UP
+                    if (allowPullBack) {
+                        sheets = Array.from($bundle.find('> .a4-sheet'));
+                        for (let i = startPullIdx; i < sheets.length - 1; i++) {
+                            const sheet = sheets[i];
+                            const nextSheet = sheets[i + 1];
+                            const content = sheet.querySelector('.a4-content');
+                            const nextContent = nextSheet ? nextSheet.querySelector('.a4-content') : null;
+                            if (!content || !nextContent) continue;
+
+                            let guard = 0;
+                            while (!isSheetOverflowing(sheet) && guard < 30) {
+                                guard++;
+                                const nextKids = getRenderableChildren(nextContent);
+                                if (nextKids.length === 0) break;
+
+                                const firstNext = nextKids[0];
+
+                                if (firstNext.tagName === 'OL' || firstNext.tagName === 'UL') {
+                                    const firstLi = firstNext.firstElementChild;
+                                    if (!firstLi) {
+                                        firstNext.remove();
+                                        continue;
+                                    }
+
+                                    const groupId = ensureSplitGroupId(firstNext);
+                                    const curLast = content.lastElementChild;
+                                    let targetList = null;
+                                    let createdTempList = false;
+
+                                    if (curLast && curLast.tagName === firstNext.tagName && ensureSplitGroupId(
+                                            curLast) === groupId) {
+                                        targetList = curLast;
+                                    } else {
+                                        targetList = document.createElement(firstNext.tagName);
+                                        targetList.className = firstNext.className;
+                                        targetList.dataset.splitList = groupId;
+                                        content.appendChild(targetList);
+                                        createdTempList = true;
+                                    }
+
+                                    targetList.appendChild(firstLi);
+
+                                    if (isSheetOverflowing(sheet)) {
+                                        firstNext.insertBefore(firstLi, firstNext.firstChild);
+                                        if (createdTempList) targetList.remove();
+                                        break;
+                                    }
+
+                                    if (firstNext.children.length === 0) {
+                                        firstNext.remove();
+                                    }
+                                    changed = true;
+                                } else {
+                                    const pairedEl = (isHeadingElement(firstNext) && nextKids.length > 1) ? nextKids[
+                                        1] : null;
+                                    content.appendChild(firstNext);
+                                    if (pairedEl) content.appendChild(pairedEl);
+
+                                    if (isSheetOverflowing(sheet)) {
+                                        if (pairedEl) nextContent.insertBefore(pairedEl, nextContent.firstChild);
+                                        nextContent.insertBefore(firstNext, nextContent.firstChild);
+                                        break;
+                                    }
+                                    changed = true;
+                                }
+                            }
+                        }
+
+                        // Remove empty auto-created trailing pages
+                        sheets = Array.from($bundle.find('> .a4-sheet'));
+                        for (let i = sheets.length - 1; i >= 1; i--) {
+                            const c = sheets[i].querySelector('.a4-content');
+                            if (c && c.textContent.trim() === '' && c.querySelectorAll('table, img').length === 0) {
+                                sheets[i].remove();
+                                changed = true;
+                            } else {
+                                break;
+                            }
+                        }
+                    }
+
+                    if (changed) {
+                        updateSheetNumbersAndLists($bundle);
+                    }
+                } finally {
+                    isReflowing = false;
+                }
+            }
+
+            function schedulePageReflow(allowPullBack = true, activeEl = null) {
+                clearTimeout(reflowTimer);
+                reflowTimer = setTimeout(() => {
+                    reflowAllPages(allowPullBack, activeEl);
+                    const reflowHtml = getCleanDocumentHtml();
+                    if (isEditModeContext()) {
+                        saveEditSessionHtml(reflowHtml);
+                    }
+                    if (mode === 'draft' && !savedAllotmentId && currentPayload) {
+                        currentPayload.draft_custom_html = reflowHtml;
+                        sessionStorage.setItem('cust_allotment_draft', JSON.stringify(currentPayload));
+                    }
+                }, 160);
+            }
+
             $(document).on('input', '#allotmentPagesContainer .a4-content', function() {
                 markDocumentDirty();
+                schedulePageReflow(true, this);
             });
 
             // ========================================================
-            // FLOATING WORD-LIKE TOOLBAR (MOUSE + TOUCH SELECTION)
+            // FLOATING WORD-LIKE TOOLBAR (INSTANT READOUTS + TOUCH)
             // ========================================================
             function isNodeInsideEditable(node) {
                 if (!node) return false;
@@ -759,9 +1263,30 @@
                 return range;
             }
 
-            function syncToolbarReadouts(range) {
-                const node = range.startContainer.nodeType === 3 ? range.startContainer.parentElement : range
-                    .startContainer;
+            function getActiveStyleElement(range) {
+                if (!range) return null;
+                let node = range.startContainer;
+                if (node.nodeType === 3) return node.parentElement;
+                if (node.nodeType === 1) {
+                    const child = node.childNodes[range.startOffset];
+                    if (child) {
+                        if (child.nodeType === 1) return child.querySelector('.ag-fmt') || child;
+                        if (child.nodeType === 3) return child.parentElement;
+                    }
+                    return node;
+                }
+                return null;
+            }
+
+            function rgbToHex(rgb) {
+                if (!rgb || rgb === 'transparent' || rgb === 'rgba(0, 0, 0, 0)') return null;
+                const m = rgb.match(/\d+/g);
+                if (!m || m.length < 3) return null;
+                return '#' + m.slice(0, 3).map(x => Number(x).toString(16).padStart(2, '0')).join('');
+            }
+
+            function syncToolbarReadouts(range, explicitEl = null) {
+                const node = explicitEl || getActiveStyleElement(range);
                 if (!node) return;
                 const cs = window.getComputedStyle(node);
 
@@ -772,6 +1297,17 @@
                 const weightNum = parseInt(cs.fontWeight, 10) || 400;
                 $('#ftWeightVal').text(weightNum);
                 $('#ftBoldToggle').toggleClass('is-active', weightNum >= 700);
+
+                const txtHex = rgbToHex(cs.color);
+                if (txtHex) {
+                    $('#ftTextColorBar').css('background', txtHex);
+                    $('#ftTextColor').val(txtHex);
+                }
+                const bgHex = rgbToHex(cs.backgroundColor);
+                if (bgHex) {
+                    $('#ftBgColorBar').css('background', bgHex);
+                    $('#ftBgColor').val(bgHex);
+                }
             }
 
             function positionAndShowToolbar(range) {
@@ -849,6 +1385,9 @@
                 hideToolbar();
             });
 
+            // ========================================================
+            // MULTI-LINE / PARTIAL / FULL-PARAGRAPH STYLE ENGINE
+            // ========================================================
             function collectSelectedTextNodes(range) {
                 const nodes = [];
 
@@ -926,15 +1465,26 @@
                 });
 
                 if (touchedSpans.length > 0) {
+                    const firstSpan = touchedSpans[0];
+                    const lastSpan = touchedSpans[touchedSpans.length - 1];
                     const newRange = document.createRange();
-                    newRange.setStartBefore(touchedSpans[0]);
-                    newRange.setEndAfter(touchedSpans[touchedSpans.length - 1]);
+                    if (firstSpan.firstChild) {
+                        newRange.setStart(firstSpan.firstChild, 0);
+                    } else {
+                        newRange.setStart(firstSpan, 0);
+                    }
+                    if (lastSpan.lastChild && lastSpan.lastChild.nodeType === 3) {
+                        newRange.setEnd(lastSpan.lastChild, lastSpan.lastChild.nodeValue.length);
+                    } else {
+                        newRange.setEndAfter(lastSpan);
+                    }
                     sel.removeAllRanges();
                     sel.addRange(newRange);
                     savedRange = newRange.cloneRange();
-                    syncToolbarReadouts(savedRange);
+                    syncToolbarReadouts(savedRange, firstSpan);
                 }
 
+                schedulePageReflow(true, touchedSpans[0]);
                 markDocumentDirty();
                 setTimeout(() => {
                     isInteractingWithToolbar = false;
@@ -1016,12 +1566,10 @@
                 $clone.find('[spellcheck]').removeAttr('spellcheck');
                 $clone.find('script').remove();
 
-                // Replace header component with dynamic token
                 $clone.find('[data-al-header="1"]').each(function() {
                     this.textContent = '[[PRINT_HEADER]]';
                 });
 
-                // Replace dynamic fields with [[FIELD:key]] tokens preserving inline formatting
                 $clone.find('[data-al-field]').each(function() {
                     const fieldKey = this.getAttribute('data-al-field');
                     if (!fieldKey) return;
@@ -1055,18 +1603,18 @@
                 Swal.fire({
                     title: 'Finalize Allotment Master Template?',
                     html: `
-                <p class="small text-muted mb-2">
-                    Iske baad jo bhi naye Allotment Letters generate honge, wo sab isi layout, font size, weight, color aur static text me aayenge.<br>
-                    <strong>Header, Customer, Plot Dimensions, Charges, Type/Category aur Payment figures har allotment ke liye automatically dynamic rahenge.</strong>
-                </p>
-                <div class="text-start mt-3">
-                    <label class="form-label small fw-bold">Apply Template For:</label>
-                    <select id="swalAlTemplateScope" class="form-select form-select-sm">
-                        <option value="global" selected>All Companies (Default for every new allotment)</option>
-                        <option value="company">Only Selected Company</option>
-                    </select>
-                </div>
-            `,
+                        <p class="small text-muted mb-2">
+                            Iske baad jo bhi naye Allotment Letters generate honge, wo sab isi layout, font size, weight, color aur static text me aayenge.<br>
+                            <strong>Header, Customer, Plot Dimensions, Charges, Type/Category aur Payment figures har allotment ke liye automatically dynamic rahenge.</strong>
+                        </p>
+                        <div class="text-start mt-3">
+                            <label class="form-label small fw-bold">Apply Template For:</label>
+                            <select id="swalAlTemplateScope" class="form-select form-select-sm">
+                                <option value="global" selected>All Companies (Default for every new allotment)</option>
+                                <option value="company">Only Selected Company</option>
+                            </select>
+                        </div>
+                    `,
                     icon: 'question',
                     showCancelButton: true,
                     confirmButtonColor: '#0d6efd',
@@ -1099,6 +1647,39 @@
                 });
             });
 
+            $('#btnApplyLatestFormat').on('click', function() {
+                if (!systemDefaultHtml) {
+                    return Swal.fire('Info', 'Latest format not available right now.', 'info');
+                }
+                Swal.fire({
+                    title: 'Apply Latest Format?',
+                    text: 'Code me kiye gaye saare naye changes apply ho jayenge aur aapki font/color formatting barkarar rahegi. Reload par bhi yahi rahega.',
+                    icon: 'question',
+                    showCancelButton: true,
+                    confirmButtonColor: '#0dcaf0',
+                    confirmButtonText: '<i class="fas fa-sync-alt me-1"></i> Apply Latest Format'
+                }).then(result => {
+                    if (!result.isConfirmed) return;
+
+                    const currentHtml = getCleanDocumentHtml();
+                    const mergedHtml = mergeFormattingIntoLatestFormat(currentHtml, systemDefaultHtml,
+                        'data-al-field');
+
+                    $('#allotmentPagesContainer').html(mergedHtml);
+                    enableInlineEditing();
+                    markDocumentDirty();
+                    schedulePageReflow(true);
+
+                    Swal.fire({
+                        icon: 'success',
+                        title: 'Latest Format Applied!',
+                        text: 'Code updates apply ho gaye hain. Permanent save karne ke liye Update Allotment click karein.',
+                        timer: 2200,
+                        showConfirmButton: false
+                    });
+                });
+            });
+
             $('#btnResetDefault').on('click', function() {
                 if (!defaultTemplateHtml) return;
                 Swal.fire({
@@ -1112,6 +1693,11 @@
                     $('#allotmentPagesContainer').html(defaultTemplateHtml);
                     enableInlineEditing();
                     hasManualInlineChanges = false;
+                    clearEditSessionHtml();
+                    if (mode === 'draft' && currentPayload && currentPayload.draft_custom_html) {
+                        delete currentPayload.draft_custom_html;
+                        sessionStorage.setItem('cust_allotment_draft', JSON.stringify(currentPayload));
+                    }
                     isDirty = true;
                     if (savedAllotmentId) {
                         $('#btnSaveLabel').text('Update Allotment');
@@ -1126,6 +1712,7 @@
             // LOAD CONTEXT & DOCUMENT
             // ========================================================
             function loadContextAndDocument() {
+                cleanupStaleEditSessions();
                 $.get('/api/v1/customer-agreements/init-context', function(ctxRes) {
                     if (ctxRes.status === 'success') {
                         userPerms = ctxRes.data.permissions || {};
@@ -1160,11 +1747,38 @@
                         $('#btnSaveAllotment').removeClass('d-none');
                         if (userPerms.can_print) $('#btnPrintAllotment').removeClass('d-none');
 
-                        $.post('/api/v1/customer-allotments/preview-data', currentPayload, function(res) {
+                        if (editId && !currentPayload.edit_id) {
+                            currentPayload.edit_id = editId;
+                        }
+                        const previewReqPayload = Object.assign({}, currentPayload);
+                        delete previewReqPayload.draft_custom_html;
+
+                        $.post('/api/v1/customer-allotments/preview-data', previewReqPayload, function(res) {
                             if (res.status === 'success' && res.html) {
-                                defaultTemplateHtml = res.html;
-                                $('#allotmentPagesContainer').html(res.html);
+                                defaultTemplateHtml = res.default_html || res.html;
+                                systemDefaultHtml = res.system_default_html || null;
+
+                                const sessionHtml = loadEditSessionHtml();
+                                if (sessionHtml) {
+                                    hasManualInlineChanges = true;
+                                    isDirty = true;
+                                    $('#allotmentPagesContainer').html(sessionHtml);
+                                } else if (currentPayload.draft_custom_html) {
+                                    hasManualInlineChanges = true;
+                                    isDirty = true;
+                                    $('#allotmentPagesContainer').html(currentPayload
+                                    .draft_custom_html);
+                                } else {
+                                    hasManualInlineChanges = Boolean(res.has_custom_html);
+                                    $('#allotmentPagesContainer').html(res.html);
+                                }
+
                                 enableInlineEditing();
+                                syncApplyLatestButton();
+
+                                if (hasManualInlineChanges && canInlineEdit) {
+                                    $('#btnResetDefault').removeClass('d-none');
+                                }
                             } else {
                                 $('#allotmentPagesContainer').html(
                                     '<div class="alert alert-danger">Failed to render allotment preview.</div>'
@@ -1180,20 +1794,34 @@
                             if (res.status === 'success' && res.html) {
                                 currentPayload = res.record;
                                 defaultTemplateHtml = res.default_html || res.html;
+                                systemDefaultHtml = res.system_default_html || null;
                                 hasManualInlineChanges = Boolean(res.has_custom_html);
                                 canInlineEdit = Boolean(userPerms.can_edit);
 
                                 $('#stickyRefNo').text(res.record.ref_no ||
                                     `Allotment #${savedAllotmentId}`);
 
-                                if (res.record.status === 'active') updateStatusPill('Saved • Active',
-                                    'bg-success');
-                                else if (res.record.status === 'pending') updateStatusPill(
-                                    'Saved • Pending', 'bg-warning text-dark');
-                                else updateStatusPill('Saved • Inactive', 'bg-danger');
+                                const sessionHtml = canInlineEdit ? loadEditSessionHtml() : null;
 
-                                $('#allotmentPagesContainer').html(res.html);
+                                if (sessionHtml) {
+                                    hasManualInlineChanges = true;
+                                    isDirty = true;
+                                    $('#allotmentPagesContainer').html(sessionHtml);
+                                    $('#btnSaveLabel').text('Update Allotment');
+                                    $('#btnSaveAllotment').removeClass('d-none');
+                                    updateStatusPill('Session Draft • Unsaved', 'bg-warning text-dark');
+                                } else {
+                                    if (res.record.status === 'active') updateStatusPill(
+                                        'Saved • Active', 'bg-success');
+                                    else if (res.record.status === 'pending') updateStatusPill(
+                                        'Saved • Pending', 'bg-warning text-dark');
+                                    else updateStatusPill('Saved • Inactive', 'bg-danger');
+
+                                    $('#allotmentPagesContainer').html(res.html);
+                                }
+
                                 enableInlineEditing();
+                                syncApplyLatestButton();
 
                                 if (hasManualInlineChanges && canInlineEdit) $('#btnResetDefault')
                                     .removeClass('d-none');
@@ -1220,6 +1848,7 @@
                 const payloadToSend = Object.assign({}, currentPayload, {
                     custom_html: hasManualInlineChanges ? getCleanDocumentHtml() : ''
                 });
+                delete payloadToSend.draft_custom_html;
 
                 Swal.fire({
                     title: isUpdate ? 'Updating Allotment Letter...' : 'Saving Allotment Letter...',
@@ -1239,6 +1868,8 @@
                             savedAllotmentId = res.data?.id || targetEditId;
                             isDirty = false;
                             sessionStorage.removeItem('cust_allotment_draft');
+                            clearEditSessionHtml();
+                            syncApplyLatestButton();
                             hideToolbar();
 
                             const statusNow = res.data?.status || currentPayload.status || 'active';

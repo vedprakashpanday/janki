@@ -198,7 +198,7 @@
             font-family: 'Cambria', 'Caladea', 'Liberation Serif', Georgia, serif;
             font-size: 12pt;
             line-height: 1.48;
-            padding: 5mm 14mm 12mm 14mm;
+            padding: 5mm 14mm 22mm 14mm;
             box-sizing: border-box;
             box-shadow: 0 10px 28px rgba(0, 0, 0, 0.20);
             overflow: hidden;
@@ -239,8 +239,8 @@
             font-weight: 700;
             color: #000000;
             padding: 0;
-            margin: 0 0 2mm 0;
-            /* 14mm - 9mm = left/right 5mm padding */
+            margin: 0 -9mm 2mm -9mm;
+            /* 14mm - 9mm = left/right 5mm */
         }
 
         .a4-content {
@@ -251,16 +251,42 @@
 
         .a4-footer {
             position: absolute;
-            bottom: 8mm;
-            left: 14mm;
-            right: 14mm;
-            text-align: right;
-            font-size: 10.5pt;
-            font-weight: 700;
+            bottom: 6mm;
+            left: 5mm;
+            right: 5mm;
+            padding-top: 2mm;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            gap: 5mm;
+            font-size: 11pt;
+            font-weight: 900;
             color: #000000;
             z-index: 2;
         }
 
+        .a4-footer:not(:has(.footer-sig-item)) {
+            justify-content: flex-end;
+        }
+
+        .footer-sig-item {
+            min-width: 40mm;
+            border-top: 1px solid #000000;
+            padding-top: 1mm;
+            text-align: center;
+            font-size: 11pt;
+            font-weight: 900;
+            line-height: 1.1;
+            color: #000000;
+        }
+
+        .footer-page-no {
+            white-space: nowrap;
+            font-size: 10pt;
+            font-weight: 700;
+            line-height: 1.1;
+            color: #000000;
+        }
 
         /* Page 1: Rs. 100 Notary Stamp Paper Exact Proportions */
         .notary-stamp-gap {
@@ -290,7 +316,7 @@
         }
 
         .ag-para-left {
-            text-align: left;
+            text-align: justify;
             margin: 0 0 6mm 0;
             color: #000000;
         }
@@ -562,6 +588,11 @@
                     <i class="fas fa-undo me-1"></i> Reset Original
                 </button>
 
+                <button type="button" class="btn btn-outline-info btn-sm text-dark fw-semibold d-none"
+                    id="btnApplyLatestFormat" title="Latest code changes apply karein aur apni formatting barkarar rakhein">
+                    <i class="fas fa-sync-alt me-1"></i> Apply Latest Format
+                </button>
+
                 <button type="button" class="btn btn-primary btn-sm px-3 fw-semibold d-none" id="btnFinalizeTemplate"
                     title="Save this layout & formatting as the master template for all future agreements">
                     <i class="fas fa-star me-1"></i> Finalize Template
@@ -583,7 +614,7 @@
                 <i class="fas fa-pen-nib text-primary me-1"></i>
                 <strong>Direct Edit Enabled:</strong> Kisi bhi line par click/tap karke text edit kar sakte hain, aur text
                 select (mouse ya long-press) karke floating toolbar se font size, weight, color aur highlight badal sakte
-                hain.
+                hain. Overflowing text apne aap next page par adjust hoga.
             </div>
         </div>
 
@@ -640,7 +671,7 @@
             </button>
         </div>
 
-        <!-- Clear & Close -->
+        <!-- Close -->
         <div class="ft-group">
             <button type="button" class="ft-btn" id="ftCloseBar" title="Hide Toolbar">
                 <i class="fas fa-times" style="font-size: 11px;"></i>
@@ -693,6 +724,188 @@
             let currentPayload = null;
             let userPerms = {};
             let defaultTemplateHtml = null;
+
+            let systemDefaultHtml = null;
+            const SESSION_PREFIX = 'cust_agree_edit_session_';
+
+            function getActiveEditRecordId() {
+                return savedAgreementId || editId || (currentPayload && currentPayload.edit_id ? Number(currentPayload
+                    .edit_id) : null);
+            }
+
+            function isEditModeContext() {
+                return Boolean(getActiveEditRecordId());
+            }
+
+            function getEditSessionKey() {
+                const recId = getActiveEditRecordId();
+                return recId ? (SESSION_PREFIX + recId) : null;
+            }
+
+            function cleanupStaleEditSessions() {
+                const curToken = getAuthToken();
+                for (let i = sessionStorage.length - 1; i >= 0; i--) {
+                    const k = sessionStorage.key(i);
+                    if (!k || !k.startsWith(SESSION_PREFIX)) continue;
+                    try {
+                        const parsed = JSON.parse(sessionStorage.getItem(k) || 'null');
+                        if (!curToken || !parsed || parsed.token !== curToken) {
+                            sessionStorage.removeItem(k);
+                        }
+                    } catch (e) {
+                        sessionStorage.removeItem(k);
+                    }
+                }
+            }
+
+            function saveEditSessionHtml(html) {
+                const key = getEditSessionKey();
+                const curToken = getAuthToken();
+                if (!key || !curToken || !html) return;
+                try {
+                    sessionStorage.setItem(key, JSON.stringify({
+                        token: curToken,
+                        html: html,
+                        ts: Date.now()
+                    }));
+                } catch (e) {}
+            }
+
+            function loadEditSessionHtml() {
+                const key = getEditSessionKey();
+                const curToken = getAuthToken();
+                if (!key || !curToken) return null;
+                try {
+                    const raw = sessionStorage.getItem(key);
+                    if (!raw) return null;
+                    const parsed = JSON.parse(raw);
+                    if (parsed && parsed.token === curToken && parsed.html) {
+                        return parsed.html;
+                    }
+                    sessionStorage.removeItem(key);
+                } catch (e) {
+                    sessionStorage.removeItem(key);
+                }
+                return null;
+            }
+
+            function clearEditSessionHtml() {
+                const key = getEditSessionKey();
+                if (key) sessionStorage.removeItem(key);
+            }
+
+            function syncApplyLatestButton() {
+                if (canInlineEdit && isEditModeContext() && systemDefaultHtml) {
+                    $('#btnApplyLatestFormat').removeClass('d-none');
+                } else {
+                    $('#btnApplyLatestFormat').addClass('d-none');
+                }
+            }
+
+            function mergeFormattingIntoLatestFormat(currentHtml, latestCodeHtml, fieldAttr) {
+                if (!latestCodeHtml) return currentHtml;
+                if (!currentHtml) return latestCodeHtml;
+
+                const curWrap = document.createElement('div');
+                curWrap.innerHTML = currentHtml;
+
+                const newWrap = document.createElement('div');
+                newWrap.innerHTML = latestCodeHtml;
+
+                const styleProps = ['fontSize', 'fontWeight', 'color', 'backgroundColor', 'webkitTextStroke',
+                'padding'];
+
+                // 1. Dynamic fields par user ki formatting preserve karo (value latest code/DB se aayegi)
+                const fieldStyles = {};
+                curWrap.querySelectorAll(`[${fieldAttr}]`).forEach(el => {
+                    const key = el.getAttribute(fieldAttr);
+                    if (!key || fieldStyles[key]) return;
+                    const fmt = el.querySelector('.ag-fmt');
+                    const src = fmt || el;
+                    const captured = {};
+                    let hasAny = false;
+                    styleProps.forEach(p => {
+                        if (src.style && src.style[p]) {
+                            captured[p] = src.style[p];
+                            hasAny = true;
+                        }
+                    });
+                    if (hasAny) fieldStyles[key] = captured;
+                });
+
+                newWrap.querySelectorAll(`[${fieldAttr}]`).forEach(el => {
+                    const key = el.getAttribute(fieldAttr);
+                    if (!key || !fieldStyles[key]) return;
+                    Object.entries(fieldStyles[key]).forEach(([p, val]) => {
+                        el.style[p] = val;
+                    });
+                });
+
+                // 2. Static text par lagi .ag-fmt formatting ko latest layout par carry-forward karo
+                const curSheets = Array.from(curWrap.querySelectorAll('.a4-sheet'));
+                const newSheets = Array.from(newWrap.querySelectorAll('.a4-sheet'));
+
+                const applyTextSnippetStyle = (container, snippetText, styleAttr) => {
+                    if (!snippetText || !styleAttr) return false;
+                    const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT, null, false);
+                    let targetNode = null;
+                    let n;
+                    while ((n = walker.nextNode())) {
+                        if (n.parentElement && n.parentElement.closest(`[${fieldAttr}]`)) continue;
+                        if (n.parentElement && n.parentElement.classList.contains('ag-fmt')) continue;
+                        if (n.nodeValue && n.nodeValue.includes(snippetText)) {
+                            targetNode = n;
+                            break;
+                        }
+                    }
+                    if (!targetNode) return false;
+                    const idx = targetNode.nodeValue.indexOf(snippetText);
+                    if (idx === -1) return false;
+
+                    let matchNode = targetNode;
+                    if (idx > 0) matchNode = matchNode.splitText(idx);
+                    if (snippetText.length < matchNode.nodeValue.length) {
+                        matchNode.splitText(snippetText.length);
+                    }
+                    const span = document.createElement('span');
+                    span.className = 'ag-fmt';
+                    span.setAttribute('style', styleAttr);
+                    matchNode.parentNode.insertBefore(span, matchNode);
+                    span.appendChild(matchNode);
+                    return true;
+                };
+
+                curSheets.forEach((curSheet, sIdx) => {
+                    const curContent = curSheet.querySelector('.a4-content');
+                    const newSheet = newSheets[sIdx];
+                    const newContent = newSheet ? newSheet.querySelector('.a4-content') : null;
+                    if (!curContent || !newContent) return;
+
+                    styleProps.forEach(p => {
+                        if (curContent.style && curContent.style[p]) {
+                            newContent.style[p] = curContent.style[p];
+                        }
+                    });
+
+                    curContent.querySelectorAll('.ag-fmt').forEach(fmtEl => {
+                        if (fmtEl.closest(`[${fieldAttr}]`)) return;
+                        const styleAttr = (fmtEl.getAttribute('style') || '').trim();
+                        const txt = fmtEl.textContent || '';
+                        if (!styleAttr || txt.trim().length === 0) return;
+
+                        if (!applyTextSnippetStyle(newContent, txt, styleAttr)) {
+                            for (let j = 0; j < newSheets.length; j++) {
+                                if (j === sIdx) continue;
+                                const altContent = newSheets[j].querySelector('.a4-content');
+                                if (altContent && applyTextSnippetStyle(altContent, txt, styleAttr))
+                                    break;
+                            }
+                        }
+                    });
+                });
+
+                return newWrap.innerHTML;
+            }
             let canInlineEdit = false;
             let isDirty = false;
             let hasManualInlineChanges = false;
@@ -743,6 +956,15 @@
                 if (defaultTemplateHtml) {
                     $('#btnResetDefault').removeClass('d-none');
                 }
+
+                const latestCleanHtml = getCleanDocumentHtml();
+                if (isEditModeContext()) {
+                    saveEditSessionHtml(latestCleanHtml);
+                }
+                if (mode === 'draft' && !savedAgreementId && currentPayload) {
+                    currentPayload.draft_custom_html = latestCleanHtml;
+                    sessionStorage.setItem('cust_agreement_draft', JSON.stringify(currentPayload));
+                }
             }
 
             function getCleanDocumentHtml() {
@@ -751,16 +973,284 @@
 
                 $clone.find('[contenteditable]').removeAttr('contenteditable');
                 $clone.find('[spellcheck]').removeAttr('spellcheck');
+                $clone.find('script').remove();
                 return $clone.prop('outerHTML');
             }
 
-            // Listen to direct keyboard/paste typing inside any editable page
+            // ========================================================
+            // WORD-LIKE AUTO PAGE REFLOW (OVERFLOW -> NEXT, SHRINK -> PREV)
+            // ========================================================
+            let reflowTimer = null;
+            let isReflowing = false;
+            let splitListSeq = 1;
+
+            function getRenderableChildren(container) {
+                return Array.from(container.children).filter(el => el.tagName !== 'SCRIPT' && el.tagName !== 'STYLE');
+            }
+
+            function getSafeBottomPx(sheet) {
+                const footer = sheet.querySelector('.a4-footer');
+                if (footer) {
+                    return footer.getBoundingClientRect().top - 14;
+                }
+                return sheet.getBoundingClientRect().bottom - 78;
+            }
+
+            function isSheetOverflowing(sheet) {
+                const content = sheet.querySelector('.a4-content');
+                if (!content) return false;
+                const safeBottom = getSafeBottomPx(sheet);
+                const kids = getRenderableChildren(content);
+                if (kids.length === 0) return false;
+                const last = kids[kids.length - 1];
+                if ((last.tagName === 'OL' || last.tagName === 'UL') && last.lastElementChild) {
+                    return last.lastElementChild.getBoundingClientRect().bottom > safeBottom;
+                }
+                return last.getBoundingClientRect().bottom > safeBottom;
+            }
+
+            function isHeadingElement(el) {
+                if (!el) return false;
+                return el.classList.contains('in-favour-title') ||
+                    el.classList.contains('section-heading') ||
+                    el.classList.contains('sub-heading') ||
+                    el.classList.contains('schedule-title');
+            }
+
+            function ensureSplitGroupId(olEl) {
+                if (!olEl.dataset.splitList) {
+                    if (olEl.classList.contains('clauses-list')) {
+                        olEl.dataset.splitList = 'clauses_chain';
+                    } else {
+                        olEl.dataset.splitList = 'list_' + (splitListSeq++);
+                    }
+                }
+                return olEl.dataset.splitList;
+            }
+
+            function createContinuationSheet(templateSheet) {
+                const clone = templateSheet.cloneNode(true);
+                const content = clone.querySelector('.a4-content');
+                if (content) {
+                    content.innerHTML = '';
+                    if (canInlineEdit) {
+                        content.setAttribute('contenteditable', 'true');
+                        content.setAttribute('spellcheck', 'false');
+                    }
+                }
+                clone.dataset.autoPage = '1';
+                return clone;
+            }
+
+            function updateSheetNumbersAndLists($bundle) {
+                const sheets = Array.from($bundle.find('> .a4-sheet'));
+                const total = sheets.length;
+
+                sheets.forEach((sheet, idx) => {
+                    const num = idx + 1;
+                    const hdrRight = sheet.querySelector('.a4-header-right');
+                    if (hdrRight) hdrRight.textContent = `Page ${num} of ${total}`;
+                    const ftrNo = sheet.querySelector('.footer-page-no');
+                    if (ftrNo) ftrNo.textContent = `${num} | Page`;
+                });
+
+                const groupCounts = {};
+                $bundle.find('ol.clauses-list, ol[data-split-list]').each(function() {
+                    const gKey = this.dataset.splitList || (this.classList.contains('clauses-list') ?
+                        'clauses_chain' : null);
+                    if (!gKey) return;
+                    this.dataset.splitList = gKey;
+
+                    const countBefore = groupCounts[gKey] || 0;
+                    if (countBefore > 0) {
+                        this.setAttribute('start', String(countBefore + 1));
+                    } else {
+                        this.removeAttribute('start');
+                    }
+                    groupCounts[gKey] = countBefore + this.querySelectorAll(':scope > li').length;
+                });
+            }
+
+            function reflowAllPages(allowPullBack = false, activeEl = null) {
+                if (isReflowing) return;
+                const $bundle = $('#agreementPagesContainer .agreement-doc-bundle').first();
+                if ($bundle.length === 0) return;
+
+                isReflowing = true;
+                let changed = false;
+
+                try {
+                    const activeSheet = activeEl && activeEl.closest ? activeEl.closest('.a4-sheet') : null;
+                    let sheets = Array.from($bundle.find('> .a4-sheet'));
+                    const startPullIdx = activeSheet ? Math.max(0, sheets.indexOf(activeSheet)) : 0;
+
+                    // PASS 1: PUSH OVERFLOWING CONTENT FORWARD
+                    for (let i = 0; i < sheets.length; i++) {
+                        let sheet = sheets[i];
+                        let content = sheet.querySelector('.a4-content');
+                        if (!content) continue;
+
+                        let guard = 0;
+                        while (isSheetOverflowing(sheet) && guard < 40) {
+                            guard++;
+                            const kids = getRenderableChildren(content);
+                            if (kids.length === 0) break;
+
+                            const lastEl = kids[kids.length - 1];
+                            const isSplittableList = (lastEl.tagName === 'OL' || lastEl.tagName === 'UL') && lastEl
+                                .children.length > 1;
+
+                            if (kids.length === 1 && !isSplittableList) break;
+
+                            let nextSheet = sheets[i + 1];
+                            if (!nextSheet) {
+                                nextSheet = createContinuationSheet(sheet);
+                                sheet.after(nextSheet);
+                                sheets = Array.from($bundle.find('> .a4-sheet'));
+                            }
+                            const nextContent = nextSheet.querySelector('.a4-content');
+                            if (!nextContent) break;
+
+                            if (lastEl.tagName === 'OL' || lastEl.tagName === 'UL') {
+                                const groupId = ensureSplitGroupId(lastEl);
+                                const lastLi = lastEl.lastElementChild;
+                                if (!lastLi) break;
+
+                                const nextFirst = nextContent.firstElementChild;
+                                if (nextFirst && nextFirst.tagName === lastEl.tagName && ensureSplitGroupId(
+                                        nextFirst) === groupId) {
+                                    nextFirst.insertBefore(lastLi, nextFirst.firstChild);
+                                } else {
+                                    const newList = document.createElement(lastEl.tagName);
+                                    newList.className = lastEl.className;
+                                    newList.dataset.splitList = groupId;
+                                    newList.appendChild(lastLi);
+                                    nextContent.insertBefore(newList, nextContent.firstChild);
+                                }
+
+                                if (lastEl.children.length === 0) {
+                                    lastEl.remove();
+                                }
+                            } else {
+                                nextContent.insertBefore(lastEl, nextContent.firstChild);
+                            }
+
+                            changed = true;
+                        }
+                    }
+
+                    // PASS 2: PULL CONTENT BACK FROM NEXT PAGE WHEN SPACE OPENS UP
+                    if (allowPullBack) {
+                        sheets = Array.from($bundle.find('> .a4-sheet'));
+                        for (let i = startPullIdx; i < sheets.length - 1; i++) {
+                            const sheet = sheets[i];
+                            const nextSheet = sheets[i + 1];
+                            const content = sheet.querySelector('.a4-content');
+                            const nextContent = nextSheet ? nextSheet.querySelector('.a4-content') : null;
+                            if (!content || !nextContent) continue;
+
+                            let guard = 0;
+                            while (!isSheetOverflowing(sheet) && guard < 30) {
+                                guard++;
+                                const nextKids = getRenderableChildren(nextContent);
+                                if (nextKids.length === 0) break;
+
+                                const firstNext = nextKids[0];
+
+                                if (firstNext.tagName === 'OL' || firstNext.tagName === 'UL') {
+                                    const firstLi = firstNext.firstElementChild;
+                                    if (!firstLi) {
+                                        firstNext.remove();
+                                        continue;
+                                    }
+
+                                    const groupId = ensureSplitGroupId(firstNext);
+                                    const curLast = content.lastElementChild;
+                                    let targetList = null;
+                                    let createdTempList = false;
+
+                                    if (curLast && curLast.tagName === firstNext.tagName && ensureSplitGroupId(
+                                            curLast) === groupId) {
+                                        targetList = curLast;
+                                    } else {
+                                        targetList = document.createElement(firstNext.tagName);
+                                        targetList.className = firstNext.className;
+                                        targetList.dataset.splitList = groupId;
+                                        content.appendChild(targetList);
+                                        createdTempList = true;
+                                    }
+
+                                    targetList.appendChild(firstLi);
+
+                                    if (isSheetOverflowing(sheet)) {
+                                        firstNext.insertBefore(firstLi, firstNext.firstChild);
+                                        if (createdTempList) targetList.remove();
+                                        break;
+                                    }
+
+                                    if (firstNext.children.length === 0) {
+                                        firstNext.remove();
+                                    }
+                                    changed = true;
+                                } else {
+                                    const pairedEl = (isHeadingElement(firstNext) && nextKids.length > 1) ? nextKids[
+                                        1] : null;
+                                    content.appendChild(firstNext);
+                                    if (pairedEl) content.appendChild(pairedEl);
+
+                                    if (isSheetOverflowing(sheet)) {
+                                        if (pairedEl) nextContent.insertBefore(pairedEl, nextContent.firstChild);
+                                        nextContent.insertBefore(firstNext, nextContent.firstChild);
+                                        break;
+                                    }
+                                    changed = true;
+                                }
+                            }
+                        }
+
+                        // Remove empty auto-created trailing pages
+                        sheets = Array.from($bundle.find('> .a4-sheet'));
+                        for (let i = sheets.length - 1; i >= 1; i--) {
+                            const c = sheets[i].querySelector('.a4-content');
+                            if (c && c.textContent.trim() === '' && c.querySelectorAll('table, img').length === 0) {
+                                sheets[i].remove();
+                                changed = true;
+                            } else {
+                                break;
+                            }
+                        }
+                    }
+
+                    if (changed) {
+                        updateSheetNumbersAndLists($bundle);
+                    }
+                } finally {
+                    isReflowing = false;
+                }
+            }
+
+            function schedulePageReflow(allowPullBack = true, activeEl = null) {
+                clearTimeout(reflowTimer);
+                reflowTimer = setTimeout(() => {
+                    reflowAllPages(allowPullBack, activeEl);
+                    const reflowHtml = getCleanDocumentHtml();
+                    if (isEditModeContext()) {
+                        saveEditSessionHtml(reflowHtml);
+                    }
+                    if (mode === 'draft' && !savedAgreementId && currentPayload) {
+                        currentPayload.draft_custom_html = reflowHtml;
+                        sessionStorage.setItem('cust_agreement_draft', JSON.stringify(currentPayload));
+                    }
+                }, 160);
+            }
+
             $(document).on('input', '#agreementPagesContainer .a4-content', function() {
                 markDocumentDirty();
+                schedulePageReflow(true, this);
             });
 
             // ========================================================
-            // FLOATING WORD-LIKE TOOLBAR (MOUSE + TOUCH SELECTION)
+            // FLOATING WORD-LIKE TOOLBAR (INSTANT READOUTS + TOUCH)
             // ========================================================
             function isNodeInsideEditable(node) {
                 if (!node) return false;
@@ -780,9 +1270,30 @@
                 return range;
             }
 
-            function syncToolbarReadouts(range) {
-                const node = range.startContainer.nodeType === 3 ? range.startContainer.parentElement : range
-                    .startContainer;
+            function getActiveStyleElement(range) {
+                if (!range) return null;
+                let node = range.startContainer;
+                if (node.nodeType === 3) return node.parentElement;
+                if (node.nodeType === 1) {
+                    const child = node.childNodes[range.startOffset];
+                    if (child) {
+                        if (child.nodeType === 1) return child.querySelector('.ag-fmt') || child;
+                        if (child.nodeType === 3) return child.parentElement;
+                    }
+                    return node;
+                }
+                return null;
+            }
+
+            function rgbToHex(rgb) {
+                if (!rgb || rgb === 'transparent' || rgb === 'rgba(0, 0, 0, 0)') return null;
+                const m = rgb.match(/\d+/g);
+                if (!m || m.length < 3) return null;
+                return '#' + m.slice(0, 3).map(x => Number(x).toString(16).padStart(2, '0')).join('');
+            }
+
+            function syncToolbarReadouts(range, explicitEl = null) {
+                const node = explicitEl || getActiveStyleElement(range);
                 if (!node) return;
                 const cs = window.getComputedStyle(node);
 
@@ -793,13 +1304,23 @@
                 const weightNum = parseInt(cs.fontWeight, 10) || 400;
                 $('#ftWeightVal').text(weightNum);
                 $('#ftBoldToggle').toggleClass('is-active', weightNum >= 700);
+
+                const txtHex = rgbToHex(cs.color);
+                if (txtHex) {
+                    $('#ftTextColorBar').css('background', txtHex);
+                    $('#ftTextColor').val(txtHex);
+                }
+                const bgHex = rgbToHex(cs.backgroundColor);
+                if (bgHex) {
+                    $('#ftBgColorBar').css('background', bgHex);
+                    $('#ftBgColor').val(bgHex);
+                }
             }
 
             function positionAndShowToolbar(range) {
                 syncToolbarReadouts(range);
                 $toolbar.addClass('show');
 
-                // Mobile / touch small screens -> pinned cleanly at bottom via CSS media query
                 if (window.innerWidth < 768) {
                     return;
                 }
@@ -843,12 +1364,10 @@
                 positionAndShowToolbar(savedRange);
             }
 
-            // Desktop mouse + keyboard selection
             $(document).on('mouseup keyup', '#agreementPagesContainer .a4-content', function() {
                 setTimeout(handleSelectionUpdate, 20);
             });
 
-            // Touch devices (mobile/tablet/notebook long-press & handle drag)
             document.addEventListener('selectionchange', function() {
                 if (!canInlineEdit || isInteractingWithToolbar) return;
                 clearTimeout(selectionDebounce);
@@ -859,7 +1378,6 @@
                 setTimeout(handleSelectionUpdate, 160);
             });
 
-            // Hide toolbar when clicking outside editable area & toolbar
             $(document).on('mousedown touchstart', function(e) {
                 if ($(e.target).closest('#floatingFormatToolbar').length) {
                     isInteractingWithToolbar = true;
@@ -871,7 +1389,6 @@
                 }
             });
 
-            // Prevent toolbar buttons from stealing text focus/selection
             $toolbar.on('mousedown', 'button', function(e) {
                 e.preventDefault();
             });
@@ -901,7 +1418,6 @@
                     return nodes;
                 }
 
-                // Collect all text nodes intersecting the range first (avoid mutating during TreeWalker)
                 const ancestor = range.commonAncestorContainer.nodeType === 3 ?
                     range.commonAncestorContainer.parentNode :
                     range.commonAncestorContainer;
@@ -968,7 +1484,6 @@
                     const computed = window.getComputedStyle(parent);
                     let spanEl;
 
-                    // Reuse existing formatting span if it wraps only this text node
                     if (parent.tagName === 'SPAN' && parent.childNodes.length === 1 && parent.classList
                         .contains('ag-fmt')) {
                         spanEl = parent;
@@ -983,41 +1498,47 @@
                     touchedSpans.push(spanEl);
                 });
 
-                // Re-select formatted region so user can press A+ / A- / W+ / W- continuously
                 if (touchedSpans.length > 0) {
+                    const firstSpan = touchedSpans[0];
+                    const lastSpan = touchedSpans[touchedSpans.length - 1];
                     const newRange = document.createRange();
-                    newRange.setStartBefore(touchedSpans[0]);
-                    newRange.setEndAfter(touchedSpans[touchedSpans.length - 1]);
+                    if (firstSpan.firstChild) {
+                        newRange.setStart(firstSpan.firstChild, 0);
+                    } else {
+                        newRange.setStart(firstSpan, 0);
+                    }
+                    if (lastSpan.lastChild && lastSpan.lastChild.nodeType === 3) {
+                        newRange.setEnd(lastSpan.lastChild, lastSpan.lastChild.nodeValue.length);
+                    } else {
+                        newRange.setEndAfter(lastSpan);
+                    }
                     sel.removeAllRanges();
                     sel.addRange(newRange);
                     savedRange = newRange.cloneRange();
-                    syncToolbarReadouts(savedRange);
+                    syncToolbarReadouts(savedRange, firstSpan);
                 }
 
+                schedulePageReflow(true, touchedSpans[0]);
                 markDocumentDirty();
                 setTimeout(() => {
                     isInteractingWithToolbar = false;
                 }, 80);
             }
 
-            // Font Size Decrease / Increase (1pt step, clamped 7pt - 32pt)
             $('#ftFontDec').on('click', function() {
                 applyStyleToSavedRange((span, cs) => {
                     const currentPt = Math.round((parseFloat(cs.fontSize) * 0.75) * 2) / 2;
-                    const nextPt = Math.max(7, currentPt - 1);
-                    span.style.fontSize = nextPt + 'pt';
+                    span.style.fontSize = Math.max(7, currentPt - 0.5) + 'pt';
                 });
             });
 
             $('#ftFontInc').on('click', function() {
                 applyStyleToSavedRange((span, cs) => {
                     const currentPt = Math.round((parseFloat(cs.fontSize) * 0.75) * 2) / 2;
-                    const nextPt = Math.min(32, currentPt + 1);
-                    span.style.fontSize = nextPt + 'pt';
+                    span.style.fontSize = Math.min(32, currentPt + 0.5) + 'pt';
                 });
             });
 
-            // Helper for Cambria/Caladea visual weight beyond 700
             function setVisualWeight(span, weight) {
                 span.style.fontWeight = String(weight);
                 if (weight >= 900) {
@@ -1029,24 +1550,20 @@
                 }
             }
 
-            // Font Weight Decrease / Increase (300..900)
             $('#ftWeightDec').on('click', function() {
                 applyStyleToSavedRange((span, cs) => {
                     const cur = parseInt(cs.fontWeight, 10) || 400;
-                    const next = Math.max(300, Math.floor((cur - 1) / 100) * 100);
-                    setVisualWeight(span, next);
+                    setVisualWeight(span, Math.max(300, Math.floor((cur - 1) / 100) * 100));
                 });
             });
 
             $('#ftWeightInc').on('click', function() {
                 applyStyleToSavedRange((span, cs) => {
                     const cur = parseInt(cs.fontWeight, 10) || 400;
-                    const next = Math.min(900, Math.ceil((cur + 1) / 100) * 100);
-                    setVisualWeight(span, next);
+                    setVisualWeight(span, Math.min(900, Math.ceil((cur + 1) / 100) * 100));
                 });
             });
 
-            // Quick Bold Toggle (400 <-> 700)
             $('#ftBoldToggle').on('click', function() {
                 const makeNormal = $(this).hasClass('is-active');
                 applyStyleToSavedRange((span) => {
@@ -1054,7 +1571,6 @@
                 });
             });
 
-            // Text Color
             $('#ftTextColor').on('input change', function() {
                 const colorVal = $(this).val();
                 $('#ftTextColorBar').css('background', colorVal);
@@ -1063,7 +1579,6 @@
                 });
             });
 
-            // Background Color (Highlight)
             $('#ftBgColor').on('input change', function() {
                 const bgVal = $(this).val();
                 $('#ftBgColorBar').css('background', bgVal);
@@ -1073,7 +1588,6 @@
                 });
             });
 
-            // Clear Background Highlight
             $('#ftBgClear').on('click', function() {
                 applyStyleToSavedRange((span) => {
                     span.style.backgroundColor = 'transparent';
@@ -1090,8 +1604,8 @@
 
                 $clone.find('[contenteditable]').removeAttr('contenteditable');
                 $clone.find('[spellcheck]').removeAttr('spellcheck');
+                $clone.find('script').remove();
 
-                // Har dynamic field ke text ko [[FIELD:key]] token me badlein aur uspar lagi inline formatting preserve karein
                 $clone.find('[data-ag-field]').each(function() {
                     const fieldKey = this.getAttribute('data-ag-field');
                     if (!fieldKey) return;
@@ -1111,7 +1625,6 @@
                     this.textContent = `[[FIELD:${fieldKey}]]`;
                 });
 
-                // Har page ke watermark logo ko dynamic token bana dein
                 $clone.find('.a4-watermark img').each(function() {
                     this.setAttribute('src', '[[WATERMARK_LOGO]]');
                 });
@@ -1130,25 +1643,23 @@
                 Swal.fire({
                     title: 'Finalize Master Template?',
                     html: `
-                <p class="small text-muted mb-2">
-                    Iske baad jo bhi naye agreements generate honge, wo sab isi layout, font size, weight, color aur static text me aayenge.<br>
-                    <strong>Customer, Plot, Company, Payments aur Boundaries har agreement ke liye automatically dynamic rahenge.</strong>
-                </p>
-                <div class="text-start mt-3">
-                    <label class="form-label small fw-bold">Apply Template For:</label>
-                    <select id="swalTemplateScope" class="form-select form-select-sm">
-                        <option value="global" selected>All Companies (Default for every new agreement)</option>
-                        <option value="company">Only Selected Company</option>
-                    </select>
-                </div>
-            `,
+                        <p class="small text-muted mb-2">
+                            Iske baad jo bhi naye agreements generate honge, wo sab isi layout, font size, weight, color aur static text me aayenge.<br>
+                            <strong>Customer, Plot, Company, Payments aur Boundaries har agreement ke liye automatically dynamic rahenge.</strong>
+                        </p>
+                        <div class="text-start mt-3">
+                            <label class="form-label small fw-bold">Apply Template For:</label>
+                            <select id="swalTemplateScope" class="form-select form-select-sm">
+                                <option value="global" selected>All Companies (Default for every new agreement)</option>
+                                <option value="company">Only Selected Company</option>
+                            </select>
+                        </div>
+                    `,
                     icon: 'question',
                     showCancelButton: true,
                     confirmButtonColor: '#0d6efd',
                     confirmButtonText: '<i class="fas fa-star me-1"></i> Finalize & Save Template',
-                    preConfirm: () => {
-                        return document.getElementById('swalTemplateScope').value;
-                    }
+                    preConfirm: () => document.getElementById('swalTemplateScope').value
                 }).then(result => {
                     if (!result.isConfirmed) return;
 
@@ -1179,6 +1690,40 @@
                 });
             });
 
+            // Apply Latest Code Format (Keep Current Inline Formatting)
+            $('#btnApplyLatestFormat').on('click', function() {
+                if (!systemDefaultHtml) {
+                    return Swal.fire('Info', 'Latest format not available right now.', 'info');
+                }
+                Swal.fire({
+                    title: 'Apply Latest Format?',
+                    text: 'Code me kiye gaye saare naye changes apply ho jayenge aur aapki font/color formatting barkarar rahegi. Reload par bhi yahi rahega.',
+                    icon: 'question',
+                    showCancelButton: true,
+                    confirmButtonColor: '#0dcaf0',
+                    confirmButtonText: '<i class="fas fa-sync-alt me-1"></i> Apply Latest Format'
+                }).then(result => {
+                    if (!result.isConfirmed) return;
+
+                    const currentHtml = getCleanDocumentHtml();
+                    const mergedHtml = mergeFormattingIntoLatestFormat(currentHtml, systemDefaultHtml,
+                        'data-ag-field');
+
+                    $('#agreementPagesContainer').html(mergedHtml);
+                    enableInlineEditing();
+                    markDocumentDirty();
+                    schedulePageReflow(true);
+
+                    Swal.fire({
+                        icon: 'success',
+                        title: 'Latest Format Applied!',
+                        text: 'Code updates apply ho gaye hain. Permanent save karne ke liye Update Agreement click karein.',
+                        timer: 2200,
+                        showConfirmButton: false
+                    });
+                });
+            });
+
             // Reset Original Template
             $('#btnResetDefault').on('click', function() {
                 if (!defaultTemplateHtml) return;
@@ -1193,6 +1738,11 @@
                     $('#agreementPagesContainer').html(defaultTemplateHtml);
                     enableInlineEditing();
                     hasManualInlineChanges = false;
+                    clearEditSessionHtml();
+                    if (mode === 'draft' && currentPayload && currentPayload.draft_custom_html) {
+                        delete currentPayload.draft_custom_html;
+                        sessionStorage.setItem('cust_agreement_draft', JSON.stringify(currentPayload));
+                    }
                     isDirty = true;
                     if (savedAgreementId) {
                         $('#btnSaveLabel').text('Update Agreement');
@@ -1207,6 +1757,7 @@
             // LOAD CONTEXT & DOCUMENT
             // ========================================================
             function loadContextAndDocument() {
+                cleanupStaleEditSessions();
                 $.get('/api/v1/customer-agreements/init-context', function(ctxRes) {
                     if (ctxRes.status === 'success') {
                         userPerms = ctxRes.data.permissions || {};
@@ -1243,11 +1794,38 @@
                             $('#btnPrintAgreement').removeClass('d-none');
                         }
 
-                        $.post('/api/v1/customer-agreements/preview-data', currentPayload, function(res) {
+                        if (editId && !currentPayload.edit_id) {
+                            currentPayload.edit_id = editId;
+                        }
+                        const previewReqPayload = Object.assign({}, currentPayload);
+                        delete previewReqPayload.draft_custom_html;
+
+                        $.post('/api/v1/customer-agreements/preview-data', previewReqPayload, function(res) {
                             if (res.status === 'success' && res.html) {
-                                defaultTemplateHtml = res.html;
-                                $('#agreementPagesContainer').html(res.html);
+                                defaultTemplateHtml = res.default_html || res.html;
+                                systemDefaultHtml = res.system_default_html || null;
+
+                                const sessionHtml = loadEditSessionHtml();
+                                if (sessionHtml) {
+                                    hasManualInlineChanges = true;
+                                    isDirty = true;
+                                    $('#agreementPagesContainer').html(sessionHtml);
+                                } else if (currentPayload.draft_custom_html) {
+                                    hasManualInlineChanges = true;
+                                    isDirty = true;
+                                    $('#agreementPagesContainer').html(currentPayload
+                                    .draft_custom_html);
+                                } else {
+                                    hasManualInlineChanges = Boolean(res.has_custom_html);
+                                    $('#agreementPagesContainer').html(res.html);
+                                }
+
                                 enableInlineEditing();
+                                syncApplyLatestButton();
+
+                                if (hasManualInlineChanges && canInlineEdit) {
+                                    $('#btnResetDefault').removeClass('d-none');
+                                }
                             } else {
                                 $('#agreementPagesContainer').html(
                                     '<div class="alert alert-danger">Failed to render agreement preview.</div>'
@@ -1263,20 +1841,34 @@
                             if (res.status === 'success' && res.html) {
                                 currentPayload = res.record;
                                 defaultTemplateHtml = res.default_html || res.html;
+                                systemDefaultHtml = res.system_default_html || null;
                                 hasManualInlineChanges = Boolean(res.has_custom_html);
                                 canInlineEdit = Boolean(userPerms.can_edit);
 
                                 $('#stickyAgreeNo').text(res.record.agreement_no ||
                                     `Agreement #${savedAgreementId}`);
 
-                                if (res.record.status === 'active') updateStatusPill('Saved • Active',
-                                    'bg-success');
-                                else if (res.record.status === 'pending') updateStatusPill(
-                                    'Saved • Pending', 'bg-warning text-dark');
-                                else updateStatusPill('Saved • Inactive', 'bg-danger');
+                                const sessionHtml = canInlineEdit ? loadEditSessionHtml() : null;
 
-                                $('#agreementPagesContainer').html(res.html);
+                                if (sessionHtml) {
+                                    hasManualInlineChanges = true;
+                                    isDirty = true;
+                                    $('#agreementPagesContainer').html(sessionHtml);
+                                    $('#btnSaveLabel').text('Update Agreement');
+                                    $('#btnSaveAgreement').removeClass('d-none');
+                                    updateStatusPill('Session Draft • Unsaved', 'bg-warning text-dark');
+                                } else {
+                                    if (res.record.status === 'active') updateStatusPill(
+                                        'Saved • Active', 'bg-success');
+                                    else if (res.record.status === 'pending') updateStatusPill(
+                                        'Saved • Pending', 'bg-warning text-dark');
+                                    else updateStatusPill('Saved • Inactive', 'bg-danger');
+
+                                    $('#agreementPagesContainer').html(res.html);
+                                }
+
                                 enableInlineEditing();
+                                syncApplyLatestButton();
 
                                 if (hasManualInlineChanges && canInlineEdit) {
                                     $('#btnResetDefault').removeClass('d-none');
@@ -1307,6 +1899,7 @@
                 const payloadToSend = Object.assign({}, currentPayload, {
                     custom_html: hasManualInlineChanges ? getCleanDocumentHtml() : ''
                 });
+                delete payloadToSend.draft_custom_html;
 
                 const ajaxOpts = {
                     url: isUpdate ? `/api/v1/customer-agreements/${targetEditId}` : '/api/v1/customer-agreements',
@@ -1327,6 +1920,8 @@
                             savedAgreementId = res.data?.id || targetEditId;
                             isDirty = false;
                             sessionStorage.removeItem('cust_agreement_draft');
+                            clearEditSessionHtml();
+                            syncApplyLatestButton();
                             hideToolbar();
 
                             const statusNow = res.data?.status || currentPayload.status || 'active';

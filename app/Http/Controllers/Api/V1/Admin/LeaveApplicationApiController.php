@@ -65,7 +65,7 @@ class LeaveApplicationApiController extends Controller
         } elseif ($request->filled('filter_month')) {
             $month = Carbon::parse($request->filter_month . '-01');
             $query->whereMonth('created_at', $month->month)
-                  ->whereYear('created_at', $month->year);
+                ->whereYear('created_at', $month->year);
         }
         // ==========================================
 
@@ -143,18 +143,18 @@ class LeaveApplicationApiController extends Controller
 
         $data['is_custom_date'] = $request->has('is_custom_date') && $request->is_custom_date ? 1 : 0;
 
-       if ($data['application_type'] === 'Short Leave') {
-    $compId = $data['company_id'] ?? ($context->company_id ?? 1);
-    $isShortLeaveDisabled = \Illuminate\Support\Facades\Cache::get('company_short_leave_off_' . $compId, false);
-    if ($isShortLeaveDisabled) {
-        return response()->json([
-            'success' => false, 
-            'message' => 'Admin has temporarily disabled short leave applications for a few days. Please apply for a full-day leave instead.'
-        ], 422);
-    }
-}
+        if ($data['application_type'] === 'Short Leave') {
+            $compId = $data['company_id'] ?? ($context->company_id ?? 1);
+            $isShortLeaveDisabled = \Illuminate\Support\Facades\Cache::get('company_short_leave_off_' . $compId, false);
+            if ($isShortLeaveDisabled) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Admin has temporarily disabled short leave applications for a few days. Please apply for a full-day leave instead.'
+                ], 422);
+            }
+        }
 
-       // 🔥 NAYA FIX: 60% Work / 40% Short Leave validation rule
+        // 🔥 NAYA FIX: 60% Work / 40% Short Leave validation rule
         if ($data['application_type'] === 'Short Leave' && $data['user_type'] === 'employee') {
             $start = Carbon::parse($data['start_datetime']);
             $end = Carbon::parse($data['end_datetime']);
@@ -175,13 +175,13 @@ class LeaveApplicationApiController extends Controller
                 // Time format (jaise 8:30) ko float me convert karo
                 $minHoursRaw = $timeWindow->min_working_hours;
                 $minHours = (strpos((string)$minHoursRaw, ':') !== false) ? (int)explode(':', $minHoursRaw)[0] + ((int)explode(':', $minHoursRaw)[1] / 60) : (float)$minHoursRaw;
-                
+
                 // Maximum leave allowed is 40% of total shift (taaki minimum 60% duty poori ho sake)
                 $maxAllowedLeave = $minHours * 0.40;
-                
+
                 // Agar apply kiye gaye ghante 40% se zyada hain
                 if ($askedHours > $maxAllowedLeave) {
-                     return response()->json(['success' => false, 'message' => 'Short leave not applicable! You must work at least 60% of your shift. Please apply for a Full Leave instead.'], 422);
+                    return response()->json(['success' => false, 'message' => 'Short leave not applicable! You must work at least 60% of your shift. Please apply for a Full Leave instead.'], 422);
                 }
             }
         }
@@ -191,7 +191,7 @@ class LeaveApplicationApiController extends Controller
                 $data['custom_dates'] = $request->custom_dates;
                 $data['start_datetime'] = null;
                 $data['end_datetime'] = null;
-                $data['duration'] = count($request->custom_dates); 
+                $data['duration'] = count($request->custom_dates);
             } else {
                 $data['custom_dates'] = null;
                 $start = Carbon::parse($data['start_datetime']);
@@ -222,11 +222,13 @@ class LeaveApplicationApiController extends Controller
 
         $applicantName = auth()->user()->member_name ?? auth()->user()->full_name ?? auth()->user()->name ?? 'An Applicant';
         $targets = NotificationHelper::getTargets($leave->company_id, $leave->branch_id, 'leave_appr');
-        $targets = $targets->reject(function ($target) { return $target->id === auth()->id(); });
+        $targets = $targets->reject(function ($target) {
+            return $target->id === auth()->id();
+        });
 
         if ($targets->count() > 0) {
             $redirectUrl = $leave->user_type === 'member' ? '/admin/member-leave-applications' : '/admin/leave-applications';
-            
+
             // 🔥 NAYA FIX: 'Other' ke liye normal message
             $msgTitle = $leave->application_type === 'Other' ? 'New Application Received' : 'New Leave Request';
             $msgBody = $leave->application_type === 'Other' ? "{$applicantName} has submitted an application for review." : "{$applicantName} has applied for a {$leave->application_type}.";
@@ -247,11 +249,11 @@ class LeaveApplicationApiController extends Controller
     {
         $context = $this->getGlobalContext();
         $query = LeaveApplication::with(['company', 'branch', 'department', 'designation', 'employee', 'member', 'approver', 'rejecter']);
-        
+
         if ($context->is_god || $context->is_director) {
             $query->withTrashed();
         }
-        
+
         $application = $query->findOrFail($id);
 
         if (!$context->is_god && $context->role_level !== 'ceo') {
@@ -282,7 +284,7 @@ class LeaveApplicationApiController extends Controller
 
     public function update(Request $request, $id)
     {
-       $validator = Validator::make($request->all(), [
+        $validator = Validator::make($request->all(), [
             'application_type' => 'required|in:Leave,Short Leave,Other',
             'reason' => 'required|string|min:300',
             'is_custom_date' => 'nullable',
@@ -344,7 +346,7 @@ class LeaveApplicationApiController extends Controller
                 $data['custom_dates'] = $request->custom_dates;
                 $data['start_datetime'] = null;
                 $data['end_datetime'] = null;
-                $data['duration'] = count($request->custom_dates); 
+                $data['duration'] = count($request->custom_dates);
             } else {
                 $data['custom_dates'] = null;
                 $start = Carbon::parse($data['start_datetime']);
@@ -404,7 +406,7 @@ class LeaveApplicationApiController extends Controller
             'remarks' => 'nullable|string',
             'approved_custom_dates' => 'nullable|array'
         ]);
-        
+
         if ($validator->fails()) return response()->json(['success' => false, 'errors' => $validator->errors()], 422);
 
         $leave = LeaveApplication::findOrFail($id);
@@ -484,7 +486,7 @@ class LeaveApplicationApiController extends Controller
             'approved_resume_datetime' => null
         ]);
 
-       $modelClass = $leave->user_type === 'member' ? \App\Models\Member::class : \App\Models\Employee::class;
+        $modelClass = $leave->user_type === 'member' ? \App\Models\Member::class : \App\Models\Employee::class;
         $applicant = $modelClass::find($leave->user_id);
 
         if ($applicant) {
@@ -550,11 +552,11 @@ class LeaveApplicationApiController extends Controller
     {
         $context = $this->getGlobalContext();
         $query = LeaveApplication::with(['company', 'branch', 'department', 'designation', 'employee', 'member', 'approver', 'rejecter']);
-        
+
         if ($context && ($context->is_god || $context->is_director)) {
             $query->withTrashed();
         }
-        
+
         $application = $query->findOrFail($id);
 
         if ($context) {
@@ -572,11 +574,11 @@ class LeaveApplicationApiController extends Controller
     {
         $context = $this->getGlobalContext();
         $query = LeaveApplication::with(['company', 'branch', 'department', 'designation', 'employee', 'member', 'approver']);
-        
+
         if ($context && ($context->is_god || $context->is_director)) {
             $query->withTrashed();
         }
-        
+
         $app = $query->findOrFail($id);
 
         return view('admin.leave_applications.view_partial', [
@@ -585,7 +587,7 @@ class LeaveApplicationApiController extends Controller
             'branch' => $app->branch
         ]);
     }
-    
+
     public function getApplyToOptions(Request $request)
     {
         $companyId = $request->company_id;
@@ -596,29 +598,29 @@ class LeaveApplicationApiController extends Controller
             'id' => 'Management (admin@jankivilla.com)',
             'name' => 'Management (admin@jankivilla.com) - Master Admin'
         ];
-        
+
         if ($appType === 'Other') {
-        $ceos = \Illuminate\Support\Facades\DB::table('super_admins')->where('status', 'active')->get();
-        foreach ($ceos as $ceo) {
-            $options[] = ['id' => $ceo->full_name . ' (' . $ceo->ceo_id . ')', 'name' => $ceo->full_name . ' (' . $ceo->ceo_id . ') - CEO'];
-        }
+            $ceos = \Illuminate\Support\Facades\DB::table('super_admins')->where('status', 'active')->get();
+            foreach ($ceos as $ceo) {
+                $options[] = ['id' => $ceo->full_name . ' (' . $ceo->ceo_id . ')', 'name' => $ceo->full_name . ' (' . $ceo->ceo_id . ') - CEO'];
+            }
 
-        if ($companyId) {
-            $directors = \Illuminate\Support\Facades\DB::table('directors')
-                ->join('company_director', 'directors.id', '=', 'company_director.director_id')
-                ->where('company_director.company_id', $companyId)
-                ->where('directors.status', 'active')
-                ->select('directors.*')
-                ->get();
+            if ($companyId) {
+                $directors = \Illuminate\Support\Facades\DB::table('directors')
+                    ->join('company_director', 'directors.id', '=', 'company_director.director_id')
+                    ->where('company_director.company_id', $companyId)
+                    ->where('directors.status', 'active')
+                    ->select('directors.*')
+                    ->get();
 
-            foreach ($directors as $dir) {
-                $options[] = [
-                    'id' => $dir->full_name . ' (' . $dir->director_id . ')',
-                    'name' => $dir->full_name . ' (' . $dir->director_id . ') - Director'
-                ];
+                foreach ($directors as $dir) {
+                    $options[] = [
+                        'id' => $dir->full_name . ' (' . $dir->director_id . ')',
+                        'name' => $dir->full_name . ' (' . $dir->director_id . ') - Director'
+                    ];
+                }
             }
         }
-    }
 
         if ($companyId && $branchId) {
             $employees = Employee::permission(['leave_appr', 'leave_rej'])
@@ -642,7 +644,7 @@ class LeaveApplicationApiController extends Controller
         $leave = LeaveApplication::findOrFail($id);
 
         $leave->update([
-            'status' => 'approved', 
+            'status' => 'approved',
             'remarks' => $request->remarks,
             'approved_by' => auth()->id()
         ]);
@@ -671,9 +673,17 @@ class LeaveApplicationApiController extends Controller
 
     public function getFilterCompanies(Request $request)
     {
-        $companies = \App\Models\Company::select('id', 'company_name')->where('status', 'active')->get();
+        $context = $this->getGlobalContext();
+        $query = \App\Models\Company::select('id', 'company_name')->where('status', 'active');
+
+        if (!$context || !$context->can_select_all_companies) {
+            $query->where('id', $context->company_id ?? auth()->user()->company_id ?? 0);
+        }
+
+        $companies = $query->get();
         return response()->json(['success' => true, 'data' => $companies]);
     }
+
 
     public function getFilterBranches(Request $request)
     {
@@ -691,24 +701,24 @@ class LeaveApplicationApiController extends Controller
         $branchId = $request->branch_id;
 
         $query = \App\Models\Department::select('id', 'department_name')->where('status', 'active');
-        
+
         if ($companyId) {
-            $query->where(function($q) use ($companyId) {
+            $query->where(function ($q) use ($companyId) {
                 $q->whereJsonContains('company_ids', "all")
-                  ->orWhereJsonContains('company_ids', (string)$companyId);
+                    ->orWhereJsonContains('company_ids', (string)$companyId);
             });
         }
-        
+
         if ($branchId && $branchId !== 'HO') {
-             $query->where(function($q) use ($branchId) {
+            $query->where(function ($q) use ($branchId) {
                 $q->whereNull('branch_ids')
-                  ->orWhereJsonContains('branch_ids', "all")
-                  ->orWhereJsonContains('branch_ids', (string)$branchId);
+                    ->orWhereJsonContains('branch_ids', "all")
+                    ->orWhereJsonContains('branch_ids', (string)$branchId);
             });
         } else {
-            $query->where(function($q) {
+            $query->where(function ($q) {
                 $q->whereNull('branch_ids')
-                  ->orWhereJsonContains('branch_ids', "all");
+                    ->orWhereJsonContains('branch_ids', "all");
             });
         }
 
@@ -729,7 +739,7 @@ class LeaveApplicationApiController extends Controller
     public function getFilterEmployees(Request $request)
     {
         $query = Employee::select('id', 'full_name', 'member_id')->where('emp_status', 'active');
-        
+
         if ($request->filled('company_id')) {
             $query->where('company_id', $request->company_id);
         }
@@ -752,13 +762,13 @@ class LeaveApplicationApiController extends Controller
     }
 
 
- // ==========================================
+    // ==========================================
     // 🔥 VIEW REPORT API (Admin & Approvers Only) 🔥
     // ==========================================
     public function generateReport(Request $request)
     {
         $context = $this->getGlobalContext();
-        
+
         $query = LeaveApplication::with(['company', 'branch', 'employee', 'member'])
             ->whereIn('status', ['approved', 'active']);
 
@@ -797,7 +807,7 @@ class LeaveApplicationApiController extends Controller
         if ($request->filled('filter_employee')) {
             $query->where('user_id', $request->filter_employee);
         }
-        
+
         $month = $request->filled('filter_month') ? Carbon::parse($request->filter_month . '-01') : Carbon::now();
         $query->whereMonth('created_at', $month->month)->whereYear('created_at', $month->year);
 
@@ -811,14 +821,16 @@ class LeaveApplicationApiController extends Controller
         foreach ($leaves as $leave) {
             $compName = $leave->company->company_name ?? 'Unknown Company';
             $branchName = $leave->branch->branch_name ?? 'Head Office';
-            
+
             $empName = $leave->user_type === 'employee' ? ($leave->employee->full_name ?? 'Unknown') : ($leave->member->full_name ?? 'Unknown');
             $empCode = $leave->user_type === 'employee' ? ($leave->employee->member_id ?? '') : ($leave->member->member_id ?? '');
             $empKey = $empName . ' (' . $empCode . ')';
 
             $dateStr = '';
             if ($leave->is_custom_date && !empty($leave->approved_custom_dates)) {
-                $dateStr = implode(', ', array_map(function($d) { return Carbon::parse($d)->format('d/m/Y'); }, $leave->approved_custom_dates));
+                $dateStr = implode(', ', array_map(function ($d) {
+                    return Carbon::parse($d)->format('d/m/Y');
+                }, $leave->approved_custom_dates));
             } else {
                 $start = $leave->approved_start_datetime ? Carbon::parse($leave->approved_start_datetime)->format('d/m/Y') : '';
                 $end = $leave->approved_end_datetime ? Carbon::parse($leave->approved_end_datetime)->format('d/m/Y') : '';
@@ -833,7 +845,7 @@ class LeaveApplicationApiController extends Controller
 
             $durationToAdd = ($leave->application_type === 'Short Leave') ? 0.5 : (float)($leave->approved_duration ?? 0);
             $grouped[$compName][$branchName][$empKey]['total_duration'] += $durationToAdd;
-            
+
             $grouped[$compName][$branchName][$empKey]['dates'][] = $dateStr . ' <strong>(' . (float)($leave->approved_duration ?? 0) . ' ' . ($leave->application_type === 'Short Leave' ? 'Hrs' : 'Days') . ')</strong>';
         }
 
@@ -860,20 +872,21 @@ class LeaveApplicationApiController extends Controller
         return response()->json(['success' => true, 'html' => $html]);
     }
 
-   public function getShortLeaveStatus(Request $request) {
-    $context = $this->getGlobalContext();
-    $companyId = $request->company_id ?? $context->company_id ?? 1;
-    $status = \Illuminate\Support\Facades\Cache::get('company_short_leave_off_' . $companyId, false);
-    return response()->json(['success' => true, 'short_leave_off' => $status]);
-}
+    public function getShortLeaveStatus(Request $request)
+    {
+        $context = $this->getGlobalContext();
+        $companyId = $request->company_id ?? $context->company_id ?? 1;
+        $status = \Illuminate\Support\Facades\Cache::get('company_short_leave_off_' . $companyId, false);
+        return response()->json(['success' => true, 'short_leave_off' => $status]);
+    }
 
-public function toggleShortLeaveStatus(Request $request) {
-    $context = $this->getGlobalContext();
-    $companyId = $request->company_id ?? $context->company_id ?? 1;
-    $status = $request->input('short_leave_off', false); 
-    
-    \Illuminate\Support\Facades\Cache::put('company_short_leave_off_' . $companyId, $status);
-    return response()->json(['success' => true, 'message' => 'Short Leave status updated successfully!']);
-}
+    public function toggleShortLeaveStatus(Request $request)
+    {
+        $context = $this->getGlobalContext();
+        $companyId = $request->company_id ?? $context->company_id ?? 1;
+        $status = $request->input('short_leave_off', false);
 
+        \Illuminate\Support\Facades\Cache::put('company_short_leave_off_' . $companyId, $status);
+        return response()->json(['success' => true, 'message' => 'Short Leave status updated successfully!']);
+    }
 }

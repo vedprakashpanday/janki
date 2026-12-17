@@ -388,12 +388,19 @@ class LedgerController extends Controller
 
     public function getCopyCompanies()
     {
-        $companies = Company::where('status', 'active')
-            ->orderBy('company_name', 'asc')
+        $context = $this->getGlobalContext();
+        $query = Company::where('status', 'active');
+
+        if (!$context || !$context->can_select_all_companies) {
+            $query->where('id', $context->company_id ?? auth()->user()->company_id ?? 0);
+        }
+
+        $companies = $query->orderBy('company_name', 'asc')
             ->get(['id', 'company_name', 'company_code', 'is_head']);
 
         return response()->json(['status' => 'success', 'data' => $companies]);
     }
+
 
     public function getCopyBranches(Request $request)
     {

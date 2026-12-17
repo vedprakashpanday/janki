@@ -8,15 +8,11 @@ use App\Models\Designation;
 use App\Models\Booking;
 use App\Models\PropertyUnit;
 
-
-
-
 class BookingApiController extends Controller
 {
     // 1. Cadre Discount Dropdown ke liye Designations lana
     public function getCadreDesignations()
     {
-
         // Position 12 par M.D. hai, isliye 12 ke baad walo (13, 14...) ko exclude kar diya hai
         $designations = Designation::whereNotNull('position')
             ->where('status', 'active')
@@ -26,7 +22,6 @@ class BookingApiController extends Controller
 
         return response()->json(['success' => true, 'data' => $designations]);
     }
-
 
     // 3. Customers Load Karne Ke Liye Clean Dropdown API (With Passbook Filter)
     public function getCustomers(Request $request)
@@ -88,7 +83,6 @@ class BookingApiController extends Controller
     {
         $plans = \App\Models\PropertyEmiPlan::where('phase_id', $phase_id)
             ->where('status', 'active')
-            // 🔥 NAYA FIX: tenure_from aur tenure_to add kiya 🔥
             ->get(['id', 'plan_name', 'emi_tenure', 'downpayment_percentage', 'rate_discount_per_sqft', 'tenure_from', 'tenure_to']);
 
         return response()->json(['success' => true, 'data' => $plans]);
@@ -137,8 +131,12 @@ class BookingApiController extends Controller
     public function storeBooking(Request $request)
     {
         $request->validate([
-            'customer_ids' => 'required',
-            'phase_id' => 'required'
+            'customer_ids'       => 'required',
+            'phase_id'           => 'required',
+            'builtup_area'       => 'nullable|numeric|min:0',
+            'carpet_area'        => 'nullable|numeric|min:0',
+            'super_builtup_area' => 'nullable|numeric|min:0',
+            'extent'             => 'nullable|numeric|min:0',
         ], [
             'customer_ids.required' => 'Please select at least one customer.'
         ]);
@@ -151,13 +149,13 @@ class BookingApiController extends Controller
                 $plotIds = array_column($plots, 'id');
                 $lockedUnits = \App\Models\PropertyUnit::whereIn('id', $plotIds)->lockForUpdate()->get();
                 foreach ($lockedUnits as $lu) {
-                    if ($lu->availability_status === 'booked') {
+                    if ($lu->availability_status === 'booked' || $lu->is_split_container) {
                         throw new \Exception("Oops! {$lu->unit_number} was just booked by another user right now. Please select another.");
                     }
                 }
             }
 
-            // 🔥 FIX: Nayi booking hamesha PENDING aur plot LOCKED rahega jab tak Receipt na bane
+            // Nayi booking hamesha PENDING aur plot LOCKED rahega jab tak Receipt na bane
             $finalStatus = 'pending';
             $plotStatus = 'locked';
 
@@ -175,36 +173,35 @@ class BookingApiController extends Controller
             $bookingDate = $request->booking_date ?: \Carbon\Carbon::now()->toDateString();
 
             $booking = Booking::create([
-                'booking_number' => 'BKG-' . strtoupper(uniqid()),
-                'company_id' => $request->company_id,
-                'branch_id' => ($request->branch_id === 'HO' || $request->branch_id == '') ? null : $request->branch_id,
-                'project_id' => $request->project_id,
-                'phase_id' => $request->phase_id,
-                'booking_date' => $bookingDate,
-                'property_type_id' => $request->property_type_id === 'mixed' ? null : $request->property_type_id,
+                'booking_number'       => 'BKG-' . strtoupper(uniqid()),
+                'company_id'           => $request->company_id,
+                'branch_id'            => ($request->branch_id === 'HO' || $request->branch_id == '') ? null : $request->branch_id,
+                'project_id'           => $request->project_id,
+                'phase_id'             => $request->phase_id,
+                'booking_date'         => $bookingDate,
+                'property_type_id'     => $request->property_type_id === 'mixed' ? null : $request->property_type_id,
                 'property_category_id' => $request->property_category_id,
                 'property_sub_type_id' => $request->property_sub_type_id,
-                'customer_id' => $primaryCustomerId,
-                'co_applicant_ids' => $coApplicantsJson,
-                'booking_type' => $request->booking_type,
-                'temp_plot' => $request->booking_type === 'token' ? $request->temp_plot : null,
-
-                // 🔥 FIX 1: Agar area null/khali aaye toh 0 save karo
-                'total_area' => $request->total_area ?: 0,
-
-                'emi_plan_id' => $request->emi_plan_id,
-                'custom_emi_months' => $request->custom_emi_months,
-
-                // 🔥 FIX 2: Base amount ko bhi fallback de do
-                'base_amount' => $request->base_amount ?: 0,
+                'customer_id'          => $primaryCustomerId,
+                'co_applicant_ids'     => $coApplicantsJson,
+                'booking_type'         => $request->booking_type,
+                'temp_plot'            => $request->booking_type === 'token' ? $request->temp_plot : null,
+                'total_area'           => $request->total_area ?: 0,
+                'builtup_area'         => $request->filled('builtup_area') ? $request->builtup_area : null,
+                'carpet_area'          => $request->filled('carpet_area') ? $request->carpet_area : null,
+                'super_builtup_area'   => $request->filled('super_builtup_area') ? $request->super_builtup_area : null,
+                'extent'               => $request->filled('extent') ? $request->extent : null,
+                'emi_plan_id'          => $request->emi_plan_id,
+                'custom_emi_months'    => $request->custom_emi_months,
+                'base_amount'          => $request->base_amount ?: 0,
                 'std_discount_percent' => $request->std_discount_percent ?? 0,
-                'std_discount_amount' => $request->std_discount_amount ?? 0,
-                'downpayment_amount' => $request->downpayment_amount ?? 0,
-                'discount_amount' => $request->discount_amount,
-                'net_payable' => $request->net_payable,
-                'status' => $finalStatus,
-                'created_by' => auth()->id() ?? 1,
-                'created_by_type' => auth()->check() ? get_class(auth()->user()) : 'App\\Models\\User',
+                'std_discount_amount'  => $request->std_discount_amount ?? 0,
+                'downpayment_amount'   => $request->downpayment_amount ?? 0,
+                'discount_amount'      => $request->discount_amount,
+                'net_payable'          => $request->net_payable,
+                'status'               => $finalStatus,
+                'created_by'           => auth()->id() ?? 1,
+                'created_by_type'      => auth()->check() ? get_class(auth()->user()) : 'App\\Models\\User',
             ]);
 
             if ($request->has('cadre_sacrifices_data')) {
@@ -263,11 +260,8 @@ class BookingApiController extends Controller
                 );
             }
 
-            $anchorName = null;
-            if (is_array($plots) && count($plots) > 0 && isset($plots[0]['id'])) {
-                $firstPlot = \App\Models\PropertyUnit::find($plots[0]['id']);
-                $anchorName = $firstPlot ? $firstPlot->unit_number : null;
-            }
+            // Binary-Tree Plot Slicing + Merged Display Label (e.g. 77+76A)
+            $mergedDisplayLabel = is_array($plots) ? $this->buildMergedDisplayLabel($plots) : null;
 
             if (is_array($plots) && !empty($plots)) {
                 foreach ($plots as $p) {
@@ -284,53 +278,30 @@ class BookingApiController extends Controller
                     $rateObj = $rateQuery->orderBy('start_date', 'desc')->first();
                     $rate = $rateObj ? $rateObj->rate_amount : 0;
 
-                    \App\Models\BookingUnit::create([
-                        'booking_id' => $booking->id,
-                        'property_unit_id' => $unit->id,
-                        'area_taken' => $p['area_taken'],
-                        'rate_applied' => $rate,
-                        'total_amount' => $p['area_taken'] * $rate
-                    ]);
-
                     if ($p['is_sliced']) {
-                        $remName = $this->generateNextSliceName($unit->unit_number);
-                        $bData = is_array($unit->boundaries) ? $unit->boundaries : json_decode($unit->boundaries, true) ?? [];
-                        $bookedB = isset($p['booked_boundaries']) ? $p['booked_boundaries'] : $bData;
-                        $remB = isset($p['rem_boundaries']) ? $p['rem_boundaries'] : $bData;
-
-                        $remUnit = $unit->replicate();
-                        $remUnit->parent_id = $unit->id;
-                        $remUnit->unit_number = $remName;
-                        $remUnit->display_unit_number = $remName;
-                        $remUnit->availability_status = 'available';
-                        $remUnit->is_sliced = false;
-                        $remUnit->boundaries = $remB;
-                        $remUnit->map_coordinates = $p['rem_coords'] ?? null;
-                        $remUnit->virtual_boundaries = null;
-                        $remUnit->virtual_map_coordinates = null;
-                        $remUnit->virtual_area = $p['remaining_area'] ?? null;
-                        $remUnit->save();
-
-                        $unit->update([
-                            'is_sliced' => true,
-                            'availability_status' => $plotStatus,
-                            'display_unit_number' => $anchorName,
-                            'virtual_boundaries' => $bookedB,
-                            'virtual_map_coordinates' => $p['booked_coords'] ?? null,
-                            'virtual_area' => $p['area_taken'] ?? null
-                        ]);
+                        $bookedUnit = $this->executeBinaryPlotSplit($unit, $p, $plotStatus, $mergedDisplayLabel);
+                        $targetUnitId = $bookedUnit->id;
                     } else {
                         $unit->update([
                             'availability_status' => $plotStatus,
-                            'display_unit_number' => $anchorName
+                            'display_unit_number' => $mergedDisplayLabel ?: $unit->unit_number,
                         ]);
+                        $targetUnitId = $unit->id;
                     }
+
+                    \App\Models\BookingUnit::create([
+                        'booking_id'       => $booking->id,
+                        'property_unit_id' => $targetUnitId,
+                        'area_taken'       => $p['area_taken'],
+                        'rate_applied'     => $rate,
+                        'total_amount'     => $p['area_taken'] * $rate,
+                    ]);
                 }
             }
 
-            // =========================================================
-            // 🔥 FIXED: SMART EMI SCHEDULE GENERATOR (Creates EMIs if Custom OR Standard Plan selected)
-            // =========================================================
+            $this->syncBookingUnitsFinalRates($booking);
+
+            // SMART EMI SCHEDULE GENERATOR (Creates EMIs if Custom OR Standard Plan selected)
             $months = 0;
             if ($request->has('custom_emi_months') && $request->custom_emi_months > 0) {
                 $months = (int) $request->custom_emi_months;
@@ -348,21 +319,20 @@ class BookingApiController extends Controller
                 $bDateForEmi = \Carbon\Carbon::parse($bookingDate);
                 for ($i = 1; $i <= $months; $i++) {
                     \App\Models\BookingEmi::create([
-                        'booking_id' => $booking->id,
-                        'customer_code' => \App\Models\Customer::find($primaryCustomerId)->customer_code ?? null,
-                        'installment_no' => $i,
-                        'emi_date' => $bDateForEmi->copy()->addMonths($i)->toDateString(),
-                        'emi_amount' => $emiAmount,
-                        'amount_paid' => 0.00,
-                        'amount_left' => $emiAmount,
+                        'booking_id'        => $booking->id,
+                        'customer_code'     => \App\Models\Customer::find($primaryCustomerId)->customer_code ?? null,
+                        'installment_no'    => $i,
+                        'emi_date'          => $bDateForEmi->copy()->addMonths($i)->toDateString(),
+                        'emi_amount'        => $emiAmount,
+                        'amount_paid'       => 0.00,
+                        'amount_left'       => $emiAmount,
                         'total_amount_paid' => 0.00,
                         'total_amount_left' => $emiPrincipal,
-                        'status' => 'pending',
-                        'loan_status' => 'active'
+                        'status'            => 'pending',
+                        'loan_status'       => 'active'
                     ]);
                 }
             }
-
 
             $this->syncReceiptsAndEmis($booking, $primaryCustomerId);
 
@@ -377,7 +347,7 @@ class BookingApiController extends Controller
     }
 
     // ==========================================
-    // 🔥 PHASE 2: UPGRADED API ENGINE 🔥
+    // PHASE 2: UPGRADED API ENGINE
     // ==========================================
 
     // 1. Members Dropdown API (For Cadre Sacrifice)
@@ -408,7 +378,6 @@ class BookingApiController extends Controller
             ->whereNull('deleted_at')
             ->where('status', '!=', 'cancelled');
 
-        // Agar booking par pehle se passbook_no hai, toh sirf usi passbook (ya blank passbook) ki receipts link karein
         if (!empty($booking->passbook_no)) {
             $unlinkedQuery->where(function ($q) use ($booking) {
                 $q->where('passbook_no', $booking->passbook_no)
@@ -420,7 +389,6 @@ class BookingApiController extends Controller
         $unlinkedReceipts = $unlinkedQuery->get();
 
         if ($unlinkedReceipts->isNotEmpty()) {
-            // Unique passbook_no nikal kar booking me set karein (agar booking me khali hai)
             $directPassbook = $unlinkedReceipts->whereNotNull('passbook_no')
                 ->where('passbook_no', '!=', '')
                 ->value('passbook_no');
@@ -429,7 +397,6 @@ class BookingApiController extends Controller
                 $booking->update(['passbook_no' => $directPassbook]);
             }
 
-            // Sirf is unique passbook (ya bina passbook) wali unlinked receipts ko is booking_id se link karein
             $idsToLink = $unlinkedReceipts->filter(function ($r) use ($booking) {
                 return empty($booking->passbook_no)
                     || empty($r->passbook_no)
@@ -513,8 +480,6 @@ class BookingApiController extends Controller
         return response()->json(['success' => true, 'data' => $subTypes]);
     }
 
-
-
     // 3. Multi-Member Cadre Calculator (Engine 2.0)
     public function calculateMultiCadreDiscount(Request $request)
     {
@@ -545,7 +510,7 @@ class BookingApiController extends Controller
         ]);
     }
 
-    // 🔥 THE ULTIMATE PRICING ENGINE (100% FRONTEND DRIVEN) 🔥
+    // THE ULTIMATE PRICING ENGINE (100% FRONTEND DRIVEN)
     public function calculateLivePrice(Request $request)
     {
         $plots = json_decode($request->plots, true);
@@ -619,42 +584,348 @@ class BookingApiController extends Controller
 
             $plotTotalOriginal = $plotBaseCost + $originalChargesAmount;
             $plotTotalEffective = $effectivePlotCost + $effectiveChargesAmount;
-
-            // Rate discount + Charges par bacha hua 10% dono include ho jayega
             $plotEmiDiscount = $plotTotalOriginal - $plotTotalEffective;
 
             $totalOriginalBaseAmount += $plotTotalOriginal;
             $totalEmiDiscountAmount += $plotEmiDiscount;
 
             $details[] = [
-                'unit' => $unit->unit_number,
-                'original_rate' => $baseRate,
-                'effective_rate' => $effectiveRate,
-                'emi_discount_per_sqft' => $emiDiscountPerSqft,
-                'plot_cost' => $effectivePlotCost,
-                'charges_amount' => $effectiveChargesAmount,
-                'total_original_value' => $plotTotalOriginal,
-                'total_effective_value' => $plotTotalEffective,
-                'total_emi_discount_for_this_plot' => $plotEmiDiscount
+                'unit'                               => $unit->unit_number,
+                'original_rate'                      => $baseRate,
+                'effective_rate'                     => $effectiveRate,
+                'emi_discount_per_sqft'              => $emiDiscountPerSqft,
+                'plot_cost'                          => $effectivePlotCost,
+                'charges_amount'                     => $effectiveChargesAmount,
+                'total_original_value'               => $plotTotalOriginal,
+                'total_effective_value'              => $plotTotalEffective,
+                'total_emi_discount_for_this_plot'   => $plotEmiDiscount
             ];
         }
 
         return response()->json([
-            'success' => true,
+            'success'              => true,
             'original_base_amount' => $totalOriginalBaseAmount,
-            'total_emi_discount' => $totalEmiDiscountAmount,
-            'details' => $details
+            'total_emi_discount'   => $totalEmiDiscountAmount,
+            'details'              => $details
         ]);
     }
 
-    // 🔥 NAYA: Smart Naming Engine for Sliced Plots 🔥
-    private function generateNextSliceName($currentName)
+    // ==========================================
+    // BINARY-TREE PLOT SLICING & MERGE ENGINE
+    // ==========================================
+
+    /**
+     * Naming Rule:
+     * 76   -> 76A (booked), 76B (remaining)
+     * 76A  -> 76A1 (booked), 76A2 (remaining)
+     * 76B  -> 76B1 (booked), 76B2 (remaining)
+     * 76A1 -> 76A1A (booked), 76A1B (remaining)
+     */
+    private function generateSplitChildNames(string $parentName): array
     {
-        $lastChar = substr($currentName, -1);
-        if (is_numeric($lastChar)) {
-            return $currentName . 'A';
+        $trimmed = trim($parentName);
+        $lastChar = substr($trimmed, -1);
+
+        if (ctype_digit($lastChar)) {
+            return [
+                'booked'    => $trimmed . 'A',
+                'remaining' => $trimmed . 'B',
+            ];
+        }
+
+        return [
+            'booked'    => $trimmed . '1',
+            'remaining' => $trimmed . '2',
+        ];
+    }
+
+    /**
+     * Merged Display Label banata hai: e.g. 77 (full) + 76 (sliced) => "77+76A"
+     */
+    private function buildMergedDisplayLabel(array $plots): ?string
+    {
+        $names = [];
+        foreach ($plots as $p) {
+            if (!isset($p['id'])) continue;
+            $unit = \App\Models\PropertyUnit::find($p['id']);
+            if (!$unit) continue;
+
+            if (!empty($p['is_sliced'])) {
+                $childNames = $this->generateSplitChildNames($unit->unit_number);
+                $names[] = $childNames['booked'];
+            } else {
+                $names[] = (string) $unit->unit_number;
+            }
+        }
+        $names = array_values(array_unique(array_filter($names)));
+        return !empty($names) ? implode('+', $names) : null;
+    }
+
+    /**
+     * Parent plot ko 2 clean leaf children (Booked + Remaining) me split karta hai.
+     * Parent ki original boundaries, map_coordinates aur virtual_area safe rehti hain.
+     */
+    private function executeBinaryPlotSplit(
+        \App\Models\PropertyUnit $parentUnit,
+        array $p,
+        string $plotStatus,
+        ?string $mergedDisplayLabel
+    ): \App\Models\PropertyUnit {
+        $childNames = $this->generateSplitChildNames($parentUnit->unit_number);
+        $bookedName = $childNames['booked'];
+        $remName    = $childNames['remaining'];
+
+        $origBData = is_array($parentUnit->boundaries)
+            ? $parentUnit->boundaries
+            : (json_decode($parentUnit->boundaries, true) ?? []);
+
+        $bookedB = isset($p['booked_boundaries']) ? $p['booked_boundaries'] : $origBData;
+        $remB    = isset($p['rem_boundaries']) ? $p['rem_boundaries'] : $origBData;
+
+        // Cut side boundaries enforce karo taaki dono children ek dusre ko exact point karein
+        $pushDir = strtolower((string) ($p['push_direction'] ?? 'east'));
+        if ($pushDir === 'south') {
+            $bookedB['south'] = $remName;
+            $remB['north']    = $bookedName;
+        } elseif ($pushDir === 'north') {
+            $bookedB['north'] = $remName;
+            $remB['south']    = $bookedName;
+        } elseif ($pushDir === 'west') {
+            $bookedB['west']  = $remName;
+            $remB['east']     = $bookedName;
         } else {
-            return $currentName . '1';
+            $bookedB['east']  = $remName;
+            $remB['west']     = $bookedName;
+        }
+
+        // 1. Booked Child (e.g. 76A ya 76A1)
+        $bookedChild = $parentUnit->replicate();
+        $bookedChild->parent_id               = $parentUnit->id;
+        $bookedChild->unit_number             = $bookedName;
+        $bookedChild->display_unit_number     = $mergedDisplayLabel ?: $bookedName;
+        $bookedChild->availability_status     = $plotStatus;
+        $bookedChild->is_sliced               = false;
+        $bookedChild->is_split_container      = false;
+        $bookedChild->boundaries              = $bookedB;
+        $bookedChild->map_coordinates         = $p['booked_coords'] ?? $parentUnit->map_coordinates;
+        $bookedChild->virtual_boundaries      = null;
+        $bookedChild->virtual_map_coordinates = null;
+        $bookedChild->virtual_area            = $p['area_taken'] ?? null;
+        $bookedChild->save();
+
+        // 2. Remaining Child (e.g. 76B ya 76A2)
+        $remChild = $parentUnit->replicate();
+        $remChild->parent_id               = $parentUnit->id;
+        $remChild->unit_number             = $remName;
+        $remChild->display_unit_number     = $remName;
+        $remChild->availability_status     = 'available';
+        $remChild->is_sliced               = false;
+        $remChild->is_split_container      = false;
+        $remChild->boundaries              = $remB;
+        $remChild->map_coordinates         = $p['rem_coords'] ?? $parentUnit->map_coordinates;
+        $remChild->virtual_boundaries      = null;
+        $remChild->virtual_map_coordinates = null;
+        $remChild->virtual_area            = $p['remaining_area'] ?? null;
+        $remChild->save();
+
+        // 3. Parent ko split container mark karo (original coords/boundaries/virtual_area safe rahengi)
+        $parentUnit->update([
+            'is_sliced'           => true,
+            'is_split_container'  => true,
+            'availability_status' => $plotStatus,
+        ]);
+
+        // 4. Touching neighbors ki boundaries update karo
+        $this->syncNeighborBoundariesOnSplit(
+            $parentUnit->phase_id,
+            $parentUnit,
+            $bookedName,
+            $remName,
+            $pushDir,
+            [$bookedChild->id, $remChild->id, $parentUnit->id]
+        );
+
+        return $bookedChild;
+    }
+
+    /**
+     * Split hone par aaju-baaju ke plots ki boundary me parentName ko bookedName/remName se update karna
+     */
+    private function syncNeighborBoundariesOnSplit(
+        $phaseId,
+        \App\Models\PropertyUnit $parentUnit,
+        string $bookedName,
+        string $remName,
+        string $pushDir,
+        array $excludeIds = []
+    ): void {
+        if (!$phaseId) return;
+
+        $parentName = trim((string) $parentUnit->unit_number);
+        $opposite = ['east' => 'west', 'west' => 'east', 'north' => 'south', 'south' => 'north'];
+
+        if ($pushDir === 'west') {
+            $bookedSide = 'east';
+            $remSide = 'west';
+        } elseif ($pushDir === 'north') {
+            $bookedSide = 'south';
+            $remSide = 'north';
+        } elseif ($pushDir === 'south') {
+            $bookedSide = 'north';
+            $remSide = 'south';
+        } else {
+            $bookedSide = 'west';
+            $remSide = 'east';
+        }
+
+        $leafUnits = \App\Models\PropertyUnit::where('phase_id', $phaseId)
+            ->where(function ($q) {
+                $q->whereNull('is_split_container')->orWhere('is_split_container', 0);
+            })
+            ->whereNotIn('id', $excludeIds)
+            ->get();
+
+        foreach ($leafUnits as $neighbor) {
+            $bData = is_array($neighbor->boundaries)
+                ? $neighbor->boundaries
+                : (json_decode($neighbor->boundaries, true) ?? []);
+            if (empty($bData)) continue;
+
+            $changed = false;
+            foreach (['north', 'south', 'east', 'west'] as $dir) {
+                if (empty($bData[$dir])) continue;
+
+                $tokens = array_map('trim', explode(',', (string) $bData[$dir]));
+                $matched = false;
+                $newTokens = [];
+
+                foreach ($tokens as $tk) {
+                    if (strcasecmp($tk, $parentName) === 0) {
+                        $matched = true;
+                        $parentSideFacingNeighbor = $opposite[$dir];
+                        if ($parentSideFacingNeighbor === $bookedSide) {
+                            $newTokens[] = $bookedName;
+                        } elseif ($parentSideFacingNeighbor === $remSide) {
+                            $newTokens[] = $remName;
+                        } else {
+                            $newTokens[] = $bookedName;
+                            $newTokens[] = $remName;
+                        }
+                    } else {
+                        $newTokens[] = $tk;
+                    }
+                }
+
+                if ($matched) {
+                    $bData[$dir] = implode(', ', array_values(array_unique($newTokens)));
+                    $changed = true;
+                }
+            }
+
+            if ($changed) {
+                $neighbor->update(['boundaries' => $bData]);
+            }
+        }
+    }
+
+    /**
+     * Merge hone par aaju-baaju ke plots ki boundary me childNames ko wapas parentName me revert karna
+     */
+    private function syncNeighborBoundariesOnMerge($phaseId, string $parentName, array $childNames): void
+    {
+        if (!$phaseId || empty($childNames)) return;
+
+        $childLower = array_map(fn($n) => strtolower(trim((string) $n)), $childNames);
+
+        $leafUnits = \App\Models\PropertyUnit::where('phase_id', $phaseId)
+            ->where(function ($q) {
+                $q->whereNull('is_split_container')->orWhere('is_split_container', 0);
+            })
+            ->get();
+
+        foreach ($leafUnits as $neighbor) {
+            $bData = is_array($neighbor->boundaries)
+                ? $neighbor->boundaries
+                : (json_decode($neighbor->boundaries, true) ?? []);
+            if (empty($bData)) continue;
+
+            $changed = false;
+            foreach (['north', 'south', 'east', 'west'] as $dir) {
+                if (empty($bData[$dir])) continue;
+
+                $tokens = array_map('trim', explode(',', (string) $bData[$dir]));
+                $matched = false;
+                $newTokens = [];
+
+                foreach ($tokens as $tk) {
+                    if (in_array(strtolower($tk), $childLower, true)) {
+                        $matched = true;
+                        $newTokens[] = $parentName;
+                    } else {
+                        $newTokens[] = $tk;
+                    }
+                }
+
+                if ($matched) {
+                    $bData[$dir] = implode(', ', array_values(array_unique($newTokens)));
+                    $changed = true;
+                }
+            }
+
+            if ($changed) {
+                $neighbor->update(['boundaries' => $bData]);
+            }
+        }
+    }
+
+    /**
+     * Bottom-Up Recursive Merge:
+     * 76B1 + 76B2 dono available -> 76B restore -> check 76A + 76B dono available -> 76 restore!
+     */
+    private function attemptBottomUpMerge($parentId): void
+    {
+        if (empty($parentId)) return;
+
+        $parent = \App\Models\PropertyUnit::find($parentId);
+        if (!$parent) return;
+
+        // Backward compatibility: purane non-container sliced records ke liye
+        if (!$parent->is_split_container) {
+            $this->attemptTreeMerge($parent->id);
+            return;
+        }
+
+        $children = \App\Models\PropertyUnit::where('parent_id', $parent->id)->get();
+        if ($children->isEmpty()) return;
+
+        foreach ($children as $child) {
+            if ($child->is_split_container || $child->availability_status !== 'available') {
+                return; // Abhi merge nahi ho sakta
+            }
+        }
+
+        $childNames = $children->pluck('unit_number')->toArray();
+        $childIds   = $children->pluck('id')->toArray();
+
+        // 1. Children delete karo
+        \App\Models\PropertyUnit::whereIn('id', $childIds)->delete();
+
+        // 2. Parent ko exact original state (original boundaries, coords, virtual_area) me restore karo
+        $parent->update([
+            'is_split_container'      => false,
+            'is_sliced'               => false,
+            'availability_status'     => 'available',
+            'display_unit_number'     => $parent->unit_number,
+            'virtual_boundaries'      => null,
+            'virtual_map_coordinates' => null,
+        ]);
+
+        // 3. Neighbors ki boundary wapas parent name par sync karo
+        $this->syncNeighborBoundariesOnMerge($parent->phase_id, $parent->unit_number, $childNames);
+
+        // 4. Upar parent level par bhi recursively check karo
+        if ($parent->parent_id) {
+            $this->attemptBottomUpMerge($parent->parent_id);
         }
     }
 
@@ -662,7 +933,6 @@ class BookingApiController extends Controller
     {
         $context = $this->getGlobalContext();
 
-        // 🔥 NAYA FIX: 'creator', 'customer.teamHeadMember' aur Designations ko Eager Load kiya 🔥
         $query = Booking::with([
             'customer.teamHeadMember',
             'phase',
@@ -683,34 +953,23 @@ class BookingApiController extends Controller
             if ($context->is_director) {
                 // Director ko puri company ka dikhega
             } elseif ($context->role_level === 'employee') {
-                // 🟢 EMPLOYEE: Sirf wo jo usne khud banayi ho (Apni ID aur Apne Model Type se)
                 $query->where('created_by', auth()->id())
-                    ->where('created_by_type', 'App\\Models\\User'); // Ya jo bhi aapka employee model ho
+                    ->where('created_by_type', 'App\\Models\\User');
             } elseif ($context->role_level === 'member') {
-                // 🟢 MEMBER: Wo booking jo khud banayi ho, YA Team Head ho, YA uske Declaration JSON me shamil ho
                 $query->where(function ($q) use ($context) {
-
-                    // 1. Ya toh is member ne khud booking create ki ho
                     $q->where(function ($subQ) {
                         $subQ->where('created_by', auth()->id())
                             ->where('created_by_type', 'App\\Models\\Member');
                     })
-
-                        // 2. Ya fir ye member us customer ka Team Head ho
                         ->orWhereHas('customer', function ($cq) use ($context) {
                             $cq->where('team_head', $context->profile_id);
                         })
-
-                        // 3. 🔥 THE ULTIMATE FIX: Slash (/) ko Wildcard (%) se replace kar diya 🔥
                         ->orWhereHas('customer', function ($cq) use ($context) {
-
-                            // Isse 'ABDPL-M/007' ban jayega 'ABDPL-M%007'. Ab slashes ka koi jhanjhat nahi!
                             $wildcardProfileId = str_replace('/', '%', $context->profile_id);
 
                             $cq->whereIn('declaration_token', function ($subQuery) use ($wildcardProfileId) {
                                 $subQuery->select('token_no')
                                     ->from('declaration_forms')
-                                    // Seedha wildcard match karega
                                     ->where('declaration_form', 'LIKE', '%' . $wildcardProfileId . '%');
                             });
                         });
@@ -743,15 +1002,15 @@ class BookingApiController extends Controller
         $data = $query->latest()->get();
 
         return response()->json([
-            "draw" => intval($request->input('draw')),
-            "recordsTotal" => $totalData,
+            "draw"            => intval($request->input('draw')),
+            "recordsTotal"    => $totalData,
             "recordsFiltered" => $totalFiltered,
-            "data" => $data,
-            "permissions" => $context->permissions
+            "data"            => $data,
+            "permissions"     => $context->permissions
         ]);
     }
 
-    // 🔥 THE BULLETPROOF MAP RESTORATION ENGINE (Recursive Tree Merge) 🔥
+    // THE BULLETPROOF MAP RESTORATION ENGINE (Bottom-Up Recursive Merge)
     public function cancelBooking(Request $request, $id)
     {
         \Illuminate\Support\Facades\DB::beginTransaction();
@@ -759,34 +1018,29 @@ class BookingApiController extends Controller
             $booking = Booking::with('bookingUnits.propertyUnit')->findOrFail($id);
             if ($booking->status === 'cancelled') return response()->json(['success' => false, 'message' => 'Already cancelled']);
 
-            $rootsToCheck = [];
+            $parentsToCheck = [];
 
             foreach ($booking->bookingUnits as $bUnit) {
                 $unit = $bUnit->propertyUnit;
                 if ($unit) {
-                    // 1. Canceled tukde ko available karo
                     $unit->update([
                         'availability_status' => 'available',
-                        'display_unit_number' => $unit->unit_number
+                        'display_unit_number' => $unit->unit_number,
                     ]);
 
-                    // 2. Iska sabse main Root plot (Baap) dhoondho
-                    $root = $unit;
-                    while ($root->parent_id != null) {
-                        $root = \App\Models\PropertyUnit::find($root->parent_id);
+                    if ($unit->parent_id) {
+                        $parentsToCheck[$unit->parent_id] = $unit->parent_id;
+                    } elseif ($unit->is_sliced) {
+                        $parentsToCheck[$unit->id] = $unit->id;
                     }
-                    $rootsToCheck[$root->id] = $root;
                 }
             }
 
             $booking->update(['status' => 'cancelled']);
             \Illuminate\Support\Facades\DB::commit();
 
-            // 🔥 NAYA: Cancellation hone par Email trigger 🔥
-            // \App\Jobs\SendBookingCancellationJob::dispatch($booking->id);
-
-            foreach ($rootsToCheck as $rootId => $root) {
-                $this->attemptTreeMerge($rootId);
+            foreach ($parentsToCheck as $parentId) {
+                $this->attemptBottomUpMerge($parentId);
             }
 
             return response()->json(['success' => true, 'message' => 'Booking cancelled and Map automatically restored!']);
@@ -796,24 +1050,22 @@ class BookingApiController extends Controller
         }
     }
 
-
-    // 🔥 NAYA: Fetch Token Details & Paid Amount from Receipts 🔥
+    // Fetch Token Details & Paid Amount from Receipts
     public function getTokenDetails($id)
     {
         try {
             $booking = Booking::with(['customer', 'phase'])->findOrFail($id);
 
-            // Receipt table se check karenge ki ab tak kitna paisa actual me receive ho chuka hai
             $paidTokenAmount = \Illuminate\Support\Facades\DB::table('receipt_vouchers')
                 ->where('booking_id', $id)
                 ->whereNull('deleted_at')
                 ->where('status', '!=', 'cancelled')
-                ->whereIn('receipt_type', ['Admission', 'Enrollment', 'Allotment', 'Premium']) // Penalty vagera ignore karenge
+                ->whereIn('receipt_type', ['Admission', 'Enrollment', 'Allotment', 'Premium'])
                 ->sum('amount');
 
             return response()->json([
-                'success' => true,
-                'data' => $booking,
+                'success'           => true,
+                'data'              => $booking,
                 'paid_token_amount' => $paidTokenAmount
             ]);
         } catch (\Exception $e) {
@@ -821,13 +1073,13 @@ class BookingApiController extends Controller
         }
     }
 
-    // 🔥 FINAL ENGINE: Convert Token to Allotment & Lock Plots 🔥
+    // FINAL ENGINE: Convert Token to Allotment & Lock Plots
     public function convertToAllotment(Request $request)
     {
         $request->validate([
-            'booking_id' => 'required',
-            'base_amount' => 'required|numeric',
-            'net_payable' => 'required|numeric',
+            'booking_id'        => 'required',
+            'base_amount'       => 'required|numeric',
+            'net_payable'       => 'required|numeric',
             'booking_plot_data' => 'required'
         ]);
 
@@ -835,13 +1087,11 @@ class BookingApiController extends Controller
         try {
             $plots = json_decode($request->booking_plot_data, true) ?? [];
 
-            // 🔥 PHASE 3: PESSIMISTIC HARD LOCK (Race-Condition Fix) 🔥
             if (is_array($plots) && count($plots) > 0) {
                 $plotIds = array_column($plots, 'id');
-                // Ye line database row ko lock kar degi jab tak transaction commit nahi hota
                 $lockedUnits = \App\Models\PropertyUnit::whereIn('id', $plotIds)->lockForUpdate()->get();
                 foreach ($lockedUnits as $lu) {
-                    if ($lu->availability_status === 'booked') {
+                    if ($lu->availability_status === 'booked' || $lu->is_split_container) {
                         throw new \Exception("Oops! {$lu->unit_number} was just booked by another user right now. Please select another.");
                     }
                 }
@@ -851,20 +1101,14 @@ class BookingApiController extends Controller
             // 1. Update Booking Status and Math
             $booking->update([
                 'booking_type' => 'allotment',
-                'emi_plan_id' => $request->emi_plan_id,
-                'base_amount' => $request->base_amount,
-                'net_payable' => $request->net_payable,
-                'status' => 'confirmed'
+                'emi_plan_id'  => $request->emi_plan_id,
+                'base_amount'  => $request->base_amount,
+                'net_payable'  => $request->net_payable,
+                'status'       => 'confirmed'
             ]);
 
-            // 2. Plots Processing, Slicing Lock & Virtual Merge
-            $plots = json_decode($request->booking_plot_data, true) ?? [];
-
-            $anchorName = null;
-            if (is_array($plots) && count($plots) > 0 && isset($plots[0]['id'])) {
-                $firstPlot = \App\Models\PropertyUnit::find($plots[0]['id']);
-                $anchorName = $firstPlot ? $firstPlot->unit_number : null;
-            }
+            // 2. Plots Processing, Binary-Tree Slicing Lock & Merged Display Label
+            $mergedDisplayLabel = is_array($plots) ? $this->buildMergedDisplayLabel($plots) : null;
 
             if (is_array($plots) && !empty($plots)) {
                 foreach ($plots as $p) {
@@ -882,51 +1126,28 @@ class BookingApiController extends Controller
                     $rateObj = $rateQuery->orderBy('start_date', 'desc')->first();
                     $rate = $rateObj ? $rateObj->rate_amount : 0;
 
-                    \App\Models\BookingUnit::create([
-                        'booking_id' => $booking->id,
-                        'property_unit_id' => $unit->id,
-                        'area_taken' => $p['area_taken'],
-                        'rate_applied' => $rate,
-                        'total_amount' => $p['area_taken'] * $rate
-                    ]);
-
-                    // Slicing Logic with Non-Destructive Virtual Columns
                     if ($p['is_sliced']) {
-                        $remName = $this->generateNextSliceName($unit->unit_number);
-                        $bData = is_array($unit->boundaries) ? $unit->boundaries : json_decode($unit->boundaries, true) ?? [];
-                        $bookedB = isset($p['booked_boundaries']) ? $p['booked_boundaries'] : $bData;
-                        $remB = isset($p['rem_boundaries']) ? $p['rem_boundaries'] : $bData;
-
-                        $remUnit = $unit->replicate();
-                        $remUnit->parent_id = $unit->id;
-                        $remUnit->unit_number = $remName;
-                        $remUnit->display_unit_number = $remName;
-                        $remUnit->availability_status = 'available';
-                        $remUnit->is_sliced = false;
-                        $remUnit->boundaries = $remB;
-                        $remUnit->map_coordinates = $p['rem_coords'] ?? null;
-                        $remUnit->virtual_boundaries = null;
-                        $remUnit->virtual_map_coordinates = null;
-                        $remUnit->virtual_area = $p['remaining_area'] ?? null;
-                        $remUnit->save();
-
-                        // 2. Anchor Plot (Kata hua Booked Tukda, e.g. 179)
-                        $unit->update([
-                            'is_sliced' => true,
-                            'availability_status' => 'booked',
-                            'display_unit_number' => $anchorName,
-                            'virtual_boundaries' => $bookedB,
-                            'virtual_map_coordinates' => $p['booked_coords'] ?? null,
-                            'virtual_area' => $p['area_taken'] ?? null
-                        ]);
+                        $bookedUnit = $this->executeBinaryPlotSplit($unit, $p, 'booked', $mergedDisplayLabel);
+                        $targetUnitId = $bookedUnit->id;
                     } else {
                         $unit->update([
                             'availability_status' => 'booked',
-                            'display_unit_number' => $anchorName
+                            'display_unit_number' => $mergedDisplayLabel ?: $unit->unit_number,
                         ]);
+                        $targetUnitId = $unit->id;
                     }
+
+                    \App\Models\BookingUnit::create([
+                        'booking_id'       => $booking->id,
+                        'property_unit_id' => $targetUnitId,
+                        'area_taken'       => $p['area_taken'],
+                        'rate_applied'     => $rate,
+                        'total_amount'     => $p['area_taken'] * $rate,
+                    ]);
                 }
             }
+
+            $this->syncBookingUnitsFinalRates($booking);
 
             if ($request->has('custom_emi_months') && $request->custom_emi_months > 0) {
                 $months = (int) $request->custom_emi_months;
@@ -937,17 +1158,17 @@ class BookingApiController extends Controller
 
                 for ($i = 1; $i <= $months; $i++) {
                     \App\Models\BookingEmi::create([
-                        'booking_id' => $booking->id,
-                        'customer_code' => \App\Models\Customer::find($booking->customer_id)->customer_code ?? null,
-                        'installment_no' => $i,
-                        'emi_date' => $bookingDate->copy()->addMonths($i)->toDateString(),
-                        'emi_amount' => $emiAmount,
-                        'amount_paid' => 0.00,
-                        'amount_left' => $emiAmount,
+                        'booking_id'        => $booking->id,
+                        'customer_code'     => \App\Models\Customer::find($booking->customer_id)->customer_code ?? null,
+                        'installment_no'    => $i,
+                        'emi_date'          => $bookingDate->copy()->addMonths($i)->toDateString(),
+                        'emi_amount'        => $emiAmount,
+                        'amount_paid'       => 0.00,
+                        'amount_left'       => $emiAmount,
                         'total_amount_paid' => 0.00,
                         'total_amount_left' => $netPayable,
-                        'status' => 'pending',
-                        'loan_status' => 'active'
+                        'status'            => 'pending',
+                        'loan_status'       => 'active'
                     ]);
                 }
             }
@@ -961,12 +1182,11 @@ class BookingApiController extends Controller
         }
     }
 
-    // 🔥 FIXED: Always return logged_in_position even when Customer is New (ID = 0) 🔥
+    // Always return logged_in_position even when Customer is New (ID = 0)
     public function checkCustomerDeclaration(Request $request, $ids)
     {
         try {
-            // 1. SABSE PEHLE Logged-in Member ki Aukaat (Position) Nikalo
-            $loggedInPos = 12; // Default MD ki position (for Admin/Employee)
+            $loggedInPos = 12;
             if ($request->has('profile_id') && !empty($request->profile_id)) {
                 $loggedInMember = \App\Models\Member::where('member_id', $request->profile_id)->first();
                 if ($loggedInMember && $loggedInMember->designation_id) {
@@ -981,15 +1201,14 @@ class BookingApiController extends Controller
                 return is_numeric($val) && (int)$val > 0;
             });
 
-            // Agar Naya Customer ban raha hai (Quick Customer Modal), toh position ke sath return karo
             if (empty($idArray)) {
                 return response()->json([
-                    'success' => true,
-                    'has_declaration' => false,
-                    'forms' => [],
-                    'latest_token' => null,
-                    'team_head' => null,
-                    'team_head_name' => null,
+                    'success'            => true,
+                    'has_declaration'    => false,
+                    'forms'              => [],
+                    'latest_token'       => null,
+                    'team_head'          => null,
+                    'team_head_name'     => null,
                     'logged_in_position' => $loggedInPos
                 ]);
             }
@@ -997,8 +1216,8 @@ class BookingApiController extends Controller
             $customers = \App\Models\Customer::whereIn('id', $idArray)->get();
             if ($customers->isEmpty()) {
                 return response()->json([
-                    'success' => false,
-                    'message' => 'No customers found.',
+                    'success'            => false,
+                    'message'            => 'No customers found.',
                     'logged_in_position' => $loggedInPos
                 ]);
             }
@@ -1027,10 +1246,10 @@ class BookingApiController extends Controller
                 }
 
                 $formattedForms[] = [
-                    'token_no' => $f->token_no,
+                    'token_no'       => $f->token_no,
                     'associate_name' => $associateName,
-                    'date' => $f->created_at ? $f->created_at->format('d M Y, h:i A') : '',
-                    'rows' => is_array($rows) ? $rows : []
+                    'date'           => $f->created_at ? $f->created_at->format('d M Y, h:i A') : '',
+                    'rows'           => is_array($rows) ? $rows : []
                 ];
             }
 
@@ -1045,12 +1264,12 @@ class BookingApiController extends Controller
             }
 
             return response()->json([
-                'success' => true,
-                'has_declaration' => count($formattedForms) > 0,
-                'forms' => array_values($formattedForms),
-                'latest_token' => $primaryCustomer->declaration_token ?? null,
-                'team_head' => $teamHeadId,
-                'team_head_name' => $teamHeadName,
+                'success'            => true,
+                'has_declaration'    => count($formattedForms) > 0,
+                'forms'              => array_values($formattedForms),
+                'latest_token'       => $primaryCustomer->declaration_token ?? null,
+                'team_head'          => $teamHeadId,
+                'team_head_name'     => $teamHeadName,
                 'logged_in_position' => $loggedInPos
             ]);
         } catch (\Exception $e) {
@@ -1058,12 +1277,11 @@ class BookingApiController extends Controller
         }
     }
 
-    // 🔥 UPDATE 2: getCadreLimits (Split Plot/Construction Limits + Logged-In Position) 🔥
+    // getCadreLimits (Split Plot/Construction Limits + Logged-In Position)
     public function getCadreLimits(Request $request, $customerId)
     {
         try {
             $customer = \App\Models\Customer::findOrFail($customerId);
-
             $tokenToUse = $request->token_no ?? $customer->declaration_token;
 
             if (empty($tokenToUse)) {
@@ -1081,7 +1299,6 @@ class BookingApiController extends Controller
                 $formRows = json_decode($formRows, true);
             }
 
-            // Team Head Fallback
             $teamHeadId = $customer->team_head;
             if (empty($teamHeadId) && is_array($formRows) && count($formRows) > 0) {
                 $teamHeadId = $formRows[0]['member_id'];
@@ -1110,27 +1327,24 @@ class BookingApiController extends Controller
 
                         if (!isset($downlineMembers[$mem->member_id])) {
                             $downlineMembers[$mem->member_id] = [
-                                'member_id' => $mem->member_id,
-                                'member_name' => $mem->member_name,
+                                'member_id'        => $mem->member_id,
+                                'member_name'      => $mem->member_name,
                                 'allowed_from_pos' => $maxD,
-                                'allowed_to_pos' => $minD,
-                                'plot_from_pos' => null,
-                                'plot_to_pos' => null,
-                                'const_from_pos' => null,
-                                'const_to_pos' => null,
+                                'allowed_to_pos'   => $minD,
+                                'plot_from_pos'    => null,
+                                'plot_to_pos'      => null,
+                                'const_from_pos'   => null,
+                                'const_to_pos'     => null,
                             ];
                         } else {
-                            // Merge overall min/max if split rows exist for the same member
                             $downlineMembers[$mem->member_id]['allowed_from_pos'] = max($downlineMembers[$mem->member_id]['allowed_from_pos'], $maxD);
                             $downlineMembers[$mem->member_id]['allowed_to_pos'] = min($downlineMembers[$mem->member_id]['allowed_to_pos'], $minD);
                         }
 
-                        // Map Plot specific limits
                         if ($cType === 'plot' || $cType === 'both') {
                             $downlineMembers[$mem->member_id]['plot_from_pos'] = $maxD;
                             $downlineMembers[$mem->member_id]['plot_to_pos'] = $minD;
                         }
-                        // Map Construction specific limits
                         if ($cType === 'construction' || $cType === 'both') {
                             $downlineMembers[$mem->member_id]['const_from_pos'] = $maxD;
                             $downlineMembers[$mem->member_id]['const_to_pos'] = $minD;
@@ -1158,21 +1372,20 @@ class BookingApiController extends Controller
                     $teamHeadAllowedTo = $maxPos;
                 }
 
-                // Agar Team Head pehle se declaration form rows me maujood hai, toh uske declared limits rakho, warna default fallback
                 if (isset($downlineMembers[$teamHead->member_id])) {
                     $thEntry = $downlineMembers[$teamHead->member_id];
                     $thEntry['member_name'] = $teamHead->member_name . ' (Team Head)';
                     $allowedMembers[$teamHead->member_id] = $thEntry;
                 } else {
                     $allowedMembers[$teamHead->member_id] = [
-                        'member_id' => $teamHead->member_id,
-                        'member_name' => $teamHead->member_name . ' (Team Head)',
+                        'member_id'        => $teamHead->member_id,
+                        'member_name'      => $teamHead->member_name . ' (Team Head)',
                         'allowed_from_pos' => $maxPos,
-                        'allowed_to_pos' => $teamHeadAllowedTo,
-                        'plot_from_pos' => $maxPos,
-                        'plot_to_pos' => $teamHeadAllowedTo,
-                        'const_from_pos' => $maxPos,
-                        'const_to_pos' => $teamHeadAllowedTo,
+                        'allowed_to_pos'   => $teamHeadAllowedTo,
+                        'plot_from_pos'    => $maxPos,
+                        'plot_to_pos'      => $teamHeadAllowedTo,
+                        'const_from_pos'   => $maxPos,
+                        'const_to_pos'     => $teamHeadAllowedTo,
                     ];
                 }
             }
@@ -1183,7 +1396,6 @@ class BookingApiController extends Controller
                 }
             }
 
-            // Logged-in Member ki Position nikalna
             $loggedInPos = 12;
             if ($request->has('profile_id') && !empty($request->profile_id)) {
                 $loggedInMember = \App\Models\Member::where('member_id', $request->profile_id)->first();
@@ -1196,9 +1408,9 @@ class BookingApiController extends Controller
             }
 
             return response()->json([
-                'success' => true,
-                'team_head' => $teamHeadId,
-                'allowed_members' => array_values($allowedMembers),
+                'success'            => true,
+                'team_head'          => $teamHeadId,
+                'allowed_members'    => array_values($allowedMembers),
                 'logged_in_position' => $loggedInPos
             ]);
         } catch (\Exception $e) {
@@ -1214,17 +1426,19 @@ class BookingApiController extends Controller
             $unit = \App\Models\PropertyUnit::findOrFail($request->unit_id);
 
             if ($request->action === 'hold') {
-                if ($unit->availability_status === 'booked') return response()->json(['success' => false, 'message' => 'Already booked by someone else!']);
+                if ($unit->availability_status === 'booked' || $unit->is_split_container) {
+                    return response()->json(['success' => false, 'message' => 'Already booked by someone else!']);
+                }
                 $unit->update(['availability_status' => 'hold', 'updated_at' => now()]);
             } else {
                 if ($unit->availability_status === 'hold') {
                     $unit->update(['availability_status' => 'available']);
 
-                    $root = $unit;
-                    while ($root->parent_id != null) {
-                        $root = \App\Models\PropertyUnit::find($root->parent_id);
+                    if ($unit->parent_id) {
+                        $this->attemptBottomUpMerge($unit->parent_id);
+                    } elseif ($unit->is_sliced) {
+                        $this->attemptTreeMerge($unit->id);
                     }
-                    $this->attemptTreeMerge($root->id);
                 }
             }
 
@@ -1251,10 +1465,8 @@ class BookingApiController extends Controller
                 'emiPlan'
             ])->findOrFail($id);
 
-            // 🔥 FIX 3: Load Co-Applicants Completely 🔥
             $coAppIds = json_decode($booking->co_applicant_ids, true);
             if ($coAppIds && is_array($coAppIds) && count($coAppIds) > 0) {
-                // Remove potential quotes or brackets if stored improperly
                 $cleanIds = [];
                 foreach ($coAppIds as $cid) {
                     $cleanId = trim($cid, ' "\[\]');
@@ -1277,20 +1489,23 @@ class BookingApiController extends Controller
         }
     }
 
-
     public function updateBooking(Request $request, $id)
     {
         $request->validate([
-            'base_amount' => 'required|numeric',
-            'net_payable' => 'required|numeric',
-            'customer_ids' => 'required'
+            'base_amount'        => 'required|numeric',
+            'net_payable'        => 'required|numeric',
+            'customer_ids'       => 'required',
+            'builtup_area'       => 'nullable|numeric|min:0',
+            'carpet_area'        => 'nullable|numeric|min:0',
+            'super_builtup_area' => 'nullable|numeric|min:0',
+            'extent'             => 'nullable|numeric|min:0',
         ]);
 
         \Illuminate\Support\Facades\DB::beginTransaction();
         try {
             $booking = Booking::with('bookingUnits.propertyUnit')->findOrFail($id);
 
-            // 🔥 FIX: Update ke dauran Booking ka purana status hi rakhna hai 🔥
+            // Update ke dauran Booking ka purana status hi rakhna hai
             $finalStatus = $booking->status;
             $plotStatus = ($finalStatus === 'pending') ? 'locked' : 'booked';
 
@@ -1302,35 +1517,37 @@ class BookingApiController extends Controller
                     $lockedUnits = \App\Models\PropertyUnit::whereIn('id', $plotIds)->lockForUpdate()->get();
                     foreach ($lockedUnits as $lu) {
                         $isAlreadyMine = $booking->bookingUnits->contains('property_unit_id', $lu->id);
-                        if ($lu->availability_status === 'booked' && !$isAlreadyMine) {
+                        if (($lu->availability_status === 'booked' || $lu->is_split_container) && !$isAlreadyMine) {
                             throw new \Exception("Oops! {$lu->unit_number} was just booked by someone else. Please refresh map.");
                         }
                     }
                 }
 
-                $rootsToCheck = [];
+                $incomingPlotIds = array_map('intval', array_column($plots, 'id'));
+                $parentsToMerge = [];
+
                 foreach ($booking->bookingUnits as $bUnit) {
                     $unit = $bUnit->propertyUnit;
-                    if ($unit) {
-                        $unit->update(['availability_status' => 'available', 'display_unit_number' => $unit->unit_number]);
-                        $root = $unit;
-                        while ($root->parent_id != null) {
-                            $root = \App\Models\PropertyUnit::find($root->parent_id);
+                    if ($unit && !in_array((int) $unit->id, $incomingPlotIds, true)) {
+                        $unit->update([
+                            'availability_status' => 'available',
+                            'display_unit_number' => $unit->unit_number,
+                        ]);
+                        if ($unit->parent_id) {
+                            $parentsToMerge[$unit->parent_id] = $unit->parent_id;
+                        } elseif ($unit->is_sliced) {
+                            $parentsToMerge[$unit->id] = $unit->id;
                         }
-                        $rootsToCheck[$root->id] = $root;
                     }
                 }
 
-                foreach ($rootsToCheck as $rootId => $rootObj) {
-                    $this->attemptTreeMerge($rootId);
+                foreach ($parentsToMerge as $parentId) {
+                    $this->attemptBottomUpMerge($parentId);
                 }
+
                 $booking->bookingUnits()->delete();
 
-                $anchorName = null;
-                if (is_array($plots) && count($plots) > 0 && isset($plots[0]['id'])) {
-                    $firstPlot = \App\Models\PropertyUnit::find($plots[0]['id']);
-                    $anchorName = $firstPlot ? $firstPlot->unit_number : null;
-                }
+                $mergedDisplayLabel = is_array($plots) ? $this->buildMergedDisplayLabel($plots) : null;
 
                 foreach ($plots as $p) {
                     if (!isset($p['id'], $p['area_taken'], $p['is_sliced'])) continue;
@@ -1346,47 +1563,24 @@ class BookingApiController extends Controller
                     $rateObj = $rateQuery->orderBy('start_date', 'desc')->first();
                     $rate = $rateObj ? $rateObj->rate_amount : 0;
 
-                    \App\Models\BookingUnit::create([
-                        'booking_id' => $booking->id,
-                        'property_unit_id' => $unit->id,
-                        'area_taken' => $p['area_taken'],
-                        'rate_applied' => $rate,
-                        'total_amount' => $p['area_taken'] * $rate
-                    ]);
-
                     if ($p['is_sliced']) {
-                        $remName = $this->generateNextSliceName($unit->unit_number);
-                        $bData = is_array($unit->boundaries) ? $unit->boundaries : json_decode($unit->boundaries, true) ?? [];
-                        $bookedB = isset($p['booked_boundaries']) ? $p['booked_boundaries'] : $bData;
-                        $remB = isset($p['rem_boundaries']) ? $p['rem_boundaries'] : $bData;
-
-                        $remUnit = $unit->replicate();
-                        $remUnit->parent_id = $unit->id;
-                        $remUnit->unit_number = $remName;
-                        $remUnit->display_unit_number = $remName;
-                        $remUnit->availability_status = 'available';
-                        $remUnit->is_sliced = false;
-                        $remUnit->boundaries = $remB;
-                        $remUnit->map_coordinates = $p['rem_coords'] ?? null;
-                        $remUnit->virtual_boundaries = null;
-                        $remUnit->virtual_map_coordinates = null;
-                        $remUnit->virtual_area = $p['remaining_area'] ?? null;
-                        $remUnit->save();
-
-                        $unit->update([
-                            'is_sliced' => true,
-                            'availability_status' => $plotStatus, // Dynamically Linked
-                            'display_unit_number' => $anchorName,
-                            'virtual_boundaries' => $bookedB,
-                            'virtual_map_coordinates' => $p['booked_coords'] ?? null,
-                            'virtual_area' => $p['area_taken'] ?? null
-                        ]);
+                        $bookedUnit = $this->executeBinaryPlotSplit($unit, $p, $plotStatus, $mergedDisplayLabel);
+                        $targetUnitId = $bookedUnit->id;
                     } else {
                         $unit->update([
-                            'availability_status' => $plotStatus, // Dynamically Linked
-                            'display_unit_number' => $anchorName
+                            'availability_status' => $plotStatus,
+                            'display_unit_number' => $mergedDisplayLabel ?: $unit->unit_number,
                         ]);
+                        $targetUnitId = $unit->id;
                     }
+
+                    \App\Models\BookingUnit::create([
+                        'booking_id'       => $booking->id,
+                        'property_unit_id' => $targetUnitId,
+                        'area_taken'       => $p['area_taken'],
+                        'rate_applied'     => $rate,
+                        'total_amount'     => $p['area_taken'] * $rate,
+                    ]);
                 }
             }
 
@@ -1397,32 +1591,28 @@ class BookingApiController extends Controller
             $coApplicantsJson = $coApplicants ? json_encode(array_values($coApplicants)) : null;
 
             $booking->update([
-                'booking_date' => $request->booking_date,
-                'property_type_id' => $request->property_type_id === 'mixed' ? null : $request->property_type_id,
+                'booking_date'         => $request->booking_date,
+                'property_type_id'     => $request->property_type_id === 'mixed' ? null : $request->property_type_id,
                 'property_category_id' => $request->property_category_id,
                 'property_sub_type_id' => $request->property_sub_type_id,
-                'customer_id' => $primaryCustomerId,
-                'co_applicant_ids' => $coApplicantsJson,
-                'booking_type' => $request->booking_type,
-                'temp_plot' => $request->booking_type === 'token' ? $request->temp_plot : null,
-                'temp_plot' => $request->booking_type === 'token' ? $request->temp_plot : null,
-
-                'temp_plot' => $request->booking_type === 'token' ? $request->temp_plot : null,
-
-                // 🔥 FIX 1: Yahan bhi fallback lagayein
-                'total_area' => $request->total_area ?: 0,
-
-                'emi_plan_id' => $request->emi_plan_id,
-                'custom_emi_months' => $request->custom_emi_months,
-
-                // 🔥 FIX 2: Fallback for base_amount
-                'base_amount' => $request->base_amount ?: 0,
+                'customer_id'          => $primaryCustomerId,
+                'co_applicant_ids'     => $coApplicantsJson,
+                'booking_type'         => $request->booking_type,
+                'temp_plot'            => $request->booking_type === 'token' ? $request->temp_plot : null,
+                'total_area'           => $request->total_area ?: 0,
+                'builtup_area'         => $request->filled('builtup_area') ? $request->builtup_area : null,
+                'carpet_area'          => $request->filled('carpet_area') ? $request->carpet_area : null,
+                'super_builtup_area'   => $request->filled('super_builtup_area') ? $request->super_builtup_area : null,
+                'extent'               => $request->filled('extent') ? $request->extent : null,
+                'emi_plan_id'          => $request->emi_plan_id,
+                'custom_emi_months'    => $request->custom_emi_months,
+                'base_amount'          => $request->base_amount ?: 0,
                 'std_discount_percent' => $request->std_discount_percent ?? 0,
-                'std_discount_amount' => $request->std_discount_amount ?? 0,
-                'downpayment_amount' => $request->downpayment_amount ?? 0,
-                'discount_amount' => $request->discount_amount,
-                'net_payable' => $request->net_payable,
-                'status' => $finalStatus, // Status remains the same as before
+                'std_discount_amount'  => $request->std_discount_amount ?? 0,
+                'downpayment_amount'   => $request->downpayment_amount ?? 0,
+                'discount_amount'      => $request->discount_amount,
+                'net_payable'          => $request->net_payable,
+                'status'               => $finalStatus,
             ]);
 
             if ($request->has('cadre_sacrifices_data')) {
@@ -1481,9 +1671,9 @@ class BookingApiController extends Controller
                 );
             }
 
-            // =========================================================
-            // 🔥 FIXED: SMART EMI SCHEDULE RE-GENERATOR (Custom & Standard)
-            // =========================================================
+            $this->syncBookingUnitsFinalRates($booking);
+
+            // SMART EMI SCHEDULE RE-GENERATOR (Custom & Standard)
             $months = 0;
             if ($request->has('custom_emi_months') && $request->custom_emi_months > 0) {
                 $months = (int) $request->custom_emi_months;
@@ -1492,7 +1682,6 @@ class BookingApiController extends Controller
                 if ($plan) $months = (int) $plan->emi_tenure;
             }
 
-            // Pehle ke EMIs uda do (Kyunki update ho raha hai)
             \App\Models\BookingEmi::where('booking_id', $booking->id)->delete();
 
             if ($months > 0) {
@@ -1504,17 +1693,17 @@ class BookingApiController extends Controller
 
                 for ($i = 1; $i <= $months; $i++) {
                     \App\Models\BookingEmi::create([
-                        'booking_id' => $booking->id,
-                        'customer_code' => \App\Models\Customer::find($primaryCustomerId)->customer_code ?? null,
-                        'installment_no' => $i,
-                        'emi_date' => $bookingDate->copy()->addMonths($i)->toDateString(),
-                        'emi_amount' => $emiAmount,
-                        'amount_paid' => 0.00,
-                        'amount_left' => $emiAmount,
+                        'booking_id'        => $booking->id,
+                        'customer_code'     => \App\Models\Customer::find($primaryCustomerId)->customer_code ?? null,
+                        'installment_no'    => $i,
+                        'emi_date'          => $bookingDate->copy()->addMonths($i)->toDateString(),
+                        'emi_amount'        => $emiAmount,
+                        'amount_paid'       => 0.00,
+                        'amount_left'       => $emiAmount,
                         'total_amount_paid' => 0.00,
                         'total_amount_left' => $emiPrincipal,
-                        'status' => 'pending',
-                        'loan_status' => 'active'
+                        'status'            => 'pending',
+                        'loan_status'       => 'active'
                     ]);
                 }
             }
@@ -1535,21 +1724,19 @@ class BookingApiController extends Controller
         $context = $this->getGlobalContext();
         $livePerms = self::getLiveActivePermissions(auth()->user());
 
-        // Agar permission check karna hai (optional)
         if (!$context->is_god && !in_array('bookings_delete', $livePerms)) {
             return response()->json(['message' => 'Unauthorized!'], 403);
         }
 
         $request->validate(['ids' => 'required|array']);
 
-        // Soft delete all selected bookings
         \App\Models\Booking::whereIn('id', $request->ids)->delete();
 
         return response()->json(['success' => true, 'message' => count($request->ids) . ' Bookings deleted.']);
     }
 
     // ==========================================
-    // MAP TREE MERGING HELPERS
+    // LEGACY MAP TREE MERGING HELPERS (Backward Compatibility)
     // ==========================================
     private function attemptTreeMerge($rootId)
     {
@@ -1573,12 +1760,12 @@ class BookingApiController extends Controller
             \App\Models\PropertyUnit::whereIn('id', $descendantIds)->delete();
 
             $root->update([
-                'availability_status' => 'available',
-                'display_unit_number' => $root->unit_number,
-                'is_sliced' => false,
-                'virtual_boundaries' => null,
+                'availability_status'     => 'available',
+                'display_unit_number'     => $root->unit_number,
+                'is_sliced'               => false,
+                'virtual_boundaries'      => null,
                 'virtual_map_coordinates' => null,
-                'virtual_area' => null,
+                'virtual_area'            => null,
             ]);
         }
     }
@@ -1593,7 +1780,7 @@ class BookingApiController extends Controller
         return $all;
     }
 
-    // 🔥 NAYA: Approve / Reject Action Engine 🔥
+    // Approve / Reject Action Engine
     public function updateStatus(Request $request, $id)
     {
         $request->validate(['action' => 'required|in:approve,reject']);
@@ -1605,7 +1792,6 @@ class BookingApiController extends Controller
             if ($request->action === 'approve') {
                 $booking->update(['status' => 'confirmed']);
 
-                // Map par 'locked' se 'booked' karna
                 foreach ($booking->bookingUnits as $bu) {
                     if ($bu->propertyUnit) {
                         $bu->propertyUnit->update(['availability_status' => 'booked']);
@@ -1617,28 +1803,26 @@ class BookingApiController extends Controller
             } elseif ($request->action === 'reject') {
                 $booking->update(['status' => 'cancelled']);
 
-                // Map par wapas release aur merge karna
-                $rootsToCheck = [];
+                $parentsToCheck = [];
                 foreach ($booking->bookingUnits as $bu) {
                     if ($bu->propertyUnit) {
                         $bu->propertyUnit->update([
                             'availability_status' => 'available',
-                            'display_unit_number' => $bu->propertyUnit->unit_number
+                            'display_unit_number' => $bu->propertyUnit->unit_number,
                         ]);
-                        $root = $bu->propertyUnit;
-                        while ($root->parent_id != null) {
-                            $root = \App\Models\PropertyUnit::find($root->parent_id);
+                        if ($bu->propertyUnit->parent_id) {
+                            $parentsToCheck[$bu->propertyUnit->parent_id] = $bu->propertyUnit->parent_id;
+                        } elseif ($bu->propertyUnit->is_sliced) {
+                            $parentsToCheck[$bu->propertyUnit->id] = $bu->propertyUnit->id;
                         }
-                        $rootsToCheck[$root->id] = $root;
                     }
                 }
-                foreach ($rootsToCheck as $rootId => $root) {
-                    $this->attemptTreeMerge($rootId);
+
+                foreach ($parentsToCheck as $parentId) {
+                    $this->attemptBottomUpMerge($parentId);
                 }
 
                 $msg = "Booking Rejected & Plots Freed!";
-                // 🔥 NAYA: Cancel/Reject Email Job (Aapko ye job banani padegi agar nahi hai toh) 🔥
-                // \App\Jobs\SendBookingCancellationJob::dispatch($booking->id); 
             }
 
             \Illuminate\Support\Facades\DB::commit();
@@ -1646,6 +1830,88 @@ class BookingApiController extends Controller
         } catch (\Exception $e) {
             \Illuminate\Support\Facades\DB::rollBack();
             return response()->json(['success' => false, 'message' => $e->getMessage()]);
+        }
+    }
+
+    /**
+     * Har booking_unit ka Final Rate (EMI per-SqFt + Standard + Cadre discounts ke baad)
+     * calculate karke booking_units.final_rate me store/update karta hai.
+     */
+    /**
+     * Har booking_unit ka Final Rate, Additional Charges, aur Final Total Amount
+     * (EMI per-SqFt + Charges + Standard + Cadre discounts ke baad) store/update karta hai.
+     */
+    private function syncBookingUnitsFinalRates(Booking $booking): void
+    {
+        $booking->load(['bookingUnits.propertyUnit', 'emiPlan', 'cadreDiscounts']);
+        if ($booking->bookingUnits->isEmpty()) {
+            return;
+        }
+
+        $emiDiscountPerSqft = $booking->emiPlan
+            ? (float) ($booking->emiPlan->rate_discount_per_sqft ?? 0)
+            : 0.0;
+
+        $stdPercent = (float) ($booking->std_discount_percent ?? 0);
+        $stdFlat    = (float) ($booking->std_discount_amount ?? 0);
+        $cadrePct   = (float) $booking->cadreDiscounts->sum('discount_percentage');
+
+        $unitCalc         = [];
+        $sumUnitEffective = 0.0;
+        $totalArea        = 0.0;
+
+        foreach ($booking->bookingUnits as $bu) {
+            $area         = (float) ($bu->area_taken ?? 0);
+            $baseRate     = (float) ($bu->rate_applied ?? 0);
+            $rateAfterEmi = max(0, $baseRate - $emiDiscountPerSqft);
+            $effPlotCost  = $area * $rateAfterEmi;
+
+            $chargePct = 0.0;
+            if ($bu->propertyUnit && !empty($bu->propertyUnit->charge_ids)) {
+                $cIds = is_string($bu->propertyUnit->charge_ids)
+                    ? json_decode($bu->propertyUnit->charge_ids, true)
+                    : $bu->propertyUnit->charge_ids;
+                if (is_array($cIds) && !empty($cIds)) {
+                    $chargePct = (float) \App\Models\PropertyCharge::whereIn('id', $cIds)->sum('charge_percentage');
+                }
+            }
+
+            $effCharges         = ($effPlotCost * $chargePct) / 100;
+            $unitEffectiveTotal = $effPlotCost + $effCharges;
+
+            $unitCalc[$bu->id] = [
+                'rate_after_emi'       => $rateAfterEmi,
+                'eff_charges'          => $effCharges,
+                'unit_effective_total' => $unitEffectiveTotal,
+            ];
+
+            $sumUnitEffective += $unitEffectiveTotal;
+            $totalArea        += $area;
+        }
+
+        if ($totalArea <= 0) {
+            $totalArea = (float) ($booking->total_area ?? 0);
+        }
+        $flatPerSqft = ($totalArea > 0 && $stdFlat > 0) ? ($stdFlat / $totalArea) : 0.0;
+        $pctFactor   = max(0, 1 - (($stdPercent + $cadrePct) / 100));
+
+        foreach ($booking->bookingUnits as $bu) {
+            $c = $unitCalc[$bu->id];
+
+            $rateAfterFlat = max(0, $c['rate_after_emi'] - $flatPerSqft);
+            $finalRate     = max(0, $rateAfterFlat * $pctFactor);
+
+            $unitFlatShare    = ($sumUnitEffective > 0 && $stdFlat > 0)
+                ? ($stdFlat * ($c['unit_effective_total'] / $sumUnitEffective))
+                : 0.0;
+            $unitAfterFlat    = max(0, $c['unit_effective_total'] - $unitFlatShare);
+            $finalTotalAmount = max(0, $unitAfterFlat * $pctFactor);
+
+            $bu->update([
+                'final_rate'                => round($finalRate, 2),
+                'additional_charges_amount' => round($c['eff_charges'], 2),
+                'final_total_amount'        => round($finalTotalAmount, 2),
+            ]);
         }
     }
 

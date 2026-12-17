@@ -18,13 +18,17 @@ class CompanyApiController extends Controller
 
         $context = $this->getGlobalContext();
         $perms = $context->permissions ?? [];
+        $isMapReq = $this->isPropertyMapRequest($request);
         $isGodMode = $this->hasModuleAdminPower($context, 'company')
             || ($context && $context->can_select_all_companies);
 
-        // Agar God Mode / Privileged nahi hai aur 'company_view' bhi nahi hai, to sirf apni company dikhao
-        if (!$isGodMode && !in_array('company_view', $perms)) {
+        // Director ko hamesha sirf apni company dikhegi (Property Map ko chhod kar)
+        if (!$isMapReq && $context && $context->is_director) {
+            $query->where('id', $context->company_id ?? 0);
+        } elseif (!$isMapReq && !$isGodMode && !in_array('company_view', $perms)) {
             $query->where('id', $context->company_id ?? 0);
         }
+
 
         if ($request->has('search') && $request->input('search.value')) {
             $search = $request->input('search.value');
@@ -383,13 +387,28 @@ class CompanyApiController extends Controller
         return response()->json(['status' => 'success', 'message' => 'Company Deleted Successfully']);
     }
 
-    public function getActiveCompanies()
+    private function isPropertyMapRequest(Request $request): bool
+    {
+        if ($request->boolean('all_companies') || $request->boolean('for_map')) {
+            return true;
+        }
+        $referer = strtolower((string) $request->headers->get('referer', ''));
+        return str_contains($referer, 'master-map-viewer')
+            || str_contains($referer, 'master-map-print')
+            || str_contains($referer, 'map-entities')
+            || str_contains($referer, 'property-map')
+            || str_contains($referer, 'property_map')
+            || str_contains($referer, 'plot-map')
+            || str_contains($referer, 'map-viewer');
+    }
+
+    public function getActiveCompanies(Request $request)
     {
         $query = Company::where('status', 'active');
         $context = $this->getGlobalContext();
 
-        if (!$context || !$context->can_select_all_companies) {
-            $query->where('id', auth()->user()->company_id ?? 0);
+        if (!$this->isPropertyMapRequest($request) && (!$context || !$context->can_select_all_companies)) {
+            $query->where('id', $context->company_id ?? auth()->user()->company_id ?? 0);
         }
 
         return response()->json(['status' => 'success', 'data' => $query->get()]);
@@ -399,6 +418,11 @@ class CompanyApiController extends Controller
     {
         $q = $request->q;
         $query = Company::where('status', 'active');
+        $context = $this->getGlobalContext();
+
+        if (!$this->isPropertyMapRequest($request) && (!$context || !$context->can_select_all_companies)) {
+            $query->where('id', $context->company_id ?? auth()->user()->company_id ?? 0);
+        }
 
         if (!empty($q) && strlen($q) >= 1) {
             $query->where(function ($sub) use ($q) {

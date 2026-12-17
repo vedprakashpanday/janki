@@ -1,43 +1,140 @@
 @extends('layout.app')
 
 @section('content')
-<style>
-   .my-swal-zindex { z-index: 99999 !important; } 
-</style>
+    <style>
+        .my-swal-zindex {
+            z-index: 99999 !important;
+        }
+
+        #masterMapModal .modal-dialog {
+            margin: 0;
+            max-width: 100%;
+            width: 100%;
+            height: 100%;
+        }
+
+        #masterMapModal .modal-content {
+            height: 100%;
+            border: 0;
+            border-radius: 0;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        #masterMapModal .modal-header {
+            flex: 0 0 auto;
+        }
+
+        #masterMapModal .modal-body {
+            flex: 1 1 0%;
+            min-height: 0;
+            display: flex;
+            overflow: hidden;
+            position: relative;
+        }
+
+        #viewerCanvasContainer {
+            flex: 1 1 0%;
+            min-width: 0;
+            min-height: 0;
+            position: relative;
+            overflow: hidden;
+            background: #ffffff;
+            touch-action: none;
+            -webkit-user-select: none;
+            user-select: none;
+        }
+
+        #viewerCanvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            cursor: grab;
+        }
+
+        #viewerCanvas.is-panning {
+            cursor: grabbing;
+        }
+
+        .map-zoom-controls {
+            position: absolute;
+            right: 14px;
+            bottom: 14px;
+            z-index: 20;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .map-zoom-controls .btn {
+            width: 40px;
+            height: 40px;
+            padding: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 50%;
+            box-shadow: 0 3px 8px rgba(0, 0, 0, 0.2);
+        }
+
+        .map-legend-box {
+            position: absolute;
+            bottom: 14px;
+            left: 14px;
+            z-index: 20;
+            opacity: 0.96;
+            font-size: 11px;
+            max-width: 190px;
+        }
+
+        #mapEmptyNotice {
+            position: absolute;
+            inset: 0;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            background: rgba(255, 255, 255, 0.92);
+            z-index: 15;
+            pointer-events: none;
+        }
+    </style>
+
     <div class="container-fluid">
         <div class="row mb-3 align-items-center">
             <div class="col-md-12">
                 <h4 class="mb-0"><i class="fas fa-map text-success"></i> Master Layout Map Viewer</h4>
-                <p class="text-muted small">Select your project and phase to view the interactive real estate map.</p>
+                <p class="text-muted small mb-0">Select company, branch, project, and phase to view the interactive layout
+                    map.</p>
             </div>
         </div>
 
-        <!-- Quick Map Selector Box on the Page -->
+        <!-- Quick Map Selector Box -->
         <div class="card shadow-sm border-0 mb-4 border-top border-primary border-3">
             <div class="card-body">
                 <div class="row g-3">
-                    <div class="col-md-3">
+                    <div class="col-12 col-sm-6 col-md-3">
                         <label class="small fw-bold">Company</label>
                         <select id="v_company_id" class="form-select form-select-sm">
                             <option value="">Select Company</option>
-                            @foreach($companies as $comp)
+                            @foreach ($companies as $comp)
                                 <option value="{{ $comp->id }}">{{ $comp->company_name }}</option>
                             @endforeach
                         </select>
                     </div>
-                    <div class="col-md-3">
+                    <div class="col-12 col-sm-6 col-md-3">
                         <label class="small fw-bold">Branch</label>
                         <select id="v_branch_id" class="form-select form-select-sm">
                             <option value="">Select Branch</option>
                         </select>
                     </div>
-                    <div class="col-md-3">
+                    <div class="col-12 col-sm-6 col-md-3">
                         <label class="small fw-bold">Project</label>
                         <select id="v_project_id" class="form-select form-select-sm">
                             <option value="">Select Project</option>
                         </select>
                     </div>
-                    <div class="col-md-3">
+                    <div class="col-12 col-sm-6 col-md-3">
                         <label class="small fw-bold text-primary">Phase <span class="text-danger">*</span></label>
                         <select id="v_phase_id" class="form-select form-select-sm border-primary">
                             <option value="">Select Phase</option>
@@ -45,7 +142,7 @@
                     </div>
                 </div>
                 <div class="text-end mt-3">
-                    <button type="button" class="btn btn-primary" onclick="loadSelectedMap()">
+                    <button type="button" class="btn btn-primary w-100 w-sm-auto px-4" onclick="loadSelectedMap()">
                         <i class="fas fa-search me-1"></i> Open Map
                     </button>
                 </div>
@@ -53,69 +150,118 @@
         </div>
     </div>
 
-    <!-- 🟢 MASTER LAYOUT VIEWER MODAL 🟢 (Same as your current one) -->
+    <!-- MASTER LAYOUT VIEWER MODAL -->
     <div class="modal fade" id="masterMapModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
         <div class="modal-dialog modal-fullscreen">
             <div class="modal-content bg-light">
-                <div class="modal-header bg-primary text-white py-2 px-3 d-flex flex-wrap align-items-center justify-content-between" style="border-bottom: 2px solid #0d6efd;">
-                <!-- Left Side: Title & Badges (Responsive Stack) -->
-                <div class="d-flex flex-column mb-2 mb-md-0" style="max-width: 70%;">
-                    <h5 class="modal-title fs-5 mb-1 d-flex align-items-center flex-wrap">
-                        <i class="fas fa-map me-2"></i> 
-                        <span class="me-2">Master Layout Plan</span> 
-                        <small id="viewerPhaseName" class="text-warning fw-normal" style="font-size: 0.85rem;"></small>
-                    </h5>
-                    <div class="d-flex gap-2 flex-wrap">
-                        <span class="badge bg-success rounded-pill px-2 py-1"><i class="fas fa-check-circle me-1"></i>Available</span>
-                        <span class="badge bg-danger rounded-pill px-2 py-1"><i class="fas fa-times-circle me-1"></i>Booked</span>
-                        <span class="badge bg-warning text-dark rounded-pill px-2 py-1"><i class="fas fa-pause-circle me-1"></i>Hold</span>
-                    </div>
-                </div>
-
-                <!-- Right Side: Action Buttons -->
-                <div class="d-flex align-items-center gap-2">
-                    <button id="viewerPrintBtn" class="btn btn-sm btn-outline-light align-items-center d-none secured-item" data-permission="p_map_print" onclick="printViewerMap()" title="Print Map">
-                        <i class="fas fa-print me-1"></i> <span class="d-none d-sm-inline">Print</span>
-                    </button>
-                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
-                </div>
-            </div>
-                <div class="modal-body p-0 d-flex overflow-hidden">
-                    <div class="flex-grow-1 position-relative" id="viewerCanvasContainer"
-                        style="overflow: auto; background: #e9ecef;">
-                        <canvas id="viewerCanvas"></canvas>
-
-                        <!-- Legend -->
-                        <div class="position-absolute bottom-0 start-0 m-3 bg-white p-2 rounded shadow border"
-                            style="z-index: 10; opacity: 0.95; font-size: 11px;">
-                            <h6 class="fw-bold mb-2 border-bottom pb-1" style="font-size: 12px;">Map Legend</h6>
-                            <div class="d-flex align-items-center mb-1"><span class="border me-2"
-                                    style="width:15px; height:15px; background:rgba(255, 255, 255, 1); border-color:#28a745 !important;"></span>Residential
-                                Plot</div>
-                            <div class="d-flex align-items-center mb-1"><span class="border me-2"
-                                    style="width:15px; height:15px; background:rgba(255, 193, 7, 1); border-color:#e0a800 !important;"></span>Commercial
-                            </div>
-                            <div class="d-flex align-items-center mb-1"><span class="border me-2"
-                                    style="width:15px; height:15px; background:rgba(100, 100, 100, 1); border-color:#000000 !important;"></span>Road
-                            </div>
-                            <div class="d-flex align-items-center mb-1"><span class="border me-2"
-                                    style="width:15px; height:15px; background:rgba(40, 167, 69, 1); border-color:#1e7e34 !important;"></span>Park
-                                / Garden</div>
+                <div class="modal-header bg-primary text-white py-2 px-3 d-flex align-items-center justify-content-between gap-2"
+                    style="border-bottom: 2px solid #0d6efd;">
+                    <div class="d-flex flex-column" style="min-width: 0;">
+                        <h5 class="modal-title fs-6 fs-md-5 mb-1 d-flex align-items-center flex-wrap">
+                            <i class="fas fa-map me-2"></i>
+                            <span class="me-1">Master Layout Plan</span>
+                            <small id="viewerPhaseName" class="text-warning fw-normal" style="font-size: 0.8rem;"></small>
+                        </h5>
+                        <div class="d-flex gap-1 flex-wrap">
+                            <span class="badge bg-success rounded-pill px-2 py-1" style="font-size: 10px;">
+                                <i class="fas fa-check-circle me-1"></i>Available
+                            </span>
+                            <span class="badge bg-danger rounded-pill px-2 py-1" style="font-size: 10px;">
+                                <i class="fas fa-times-circle me-1"></i>Booked
+                            </span>
+                            <span class="badge bg-warning text-dark rounded-pill px-2 py-1" style="font-size: 10px;">
+                                <i class="fas fa-pause-circle me-1"></i>Hold / Pending
+                            </span>
                         </div>
                     </div>
 
-                    <!-- Right Side Details Panel -->
-                 <div class="bg-white border-start shadow-sm p-3 d-none d-lg-block" style="width: 320px; display: none;" id="viewerRightPanel">
-    <div class="text-center mb-3 pb-2 border-bottom">
+                    <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                        <button type="button" class="btn btn-sm btn-outline-light d-md-none"
+                            onclick="$('#mapLegendBox').toggleClass('d-none')" title="Toggle Legend">
+                            <i class="fas fa-layer-group"></i>
+                        </button>
+                        <button id="viewerPrintBtn"
+                            class="btn btn-sm btn-outline-light align-items-center d-none secured-item"
+                            data-permission="p_map_print" onclick="printViewerMap()" title="Print Map">
+                            <i class="fas fa-print me-1"></i> <span class="d-none d-sm-inline">Print</span>
+                        </button>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"
+                            aria-label="Close"></button>
+                    </div>
+                </div>
+
+                <div class="modal-body p-0">
+                    <div id="viewerCanvasContainer">
+                        <canvas id="viewerCanvas"></canvas>
+
+                        <div id="mapEmptyNotice">
+                            <div class="text-center text-muted p-3">
+                                <i class="fas fa-map-marked-alt fa-2x mb-2"></i>
+                                <div class="fw-bold">Is phase me koi drawn map unit nahi mila.</div>
+                            </div>
+                        </div>
+
+                        <!-- Legend -->
+                        <div id="mapLegendBox" class="map-legend-box bg-white p-2 rounded shadow border d-none d-md-block">
+                            <h6 class="fw-bold mb-2 border-bottom pb-1" style="font-size: 12px;">Map Legend</h6>
+                            <div class="d-flex align-items-center mb-1">
+                                <span class="border me-2"
+                                    style="width:14px; height:14px; background:#ffffff; border-color:#28a745 !important;"></span>
+                                Residential Plot
+                            </div>
+                            <div class="d-flex align-items-center mb-1">
+                                <span class="border me-2"
+                                    style="width:14px; height:14px; background:#ffc107; border-color:#e0a800 !important;"></span>
+                                Commercial
+                            </div>
+                            <div class="d-flex align-items-center mb-1">
+                                <span class="border me-2"
+                                    style="width:14px; height:14px; background:#646464; border-color:#000000 !important;"></span>
+                                Road
+                            </div>
+                            <div class="d-flex align-items-center">
+                                <span class="border me-2"
+                                    style="width:14px; height:14px; background:#28a745; border-color:#1e7e34 !important;"></span>
+                                Park / Garden
+                            </div>
+                        </div>
+
+                        <!-- Zoom / Fit Controls -->
+                        <div class="map-zoom-controls">
+                            <button type="button" class="btn btn-light border" onclick="zoomViewerBy(1.25)"
+                                title="Zoom In">
+                                <i class="fas fa-plus text-dark"></i>
+                            </button>
+                            <button type="button" class="btn btn-light border" onclick="zoomViewerBy(0.8)"
+                                title="Zoom Out">
+                                <i class="fas fa-minus text-dark"></i>
+                            </button>
+                            <button type="button" class="btn btn-primary" onclick="fitMapToScreen()"
+                                title="Fit Map to Screen">
+                                <i class="fas fa-compress-arrows-alt"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Right Side Details Panel (Desktop >= 992px) -->
+                    <div class="bg-white border-start shadow-sm p-3 d-none"
+                        style="width: 320px; flex: 0 0 320px; overflow-y: auto;" id="viewerRightPanel">
+                        <div class="d-flex justify-content-end mb-1">
+                            <button type="button" class="btn-close btn-sm" onclick="closeViewerRightPanel()"
+                                aria-label="Close details"></button>
+                        </div>
+                        <div class="text-center mb-3 pb-2 border-bottom">
                             <h4 id="vu_name" class="fw-bold text-primary mb-0"></h4>
                             <span id="vu_type" class="badge bg-secondary text-uppercase mt-1"></span>
                         </div>
 
                         <div id="vu_plot_details">
                             <p class="mb-2"><i class="fas fa-vector-square text-muted me-2"></i> <strong>Area:</strong>
-                                <span id="vu_area"></span></p>
+                                <span id="vu_area"></span>
+                            </p>
                             <p class="mb-2"><i class="fas fa-rupee-sign text-muted me-2"></i> <strong>Charges:</strong>
-                                <span id="vu_charges"></span></p>
+                                <span id="vu_charges"></span>
+                            </p>
 
                             <h6 class="mt-3 fw-bold border-bottom pb-1 small text-muted">Boundaries</h6>
                             <p class="mb-1 small"><strong>East:</strong> <span id="vu_east"></span></p>
@@ -129,8 +275,6 @@
                             <h5 id="vu_status" class="mb-0 text-uppercase"></h5>
                         </div>
                     </div>
-
-                    
                 </div>
             </div>
         </div>
@@ -138,171 +282,25 @@
 @endsection
 
 @push('scripts')
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/fabric.js/5.3.1/fabric.min.js"></script>
     <script>
-        let globalContext = {},
-            viewerCanvas, currentMapUnits = [];
-
-       // 🔥 FIRE-TESTED ZOOM LOGIC: Centers perfectly on all screens 🔥
-        window.getMapFocusZoom = function(containerW, containerH, w, h) {
-            let padding = 60; // Thodi extra padding dono sides ke liye
-            let zoomX = (containerW - (padding * 2)) / w;
-            let zoomY = (containerH - (padding * 2)) / h;
-            let zoom = Math.min(zoomX, zoomY);
-            
-            if (zoom > 1) zoom = 1; 
-            if (zoom < 0.05) zoom = 0.05; 
-            
-            return {
-                zoom: zoom,
-                cx: w / 2, // Map ka exact center point X
-                cy: h / 2  // Map ka exact center point Y
-            };
+        let globalContext = {};
+        let currentMapUnits = [];
+        let renderedShapes = [];
+        let mapBounds = null;
+        let mapView = {
+            scale: 1,
+            tx: 0,
+            ty: 0
         };
+        let canvasCssW = 0;
+        let canvasCssH = 0;
+        let mapEventsAttached = false;
+        let resizeObserverInstance = null;
+        let viewerResizeTimer = null;
 
-        $(document).ready(function() {
-            // Fetch context for Cascading Dropdowns
-          $.get('/api/v1/context', function(res) {
-                    globalContext = res;
-
-                    // RBAC Check: Sirf God ya 'p_map_print' permission wale ko Print button dikhega
-                    let perms = res.permissions || window.userPerms || [];
-                    if (res.is_god || perms.includes('p_map_print')) {
-                        $('#viewerPrintBtn').removeClass('d-none').addClass('d-flex');
-                    }
-                });
-            $('#v_company_id').on('change', function() {
-                let cId = $(this).val();
-                if (cId) {
-                    $.get(`/api/v1/phases/get-branches/${cId}`, function(res) {
-                        let oB =
-                            '<option value="">Select Branch</option><option value="null">Head Office</option>';
-                        res.data.forEach(b => oB +=
-                            `<option value="${b.id}">${b.branch_name}</option>`);
-                        $('#v_branch_id').html(oB);
-                    });
-                }
-            });
-
-            $('#v_branch_id').on('change', function() {
-                let bId = $(this).val();
-                let cId = $('#v_company_id').val();
-                if (bId !== '') {
-                    $.ajax({
-                        url: `/api/v1/projects/get-by-branch/${bId}`,
-                        type: 'GET',
-                        data: cId ? {
-                            company_id: cId
-                        } : {},
-                        success: function(res) {
-                            let oP = '<option value="">Select Project</option>';
-                            res.data.forEach(p => oP +=
-                                `<option value="${p.id}">${p.project_name}</option>`);
-                            $('#v_project_id').html(oP);
-                        }
-                    });
-                }
-            });
-
-            $('#v_project_id').on('change', function() {
-                let pId = $(this).val();
-                if (pId) {
-                    $.get(`/api/v1/phases/get-by-project/${pId}`, function(res) {
-                        let oPh = '<option value="">Select Phase</option>';
-                        res.data.forEach(p => oPh +=
-                            `<option value="${p.id}">${p.phase_name}</option>`);
-                        $('#v_phase_id').html(oPh);
-                    });
-                }
-            });
-        });
-
-        window.loadSelectedMap = function() {
-            let phaseId = $('#v_phase_id').val();
-            if (!phaseId) return Swal.fire('Wait!', 'Please select a Phase first.', 'warning');
-
-            $('#viewerPhaseName').text(' - Loading...');
-            Swal.fire({
-                title: 'Loading Map...',
-                allowOutsideClick: false,
-                didOpen: () => Swal.showLoading()
-            });
-
-            $.get(`/api/v1/property-units/phase-map/${phaseId}`, function(mapRes) {
-                Swal.close();
-                if (!mapRes.success) return Swal.fire('Error', mapRes.message, 'error');
-
-                $('#viewerPhaseName').text(` (Phase ID: ${phaseId})`);
-                $('#viewerRightPanel').hide();
-                $('#viewerPlaceholder').show();
-                $('#masterMapModal').modal('show');
-                setTimeout(() => {
-                    initViewerCanvas(mapRes.units);
-                }, 500);
-            });
-        };
-
-    window.initViewerCanvas = function(existingUnits) {
-            let container = document.getElementById('viewerCanvasContainer');
-            $(container).empty().append('<canvas id="viewerCanvas"></canvas>');
-            
-            viewerCanvas = new fabric.Canvas('viewerCanvas', {
-                width: container.clientWidth,
-                height: container.clientHeight,
-                backgroundColor: '#ffffff',
-                selection: false,
-                hoverCursor: 'pointer',
-                allowTouchScrolling: false // Canvas par touch fabric hamesha handle karega
-            });
-
-            let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-            let hasShapes = false;
-
-            if (existingUnits && Array.isArray(existingUnits) && existingUnits.length > 0) {
-                existingUnits.forEach(u => {
-                    let rawCoords = (u.is_sliced && u.virtual_map_coordinates) ? u.virtual_map_coordinates : u.map_coordinates;
-                    let coords = typeof rawCoords === 'string' ? JSON.parse(rawCoords) : rawCoords;
-                    if (Array.isArray(coords)) {
-                        coords.forEach(p => {
-                            if (p.x < minX) minX = p.x;
-                            if (p.y < minY) minY = p.y;
-                            if (p.x > maxX) maxX = p.x;
-                            if (p.y > maxY) maxY = p.y;
-                            hasShapes = true;
-                        });
-                    }
-                });
-            }
-
-            if (hasShapes) {
-                let padding = 30;
-                let focusW = (maxX - minX) + (padding * 2);
-                let focusH = (maxY - minY) + (padding * 2);
-                let cx = minX + (maxX - minX) / 2;
-                let cy = minY + (maxY - minY) / 2;
-
-                let zoom = Math.min(container.clientWidth / focusW, container.clientHeight / focusH);
-                if (zoom > 2) zoom = 2;
-                if (zoom < 0.05) zoom = 0.05;
-
-                viewerCanvas.setZoom(zoom);
-                let vpt = viewerCanvas.viewportTransform;
-                vpt[4] = (container.clientWidth / 2) - (cx * zoom);
-                vpt[5] = (container.clientHeight / 2) - (cy * zoom);
-            }
-
-            renderExistingUnits(existingUnits, viewerCanvas);
-            attachCanvasEvents(viewerCanvas);
-            viewerCanvas.renderAll();
-        }
-
-        function hexToRgba(hex, alpha) {
-            if (!/^#[0-9A-F]{6}$/i.test(hex)) return hex;
-            let r = parseInt(hex.slice(1, 3), 16),
-                g = parseInt(hex.slice(3, 5), 16),
-                b = parseInt(hex.slice(5, 7), 16);
-            return `rgba(${r},${g},${b},${alpha})`;
-        }
+        const ALL_MAP_BRANCHES = @json($branches ?? []);
+        const ALL_MAP_PROJECTS = @json($projects ?? []);
+        const ALL_MAP_PHASES = @json($phases ?? []);
 
         const ENTITY_HEX_COLORS = {
             'plot': '#ffffff',
@@ -312,376 +310,855 @@
             'temple': '#fd7e14'
         };
 
-       window.createEntityGroup = function(unitData, targetCanvas, isViewer, hideText = false) {
-            let rawCoords = (unitData.is_sliced && unitData.virtual_map_coordinates) ? unitData.virtual_map_coordinates : unitData.map_coordinates;
-            if (!rawCoords || rawCoords.length === 0) return null;
-            let points = typeof rawCoords === 'string' ? JSON.parse(rawCoords) : rawCoords;
-            let rawBounds = (unitData.is_sliced && unitData.virtual_boundaries) ? unitData.virtual_boundaries : unitData.boundaries;
-            let bData = typeof rawBounds === 'string' ? JSON.parse(rawBounds) : (rawBounds || {});
-
-          // 🔥 YEH REPLACE KAREIN 🔥
-            if (unitData.entity_type && unitData.entity_type.toLowerCase() === 'compass') {
-                let svgString = `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100"><circle cx="50" cy="50" r="45" fill="#ffffff" stroke="#333333" stroke-width="3"/><polygon points="50,10 60,50 50,45 40,50" fill="#e74c3c"/><polygon points="50,90 60,50 50,55 40,50" fill="#95a5a6"/><text x="50" y="28" font-family="Arial" font-size="16" font-weight="bold" fill="#000000" text-anchor="middle">N</text></svg>`;
-                fabric.loadSVGFromString(svgString, function(objects, options) {
-                    let compass = fabric.util.groupSVGElements(objects, options);
-                    let minX = Math.min(...points.map(p => p.x)), minY = Math.min(...points.map(p => p.y));
-                    let maxX = Math.max(...points.map(p => p.x)), maxY = Math.max(...points.map(p => p.y));
-                    
-                    let cx = minX + (maxX - minX) / 2;
-                    let cy = minY + (maxY - minY) / 2;
-                    let w = maxX - minX;
-                    let h = maxY - minY;
-
-                    // Safely scale compass to fit the drawn box
-                    let scaleFactor = Math.min(w / 100, h / 100);
-                    let compassAngle = bData.angle ? parseFloat(bData.angle) : 0;
-
-                    compass.set({ 
-                        left: cx, 
-                        top: cy, 
-                        originX: 'center', 
-                        originY: 'center', 
-                        angle: compassAngle,
-                        scaleX: scaleFactor, 
-                        scaleY: scaleFactor, 
-                        lockUniScaling: true, 
-                        selectable: !isViewer, 
-                        evented: true, 
-                        hasControls: !isViewer, 
-                        hasBorders: !isViewer,
-                        lockMovementX: isViewer,
-                        lockMovementY: isViewer, 
-                        db_id: unitData.id, 
-                        db_data: unitData, 
-                        id: 'compass_icon', 
-                        original_cx: cx, 
-                        original_cy: cy, 
-                        original_points: points 
-                    });
-                    compass.setCoords();
-                    if (isViewer) {
-                        compass.on('mousedown', function() { 
-                            if(this.db_data) showViewerDetails(this.db_data); 
-                        });
-                    }
-                    
-                    targetCanvas.add(compass); 
-                    compass.bringToFront(); 
-                    targetCanvas.renderAll();
-                });
-                return null;
+        function safeJsonParse(val, fallback) {
+            if (val === null || val === undefined || val === '') return fallback;
+            if (typeof val !== 'string') return val;
+            try {
+                return JSON.parse(val);
+            } catch (e) {
+                return fallback;
             }
-
-            let isBookableEntity = (unitData.virtual_area != null || unitData.property_area_id != null);
-            let eTypeLower = (unitData.entity_type || '').toLowerCase();
-            let bgColor = bData.color || ENTITY_HEX_COLORS[eTypeLower] || '#ffffff';
-            let txtColor = bData.text_color || '#000000';
-            let fillCol = hexToRgba(bgColor, 1);
-            let strokeCol = '#000000';
-            let sWidth = 2.5; // Agar aur mota chahiye toh 3 kar sakte hain
-
-            if (isBookableEntity) {
-                if (unitData.availability_status === 'booked') { 
-                    fillCol = 'rgba(220,53,69,1)'; 
-                    strokeCol = '#000000'; // Booked par bhi dark black border
-                } 
-                else if (unitData.availability_status === 'hold') { 
-                    fillCol = 'rgba(255,193,7,1)'; 
-                    strokeCol = '#000000'; // Hold par bhi dark black border
-                }
-            }
-            let minX = Math.min(...points.map(p => p.x)), minY = Math.min(...points.map(p => p.y));
-            let maxX = Math.max(...points.map(p => p.x)), maxY = Math.max(...points.map(p => p.y));
-            let cx = minX + (maxX - minX) / 2, cy = minY + (maxY - minY) / 2;
-            let polyW = maxX - minX, polyH = maxY - minY;
-
-            let dispName = unitData.display_unit_number || unitData.unit_number;
-            let dispNameStr = dispName.toString();
-            let textToDraw = (unitData.unit_number === dispName) ? dispNameStr : "";
-
-            if (unitData.unit_number !== dispName) { strokeCol = fillCol; sWidth = 1; }
-
-            let relativePoints = points.map(p => ({ x: p.x - cx, y: p.y - cy }));
-            let poly = new fabric.Polygon(relativePoints, { fill: fillCol, stroke: strokeCol, strokeWidth: sWidth, originX: 'center', originY: 'center', left: 0, top: 0, objectCaching: false });
-
-            let textAngle = bData.text_angle ? parseFloat(bData.text_angle) : 0;
-            let dbTextSize = bData.text_size ? parseFloat(bData.text_size) : 50;
-            let isRotated = (Math.abs(textAngle) === 90 || Math.abs(textAngle) === 270);
-            let textLenLimit = Math.max(1, dispNameStr.length * 0.55);
-            let maxAllowedWidth = (isRotated ? polyH : polyW) * 0.8 / textLenLimit;
-            let maxAllowedHeight = (isRotated ? polyW : polyH) * 0.7;
-            let textSize = Math.min(dbTextSize, maxAllowedHeight, maxAllowedWidth);
-            if (textSize < 8) textSize = 8;
-
-           // FIX: Removed hideText condition to ensure label renders
-          // 🔥 YEH REPLACE KAREIN 🔥
-            let text = new fabric.Text(textToDraw, { 
-                left: 0, 
-                top: 0, 
-                fontSize: textSize, 
-                fill: txtColor, 
-                originX: 'center', 
-                originY: 'center', 
-                fontWeight: 'bold', 
-                angle: textAngle, 
-                objectCaching: false 
-            });
-            
-         // 🔥 YEH REPLACE KAREIN 🔥
-            let group = new fabric.Group([poly, text], { 
-                left: cx, 
-                top: cy, 
-                originX: 'center', 
-                originY: 'center', 
-                selectable: false,    // Hamesha false (chahe viewer ho ya nahi, viewer custom tap event se chalega)
-                evented: isViewer,    // Viewer mein hi tap event chahiye
-                hasControls: false, 
-                hasBorders: false,
-                lockMovementX: true,  // Hamesha locked
-                lockMovementY: true,  // Hamesha locked
-                lockScalingX: true,
-                lockScalingY: true,
-                lockRotation: true,
-                db_id: unitData.id, 
-                db_data: unitData, 
-                original_cx: cx, 
-                original_cy: cy, 
-                original_points: points,
-                hoverCursor: 'pointer' 
-            });
-
-            if (isViewer) {
-                // 'mouseup' event desktop (mouse) clicks handle karega
-                group.on('mouseup', function(opt) { 
-                    if(!targetCanvas.isDragging && this.db_data) {
-                        showViewerDetails(this.db_data); 
-                    }
-                });
-            }
-            targetCanvas.add(group); 
-            return group;
         }
 
-        
-       window.renderExistingUnits = function(existingUnits, targetCanvas) {
-            currentMapUnits = existingUnits;
-            if (existingUnits) {
-                existingUnits.forEach(unit => {
-                    // 🔥 ASLI BUG YAHAN THA: 'true' miss ho gaya tha jisse click nahi chal raha tha aur entity hilti thi 🔥
-                    createEntityGroup(unit, targetCanvas, true);
-                });
+        function getViewerAuthToken() {
+            try {
+                let urlToken = new URLSearchParams(window.location.search).get('token');
+                if (urlToken) return urlToken;
+            } catch (e) {}
+
+            let portal = (window.location.pathname.split('/')[1] || '').toLowerCase();
+            let priorityKeys = [];
+
+            if (portal === 'employee') priorityKeys = ['emp_token', 'employee_token'];
+            else if (portal === 'member') priorityKeys = ['member_token', 'mem_token'];
+            else if (portal === 'director') priorityKeys = ['directors_token', 'director_token'];
+            else if (portal === 'ceo') priorityKeys = ['ceo_token', 'admin_token'];
+            else priorityKeys = ['admin_token'];
+
+            let allKeys = priorityKeys.concat([
+                'emp_token', 'employee_token', 'member_token', 'mem_token',
+                'directors_token', 'director_token', 'ceo_token', 'admin_token', 'token'
+            ]);
+
+            for (let i = 0; i < allKeys.length; i++) {
+                let val = localStorage.getItem(allKeys[i]);
+                if (val && val !== 'null' && val !== 'undefined') return val;
             }
+            return '';
+        }
+
+        function getViewerAjaxHeaders() {
+            let headers = {
+                'Accept': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest',
+                'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') || ''
+            };
+            let tk = getViewerAuthToken();
+            if (tk) headers['Authorization'] = 'Bearer ' + tk;
+            return headers;
+        }
+
+        function pointInPolygon(x, y, pts) {
+            if (!Array.isArray(pts) || pts.length < 3) return false;
+            let inside = false;
+            for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+                let xi = pts[i].x,
+                    yi = pts[i].y;
+                let xj = pts[j].x,
+                    yj = pts[j].y;
+                let intersect = ((yi > y) !== (yj > y)) &&
+                    (x < ((xj - xi) * (y - yi)) / ((yj - yi) || 1e-10) + xi);
+                if (intersect) inside = !inside;
+            }
+            return inside;
+        }
+
+        $(document).ready(function() {
+            // Modal ko direct body me rakho taaki layout wrappers clip/white-out na karein
+            $('#masterMapModal').appendTo('body');
+
+            // Print Button RBAC Check (Sirf print restricted rahega, viewing sabke liye open)
+            $.ajax({
+                url: '/api/v1/context',
+                type: 'GET',
+                headers: getViewerAjaxHeaders(),
+                xhrFields: {
+                    withCredentials: true
+                },
+                success: function(res) {
+                    globalContext = res || {};
+                    let perms = globalContext.permissions || window.userPerms || [];
+                    if (globalContext.is_god === true || perms.includes('p_map_print')) {
+                        $('#viewerPrintBtn').removeClass('d-none').addClass('d-flex');
+                    }
+                }
+            });
+
+            // Cascading Dropdowns (Preloaded Master Lists - Zero Role Restrictions)
+            $('#v_company_id').on('change', function() {
+                let cId = $(this).val();
+                $('#v_branch_id').html('<option value="">Select Branch</option>');
+                $('#v_project_id').html('<option value="">Select Project</option>');
+                $('#v_phase_id').html('<option value="">Select Phase</option>');
+
+                if (cId) {
+                    let oB =
+                        '<option value="">Select Branch</option><option value="HO">Head Office</option>';
+                    ALL_MAP_BRANCHES
+                        .filter(b => String(b.company_id) === String(cId))
+                        .forEach(b => oB += `<option value="${b.id}">${b.branch_name}</option>`);
+                    $('#v_branch_id').html(oB);
+                }
+            });
+
+            $('#v_branch_id').on('change', function() {
+                let bId = $(this).val();
+                let cId = $('#v_company_id').val();
+                $('#v_project_id').html('<option value="">Select Project</option>');
+                $('#v_phase_id').html('<option value="">Select Phase</option>');
+
+                if (cId && bId !== '') {
+                    let oP = '<option value="">Select Project</option>';
+                    ALL_MAP_PROJECTS
+                        .filter(p => {
+                            if (String(p.company_id) !== String(cId)) return false;
+                            if (bId === 'HO') {
+                                return (p.branch_id === null || p.branch_id === '' || Number(p
+                                    .branch_id) === 0);
+                            }
+                            return String(p.branch_id) === String(bId);
+                        })
+                        .forEach(p => oP += `<option value="${p.id}">${p.project_name}</option>`);
+                    $('#v_project_id').html(oP);
+                }
+            });
+
+            $('#v_project_id').on('change', function() {
+                let pId = $(this).val();
+                $('#v_phase_id').html('<option value="">Select Phase</option>');
+
+                if (pId) {
+                    let oPh = '<option value="">Select Phase</option>';
+                    ALL_MAP_PHASES
+                        .filter(ph => String(ph.project_id) === String(pId))
+                        .forEach(ph => oPh += `<option value="${ph.id}">${ph.phase_name}</option>`);
+                    $('#v_phase_id').html(oPh);
+                }
+            });
+
+            $(window).on('resize orientationchange', function() {
+                if (!$('#masterMapModal').hasClass('show')) return;
+                clearTimeout(viewerResizeTimer);
+                viewerResizeTimer = setTimeout(() => syncCanvasSizeAndDraw(true), 150);
+            });
+
+            $('#masterMapModal').on('shown.bs.modal', function() {
+                syncCanvasSizeAndDraw(true);
+            });
+
+            $('#masterMapModal').on('hidden.bs.modal', function() {
+                $('#viewerRightPanel').addClass('d-none');
+            });
+
+            attachNativeCanvasEvents();
+        });
+
+        // ============================================================
+        // MAP DATA LOADING (Same-URL Primary + API Fallback)
+        // ============================================================
+        window.loadSelectedMap = function() {
+            let phaseId = $('#v_phase_id').val();
+            if (!phaseId) {
+                return Swal.fire('Wait!', 'Please select a Phase first.', 'warning');
+            }
+
+            $('#viewerPhaseName').text(' - Loading...');
+            Swal.fire({
+                title: 'Loading Map...',
+                allowOutsideClick: false,
+                didOpen: () => Swal.showLoading()
+            });
+
+            let tk = getViewerAuthToken();
+            let samePageUrl = window.location.pathname + `?fetch_phase_id=${encodeURIComponent(phaseId)}` + (tk ?
+                `&token=${encodeURIComponent(tk)}` : '');
+            let apiFallbackUrl = `/api/v1/property-units/phase-map/${encodeURIComponent(phaseId)}` + (tk ?
+                `?token=${encodeURIComponent(tk)}` : '');
+
+            $.ajax({
+                url: samePageUrl,
+                type: 'GET',
+                dataType: 'json',
+                headers: getViewerAjaxHeaders(),
+                xhrFields: {
+                    withCredentials: true
+                },
+                success: function(res) {
+                    if (res && res.success) {
+                        Swal.close();
+                        openViewerWithUnits(phaseId, res.units || []);
+                    } else {
+                        loadViaApiFallback(phaseId, apiFallbackUrl);
+                    }
+                },
+                error: function() {
+                    loadViaApiFallback(phaseId, apiFallbackUrl);
+                }
+            });
         };
 
-    window.attachCanvasEvents = function(targetCanvas) {
-            // 💻 Desktop Wheel Zoom
-            targetCanvas.on('mouse:wheel', function(opt) {
-                let delta = opt.e.deltaY;
-                let zoom = targetCanvas.getZoom() * (0.999 ** delta);
-                if (zoom > 20) zoom = 20;
-                if (zoom < 0.05) zoom = 0.05;
-                targetCanvas.zoomToPoint({ x: opt.e.offsetX, y: opt.e.offsetY }, zoom);
-                opt.e.preventDefault();
-                opt.e.stopPropagation();
-            });
-
-            // 💻 Desktop Panning
-            targetCanvas.on('mouse:down', function(opt) {
-                let evt = opt.e;
-                if (evt.altKey === true) {
-                    targetCanvas.isDragging = true;
-                    targetCanvas.lastPosX = evt.clientX;
-                    targetCanvas.lastPosY = evt.clientY;
+        function loadViaApiFallback(phaseId, apiFallbackUrl) {
+            $.ajax({
+                url: apiFallbackUrl,
+                type: 'GET',
+                dataType: 'json',
+                headers: getViewerAjaxHeaders(),
+                xhrFields: {
+                    withCredentials: true
+                },
+                success: function(res) {
+                    Swal.close();
+                    if (res && res.success) {
+                        openViewerWithUnits(phaseId, res.units || []);
+                    } else {
+                        Swal.fire('Error', (res && res.message) ? res.message : 'Map load nahi ho paya.',
+                            'error');
+                    }
+                },
+                error: function(xhr) {
+                    Swal.close();
+                    let msg = xhr.responseJSON?.message ||
+                        `Map load nahi ho paya (HTTP ${xhr.status || 'Network'}).`;
+                    Swal.fire('Error', msg, 'error');
                 }
             });
+        }
 
-            targetCanvas.on('mouse:move', function(opt) {
-                if (targetCanvas.isDragging) {
-                    let evt = opt.e;
-                    // 🔥 Protection against NaN in desktop 🔥
-                    if(evt.clientX !== undefined && evt.clientY !== undefined) {
-                        let vpt = targetCanvas.viewportTransform;
-                        vpt[4] += evt.clientX - targetCanvas.lastPosX;
-                        vpt[5] += evt.clientY - targetCanvas.lastPosY;
-                        targetCanvas.requestRenderAll();
-                        targetCanvas.lastPosX = evt.clientX;
-                        targetCanvas.lastPosY = evt.clientY;
+        function openViewerWithUnits(phaseId, units) {
+            let phaseText = $('#v_phase_id option:selected').text().trim();
+            $('#viewerPhaseName').text(` (${phaseText || ('Phase ID: ' + phaseId)})`);
+            $('#viewerRightPanel').addClass('d-none');
+
+            prepareRenderShapes(units);
+
+            let $modal = $('#masterMapModal');
+            if ($modal.hasClass('show')) {
+                syncCanvasSizeAndDraw(true);
+            } else {
+                $modal.modal('show');
+                setTimeout(() => syncCanvasSizeAndDraw(true), 250);
+            }
+        }
+
+        // ============================================================
+        // PURE NATIVE 2D CANVAS ENGINE (Fast, Sharp, Crash-Free)
+        // ============================================================
+        function prepareRenderShapes(units) {
+            currentMapUnits = Array.isArray(units) ? units : [];
+            renderedShapes = [];
+
+            let minX = Infinity,
+                minY = Infinity,
+                maxX = -Infinity,
+                maxY = -Infinity;
+            let hasAny = false;
+
+            currentMapUnits.forEach(unit => {
+                let rawCoords = (unit.is_sliced && unit.virtual_map_coordinates) ?
+                    unit.virtual_map_coordinates : unit.map_coordinates;
+                let parsedPts = safeJsonParse(rawCoords, []);
+                if (!Array.isArray(parsedPts) || parsedPts.length < 2) return;
+
+                let points = parsedPts
+                    .map(p => ({
+                        x: Number(p.x),
+                        y: Number(p.y)
+                    }))
+                    .filter(p => !isNaN(p.x) && !isNaN(p.y));
+                if (points.length < 2) return;
+
+                let pMinX = Infinity,
+                    pMinY = Infinity,
+                    pMaxX = -Infinity,
+                    pMaxY = -Infinity;
+                points.forEach(p => {
+                    if (p.x < pMinX) pMinX = p.x;
+                    if (p.y < pMinY) pMinY = p.y;
+                    if (p.x > pMaxX) pMaxX = p.x;
+                    if (p.y > pMaxY) pMaxY = p.y;
+
+                    if (p.x < minX) minX = p.x;
+                    if (p.y < minY) minY = p.y;
+                    if (p.x > maxX) maxX = p.x;
+                    if (p.y > maxY) maxY = p.y;
+                    hasAny = true;
+                });
+
+                let rawBounds = (unit.is_sliced && unit.virtual_boundaries) ?
+                    unit.virtual_boundaries : unit.boundaries;
+                let bData = safeJsonParse(rawBounds, {}) || {};
+
+                let cx = (pMinX + pMaxX) / 2;
+                let cy = (pMinY + pMaxY) / 2;
+                let polyW = Math.max(1, pMaxX - pMinX);
+                let polyH = Math.max(1, pMaxY - pMinY);
+
+                let eTypeLower = (unit.entity_type || '').toLowerCase();
+                let isCompass = (eTypeLower === 'compass');
+
+                let isBookableEntity = (unit.virtual_area != null || unit.property_area_id != null);
+                let fillCol = bData.color || ENTITY_HEX_COLORS[eTypeLower] || '#ffffff';
+                let txtColor = bData.text_color || '#000000';
+                let strokeCol = '#000000';
+                let strokeWidth = 2.5;
+
+                if (isBookableEntity) {
+                    let st = (unit.availability_status || '').toLowerCase();
+                    if (st === 'booked') {
+                        fillCol = '#dc3545';
+                        strokeCol = '#000000';
+                        txtColor = '#ffffff';
+                    } else if (st === 'hold' || st === 'locked') {
+                        fillCol = '#ffc107';
+                        strokeCol = '#000000';
                     }
                 }
+
+                let dispName = (unit.display_unit_number || unit.unit_number || '').toString().trim();
+                let unitNumStr = (unit.unit_number ?? '').toString().trim();
+                let isMergedGroup = (unitNumStr !== dispName);
+                let anchorPart = dispName.split('+')[0].trim();
+                let isGroupAnchor = (!isMergedGroup || unitNumStr === anchorPart);
+                let textToDraw = isGroupAnchor ? dispName : '';
+
+                if (isMergedGroup) {
+                    strokeCol = fillCol;
+                    strokeWidth = 2.5;
+                }
+
+                let textAngle = bData.text_angle ? parseFloat(bData.text_angle) : 0;
+                let dbTextSize = bData.text_size ? parseFloat(bData.text_size) : 50;
+                let isRotated = (Math.abs(textAngle) === 90 || Math.abs(textAngle) === 270);
+                let textLenLimit = Math.max(1, dispName.length * 0.55);
+                let maxAllowedW = (isRotated ? polyH : polyW) * 0.8 / textLenLimit;
+                let maxAllowedH = (isRotated ? polyW : polyH) * 0.7;
+                let textSize = Math.min(dbTextSize, maxAllowedH, maxAllowedW);
+                if (isNaN(textSize) || textSize < 8) textSize = 8;
+
+                renderedShapes.push({
+                    unit: unit,
+                    points: points,
+                    minX: pMinX,
+                    minY: pMinY,
+                    maxX: pMaxX,
+                    maxY: pMaxY,
+                    cx: cx,
+                    cy: cy,
+                    polyW: polyW,
+                    polyH: polyH,
+                    isCompass: isCompass,
+                    compassAngle: bData.angle ? parseFloat(bData.angle) : 0,
+                    fillCol: fillCol,
+                    strokeCol: strokeCol,
+                    strokeWidth: strokeWidth,
+                    txtColor: txtColor,
+                    textToDraw: textToDraw,
+                    textSize: textSize,
+                    textAngle: textAngle
+                });
             });
 
-            targetCanvas.on('mouse:up', function(opt) {
-                targetCanvas.setViewportTransform(targetCanvas.viewportTransform);
-                targetCanvas.isDragging = false;
+            mapBounds = hasAny ? {
+                minX,
+                minY,
+                maxX,
+                maxY
+            } : null;
+            $('#mapEmptyNotice').css('display', hasAny ? 'none' : 'flex');
+        }
+
+        function syncCanvasSizeAndDraw(refit = false) {
+            let container = document.getElementById('viewerCanvasContainer');
+            let canvas = document.getElementById('viewerCanvas');
+            if (!container || !canvas) return;
+
+            let rect = container.getBoundingClientRect();
+            let headerH = $('#masterMapModal .modal-header').outerHeight() || 76;
+            let w = Math.floor(rect.width > 50 ? rect.width : window.innerWidth);
+            let h = Math.floor(rect.height > 50 ? rect.height : Math.max(280, window.innerHeight - headerH));
+
+            let dpr = Math.min(window.devicePixelRatio || 1, 2);
+            canvasCssW = w;
+            canvasCssH = h;
+
+            if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
+                canvas.width = Math.floor(w * dpr);
+                canvas.height = Math.floor(h * dpr);
+            }
+
+            if (refit) {
+                fitMapToScreen();
+            } else {
+                drawMapCanvas();
+            }
+
+            if (!resizeObserverInstance && typeof ResizeObserver !== 'undefined') {
+                resizeObserverInstance = new ResizeObserver(() => {
+                    if ($('#masterMapModal').hasClass('show')) {
+                        syncCanvasSizeAndDraw(false);
+                    }
+                });
+                resizeObserverInstance.observe(container);
+            }
+        }
+
+        window.fitMapToScreen = function() {
+            if (!mapBounds || canvasCssW <= 0 || canvasCssH <= 0) {
+                drawMapCanvas();
+                return;
+            }
+
+            let pad = (canvasCssW < 768) ? 16 : 36;
+            let bW = Math.max(1, mapBounds.maxX - mapBounds.minX);
+            let bH = Math.max(1, mapBounds.maxY - mapBounds.minY);
+
+            let scale = Math.min((canvasCssW - pad * 2) / bW, (canvasCssH - pad * 2) / bH);
+            if (scale > 3) scale = 3;
+            if (scale < 0.01) scale = 0.01;
+
+            let cx = (mapBounds.minX + mapBounds.maxX) / 2;
+            let cy = (mapBounds.minY + mapBounds.maxY) / 2;
+
+            mapView.scale = scale;
+            mapView.tx = (canvasCssW / 2) - (cx * scale);
+            mapView.ty = (canvasCssH / 2) - (cy * scale);
+
+            drawMapCanvas();
+        };
+
+        window.zoomViewerBy = function(factor) {
+            zoomAtScreenPoint(canvasCssW / 2, canvasCssH / 2, factor);
+        };
+
+        function zoomAtScreenPoint(px, py, factor) {
+            let newScale = mapView.scale * factor;
+            if (newScale > 25) newScale = 25;
+            if (newScale < 0.01) newScale = 0.01;
+
+            let wx = (px - mapView.tx) / mapView.scale;
+            let wy = (py - mapView.ty) / mapView.scale;
+
+            mapView.scale = newScale;
+            mapView.tx = px - (wx * newScale);
+            mapView.ty = py - (wy * newScale);
+
+            drawMapCanvas();
+        }
+
+        function drawShapesOnContext(ctx, dpr, scale, tx, ty, totalW, totalH) {
+            ctx.setTransform(1, 0, 0, 1, 0, 0);
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, totalW, totalH);
+
+            ctx.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * tx, dpr * ty);
+            ctx.lineJoin = 'round';
+            ctx.lineCap = 'round';
+
+            // 1. Pehle saare polygons + labels draw karo
+            renderedShapes.forEach(s => {
+                if (s.isCompass) return;
+
+                ctx.beginPath();
+                ctx.moveTo(s.points[0].x, s.points[0].y);
+                for (let i = 1; i < s.points.length; i++) {
+                    ctx.lineTo(s.points[i].x, s.points[i].y);
+                }
+                ctx.closePath();
+
+                ctx.fillStyle = s.fillCol;
+                ctx.fill();
+
+                if (s.strokeWidth > 0) {
+                    ctx.strokeStyle = s.strokeCol;
+                    ctx.lineWidth = s.strokeWidth;
+                    ctx.stroke();
+                }
+
+                if (s.textToDraw) {
+                    ctx.save();
+                    ctx.translate(s.cx, s.cy);
+                    if (s.textAngle) ctx.rotate((s.textAngle * Math.PI) / 180);
+                    ctx.fillStyle = s.txtColor;
+                    ctx.font = `bold ${s.textSize}px Arial, sans-serif`;
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText(s.textToDraw, 0, 0);
+                    ctx.restore();
+                }
             });
 
-            // 🔥 PERFECT NATIVE MOBILE EVENTS (Pan, Pinch-Zoom, Tap) 🔥
-            let upperEl = targetCanvas.upperCanvasEl;
-            let initialPinchDist = 0;
-            let initialZoom = 0;
-            let touchStartX = 0;
-            let touchStartY = 0;
-            let hasMoved = false;
+            // 2. Compass sabse upar draw karo
+            renderedShapes.forEach(s => {
+                if (!s.isCompass) return;
+                let r = Math.min(s.polyW, s.polyH) * 0.45;
+                if (r < 5) r = 5;
 
-            upperEl.addEventListener('touchstart', function(e) {
+                ctx.save();
+                ctx.translate(s.cx, s.cy);
+                if (s.compassAngle) ctx.rotate((s.compassAngle * Math.PI) / 180);
+
+                ctx.beginPath();
+                ctx.arc(0, 0, r, 0, Math.PI * 2);
+                ctx.fillStyle = '#ffffff';
+                ctx.fill();
+                ctx.strokeStyle = '#333333';
+                ctx.lineWidth = Math.max(1, r * 0.06);
+                ctx.stroke();
+
+                // North Red Needle
+                ctx.beginPath();
+                ctx.moveTo(0, -r * 0.85);
+                ctx.lineTo(r * 0.22, 0);
+                ctx.lineTo(0, -r * 0.12);
+                ctx.lineTo(-r * 0.22, 0);
+                ctx.closePath();
+                ctx.fillStyle = '#e74c3c';
+                ctx.fill();
+
+                // South Grey Needle
+                ctx.beginPath();
+                ctx.moveTo(0, r * 0.85);
+                ctx.lineTo(r * 0.22, 0);
+                ctx.lineTo(0, r * 0.12);
+                ctx.lineTo(-r * 0.22, 0);
+                ctx.closePath();
+                ctx.fillStyle = '#95a5a6';
+                ctx.fill();
+
+                ctx.fillStyle = '#000000';
+                ctx.font = `bold ${Math.max(8, r * 0.36)}px Arial, sans-serif`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('N', 0, -r * 0.48);
+
+                ctx.restore();
+            });
+        }
+
+        function drawMapCanvas() {
+            let canvas = document.getElementById('viewerCanvas');
+            if (!canvas) return;
+            let ctx = canvas.getContext('2d');
+            if (!ctx) return;
+
+            let dpr = Math.min(window.devicePixelRatio || 1, 2);
+            drawShapesOnContext(ctx, dpr, mapView.scale, mapView.tx, mapView.ty, canvas.width, canvas.height);
+        }
+
+        // ============================================================
+        // HIT TEST + INTERACTION (Desktop Mouse + Mobile Touch)
+        // ============================================================
+        function findUnitAtClientPoint(clientX, clientY) {
+            let canvas = document.getElementById('viewerCanvas');
+            if (!canvas || renderedShapes.length === 0) return null;
+
+            let rect = canvas.getBoundingClientRect();
+            let sx = clientX - rect.left;
+            let sy = clientY - rect.top;
+            let wx = (sx - mapView.tx) / mapView.scale;
+            let wy = (sy - mapView.ty) / mapView.scale;
+
+            // Exact polygon check (top-most first)
+            for (let i = renderedShapes.length - 1; i >= 0; i--) {
+                let s = renderedShapes[i];
+                if (s.isCompass) continue;
+                if (wx >= s.minX && wx <= s.maxX && wy >= s.minY && wy <= s.maxY) {
+                    if (pointInPolygon(wx, wy, s.points)) {
+                        return s.unit;
+                    }
+                }
+            }
+
+            // Slight touch-padding fallback for small plots
+            let pad = 6 / mapView.scale;
+            for (let i = renderedShapes.length - 1; i >= 0; i--) {
+                let s = renderedShapes[i];
+                if (s.isCompass) continue;
+                if (wx >= s.minX - pad && wx <= s.maxX + pad && wy >= s.minY - pad && wy <= s.maxY + pad) {
+                    return s.unit;
+                }
+            }
+            return null;
+        }
+
+        function attachNativeCanvasEvents() {
+            if (mapEventsAttached) return;
+            let canvas = document.getElementById('viewerCanvas');
+            if (!canvas) return;
+            mapEventsAttached = true;
+
+            let isMouseDown = false;
+            let mouseDragged = false;
+            let downX = 0,
+                downY = 0;
+            let lastX = 0,
+                lastY = 0;
+            let lastTouchTs = 0;
+
+            // Desktop Wheel Zoom
+            canvas.addEventListener('wheel', function(e) {
                 e.preventDefault();
-                hasMoved = false;
+                let rect = canvas.getBoundingClientRect();
+                let px = e.clientX - rect.left;
+                let py = e.clientY - rect.top;
+                let factor = e.deltaY < 0 ? 1.15 : 0.87;
+                zoomAtScreenPoint(px, py, factor);
+            }, {
+                passive: false
+            });
+
+            // Desktop Drag Pan + Click
+            canvas.addEventListener('mousedown', function(e) {
+                if (Date.now() - lastTouchTs < 500) return;
+                isMouseDown = true;
+                mouseDragged = false;
+                downX = lastX = e.clientX;
+                downY = lastY = e.clientY;
+            });
+
+            window.addEventListener('mousemove', function(e) {
+                if (!isMouseDown) return;
+                if (Math.abs(e.clientX - downX) > 5 || Math.abs(e.clientY - downY) > 5) {
+                    mouseDragged = true;
+                    canvas.classList.add('is-panning');
+                }
+                if (mouseDragged) {
+                    mapView.tx += (e.clientX - lastX);
+                    mapView.ty += (e.clientY - lastY);
+                    lastX = e.clientX;
+                    lastY = e.clientY;
+                    drawMapCanvas();
+                }
+            });
+
+            window.addEventListener('mouseup', function(e) {
+                if (!isMouseDown) return;
+                let wasDragged = mouseDragged;
+                isMouseDown = false;
+                mouseDragged = false;
+                canvas.classList.remove('is-panning');
+
+                if (!wasDragged && (Date.now() - lastTouchTs >= 500)) {
+                    let hitUnit = findUnitAtClientPoint(e.clientX, e.clientY);
+                    if (hitUnit) showViewerDetails(hitUnit);
+                }
+            });
+
+            // Mobile & Tablet Touch (1-Finger Pan, 2-Finger Pinch Zoom, Single Tap)
+            let isTouchPanning = false;
+            let isPinching = false;
+            let touchMoved = false;
+            let tStartX = 0,
+                tStartY = 0;
+            let tLastX = 0,
+                tLastY = 0;
+            let pinchStartDist = 0;
+            let pinchStartScale = 1;
+            let pinchWorldX = 0,
+                pinchWorldY = 0;
+
+            canvas.addEventListener('touchstart', function(e) {
+                lastTouchTs = Date.now();
+                e.preventDefault();
 
                 if (e.touches.length === 1) {
-                    // Start panning (Single Finger)
-                    let clientX = e.touches[0].clientX;
-                    let clientY = e.touches[0].clientY;
-                    
-                    // 🔥 THE FIX: Validate numbers before starting 🔥
-                    if (clientX !== undefined && clientY !== undefined && !isNaN(clientX) && !isNaN(clientY)) {
-                        targetCanvas.isDragging = true;
-                        touchStartX = clientX;
-                        touchStartY = clientY;
-                        targetCanvas.lastPosX = clientX;
-                        targetCanvas.lastPosY = clientY;
-                    }
+                    isTouchPanning = true;
+                    isPinching = false;
+                    touchMoved = false;
+                    tStartX = tLastX = e.touches[0].clientX;
+                    tStartY = tLastY = e.touches[0].clientY;
                 } else if (e.touches.length === 2) {
-                    // Start Pinch Zoom (Double Finger)
-                    targetCanvas.isDragging = false;
+                    isTouchPanning = false;
+                    isPinching = true;
+                    touchMoved = true;
+
                     let dx = e.touches[0].clientX - e.touches[1].clientX;
                     let dy = e.touches[0].clientY - e.touches[1].clientY;
-                    initialPinchDist = Math.sqrt(dx * dx + dy * dy);
-                    initialZoom = targetCanvas.getZoom();
+                    pinchStartDist = Math.hypot(dx, dy);
+                    pinchStartScale = mapView.scale;
+
+                    let rect = canvas.getBoundingClientRect();
+                    let midX = ((e.touches[0].clientX + e.touches[1].clientX) / 2) - rect.left;
+                    let midY = ((e.touches[0].clientY + e.touches[1].clientY) / 2) - rect.top;
+                    pinchWorldX = (midX - mapView.tx) / mapView.scale;
+                    pinchWorldY = (midY - mapView.ty) / mapView.scale;
                 }
-            }, { passive: false });
+            }, {
+                passive: false
+            });
 
-            upperEl.addEventListener('touchmove', function(e) {
+            canvas.addEventListener('touchmove', function(e) {
+                lastTouchTs = Date.now();
                 e.preventDefault();
-                hasMoved = true;
 
-                if (e.touches.length === 1 && targetCanvas.isDragging) {
-                    let clientX = e.touches[0].clientX;
-                    let clientY = e.touches[0].clientY;
-                    
-                    // 🔥 THE FIX: Ensure clientX/Y and lastPosX/Y are strictly numbers before Math 🔥
-                    if (clientX !== undefined && clientY !== undefined && !isNaN(clientX) && !isNaN(clientY) && !isNaN(targetCanvas.lastPosX) && !isNaN(targetCanvas.lastPosY)) {
-                        
-                        // Thoda margin rakha hai taaki false swipe map gayab na kare
-                        if (Math.abs(clientX - touchStartX) > 2 || Math.abs(clientY - touchStartY) > 2) {
-                            let vpt = targetCanvas.viewportTransform;
-                            
-                            // Safe math calculation
-                            let moveX = clientX - targetCanvas.lastPosX;
-                            let moveY = clientY - targetCanvas.lastPosY;
-                            
-                            if (!isNaN(moveX) && !isNaN(moveY)) {
-                                vpt[4] += moveX;
-                                vpt[5] += moveY;
-                                targetCanvas.requestRenderAll();
-                            }
-                            
-                            targetCanvas.lastPosX = clientX;
-                            targetCanvas.lastPosY = clientY;
-                        }
+                if (e.touches.length === 1 && isTouchPanning && !isPinching) {
+                    let cx = e.touches[0].clientX;
+                    let cy = e.touches[0].clientY;
+                    if (Math.abs(cx - tStartX) > 6 || Math.abs(cy - tStartY) > 6) {
+                        touchMoved = true;
+                    }
+                    if (touchMoved) {
+                        mapView.tx += (cx - tLastX);
+                        mapView.ty += (cy - tLastY);
+                        tLastX = cx;
+                        tLastY = cy;
+                        drawMapCanvas();
                     }
                 } else if (e.touches.length === 2) {
+                    isPinching = true;
+                    touchMoved = true;
+
                     let dx = e.touches[0].clientX - e.touches[1].clientX;
                     let dy = e.touches[0].clientY - e.touches[1].clientY;
-                    let dist = Math.sqrt(dx * dx + dy * dy);
-                    
-                    if (!isNaN(dist) && !isNaN(initialPinchDist) && initialPinchDist > 0) {
-                        let scale = dist / initialPinchDist;
-                        let zoom = initialZoom * scale;
-                        
-                        if (zoom > 20) zoom = 20;
-                        if (zoom < 0.05) zoom = 0.05;
+                    let dist = Math.hypot(dx, dy);
 
-                        let centerX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
-                        let centerY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
-                        let rect = upperEl.getBoundingClientRect();
-                        
-                        targetCanvas.zoomToPoint({ x: centerX - rect.left, y: centerY - rect.top }, zoom);
+                    if (pinchStartDist > 0 && dist > 0) {
+                        let newScale = pinchStartScale * (dist / pinchStartDist);
+                        if (newScale > 25) newScale = 25;
+                        if (newScale < 0.01) newScale = 0.01;
+
+                        let rect = canvas.getBoundingClientRect();
+                        let midX = ((e.touches[0].clientX + e.touches[1].clientX) / 2) - rect.left;
+                        let midY = ((e.touches[0].clientY + e.touches[1].clientY) / 2) - rect.top;
+
+                        mapView.scale = newScale;
+                        mapView.tx = midX - (pinchWorldX * newScale);
+                        mapView.ty = midY - (pinchWorldY * newScale);
+                        drawMapCanvas();
                     }
                 }
-            }, { passive: false });
+            }, {
+                passive: false
+            });
 
-            upperEl.addEventListener('touchend', function(e) {
+            canvas.addEventListener('touchend', function(e) {
+                lastTouchTs = Date.now();
                 e.preventDefault();
-                targetCanvas.isDragging = false;
-                
-                // Safe viewport reset
-                let currentVpt = targetCanvas.viewportTransform;
-                if (!isNaN(currentVpt[4]) && !isNaN(currentVpt[5])) {
-                    targetCanvas.setViewportTransform(currentVpt);
-                }
 
-                // 🔥 MOBILE TAP EVENT FIRING (Guaranteed Click) 🔥
-                if (e.changedTouches.length === 1 && !hasMoved) {
-                    let clientX = e.changedTouches[0].clientX;
-                    let clientY = e.changedTouches[0].clientY;
-                    
-                    if(clientX !== undefined && clientY !== undefined && !isNaN(clientX) && !isNaN(clientY)) {
-                        let pointer = targetCanvas.getPointer({ clientX: clientX, clientY: clientY });
-                        let objects = targetCanvas.getObjects();
-                        let target = null;
-                        
-                        for (let i = objects.length - 1; i >= 0; i--) {
-                            if (objects[i].containsPoint(pointer)) {
-                                target = objects[i];
-                                break;
-                            }
-                        }
-
-                        if (target && target.db_data) {
-                            showViewerDetails(target.db_data);
-                        }
+                if (e.touches.length === 0) {
+                    if (!touchMoved && !isPinching && e.changedTouches && e.changedTouches.length === 1) {
+                        let cx = e.changedTouches[0].clientX;
+                        let cy = e.changedTouches[0].clientY;
+                        let hitUnit = findUnitAtClientPoint(cx, cy);
+                        if (hitUnit) showViewerDetails(hitUnit);
                     }
+                    isTouchPanning = false;
+                    isPinching = false;
                 }
-            }, { passive: false });
+            }, {
+                passive: false
+            });
+
+            canvas.addEventListener('touchcancel', function() {
+                isTouchPanning = false;
+                isPinching = false;
+            });
+        }
+
+        // ============================================================
+        // DETAILS PANEL (Desktop) & POPUP (Mobile)
+        // ============================================================
+        window.closeViewerRightPanel = function() {
+            $('#viewerRightPanel').addClass('d-none');
+            setTimeout(() => syncCanvasSizeAndDraw(false), 60);
         };
 
         window.showViewerDetails = function(data) {
-            let dispName = data.display_unit_number || data.unit_number;
-            let groupUnits = currentMapUnits.filter(u => (u.display_unit_number === dispName || u.unit_number === dispName) && u.availability_status === data.availability_status);
-            let anchorUnit = groupUnits.find(u => u.unit_number === dispName) || data;
+            if (!data) return;
 
-            let displayType = anchorUnit.entity_type.replace('_temp', '');
+            let dispName = (data.display_unit_number || data.unit_number || 'N/A').toString().trim();
+            let groupUnits = currentMapUnits.filter(u => {
+                let uDisp = (u.display_unit_number || u.unit_number || '').toString().trim();
+                let uNum = (u.unit_number || '').toString().trim();
+                return (uDisp === dispName || uNum === dispName) && u.availability_status === data
+                    .availability_status;
+            });
+            if (groupUnits.length === 0) groupUnits = [data];
+
+            let anchorPart = dispName.split('+')[0].trim();
+            let anchorUnit = groupUnits.find(u => (u.unit_number ?? '').toString().trim() === anchorPart) || data;
+
+            let displayType = (anchorUnit.entity_type || 'Unit').toString().replace('_temp', '');
             let typeLower = displayType.toLowerCase();
-            let isBookable = typeLower.includes('plot') || typeLower.includes('commercial') || typeLower.includes('shop') || typeLower.includes('villa') || typeLower.includes('simplex') || typeLower.includes('duplex');
+            let isBookable = typeLower.includes('plot') || typeLower.includes('commercial') ||
+                typeLower.includes('shop') || typeLower.includes('villa') ||
+                typeLower.includes('simplex') || typeLower.includes('duplex');
 
-            let statusBadge = '';
-            if (anchorUnit.availability_status === 'available') statusBadge = '<span class="badge bg-success fs-6">AVAILABLE</span>';
-            else if (anchorUnit.availability_status === 'booked') statusBadge = '<span class="badge bg-danger fs-6">BOOKED</span>';
-            else statusBadge = '<span class="badge bg-warning text-dark fs-6">HOLD</span>';
+            let stLower = (anchorUnit.availability_status || '').toLowerCase();
+            let statusBadge = '<span class="badge bg-warning text-dark fs-6">HOLD</span>';
+            if (stLower === 'available') statusBadge = '<span class="badge bg-success fs-6">AVAILABLE</span>';
+            else if (stLower === 'booked') statusBadge = '<span class="badge bg-danger fs-6">BOOKED</span>';
+            else if (stLower === 'locked') statusBadge =
+                '<span class="badge bg-warning text-dark fs-6">PENDING / LOCKED</span>';
 
-            let totalArea = 0, isMerged = groupUnits.length > 1;
-            let displayArea = 'N/A', catStr = 'N/A', chargesText = 'None';
-            let boundEast = 'N/A', boundWest = 'N/A', boundNorth = 'N/A', boundSouth = 'N/A';
+            let totalArea = 0;
+            let isMerged = groupUnits.length > 1;
+            let displayArea = 'N/A';
+            let chargesText = 'None';
+            let boundEast = 'N/A',
+                boundWest = 'N/A',
+                boundNorth = 'N/A',
+                boundSouth = 'N/A';
 
             if (isBookable) {
-                catStr = (anchorUnit.area && anchorUnit.area.category) ? anchorUnit.area.category.category_name : 'N/A';
                 groupUnits.forEach(u => {
-                    if (u.virtual_area) totalArea += parseFloat(u.virtual_area);
-                    else if (u.area && u.area.area_name) totalArea += parseFloat(u.area.area_name);
+                    if (u.virtual_area) totalArea += parseFloat(u.virtual_area) || 0;
+                    else if (u.area && u.area.area_name) totalArea += parseFloat(u.area.area_name) || 0;
                 });
                 displayArea = `${totalArea} Sq Ft`;
                 if (isMerged) displayArea += ' (Combined)';
-                else if (anchorUnit.is_sliced || data.virtual_area) displayArea += ' (Sliced)';
-                chargesText = (anchorUnit.charge_names && anchorUnit.charge_names.length > 0) ? anchorUnit.charge_names.join(', ') : 'None';
+                else if (anchorUnit.is_sliced || anchorUnit.parent_id) displayArea += ' (Sliced)';
+
+                chargesText = (Array.isArray(anchorUnit.charge_names) && anchorUnit.charge_names.length > 0) ?
+                    anchorUnit.charge_names.join(', ') : 'None';
 
                 function getExternalBoundary(direction) {
-                    let myGroupNames = groupUnits.map(g => g.unit_number.toString());
+                    let myGroupNames = groupUnits.map(g => (g.unit_number ?? '').toString().trim());
                     let externalName = 'N/A';
+
                     for (let u of groupUnits) {
                         let uBounds = (u.is_sliced && u.virtual_boundaries) ? u.virtual_boundaries : u.boundaries;
-                        let uBData = typeof uBounds === 'string' ? JSON.parse(uBounds) : (uBounds || {});
-                        let neighborName = uBData[direction]?.toString();
-                        if (neighborName && !myGroupNames.includes(neighborName)) { externalName = neighborName; break; }
+                        let uBData = safeJsonParse(uBounds, {}) || {};
+                        let neighborName = uBData[direction] ? uBData[direction].toString().trim() : '';
+                        if (neighborName && !myGroupNames.includes(neighborName)) {
+                            externalName = neighborName;
+                            break;
+                        }
                     }
-                    if (externalName !== 'N/A' && !externalName.toLowerCase().includes('road') && !externalName.toLowerCase().includes('park') && !externalName.toLowerCase().includes('future')) {
-                        let oppositeDir = { 'east': 'west', 'west': 'east', 'north': 'south', 'south': 'north' }[direction];
-                        let exactMatch = currentMapUnits.find(u => u.unit_number.toString() === externalName && !u.is_sliced);
+
+                    if (externalName !== 'N/A' &&
+                        !externalName.toLowerCase().includes('road') &&
+                        !externalName.toLowerCase().includes('park') &&
+                        !externalName.toLowerCase().includes('future')) {
+                        let oppositeDir = {
+                            east: 'west',
+                            west: 'east',
+                            north: 'south',
+                            south: 'north'
+                        } [direction];
+                        let exactMatch = currentMapUnits.find(u => (u.unit_number ?? '').toString().trim() ===
+                            externalName && !u.is_sliced);
                         if (exactMatch) return externalName;
+
                         let touchingPiece = currentMapUnits.find(u => {
                             if (groupUnits.some(gu => gu.id === u.id)) return false;
-                            if (u.unit_number.toString().includes(externalName) || externalName.includes(u.unit_number.toString().replace(/[A-Za-z]/g, ''))) {
-                                let nBData = typeof ((u.is_sliced && u.virtual_boundaries) ? u.virtual_boundaries : u.boundaries) === 'string' ? JSON.parse((u.is_sliced && u.virtual_boundaries) ? u.virtual_boundaries : u.boundaries) : ((u.is_sliced && u.virtual_boundaries) ? u.virtual_boundaries : u.boundaries) || {};
-                                return myGroupNames.includes(nBData[oppositeDir]?.toString());
+                            let uNum = (u.unit_number ?? '').toString().trim();
+                            if (uNum.includes(externalName) || externalName.includes(uNum.replace(/[A-Za-z]/g,
+                                    ''))) {
+                                let nBounds = (u.is_sliced && u.virtual_boundaries) ? u.virtual_boundaries : u
+                                    .boundaries;
+                                let nBData = safeJsonParse(nBounds, {}) || {};
+                                return myGroupNames.includes((nBData[oppositeDir] ?? '').toString().trim());
                             }
                             return false;
                         });
@@ -689,19 +1166,20 @@
                     }
                     return externalName;
                 }
+
                 boundEast = getExternalBoundary('east');
                 boundWest = getExternalBoundary('west');
                 boundNorth = getExternalBoundary('north');
                 boundSouth = getExternalBoundary('south');
             }
 
-            if ($(window).width() < 992) {
+            if (window.innerWidth < 992) {
                 let mobileHtml = `
                     <div class="text-center mb-3">
                         <h3 class="fw-bold text-primary mb-0">${dispName}</h3>
                         <span class="badge bg-secondary text-uppercase">${displayType}</span>
                     </div>`;
-                
+
                 if (isBookable) {
                     mobileHtml += `
                         <div class="text-start p-3 bg-light rounded border mb-3" style="font-size:14px;">
@@ -718,33 +1196,33 @@
                             </div>
                         </div>`;
                 }
-                mobileHtml += `<div class="mt-4 pt-3 border-top text-center">${statusBadge}</div>`;
+                mobileHtml += `<div class="mt-3 pt-3 border-top text-center">${statusBadge}</div>`;
 
                 Swal.fire({
                     html: mobileHtml,
                     showConfirmButton: true,
                     confirmButtonText: '<i class="fas fa-times me-1"></i> Close',
                     confirmButtonColor: '#6c757d',
-                    width: '95%',
+                    width: '92%',
                     padding: '1em',
                     customClass: {
                         container: 'my-swal-zindex'
                     }
                 });
-
             } else {
-                $('#viewerRightPanel').show(); 
+                let wasHidden = $('#viewerRightPanel').hasClass('d-none');
+                $('#viewerRightPanel').removeClass('d-none');
+                if (wasHidden) {
+                    setTimeout(() => syncCanvasSizeAndDraw(false), 60);
+                }
 
                 $('#vu_name').text(dispName);
                 $('#vu_type').text(displayType);
-                
-                let statusObj = $('#vu_status');
-                statusObj.html(statusBadge);
+                $('#vu_status').html(statusBadge);
 
                 if (isBookable) {
                     $('#vu_plot_details').show();
                     $('#vu_area').text(displayArea);
-                    $('#vu_category').text(catStr);
                     $('#vu_charges').html(`<span class="text-info fw-bold">${chargesText}</span>`);
                     $('#vu_east').text(boundEast);
                     $('#vu_west').text(boundWest);
@@ -756,71 +1234,56 @@
             }
         };
 
-     window.printViewerMap = function() {
-            if (!viewerCanvas) return;
-            
-            // Fast loading UI
+        // ============================================================
+        // HIGH-RES PRINT EXPORT (Permission Gated: p_map_print)
+        // ============================================================
+        window.printViewerMap = function() {
+            if (!mapBounds || renderedShapes.length === 0) return;
+
             Swal.fire({
                 title: 'Loading Print View...',
                 text: 'Please wait a second',
                 allowOutsideClick: false,
-                didOpen: () => {
-                    Swal.showLoading();
-                }
+                didOpen: () => Swal.showLoading()
             });
 
-            // Thoda timeout denge taaki Swal render ho jaye
             setTimeout(() => {
-                let originalVpt = viewerCanvas.viewportTransform.slice();
-                viewerCanvas.setViewportTransform([1, 0, 0, 1, 0, 0]);
-                viewerCanvas.renderAll();
+                let pad = 40;
+                let worldW = Math.max(1, (mapBounds.maxX - mapBounds.minX) + pad * 2);
+                let worldH = Math.max(1, (mapBounds.maxY - mapBounds.minY) + pad * 2);
 
-                let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-                let hasShapes = false;
-                
-                viewerCanvas.getObjects().forEach(o => {
-                    if (o.visible) {
-                        let br = o.getBoundingRect(true, true);
-                        if (br.left < minX) minX = br.left;
-                        if (br.top < minY) minY = br.top;
-                        if (br.left + br.width > maxX) maxX = br.left + br.width;
-                        if (br.top + br.height > maxY) maxY = br.top + br.height;
-                        hasShapes = true;
-                    }
-                });
+                let maxDim = 2200;
+                let exportScale = Math.min(1, maxDim / Math.max(worldW, worldH));
+                let outW = Math.max(400, Math.round(worldW * exportScale));
+                let outH = Math.max(300, Math.round(worldH * exportScale));
 
-                // 🔥 SPEED OPTIMIZATION: PNG with 1x scale (Lightweight & Fast)
-                let exportOptions = { format: 'jpeg', quality: 0.95, multiplier: 1 };
-                if (hasShapes && minX !== Infinity) {
-                    let padding = 40;
-                    exportOptions.left = Math.max(0, minX - padding);
-                    exportOptions.top = Math.max(0, minY - padding);
-                    exportOptions.width = (maxX - minX) + (padding * 2);
-                    exportOptions.height = (maxY - minY) + (padding * 2);
-                }
-                
-                let dataUrl = viewerCanvas.toDataURL(exportOptions);
-                viewerCanvas.setViewportTransform(originalVpt);
-                viewerCanvas.renderAll();
-                
-                window.printMapDataImage = dataUrl;
+                let offCanvas = document.createElement('canvas');
+                offCanvas.width = outW;
+                offCanvas.height = outH;
+                let offCtx = offCanvas.getContext('2d');
+
+                let tx = (pad - mapBounds.minX) * exportScale;
+                let ty = (pad - mapBounds.minY) * exportScale;
+                drawShapesOnContext(offCtx, 1, exportScale, tx, ty, outW, outH);
+
+                window.printMapDataImage = offCanvas.toDataURL('image/jpeg', 0.95);
 
                 let projName = $('#v_project_id option:selected').text().trim();
                 let phaseName = $('#v_phase_id option:selected').text().trim();
                 window.printMapTitle = `${projName} - ${phaseName}`;
-                
+
                 let compId = $('#v_company_id').val() || '';
                 let branchId = $('#v_branch_id').val() || '';
-                let currentPortal = window.location.pathname.split('/')[1];
-                if (currentPortal == 'employee') { currentPortal = 'emp'; }
-                let apiToken = localStorage.getItem(currentPortal + '_token') || localStorage.getItem('admin_token');
+                let portalPath = window.location.pathname.split('/')[1] || 'admin';
+                let apiToken = getViewerAuthToken();
+                let printBranch = (branchId === 'HO') ? '' : branchId;
 
-                let printUrl = `/${currentPortal}/master-map-print?company_id=${compId}&branch_id=${branchId}&token=${apiToken}`;
-                
+                let printUrl =
+                    `/${portalPath}/master-map-print?company_id=${compId}&branch_id=${printBranch}&token=${encodeURIComponent(apiToken)}`;
+
                 Swal.close();
-                // Turant naya tab open karo
                 window.open(printUrl, '_blank');
-            }, 100); 
+            }, 80);
         };
     </script>
 @endpush

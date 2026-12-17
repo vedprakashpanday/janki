@@ -166,11 +166,6 @@ class CommissionSheetService
 
     /**
      * Fetch passbook receipts for Admin / Privileged Employee drilldown modal.
-     * - mode = 'total_amt'   : Excludes Admission, Penalty, Offer (includes Enrollment)
-     * - mode = 'deposit_amt' : Excludes Admission, Penalty, Offer AND deducts ₹15,000 Enrollment chunk
-     */
-    /**
-     * Fetch passbook receipts for Admin / Privileged Employee drilldown modal.
      * - mode = 'total_amt'   : Till $dateTo, excludes Admission/Penalty/Offer (includes Enrollment)
      * - mode = 'deposit_amt' : Till $dateTo, excludes Admission/Penalty/Offer AND deducts ₹15,000 Enrollment chunk
      * - mode = 'mon_dip'     : Only within [$dateFrom, $dateTo], excludes Admission/Penalty/Offer AND ₹15,000 Enrollment chunk
@@ -252,7 +247,6 @@ class CommissionSheetService
                     continue;
                 }
             }
-
 
             // mon_dip mein sirf selected date range [$dateFrom, $dateTo] ki receipts dikhengi
             if ($mode === 'mon_dip' && !empty($dateFrom)) {
@@ -388,18 +382,41 @@ class CommissionSheetService
         }
 
         $memberDesignation = !empty($member->designation_id)
-            ? DB::table('designations')
-            ->where('id', $member->designation_id)
-            ->first(['id', 'position', 'designation_code', 'designation_name'])
+            ? ($designationsById->get((int) $member->designation_id)
+                ?: DB::table('designations')
+                ->where('id', $member->designation_id)
+                ->first(['id', 'position', 'designation_code', 'designation_name']))
             : null;
 
-        $isAssociateMember = $memberDesignation && (int) ($memberDesignation->position ?? 0) === 1;
+        $memberPosition    = ($memberDesignation && $memberDesignation->position !== null)
+            ? (int) $memberDesignation->position
+            : null;
+        $isAssociateMember = ($memberPosition === 1);
         $amCode            = $memberDesignation ? trim((string) $memberDesignation->designation_code) : 'AM';
         $amName            = $memberDesignation ? trim((string) $memberDesignation->designation_name) : 'Associate Member';
 
-        $memberDesignation = !empty($member->designation_id)
-            ? $designationsById->get((int) $member->designation_id)
-            : null;
+        // Member ke designation_id ke position tak hi Cadre columns dikhenge (seniors hide)
+        if ($memberPosition !== null) {
+            if ($isAssociateMember) {
+                $sheetMatrixCadres = [[
+                    'id'               => (int) $memberDesignation->id,
+                    'position'         => 1,
+                    'designation_code' => $amCode,
+                    'designation_name' => $amName,
+                ]];
+            } else {
+                $maxVisiblePos     = min($memberPosition, self::MAX_MATRIX_CADRE_POSITION);
+                $sheetMatrixCadres = array_values(array_filter(
+                    $matrixCadres,
+                    fn($mc) => (int) $mc['position'] <= $maxVisiblePos
+                ));
+                if (empty($sheetMatrixCadres)) {
+                    $sheetMatrixCadres = $matrixCadres;
+                }
+            }
+        } else {
+            $sheetMatrixCadres = $matrixCadres;
+        }
 
         // 1. Entry Point: DeclarationForm (Company Isolated + NULL company_id fallback via customers)
         $forms = DeclarationForm::whereNull('deleted_at')
@@ -515,7 +532,7 @@ class CommissionSheetService
 
         // Matrix Column Totals (Total Amt. -> Mon Dip)
         $matrixCadreTotals = [];
-        foreach ($matrixCadres as $mc) {
+        foreach ($sheetMatrixCadres as $mc) {
             $matrixCadreTotals[$mc['position']] = 0.00;
         }
         $matrixTotals = [
@@ -571,7 +588,6 @@ class CommissionSheetService
                     - max(0.0, $principalBefore - self::SITE_VISIT_PRINCIPAL_RESERVE),
                 2
             );
-
 
             // Plot / Construction matrix mein commission Deposit Amt. (cumulative till date_to - 15000) par chalega
             $commissionableInPeriod = in_array($sheetType, ['plot', 'construction'], true)
@@ -679,10 +695,14 @@ class CommissionSheetService
             // Matrix-specific fields (for Plot / Construction tab)
             $activeCadresMap   = ($sheetType === 'construction') ? $constCadres : $plotCadres;
             $cadreAmountsByPos = [];
-            foreach ($matrixCadres as $mc) {
+            foreach ($sheetMatrixCadres as $mc) {
                 $pos = $mc['position'];
                 if (isset($activeCadresMap[$pos])) {
                     $amt = (float) $activeCadresMap[$pos]['amount'];
+                    $cadreAmountsByPos[$pos] = $amt;
+                    $matrixTotals['cadre_totals'][$pos] = round($matrixTotals['cadre_totals'][$pos] + $amt, 2);
+                } elseif ($isAssociateMember && $pos === 1 && !empty($activeCadresMap)) {
+                    $amt = round(array_sum(array_column($activeCadresMap, 'amount')), 2);
                     $cadreAmountsByPos[$pos] = $amt;
                     $matrixTotals['cadre_totals'][$pos] = round($matrixTotals['cadre_totals'][$pos] + $amt, 2);
                 } else {
@@ -751,30 +771,7 @@ class CommissionSheetService
             $matrixTotals['mon_dip']     = round($matrixTotals['mon_dip'] + $monDip, 2);
         }
 
-        // Sheet-specific Matrix Cadres:
-        // Associate Member (position = 1) -> jis partition me commission bana wahan AM code, baaki partitions blank
-        // Baaki sab -> normal SE..MD (AM excluded)
-        $sheetMatrixCadres = $matrixCadres;
-        if ($isAssociateMember) {
-            $usedPositions = [];
-            foreach ($passbookRows as $pbRow) {
-                foreach (($pbRow['cadre_amounts'] ?? []) as $pos => $amt) {
-                    if ($amt !== null) {
-                        $usedPositions[(int) $pos] = true;
-                    }
-                }
-            }
 
-            $sheetMatrixCadres = array_map(function ($mc) use ($usedPositions, $amCode, $amName) {
-                $hasComm = isset($usedPositions[$mc['position']]);
-                return [
-                    'id'               => $mc['id'],
-                    'position'         => $mc['position'],
-                    'designation_code' => $hasComm ? $amCode : '',
-                    'designation_name' => $hasComm ? $amName : '',
-                ];
-            }, $matrixCadres);
-        }
 
         $grandTotalCollection = round($grandTotalCollection, 2);
         $grandTotalPlotComm   = round($grandTotalPlotComm, 2);
@@ -896,7 +893,7 @@ class CommissionSheetService
         $remainingSiteVisitBalance = round($totalSiteVisitAmount - $siteVisitAlreadyPaid, 2);
 
         // 7. STATEMENT SUMMARY (3 Columns × 3 Rows — Strict [date_from, date_to] period filter)
-        // Rule: Unpaid/Payable (Col 1 & Col 3) => Direct TDS%; Paid (Col 2) => Slab-grouped Reverse Gross-Up
+        // Rule: Unpaid/Payable (Col 1 & Col 3) => Direct TDS%; Paid (Col 2) => FIFO Waterfall + Vendor JSON
         $totalGeneratedComm = round(
             in_array($sheetType, ['plot', 'construction'], true)
                 ? (float) $matrixTotals['total_comm']
@@ -910,78 +907,30 @@ class CommissionSheetService
             : 0.00;
         $afterTdsTotalComm = round($totalGeneratedComm - $tdsOnGenerated, 2);
 
-        // Column 2: Paid Commission & TDS Paid (Slab-Grouped Reverse Gross-Up — No Per-Row Rounding Drift)
-        $paidCommissionPeriod  = 0.00;
-        $paidCommWithoutTdsRaw = 0.00;
-        $tdsPaidPeriod         = 0.00;
+        // Column 2: Paid Commission & TDS Paid (FIFO Waterfall for FM/ED + Vendor paid_tds_member JSON)
+        $fifoBreakdown = $this->resolveFifoPayoutBreakdown(
+            $companyId,
+            $targetMemberCode,
+            'member',
+            $totalGeneratedComm,
+            $isAllTime ? null : $dateFrom,
+            $dateTo,
+            $isAllTime,
+            $tdsPercent
+        );
 
-        if (Schema::hasTable('member_commission_payouts')) {
-            $basePayoutQ = DB::table('member_commission_payouts as mcp')
-                ->leftJoin('debit_vouchers as dv', 'mcp.debit_voucher_id', '=', 'dv.id')
-                ->where('mcp.company_id', $companyId)
-                ->where('mcp.member_id', $targetMemberCode)
-                ->where('mcp.status', 'active')
-                ->where(function ($q) {
-                    $q->whereNull('mcp.debit_voucher_id')
-                        ->orWhere(function ($sq) {
-                            $sq->whereNull('dv.deleted_at')
-                                ->whereNotIn('dv.status', ['cancelled', 'rejected', 'inactive']);
-                        });
-                });
-
-            if (!$isAllTime && !empty($dateFrom)) {
-                $basePayoutQ->whereBetween('mcp.payout_date', [$dateFrom, $dateTo]);
-            }
-
-            if (Schema::hasColumn('member_commission_payouts', 'tds_percent')) {
-                $commSlabs = (clone $basePayoutQ)
-                    ->where('mcp.payout_type', 'commission')
-                    ->selectRaw('mcp.tds_percent, COALESCE(SUM(mcp.amount_paid), 0) as slab_paid')
-                    ->groupBy('mcp.tds_percent')
-                    ->get();
-
-                foreach ($commSlabs as $slab) {
-                    $slabPaid = (float) ($slab->slab_paid ?? 0);
-                    $slabTds  = $slab->tds_percent !== null ? (float) $slab->tds_percent : $tdsPercent;
-
-                    $paidCommissionPeriod += $slabPaid;
-
-                    if ($slabTds > 0 && $slabTds < 100 && $slabPaid != 0.0) {
-                        $paidCommWithoutTdsRaw += ($slabPaid * 100) / (100 - $slabTds);
-                    } else {
-                        $paidCommWithoutTdsRaw += $slabPaid;
-                    }
-                }
-            } else {
-                $paidCommissionPeriod = (float) (clone $basePayoutQ)
-                    ->where('mcp.payout_type', 'commission')
-                    ->sum('mcp.amount_paid');
-
-                $paidCommWithoutTdsRaw = ($tdsPercent > 0 && $tdsPercent < 100 && $paidCommissionPeriod != 0.0)
-                    ? ($paidCommissionPeriod * 100) / (100 - $tdsPercent)
-                    : $paidCommissionPeriod;
-            }
-
-            $paidCommissionPeriod = round($paidCommissionPeriod, 2);
-            $tdsPaidPeriod        = round(
-                (float) (clone $basePayoutQ)->where('mcp.payout_type', 'tds')->sum('mcp.amount_paid'),
-                2
-            );
-        }
-
-        $paidCommWithoutTds = round($paidCommWithoutTdsRaw, 2);
-        $totalTdsGenOnPaid  = round($paidCommWithoutTds - $paidCommissionPeriod, 2);
-        $tdsUnpaid          = round($totalTdsGenOnPaid - $tdsPaidPeriod, 2);
+        $paidCommissionPeriod = $fifoBreakdown['paid_commission'];
+        $paidCommWithoutTds   = $fifoBreakdown['paid_comm_without_tds'];
+        $totalTdsGenOnPaid    = $fifoBreakdown['total_tds_gen_on_paid'];
+        $tdsPaidPeriod        = $fifoBreakdown['tds_paid'];
+        $tdsUnpaid            = $fifoBreakdown['tds_unpaid'];
 
         // Column 3: Eligibility & Remaining Balance (Direct TDS Rule, using Paid Commission)
         $eligibilityComm = round($totalGeneratedComm - $paidCommissionPeriod, 2);
         $tdsOnRemaining  = ($tdsPercent > 0 && $eligibilityComm != 0.0)
             ? round(($eligibilityComm * $tdsPercent) / 100, 2)
             : 0.00;
-        $netEligibility  = ($eligibilityComm >= 0)
-            ? round($eligibilityComm - $tdsOnRemaining, 2)
-            : round($eligibilityComm + $tdsOnRemaining, 2);
-
+        $netEligibility  = round($eligibilityComm - $tdsOnRemaining, 2);
 
         $statementSummary = [
             'tds_percent'                => round($tdsPercent, 2),
@@ -1002,19 +951,18 @@ class CommissionSheetService
         ];
 
         return [
-            'company_id' => $companyId,
+            'company_id'        => $companyId,
             'statement_summary' => $statementSummary,
-            'matrix_totals' => $matrixTotals,
-            'company'    => [
+            'company'           => [
                 'id'           => $company->id,
                 'company_name' => $company->company_name,
                 'company_logo' => $company->company_logo ? asset($company->company_logo) : null,
                 'cin_no'       => $company->cin_no ?? null,
                 'iso_no'       => $company->iso_no ?? null,
             ],
-            'company_model' => $company,
-            'branch'        => null,
-            'member'        => [
+            'company_model'      => $company,
+            'branch'             => null,
+            'member'             => [
                 'id'               => (int) $member->id,
                 'member_id'        => $targetMemberCode,
                 'service_id'       => $member->service_id ?? null,
@@ -1023,7 +971,7 @@ class CommissionSheetService
                 'designation_name' => $memberDesignation->designation_name ?? null,
             ],
             'passbooks'          => $passbookRows,
-            'matrix_cadres' => $sheetMatrixCadres,
+            'matrix_cadres'      => $sheetMatrixCadres,
             'matrix_totals'      => $matrixTotals,
             'commission_summary' => [
                 'total_passbooks'                     => count($passbookRows),
@@ -1345,99 +1293,669 @@ class CommissionSheetService
     }
 
     /**
-     * Fetch active Debit Vouchers for Paid Commission or T.D.S Paid drilldown modal.
+     * Check whether member holds an Executive designation (position > 12, i.e., FM / ED).
+     */
+    public function isExecutiveMember(int $companyId, string $memberCode): bool
+    {
+        return DB::table('members as m')
+            ->join('designations as d', 'm.designation_id', '=', 'd.id')
+            ->where('m.company_id', $companyId)
+            ->where('m.member_id', trim($memberCode))
+            ->whereNull('m.deleted_at')
+            ->where('d.status', 'active')
+            ->whereNotNull('d.position')
+            ->where('d.position', '>', self::MAX_MATRIX_CADRE_POSITION)
+            ->exists();
+    }
+
+    /**
+     * Compute Member Commission generated cap (Plot + Construction - Cadre Sacrifice)
+     * for FIFO waterfall allocation between Member Sheet and FM/Executive Sheet.
+     */
+    public function computeMemberGeneratedCommissionTotal(
+        int $companyId,
+        string $memberCode,
+        ?string $dateFrom,
+        string $dateTo,
+        bool $isAllTime
+    ): float {
+        $targetMemberCode = trim($memberCode);
+        if ($targetMemberCode === '') {
+            return 0.00;
+        }
+
+        $wildcardId = str_replace('/', '%', $targetMemberCode);
+
+        $allActiveDesignations = DB::table('designations')
+            ->where('status', 'active')
+            ->orderByDesc('position')
+            ->get();
+
+        $designationsById   = $allActiveDesignations->keyBy('id');
+        $designationsByDept = $allActiveDesignations->groupBy('department_id');
+
+        $forms = DeclarationForm::whereNull('deleted_at')
+            ->where(function ($q) {
+                $q->whereNull('status')->orWhere('status', '!=', 'inactive');
+            })
+            ->where(function ($q) use ($companyId) {
+                $q->where('company_id', $companyId)
+                    ->orWhere(function ($sq) use ($companyId) {
+                        $sq->whereNull('company_id')
+                            ->whereIn('customer_id', function ($sub) use ($companyId) {
+                                $sub->select('id')->from('customers')->where('company_id', $companyId);
+                            });
+                    });
+            })
+            ->where('declaration_form', 'LIKE', '%' . $wildcardId . '%')
+            ->orderBy('id', 'asc')
+            ->get();
+
+        $commissionDeclarations = [];
+        $customerIds            = [];
+
+        foreach ($forms as $form) {
+            $payload = $form->structured_payload;
+            if (!is_array($payload)) {
+                $payload = is_string($form->declaration_form)
+                    ? (json_decode($form->declaration_form, true) ?: [])
+                    : (is_array($form->declaration_form) ? $form->declaration_form : []);
+            }
+
+            $matchedCommissions = [];
+            foreach (($payload['commissions'] ?? []) as $row) {
+                if (isset($row['member_id']) && strcasecmp(trim((string) $row['member_id']), $targetMemberCode) === 0) {
+                    $matchedCommissions[] = $row;
+                }
+            }
+
+            if (empty($matchedCommissions)) {
+                continue;
+            }
+
+            $matchedSacrifices = [];
+            foreach (($payload['cadre_discount'] ?? []) as $row) {
+                if (isset($row['member_id']) && strcasecmp(trim((string) $row['member_id']), $targetMemberCode) === 0) {
+                    $matchedSacrifices[] = $row;
+                }
+            }
+
+            $commissionDeclarations[] = [
+                'declaration' => $form,
+                'commissions' => $matchedCommissions,
+                'sacrifices'  => $matchedSacrifices,
+            ];
+            if (!empty($form->customer_id)) {
+                $customerIds[] = (int) $form->customer_id;
+            }
+        }
+
+        if (empty($commissionDeclarations)) {
+            return 0.00;
+        }
+
+        $fallbackPassbooks = $this->fetchFallbackPassbooks($companyId, array_values(array_unique($customerIds)));
+        $allPassbookNos    = [];
+
+        foreach ($commissionDeclarations as &$item) {
+            $pbNo = $this->resolvePassbookNo($item['declaration'], $fallbackPassbooks);
+            $item['pb_no'] = $pbNo;
+            if ($pbNo !== '') {
+                $allPassbookNos[] = $pbNo;
+            }
+        }
+        unset($item);
+
+        $allPassbookNos     = array_values(array_unique($allPassbookNos));
+        $bookingsMetaByPb   = $this->fetchBookingsMetaByPassbook($companyId, $allPassbookNos);
+        $activeBookingsByPb = [];
+        foreach ($bookingsMetaByPb as $pbKey => $bMeta) {
+            if ($bMeta['is_active'] && !empty($bMeta['booking_id'])) {
+                $activeBookingsByPb[$pbKey] = (int) $bMeta['booking_id'];
+            }
+        }
+
+        $receiptsByPb = $this->fetchReceiptsGrouped($companyId, $allPassbookNos, $activeBookingsByPb);
+
+        $processedPbs = [];
+        $grandTotal   = 0.00;
+
+        foreach ($commissionDeclarations as $entry) {
+            $pbNo = $entry['pb_no'];
+            if ($pbNo === '' || isset($processedPbs[$pbNo])) {
+                continue;
+            }
+            $processedPbs[$pbNo] = true;
+
+            $receipts         = $receiptsByPb[$pbNo] ?? collect();
+            $principalBefore  = 0.00;
+            $principalTillEnd = 0.00;
+
+            foreach ($receipts as $rv) {
+                $type = strtolower(trim((string) ($rv->receipt_type ?? '')));
+                if (in_array($type, ['admission', 'penalty', 'offer'], true)) {
+                    continue;
+                }
+
+                $rDate = substr((string) $rv->receipt_date, 0, 10);
+                $amt   = (float) $rv->amount;
+
+                if ($isAllTime) {
+                    $principalTillEnd += $amt;
+                } else {
+                    if (!empty($dateFrom) && $rDate < $dateFrom) {
+                        $principalBefore += $amt;
+                    }
+                    if ($rDate <= $dateTo) {
+                        $principalTillEnd += $amt;
+                    }
+                }
+            }
+
+            $commissionable = $isAllTime
+                ? round(max(0.0, $principalTillEnd - self::SITE_VISIT_PRINCIPAL_RESERVE), 2)
+                : round(
+                    max(0.0, $principalTillEnd - self::SITE_VISIT_PRINCIPAL_RESERVE)
+                        - max(0.0, $principalBefore - self::SITE_VISIT_PRINCIPAL_RESERVE),
+                    2
+                );
+
+            if ($commissionable <= 0) {
+                continue;
+            }
+
+            $plotCadres  = [];
+            $constCadres = [];
+
+            foreach ($entry['commissions'] as $commRow) {
+                $discountType = strtolower(trim((string) ($commRow['discount_type'] ?? 'both')));
+                $commObj      = is_array($commRow['commission'] ?? null) ? $commRow['commission'] : [];
+
+                $allowPlot  = in_array($discountType, ['plot', 'both'], true)
+                    || ($discountType === '' && ((float) ($commObj['plot'] ?? 0) > 0));
+                $allowConst = in_array($discountType, ['construction', 'both'], true)
+                    || ($discountType === '' && ((float) ($commObj['construction'] ?? 0) > 0));
+
+                $cadreList = $this->resolveCadreRange(
+                    $commRow['designation_from'] ?? null,
+                    $commRow['designation_to'] ?? null,
+                    $designationsById,
+                    $designationsByDept
+                );
+
+                foreach ($cadreList as $desig) {
+                    $posKey = (int) $desig->position;
+                    if ($allowPlot && !isset($plotCadres[$posKey])) {
+                        $plotCadres[$posKey] = round($commissionable * ((float) $desig->plot_commission / 100), 2);
+                    }
+                    if ($allowConst && !isset($constCadres[$posKey])) {
+                        $constCadres[$posKey] = round($commissionable * ((float) $desig->construction_commission / 100), 2);
+                    }
+                }
+            }
+
+            $plotTotal  = round(array_sum($plotCadres), 2);
+            $constTotal = round(array_sum($constCadres), 2);
+
+            $sacPlotPct  = 0.0;
+            $sacConstPct = 0.0;
+            foreach ($entry['sacrifices'] as $sacRow) {
+                $disc = is_array($sacRow['discount'] ?? null) ? $sacRow['discount'] : [];
+                $sacPlotPct  += (float) ($disc['plot'] ?? 0);
+                $sacConstPct += (float) ($disc['construction'] ?? 0);
+            }
+
+            $sacTotal   = round($commissionable * (($sacPlotPct + $sacConstPct) / 100), 2);
+            $grandTotal = round($grandTotal + $plotTotal + $constTotal - $sacTotal, 2);
+        }
+
+        return round(max(0.0, $grandTotal), 2);
+    }
+
+    /**
+     * Fetch all active TDS Paid entries for a member in a company & period:
+     * 1. Direct Member TDS DVs (member_commission_payouts where payout_type = 'tds')
+     * 2. Vendor / Consolidated TDS DVs (debit_vouchers.paid_tds_member JSON split)
+     */
+    public function fetchCombinedTdsPaidRecords(
+        int $companyId,
+        string $memberCode,
+        ?string $dateFrom,
+        ?string $dateTo,
+        bool $isAllTime
+    ): array {
+        $memberCode  = trim($memberCode);
+        $targetUpper = strtoupper($memberCode);
+        $records     = [];
+        $seenDvIds   = [];
+
+        // 1. Direct Member TDS DVs
+        if (Schema::hasTable('member_commission_payouts')) {
+            $directQ = DB::table('member_commission_payouts as mcp')
+                ->leftJoin('debit_vouchers as dv', 'mcp.debit_voucher_id', '=', 'dv.id')
+                ->where('mcp.company_id', $companyId)
+                ->where('mcp.member_id', $memberCode)
+                ->where('mcp.payout_type', 'tds')
+                ->where('mcp.status', 'active')
+                ->where(function ($q) {
+                    $q->whereNull('mcp.debit_voucher_id')
+                        ->orWhere(function ($sq) {
+                            $sq->whereNull('dv.deleted_at')
+                                ->whereNotIn('dv.status', ['cancelled', 'rejected', 'inactive']);
+                        });
+                })
+                ->orderBy('mcp.payout_date', 'asc')
+                ->orderBy('mcp.id', 'asc');
+
+            if (!$isAllTime) {
+                if (!empty($dateFrom) && !empty($dateTo)) {
+                    $directQ->whereBetween('mcp.payout_date', [$dateFrom, $dateTo]);
+                } elseif (!empty($dateFrom)) {
+                    $directQ->whereDate('mcp.payout_date', '>=', $dateFrom);
+                } elseif (!empty($dateTo)) {
+                    $directQ->whereDate('mcp.payout_date', '<=', $dateTo);
+                }
+            }
+
+            foreach (
+                $directQ->get([
+                    'mcp.id as payout_id',
+                    'mcp.debit_voucher_id as dv_id',
+                    'mcp.amount_paid',
+                    'mcp.payout_date',
+                    'dv.dv_no',
+                    'dv.voucher_date',
+                    'dv.payment_mode',
+                ]) as $r
+            ) {
+                $amt = round((float) ($r->amount_paid ?? 0), 2);
+                if ($amt <= 0) {
+                    continue;
+                }
+                if (!empty($r->dv_id)) {
+                    $seenDvIds[(int) $r->dv_id] = true;
+                }
+                $sortDate = $r->voucher_date
+                    ? substr((string) $r->voucher_date, 0, 10)
+                    : substr((string) ($r->payout_date ?? ''), 0, 10);
+
+                $records[] = [
+                    'sort_date'    => $sortDate,
+                    'sort_id'      => (int) ($r->dv_id ?: $r->payout_id),
+                    'payout_id'    => (int) $r->payout_id,
+                    'dv_id'        => $r->dv_id ? (int) $r->dv_id : null,
+                    'dv_no'        => (string) ($r->dv_no ?: ('DV #' . ($r->dv_id ?? '-'))),
+                    'voucher_date' => $sortDate !== '' ? Carbon::parse($sortDate)->format('d-M-Y') : '-',
+                    'amount'       => $amt,
+                    'payment_mode' => strtoupper((string) ($r->payment_mode ?? '')),
+                    'is_vendor'    => false,
+                ];
+            }
+        }
+
+        // 2. Vendor / Non-Member TDS DVs (paid_tds_member JSON)
+        if (Schema::hasColumn('debit_vouchers', 'paid_tds_member')) {
+            $vendorQ = DB::table('debit_vouchers')
+                ->where('company_id', $companyId)
+                ->whereNull('deleted_at')
+                ->whereNotIn('status', ['cancelled', 'rejected', 'inactive'])
+                ->whereNotNull('paid_tds_member')
+                ->where('paid_tds_member', 'LIKE', '%"' . $memberCode . '"%')
+                ->orderBy('voucher_date', 'asc')
+                ->orderBy('id', 'asc');
+
+            if (!$isAllTime) {
+                if (!empty($dateFrom) && !empty($dateTo)) {
+                    $vendorQ->whereBetween('voucher_date', [$dateFrom, $dateTo]);
+                } elseif (!empty($dateFrom)) {
+                    $vendorQ->whereDate('voucher_date', '>=', $dateFrom);
+                } elseif (!empty($dateTo)) {
+                    $vendorQ->whereDate('voucher_date', '<=', $dateTo);
+                }
+            }
+
+            foreach ($vendorQ->get(['id', 'dv_no', 'voucher_date', 'payment_mode', 'paid_tds_member']) as $dv) {
+                if (isset($seenDvIds[(int) $dv->id])) {
+                    continue;
+                }
+
+                $decoded = is_string($dv->paid_tds_member)
+                    ? json_decode($dv->paid_tds_member, true)
+                    : (is_array($dv->paid_tds_member) ? $dv->paid_tds_member : null);
+
+                if (!is_array($decoded)) {
+                    continue;
+                }
+
+                $matchedEntry = null;
+                foreach ($decoded as $mKey => $entryVal) {
+                    if (strtoupper(trim((string) $mKey)) === $targetUpper) {
+                        $matchedEntry = $entryVal;
+                        break;
+                    }
+                }
+
+                if ($matchedEntry === null) {
+                    continue;
+                }
+
+                $entries = (isset($matchedEntry['tds_amount']) || isset($matchedEntry['dv_no']))
+                    ? [$matchedEntry]
+                    : (is_array($matchedEntry) ? $matchedEntry : []);
+
+                $sortDate = $dv->voucher_date ? substr((string) $dv->voucher_date, 0, 10) : '';
+
+                foreach ($entries as $item) {
+                    if (!is_array($item)) {
+                        continue;
+                    }
+                    $amt = round((float) ($item['tds_amount'] ?? 0), 2);
+                    if ($amt <= 0) {
+                        continue;
+                    }
+
+                    $records[] = [
+                        'sort_date'    => $sortDate,
+                        'sort_id'      => (int) $dv->id,
+                        'payout_id'    => 0,
+                        'dv_id'        => (int) $dv->id,
+                        'dv_no'        => (string) (!empty($item['dv_no']) ? $item['dv_no'] : $dv->dv_no),
+                        'voucher_date' => $sortDate !== '' ? Carbon::parse($sortDate)->format('d-M-Y') : '-',
+                        'amount'       => $amt,
+                        'payment_mode' => strtoupper((string) ($dv->payment_mode ?? '')),
+                        'is_vendor'    => true,
+                    ];
+                }
+            }
+        }
+
+        usort($records, fn($a, $b) => [$a['sort_date'], $a['sort_id']] <=> [$b['sort_date'], $b['sort_id']]);
+
+        return $records;
+    }
+
+    /**
+     * Unified FIFO Waterfall Engine for Member Sheet ('member') & FM/Executive Sheet ('executive').
+     * - Normal Members (position <= 12): 100% Paid Comm & TDS Paid stays in Member Sheet.
+     * - Executive Members (position > 12): Paid Comm settles Member Sheet first (up to $memberCommCap);
+     *   remaining overflow goes to FM/Executive Sheet. Same FIFO waterfall applies to T.D.S Paid.
+     */
+    public function resolveFifoPayoutBreakdown(
+        int $companyId,
+        string $memberCode,
+        string $scope,
+        ?float $memberCommCap,
+        ?string $dateFrom,
+        ?string $dateTo,
+        bool $isAllTime,
+        float $fallbackTdsPct = 0.0
+    ): array {
+        $scope        = strtolower($scope) === 'executive' ? 'executive' : 'member';
+        $isExecMember = ($scope === 'executive') ? true : $this->isExecutiveMember($companyId, $memberCode);
+        $hasTdsCol    = Schema::hasTable('member_commission_payouts')
+            && Schema::hasColumn('member_commission_payouts', 'tds_percent');
+
+        $commRecords = collect();
+        if (Schema::hasTable('member_commission_payouts')) {
+            $commQ = DB::table('member_commission_payouts as mcp')
+                ->leftJoin('debit_vouchers as dv', 'mcp.debit_voucher_id', '=', 'dv.id')
+                ->where('mcp.company_id', $companyId)
+                ->where('mcp.member_id', trim($memberCode))
+                ->where('mcp.payout_type', 'commission')
+                ->where('mcp.status', 'active')
+                ->where(function ($q) {
+                    $q->whereNull('mcp.debit_voucher_id')
+                        ->orWhere(function ($sq) {
+                            $sq->whereNull('dv.deleted_at')
+                                ->whereNotIn('dv.status', ['cancelled', 'rejected', 'inactive']);
+                        });
+                })
+                ->orderBy('mcp.payout_date', 'asc')
+                ->orderBy('mcp.id', 'asc');
+
+            if (!$isAllTime) {
+                if (!empty($dateFrom) && !empty($dateTo)) {
+                    $commQ->whereBetween('mcp.payout_date', [$dateFrom, $dateTo]);
+                } elseif (!empty($dateFrom)) {
+                    $commQ->whereDate('mcp.payout_date', '>=', $dateFrom);
+                } elseif (!empty($dateTo)) {
+                    $commQ->whereDate('mcp.payout_date', '<=', $dateTo);
+                }
+            }
+
+            $cols = [
+                'mcp.id as payout_id',
+                'mcp.debit_voucher_id as dv_id',
+                'mcp.amount_paid',
+                'mcp.payout_date',
+                'mcp.payout_type',
+                'dv.dv_no',
+                'dv.voucher_date',
+                'dv.payment_mode',
+            ];
+            if ($hasTdsCol) {
+                $cols[] = 'mcp.tds_percent';
+            }
+
+            $commRecords = $commQ->get($cols);
+        }
+
+        // Step 1: FIFO Waterfall Allocation for Commission Paid
+        $memberRemainingCap = $isExecMember ? max(0.0, (float) ($memberCommCap ?? 0.0)) : INF;
+        $memberSlabs        = [];
+        $execSlabs          = [];
+        $memberCommRows     = [];
+        $execCommRows       = [];
+
+        foreach ($commRecords as $rec) {
+            $amt     = round((float) ($rec->amount_paid ?? 0), 2);
+            $slabTds = ($hasTdsCol && $rec->tds_percent !== null) ? (float) $rec->tds_percent : $fallbackTdsPct;
+            $slabKey = number_format($slabTds, 4, '.', '');
+
+            $baseDvNo = (string) ($rec->dv_no ?: ('DV #' . ($rec->dv_id ?? '-')));
+            $vDateFmt = $rec->voucher_date
+                ? Carbon::parse($rec->voucher_date)->format('d-M-Y')
+                : ($rec->payout_date ? Carbon::parse($rec->payout_date)->format('d-M-Y') : '-');
+            $payMode  = strtoupper((string) ($rec->payment_mode ?? ''));
+
+            if (!$isExecMember) {
+                $forMember = $amt;
+                $forExec   = 0.00;
+            } else {
+                $forMember          = ($amt > 0 && $memberRemainingCap > 0) ? round(min($amt, $memberRemainingCap), 2) : 0.00;
+                $memberRemainingCap = round(max(0.0, $memberRemainingCap - $forMember), 2);
+                $forExec            = round($amt - $forMember, 2);
+            }
+
+            if ($forMember != 0.0) {
+                $memberSlabs[$slabKey] = ($memberSlabs[$slabKey] ?? 0.0) + $forMember;
+                $dvLabel = ($isExecMember && $forExec > 0.005)
+                    ? "{$baseDvNo} (Part of ₹" . number_format($amt, 2) . ')'
+                    : $baseDvNo;
+
+                $memberCommRows[] = [
+                    'payout_id'    => (int) $rec->payout_id,
+                    'dv_id'        => $rec->dv_id ? (int) $rec->dv_id : null,
+                    'payout_type'  => $rec->payout_type,
+                    'dv_no'        => $dvLabel,
+                    'voucher_date' => $vDateFmt,
+                    'amount'       => $forMember,
+                    'payment_mode' => $payMode,
+                ];
+            }
+
+            if ($forExec != 0.0) {
+                $execSlabs[$slabKey] = ($execSlabs[$slabKey] ?? 0.0) + $forExec;
+                $dvLabel = ($forMember > 0.005)
+                    ? "{$baseDvNo} (Overflow of ₹" . number_format($amt, 2) . ')'
+                    : $baseDvNo;
+
+                $execCommRows[] = [
+                    'payout_id'    => (int) $rec->payout_id,
+                    'dv_id'        => $rec->dv_id ? (int) $rec->dv_id : null,
+                    'payout_type'  => $rec->payout_type,
+                    'dv_no'        => $dvLabel,
+                    'voucher_date' => $vDateFmt,
+                    'amount'       => $forExec,
+                    'payment_mode' => $payMode,
+                ];
+            }
+        }
+
+        $calcSlabTotals = function (array $slabs): array {
+            $paid  = 0.00;
+            $gross = 0.00;
+            foreach ($slabs as $rateStr => $slabPaid) {
+                $rate  = (float) $rateStr;
+                $paid += $slabPaid;
+                if ($rate > 0 && $rate < 100 && $slabPaid != 0.0) {
+                    $gross += ($slabPaid * 100) / (100 - $rate);
+                } else {
+                    $gross += $slabPaid;
+                }
+            }
+            $paid  = round($paid, 2);
+            $gross = round($gross, 2);
+            return [
+                'paid'    => $paid,
+                'gross'   => $gross,
+                'tds_gen' => round($gross - $paid, 2),
+            ];
+        };
+
+        $memberTotals = $calcSlabTotals($memberSlabs);
+        $execTotals   = $calcSlabTotals($execSlabs);
+
+        // Step 2: FIFO Waterfall Allocation for T.D.S Paid (Direct + Vendor JSON)
+        $allTdsRecords = $this->fetchCombinedTdsPaidRecords($companyId, $memberCode, $dateFrom, $dateTo, $isAllTime);
+        $memberTdsCap  = $isExecMember ? max(0.0, $memberTotals['tds_gen']) : INF;
+        $memberTdsPaid = 0.00;
+        $execTdsPaid   = 0.00;
+        $memberTdsRows = [];
+        $execTdsRows   = [];
+
+        foreach ($allTdsRecords as $tRec) {
+            $amt    = round((float) $tRec['amount'], 2);
+            $vTag   = !empty($tRec['is_vendor']) ? ' [Vendor TDS]' : '';
+            $baseNo = $tRec['dv_no'] . $vTag;
+
+            if (!$isExecMember) {
+                $forMemberTds = $amt;
+                $forExecTds   = 0.00;
+            } else {
+                $forMemberTds = ($amt > 0 && $memberTdsCap > 0) ? round(min($amt, $memberTdsCap), 2) : 0.00;
+                $memberTdsCap = round(max(0.0, $memberTdsCap - $forMemberTds), 2);
+                $forExecTds   = round($amt - $forMemberTds, 2);
+            }
+
+            if ($forMemberTds > 0) {
+                $memberTdsPaid = round($memberTdsPaid + $forMemberTds, 2);
+                $label = ($isExecMember && $forExecTds > 0.005)
+                    ? "{$baseNo} (Part of ₹" . number_format($amt, 2) . ')'
+                    : $baseNo;
+
+                $memberTdsRows[] = [
+                    'payout_id'    => $tRec['payout_id'],
+                    'dv_id'        => $tRec['dv_id'],
+                    'payout_type'  => 'tds',
+                    'dv_no'        => $label,
+                    'voucher_date' => $tRec['voucher_date'],
+                    'amount'       => $forMemberTds,
+                    'payment_mode' => $tRec['payment_mode'],
+                ];
+            }
+
+            if ($forExecTds > 0) {
+                $execTdsPaid = round($execTdsPaid + $forExecTds, 2);
+                $label = ($forMemberTds > 0.005)
+                    ? "{$baseNo} (Overflow of ₹" . number_format($amt, 2) . ')'
+                    : $baseNo;
+
+                $execTdsRows[] = [
+                    'payout_id'    => $tRec['payout_id'],
+                    'dv_id'        => $tRec['dv_id'],
+                    'payout_type'  => 'tds',
+                    'dv_no'        => $label,
+                    'voucher_date' => $tRec['voucher_date'],
+                    'amount'       => $forExecTds,
+                    'payment_mode' => $tRec['payment_mode'],
+                ];
+            }
+        }
+
+        if ($scope === 'executive') {
+            return [
+                'paid_commission'       => $execTotals['paid'],
+                'paid_comm_without_tds' => $execTotals['gross'],
+                'total_tds_gen_on_paid' => $execTotals['tds_gen'],
+                'tds_paid'              => $execTdsPaid,
+                'tds_unpaid'            => round($execTotals['tds_gen'] - $execTdsPaid, 2),
+                'commission_rows'       => $execCommRows,
+                'tds_rows'              => $execTdsRows,
+            ];
+        }
+
+        return [
+            'paid_commission'       => $memberTotals['paid'],
+            'paid_comm_without_tds' => $memberTotals['gross'],
+            'total_tds_gen_on_paid' => $memberTotals['tds_gen'],
+            'tds_paid'              => $memberTdsPaid,
+            'tds_unpaid'            => round($memberTotals['tds_gen'] - $memberTdsPaid, 2),
+            'commission_rows'       => $memberCommRows,
+            'tds_rows'              => $memberTdsRows,
+        ];
+    }
+
+    /**
+     * Fetch active Debit Vouchers for Paid Commission or T.D.S Paid drilldown modal
+     * (FIFO-scoped for Member Sheet vs FM/Executive Sheet + includes Vendor TDS JSON).
      */
     public function getMemberDebitVouchers(
         int $companyId,
         string $memberId,
         string $payoutType = 'commission',
         ?string $dateFrom = null,
-        ?string $dateTo = null
+        ?string $dateTo = null,
+        string $scope = 'member'
     ): array {
         $memberId   = trim($memberId);
         $payoutType = in_array(strtolower($payoutType), ['commission', 'tds'], true)
             ? strtolower($payoutType)
             : 'commission';
+        $scope      = strtolower($scope) === 'executive' ? 'executive' : 'member';
+        $isAllTime  = empty($dateFrom) && empty($dateTo);
+        $effDateTo  = !empty($dateTo) ? $dateTo : now()->toDateString();
 
-        if (!Schema::hasTable('member_commission_payouts')) {
-            return [
-                'company_id'  => $companyId,
-                'member_id'   => $memberId,
-                'payout_type' => $payoutType,
-                'date_from'   => $dateFrom,
-                'date_to'     => $dateTo,
-                'rows'        => [],
-                'total_sum'   => 0.00,
-            ];
-        }
+        $tdsRule        = TdsSetting::getTdsRateForDate($effDateTo);
+        $fallbackTdsPct = is_object($tdsRule) ? (float) ($tdsRule->tds_percent ?? 0) : (float) ($tdsRule ?? 0);
 
-        $query = DB::table('member_commission_payouts as mcp')
-            ->leftJoin('debit_vouchers as dv', 'mcp.debit_voucher_id', '=', 'dv.id')
-            ->where('mcp.company_id', $companyId)
-            ->where('mcp.member_id', $memberId)
-            ->when(
-                $payoutType === 'commission',
-                fn($q) => $q->whereIn('mcp.payout_type', ['commission', 'advance']),
-                fn($q) => $q->where('mcp.payout_type', $payoutType)
-            )
-            ->where('mcp.status', 'active')
-            ->where(function ($q) {
-                $q->whereNull('mcp.debit_voucher_id')
-                    ->orWhere(function ($sq) {
-                        $sq->whereNull('dv.deleted_at')
-                            ->whereNotIn('dv.status', ['cancelled', 'rejected', 'inactive']);
-                    });
-            })
-            ->orderBy('mcp.payout_date', 'asc')
-            ->orderBy('mcp.id', 'asc');
+        $memberCap = ($scope === 'executive' || $this->isExecutiveMember($companyId, $memberId))
+            ? $this->computeMemberGeneratedCommissionTotal($companyId, $memberId, $dateFrom, $effDateTo, $isAllTime)
+            : null;
 
-        if (!empty($dateFrom) && !empty($dateTo)) {
-            $query->whereBetween('mcp.payout_date', [$dateFrom, $dateTo]);
-        } elseif (!empty($dateFrom)) {
-            $query->whereDate('mcp.payout_date', '>=', $dateFrom);
-        } elseif (!empty($dateTo)) {
-            $query->whereDate('mcp.payout_date', '<=', $dateTo);
-        }
+        $fifo = $this->resolveFifoPayoutBreakdown(
+            $companyId,
+            $memberId,
+            $scope,
+            $memberCap,
+            $dateFrom,
+            $effDateTo,
+            $isAllTime,
+            $fallbackTdsPct
+        );
 
-        $records = $query->get([
-            'mcp.id as payout_id',
-            'mcp.debit_voucher_id as dv_id',
-            'mcp.amount_paid',
-            'mcp.payout_date',
-            'mcp.payout_type',
-            'dv.dv_no',
-            'dv.voucher_date',
-            'dv.payment_mode',
-        ]);
-
-        $rows     = [];
-        $totalSum = 0.00;
-
-        foreach ($records as $rec) {
-            $amt       = round((float) ($rec->amount_paid ?? 0), 2);
-            $totalSum += $amt;
-
-            $rows[] = [
-                'payout_id'    => (int) $rec->payout_id,
-                'dv_id'        => $rec->dv_id ? (int) $rec->dv_id : null,
-                'payout_type' => $rec->payout_type,
-                'dv_no'        => $rec->dv_no ?: ('DV #' . ($rec->dv_id ?? '-')),
-                'voucher_date' => $rec->voucher_date
-                    ? Carbon::parse($rec->voucher_date)->format('d-M-Y')
-                    : ($rec->payout_date ? Carbon::parse($rec->payout_date)->format('d-M-Y') : '-'),
-                'amount'       => $amt,
-                'payment_mode' => strtoupper((string) ($rec->payment_mode ?? '')),
-            ];
-        }
+        $rows     = $payoutType === 'tds' ? $fifo['tds_rows'] : $fifo['commission_rows'];
+        $totalSum = $payoutType === 'tds' ? $fifo['tds_paid'] : $fifo['paid_commission'];
 
         return [
             'company_id'  => $companyId,
             'member_id'   => $memberId,
             'payout_type' => $payoutType,
+            'scope'       => $scope,
             'date_from'   => $dateFrom,
             'date_to'     => $dateTo,
             'rows'        => $rows,
-            'total_sum'   => round($totalSum, 2),
+            'total_sum'   => round((float) $totalSum, 2),
         ];
     }
 }

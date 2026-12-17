@@ -30,7 +30,8 @@
             {{-- ₹100 Notary Stamp Paper Top Empty Space --}}
             <div class="notary-stamp-gap"></div>
 
-            <div class="agreement-main-title">AGREEMENT FOR SALE OF PLOT &amp; VILLA</div>
+            <div class="agreement-main-title">AGREEMENT FOR SALE OF <span
+                    data-ag-field="property_type_name">{{ $prop['property_type_name'] ?? 'PLOT & VILLA' }}</span></div>
 
             <p class="ag-para-center ag-p1-intro">
                 This deed of Sale Agreement is made and executed on this the <strong><span
@@ -56,7 +57,8 @@
                                 <br>
                             @endif
                             <strong>{{ $sig['full_name'] ?? '' }}</strong>,
-                            <strong>S/O.-</strong>{{ $sig['father_spouse_name'] ?? '' }} aged about
+                            <strong>{{ $sig['guardian_label'] ?? 'S/O' }}.-</strong>
+                            {{ $sig['guardian_name'] ?? ($sig['father_name'] ?? '') }} aged about
                             <strong>{{ !empty($sig['age']) ? $sig['age'] : '___' }}</strong> years, occupation
                             <strong>Branch Address: -</strong> {{ $sig['branch_address'] ?? '' }}, <strong>Mob.
                                 No.-</strong> {{ $sig['contact_no'] ?? '' }}, <strong>Email Id-</strong>
@@ -73,7 +75,12 @@
             <div class="party-label-center">(Hereinafter called the "VENDORS")</div>
         </div>
 
-        <div class="a4-footer">1 | Page</div>
+        <div class="a4-footer">
+            <div class="footer-sig-item">Project Director Signature</div>
+            <div class="footer-sig-item">Customer Signature</div>
+            <div class="footer-sig-item">Authorized Signatory</div>
+            <div class="footer-page-no">1 | Page</div>
+        </div>
     </div>
 
     {{-- ==================== PAGE 2 OF 5 ==================== --}}
@@ -164,7 +171,12 @@
             </p>
         </div>
 
-        <div class="a4-footer">2 | Page</div>
+        <div class="a4-footer">
+            <div class="footer-sig-item">Project Director Signature</div>
+            <div class="footer-sig-item">Customer Signature</div>
+            <div class="footer-sig-item">Authorized Signatory</div>
+            <div class="footer-page-no">2 | Page</div>
+        </div>
     </div>
 
     {{-- ==================== PAGE 3 OF 5 (STATIC VILLA SCHEDULES & SPECS) ==================== --}}
@@ -240,11 +252,18 @@
                 <li>Exterior Painting with Weather Shield</li>
                 <li>Front Boundary Wall and Gate</li>
                 <li>1 Car Parking Space</li>
-                <li>Underground Water Tank and Overhead Tank</li>
+                <li>Under Ground Septic Tank &amp; Soak Pit for regular waste water.</li>
+                <li>The cost of a Submersible Water Pump or Hand Pump with Motor is not included in the Sale Price and
+                    shall be borne by the Vendee/Purchaser.</li>
             </ol>
         </div>
 
-        <div class="a4-footer">3 | Page</div>
+        <div class="a4-footer">
+            <div class="footer-sig-item">Project Director Signature</div>
+            <div class="footer-sig-item">Customer Signature</div>
+            <div class="footer-sig-item">Authorized Signatory</div>
+            <div class="footer-page-no">3 | Page</div>
+        </div>
     </div>
 
     {{-- ==================== PAGE 4 OF 5 (STATIC CLAUSES 1 TO 12) ==================== --}}
@@ -314,7 +333,12 @@
             </ol>
         </div>
 
-        <div class="a4-footer">4 | Page</div>
+        <div class="a4-footer">
+            <div class="footer-sig-item">Project Director Signature</div>
+            <div class="footer-sig-item">Customer Signature</div>
+            <div class="footer-sig-item">Authorized Signatory</div>
+            <div class="footer-page-no">4 | Page</div>
+        </div>
     </div>
 
     {{-- ==================== PAGE 5 OF 5 (CLAUSES 13-14, SCHEDULE, BOUNDARIES, SIGNATORIES) ==================== --}}
@@ -376,7 +400,6 @@
             <div class="sig-row-three">
                 <div class="sig-cell">MARKETING MEMBER</div>
                 <div class="sig-cell">TEAM HEAD</div>
-                <div class="sig-cell">PROJECT DIRECTOR</div>
             </div>
 
             <div class="witness-row-two">
@@ -398,7 +421,12 @@
             </div>
         </div>
 
-        <div class="a4-footer">5 | Page</div>
+        <div class="a4-footer">
+            <div class="footer-sig-item">Project Director Signature</div>
+            <div class="footer-sig-item">Customer Signature</div>
+            <div class="footer-sig-item">Authorized Signatory</div>
+            <div class="footer-page-no">5 | Page</div>
+        </div>
     </div>
 
 </div>

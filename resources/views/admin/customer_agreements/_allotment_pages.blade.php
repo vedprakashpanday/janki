@@ -62,7 +62,8 @@
                                 <br>
                             @endif
                             <strong>{{ $sig['full_name'] ?? '' }}</strong>,
-                            <strong>S/O.-</strong>{{ $sig['father_spouse_name'] ?? '' }} aged about
+                            <strong>{{ $sig['guardian_label'] ?? 'S/O' }}.-</strong>
+                            {{ $sig['guardian_name'] ?? ($sig['father_name'] ?? '') }} aged about
                             <strong>{{ !empty($sig['age']) ? $sig['age'] : '___' }}</strong> years, occupation
                             <strong>Branch Address: -</strong> {{ $sig['branch_address'] ?? '' }}, <strong>Mob.
                                 No.-</strong> {{ $sig['contact_no'] ?? '' }}, <strong>Email Id-</strong>
@@ -117,7 +118,12 @@
             </p>
         </div>
 
-        <div class="a4-footer">1 | Page</div>
+        <div class="a4-footer">
+            <div class="footer-sig-item">Project Director Signature</div>
+            <div class="footer-sig-item">Customer Signature</div>
+            <div class="footer-sig-item">Authorized Signatory</div>
+            <div class="footer-page-no">1 | Page</div>
+        </div>
     </div>
 
     {{-- ==================== PAGE 2 OF 4 ==================== --}}
@@ -205,7 +211,12 @@
             <div class="al-spec-line">Doors &amp; Windows - Wood Combination + Aluminum + Grill</div>
         </div>
 
-        <div class="a4-footer">2 | Page</div>
+        <div class="a4-footer">
+            <div class="footer-sig-item">Project Director Signature</div>
+            <div class="footer-sig-item">Customer Signature</div>
+            <div class="footer-sig-item">Authorized Signatory</div>
+            <div class="footer-page-no">2 | Page</div>
+        </div>
     </div>
 
     {{-- ==================== PAGE 3 OF 4 ==================== --}}
@@ -233,7 +244,6 @@
                 <li>Exterior Painting with Weather Shield</li>
                 <li>Front Boundary Wall and Gate</li>
                 <li>1 Car Parking Space</li>
-                <li>Overhead Water Tank</li>
                 <li>Under Ground Septic Tank &amp; Soak Pit for regular waste water.</li>
                 <li>The cost of a Submersible Water Pump or Hand Pump with Motor is not included in the Sale Price and
                     shall be borne by the Vendee/Purchaser.</li>
@@ -273,7 +283,12 @@
             </ol>
         </div>
 
-        <div class="a4-footer">3 | Page</div>
+        <div class="a4-footer">
+            <div class="footer-sig-item">Project Director Signature</div>
+            <div class="footer-sig-item">Customer Signature</div>
+            <div class="footer-sig-item">Authorized Signatory</div>
+            <div class="footer-page-no">3 | Page</div>
+        </div>
     </div>
 
     {{-- ==================== PAGE 4 OF 4 ==================== --}}
@@ -345,7 +360,12 @@
             </div>
         </div>
 
-        <div class="a4-footer">4 | Page</div>
+        <div class="a4-footer">
+            <div class="footer-sig-item">Project Director Signature</div>
+            <div class="footer-sig-item">Customer Signature</div>
+            <div class="footer-sig-item">Authorized Signatory</div>
+            <div class="footer-page-no">4 | Page</div>
+        </div>
     </div>
 
 </div>

@@ -63,6 +63,10 @@ Route::get('/ceo', function () {
     return redirect('/ceo/login');
 });
 
+Route::get('/dir', function () {
+    return redirect('/director/login');
+});
+
 $sharedWebRoutes = function () {
 
     // 1. Master Grade Setup (Yahan extra duplication hata diya hai)
@@ -89,6 +93,11 @@ $sharedWebRoutes = function () {
     Route::get('/role-manager/member', function () {
         return view('admin.role_manager.member_roles');
     })->name('roles.member');
+
+    Route::get('/role-manager/board', function () {
+        return view('admin.role_manager.board_roles');
+    })->name('roles.board');
+
 
     Route::get('/module-master', function () {
         return view('admin.modules.index');
@@ -129,6 +138,11 @@ $sharedWebRoutes = function () {
     Route::get('/directors', function () {
         return view('admin.directors');
     })->name('directors');
+
+    Route::get('/dir', function () {
+        return redirect('/director/login');
+    });
+
 
     // 🟢 Finance & Ledgers
     Route::get('/ledgers', function () {
@@ -823,7 +837,21 @@ $sharedWebRoutes = function () {
         Route::get('/print-bulk', [\App\Http\Controllers\Api\V1\Admin\CustomerAllotmentApiController::class, 'printBulkPdf'])->name('customer_allotments.print_bulk');
         Route::get('/print/{id}', [\App\Http\Controllers\Api\V1\Admin\CustomerAllotmentApiController::class, 'printPdf'])->name('customer_allotments.print');
     });
+
+    // ==========================================
+    // CUSTOMER PAYMENTS LEDGER MODULE UI & PRINT ROUTES
+    // ==========================================
+    Route::prefix('cust-pay')->group(function () {
+        Route::get('/', fn() => view('admin.customer_payments.generate'))->name('cust_pay.generate');
+        Route::get('/view', fn() => view('admin.customer_payments.view'))->name('cust_pay.view');
+        Route::get('/print-bulk', [\App\Http\Controllers\Api\V1\Admin\CustomerPaymentApiController::class, 'printBulkPdf'])->name('cust_pay.print_bulk');
+        Route::get('/print/{id}', [\App\Http\Controllers\Api\V1\Admin\CustomerPaymentApiController::class, 'printPdf'])->name('cust_pay.print');
+    });
 };
+
+
+
+
 
 //  Shared routes ends here
 
@@ -883,17 +911,40 @@ Route::prefix('employee')->name('employee.')->group(function () use ($sharedWebR
 
 
 // ==========================================
-// 4. CEO & DIRECTOR PORTALS (Agar Future Me Alag Prefix Chahiye)
+// 4. CEO & DIRECTOR PORTALS
 // ==========================================
 Route::prefix('ceo')->name('ceo.')->group(function () use ($sharedWebRoutes) {
     Route::get('/login', function () {
-        return view('admin.auth.superadmin');
+        return view('admin.auth.board_login', [
+            'portalType'  => 'ceo',
+            'portalTitle' => 'CEO Executive Portal',
+            'badgeText'   => 'SUPER ADMIN / CEO'
+        ]);
     })->name('login');
+
     Route::get('/dashboard', function () {
         return view('admin.dashboard');
     })->name('dashboard');
+
     $sharedWebRoutes();
 });
+
+Route::prefix('director')->name('director.')->group(function () use ($sharedWebRoutes) {
+    Route::get('/login', function () {
+        return view('admin.auth.board_login', [
+            'portalType'  => 'director',
+            'portalTitle' => 'Director Board Portal',
+            'badgeText'   => 'COMPANY DIRECTOR'
+        ]);
+    })->name('login');
+
+    Route::get('/dashboard', function () {
+        return view('admin.dashboard');
+    })->name('dashboard');
+
+    $sharedWebRoutes();
+});
+
 
 Route::prefix('director')->name('director.')->group(function () use ($sharedWebRoutes) {
     // Route::get('/login', function () { return view('admin.auth.login'); })->name('login');

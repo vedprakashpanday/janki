@@ -211,19 +211,42 @@ class LedgerRegisterService
             }
         }
 
-        // Agar TDS Child Ledger selected hai to member_commission_payouts (tds_amount > 0) wale sabhi log bhi dropdown me aayenge
-        if ($childLedgerId !== null && $this->isTdsChildLedger($childLedgerId) && Schema::hasTable('member_commission_payouts')) {
-            $tdsMemberCodes = DB::table('member_commission_payouts')
-                ->whereIn('payout_type', ['commission', 'advance'])
-                ->where('tds_amount', '>', 0)
-                ->when($companyId !== null, fn($qb) => $qb->where('company_id', $companyId))
-                ->distinct()
-                ->pluck('member_id');
+        // Agar TDS Child Ledger selected hai to member_commission_payouts + paid_tds_member JSON wale sabhi members dropdown me aayenge
+        if ($childLedgerId !== null && $this->isTdsChildLedger($childLedgerId)) {
+            if (Schema::hasTable('member_commission_payouts')) {
+                $tdsMemberCodes = DB::table('member_commission_payouts')
+                    ->whereIn('payout_type', ['commission', 'advance'])
+                    ->where('tds_amount', '>', 0)
+                    ->when($companyId !== null, fn($qb) => $qb->where('company_id', $companyId))
+                    ->distinct()
+                    ->pluck('member_id');
 
-            foreach ($tdsMemberCodes as $mCode) {
-                $c = trim((string) $mCode);
-                if ($c !== '' && !isset($uniqueCodesByUpper[strtoupper($c)])) {
-                    $uniqueCodesByUpper[strtoupper($c)] = $c;
+                foreach ($tdsMemberCodes as $mCode) {
+                    $c = trim((string) $mCode);
+                    if ($c !== '' && !isset($uniqueCodesByUpper[strtoupper($c)])) {
+                        $uniqueCodesByUpper[strtoupper($c)] = $c;
+                    }
+                }
+            }
+
+            if (Schema::hasColumn('debit_vouchers', 'paid_tds_member')) {
+                $jsonRows = DB::table('debit_vouchers')
+                    ->whereNull('deleted_at')
+                    ->whereNotNull('paid_tds_member')
+                    ->when($companyId !== null, fn($qb) => $qb->where('company_id', $companyId))
+                    ->pluck('paid_tds_member');
+
+                foreach ($jsonRows as $rawJson) {
+                    $decoded = is_string($rawJson) ? json_decode($rawJson, true) : (is_array($rawJson) ? $rawJson : null);
+                    if (!is_array($decoded)) {
+                        continue;
+                    }
+                    foreach (array_keys($decoded) as $mKey) {
+                        $c = trim((string) $mKey);
+                        if ($c !== '' && !isset($uniqueCodesByUpper[strtoupper($c)])) {
+                            $uniqueCodesByUpper[strtoupper($c)] = $c;
+                        }
+                    }
                 }
             }
         }
@@ -440,7 +463,6 @@ class LedgerRegisterService
                 return $this->buildTdsRegisterReport($personType, $personCode, $companyId, $headOfAccountId, $childLedgerId, $period);
             }
 
-
             if ($personType === 'landowner') {
                 return $this->buildLandownerOrAgentReport('landowner', $personCode, $companyId, $headOfAccountId, $childLedgerId, $period);
             }
@@ -484,6 +506,126 @@ class LedgerRegisterService
         }
         $name = strtolower(trim((string) ($child->ledger_name ?? '')));
         return str_contains($name, 'tds') || str_contains($name, 't.d.s');
+    }
+
+    /**
+     * Fetch ALL TDS payment vouchers applicable to a specific member:
+     * 1. Direct Member TDS DVs (paid_to matches member + TDS ledger, no paid_tds_member JSON)
+     * 2. Vendor / Non-Member TDS DVs where paid_tds_member JSON includes this member_id
+     *    (normalized to that member's exact allocated tds_amount & dv_no)
+     */
+    private function fetchMemberTdsPaymentVouchers(
+        string $personCode,
+        ?int $companyId,
+        array $period,
+        array $excludeDvIds = []
+    ) {
+        $hasJsonCol = Schema::hasColumn('debit_vouchers', 'paid_tds_member');
+        $targetUpper = strtoupper(trim($personCode));
+
+        $query = DB::table('debit_vouchers as dv')
+            ->leftJoin('tbl_ledgers as tl', 'tl.id', '=', 'dv.tbl_ledger_id')
+            ->whereNull('dv.deleted_at')
+            ->where(function ($outer) use ($personCode, $hasJsonCol) {
+                // Case 1: Direct Member TDS DV
+                $outer->where(function ($direct) use ($personCode) {
+                    $direct->where(function ($p) use ($personCode) {
+                        $p->where('dv.paid_to', $personCode)
+                            ->orWhere('dv.paid_to', 'LIKE', "%{$personCode}%");
+                    })->where(function ($l) {
+                        $l->whereRaw("LOWER(COALESCE(tl.ledger_name, '')) LIKE '%tds%'")
+                            ->orWhereRaw("LOWER(COALESCE(dv.head_of_account, '')) LIKE '%tds%'");
+                    });
+                });
+
+                // Case 2: Vendor / Consolidated TDS DV with paid_tds_member JSON
+                if ($hasJsonCol) {
+                    $outer->orWhere(function ($jsonQ) use ($personCode) {
+                        $jsonQ->whereNotNull('dv.paid_tds_member')
+                            ->where('dv.paid_tds_member', 'LIKE', '%"' . $personCode . '"%');
+                    });
+                }
+            })
+            ->orderBy('dv.company_id', 'asc')
+            ->orderByRaw("COALESCE(CAST(NULLIF(REGEXP_REPLACE(COALESCE(dv.dv_no, ''), '[^0-9]', ''), '') AS UNSIGNED), 0) ASC")
+            ->orderBy('dv.dv_no', 'asc')
+            ->orderBy('dv.id', 'asc');
+
+        if (!empty($excludeDvIds)) {
+            $query->whereNotIn('dv.id', $excludeDvIds);
+        }
+        if ($companyId !== null) {
+            $query->where('dv.company_id', $companyId);
+        }
+        if (!$period['is_all_time']) {
+            if (!empty($period['date_from'])) {
+                $query->whereDate('dv.voucher_date', '>=', $period['date_from']);
+            }
+            if (!empty($period['date_to'])) {
+                $query->whereDate('dv.voucher_date', '<=', $period['date_to']);
+            }
+        }
+
+        $rawRows = $query->select('dv.*', 'tl.ledger_name as _child_ledger_name')->get();
+        $normalized = [];
+
+        foreach ($rawRows as $dv) {
+            $rawJson = $hasJsonCol ? ($dv->paid_tds_member ?? null) : null;
+            $decoded = is_string($rawJson) ? json_decode($rawJson, true) : (is_array($rawJson) ? $rawJson : null);
+
+            if (is_array($decoded) && !empty($decoded)) {
+                // Find matching member key case-insensitively inside paid_tds_member JSON
+                $matchedEntry = null;
+                foreach ($decoded as $mKey => $entryVal) {
+                    if (strtoupper(trim((string) $mKey)) === $targetUpper) {
+                        $matchedEntry = $entryVal;
+                        break;
+                    }
+                }
+
+                if ($matchedEntry === null) {
+                    continue;
+                }
+
+                // Support both {"dv_no": "...", "tds_amount": 150} and [{"dv_no": "...", "tds_amount": 150}]
+                $entries = (isset($matchedEntry['tds_amount']) || isset($matchedEntry['dv_no']))
+                    ? [$matchedEntry]
+                    : (is_array($matchedEntry) ? $matchedEntry : []);
+
+                foreach ($entries as $item) {
+                    if (!is_array($item)) {
+                        continue;
+                    }
+                    $amt = round((float) ($item['tds_amount'] ?? 0), 2);
+                    if ($amt <= 0) {
+                        continue;
+                    }
+
+                    $cloned = clone $dv;
+                    $cloned->amount = $amt;
+                    if (!empty($item['dv_no'])) {
+                        $cloned->dv_no = (string) $item['dv_no'];
+                    }
+                    $normalized[] = $cloned;
+                }
+                continue;
+            }
+
+            // Direct Member TDS DV (paid_tds_member is null/empty)
+            $ledgerText = strtolower(trim((string) ($dv->_child_ledger_name ?? '') . ' ' . (string) ($dv->head_of_account ?? '')));
+            if (!str_contains($ledgerText, 'tds')) {
+                continue;
+            }
+
+            $paidCode = strtoupper($this->extractCodeFromPaidTo((string) ($dv->paid_to ?? '')));
+            if ($paidCode !== $targetUpper && stripos((string) ($dv->paid_to ?? ''), $personCode) === false) {
+                continue;
+            }
+
+            $normalized[] = $dv;
+        }
+
+        return collect($normalized);
     }
 
     // =========================================================================
@@ -836,38 +978,8 @@ class LedgerRegisterService
                 ->keyBy('debit_voucher_id');
         }
 
-        // 3. Fetch separate TDS Debit Vouchers for this same person (if any)
-        $tdsQuery = DB::table('debit_vouchers as dv')
-            ->leftJoin('tbl_ledgers as tl', 'tl.id', '=', 'dv.tbl_ledger_id')
-            ->whereNull('dv.deleted_at')
-            ->where(function ($q) use ($personCode) {
-                $q->where('dv.paid_to', $personCode)
-                    ->orWhere('dv.paid_to', 'LIKE', "%{$personCode}%");
-            })
-            ->where(function ($q) {
-                $q->whereRaw("LOWER(COALESCE(tl.ledger_name, '')) LIKE '%tds%'")
-                    ->orWhereRaw("LOWER(COALESCE(dv.head_of_account, '')) LIKE '%tds%'");
-            })
-            ->orderBy('dv.company_id', 'asc')
-            ->orderByRaw("COALESCE(CAST(NULLIF(REGEXP_REPLACE(COALESCE(dv.dv_no, ''), '[^0-9]', ''), '') AS UNSIGNED), 0) ASC")
-            ->orderBy('dv.dv_no', 'asc')
-            ->orderBy('dv.id', 'asc');
-
-        if (!empty($commDvIds)) {
-            $tdsQuery->whereNotIn('dv.id', $commDvIds);
-        }
-        if ($companyId !== null) {
-            $tdsQuery->where('dv.company_id', $companyId);
-        }
-        if (!$period['is_all_time']) {
-            if (!empty($period['date_from'])) {
-                $tdsQuery->whereDate('dv.voucher_date', '>=', $period['date_from']);
-            }
-            if (!empty($period['date_to'])) {
-                $tdsQuery->whereDate('dv.voucher_date', '<=', $period['date_to']);
-            }
-        }
-        $separateTdsVouchers = $tdsQuery->select('dv.*')->get();
+        // 3. Fetch ALL TDS Payment DVs for this person (Direct Member TDS + Vendor paid_tds_member JSON)
+        $separateTdsVouchers = $this->fetchMemberTdsPaymentVouchers($personCode, $companyId, $period, $commDvIds);
 
         // Build staff lookups across both sets
         $lookups = $this->buildLookups($commVouchers->concat($separateTdsVouchers));
@@ -989,7 +1101,7 @@ class LedgerRegisterService
                 ];
             }
 
-            // Automatic FIFO Allocation of TDS Payment DVs (with Cash | Bank split per row)
+            // Automatic FIFO Allocation of TDS Payment DVs (Direct + Vendor JSON, with Cash | Bank split)
             $fifo = $this->allocateTdsFifo($rows, $compTds);
 
             $blocks[] = [
@@ -1015,6 +1127,7 @@ class LedgerRegisterService
                 ],
             ];
         }
+
         $personLabel = !empty($blocks)
             ? ($blocks[0]['profile']['name'] . ' (' . $personCode . ')')
             : $this->resolveSinglePersonLabel($personType, $personCode);
@@ -1086,10 +1199,8 @@ class LedgerRegisterService
 
         $payoutDvIds = $payoutRows->pluck('debit_voucher_id')->filter()->map(fn($id) => (int) $id)->unique()->all();
 
-        // 2. Direct TDS Ledger Debit Vouchers (agar alag se TDS ledger me DV bana ho)
-        $directTdsDvs = $this->queryDebitVouchers($companyId, $hoa, $childId, $personCode, $period)
-            ->filter(fn($v) => !in_array((int) $v->id, $payoutDvIds, true))
-            ->values();
+        // 2. ALL TDS Payment DVs for this person (Direct Member TDS + Vendor paid_tds_member JSON)
+        $directTdsDvs = $this->fetchMemberTdsPaymentVouchers($personCode, $companyId, $period, $payoutDvIds);
 
         // Staff names lookup (Verified By)
         $staffIds = $payoutRows->pluck('dv_approved_by')
@@ -1620,6 +1731,7 @@ class LedgerRegisterService
                 return false;
             });
 
+            $rows           = [];
             $runningTotal   = 0.00;
             $totalDebit     = 0.00;
             $totalDebitCash = 0.00;
@@ -1667,44 +1779,44 @@ class LedgerRegisterService
             $contNo = !empty($validMobs) ? implode(' / ', $validMobs) : '-';
 
             $profile = [
-                'title'            => $isAgent ? 'AGENT LEDGER' : 'LAND OWNER LEDGER',
-                'name_label'       => $isAgent ? 'Agent Name & ID' : 'Land Owner Name & ID',
-                'name'             => $isAgent ? ($agentProfile->full_name ?? $code) : ($lr->land_owner_name ?? $code),
-                'person_code'      => $code,
-                'land_id'          => $lr->land_id ?? '',
-                'father_spouse'    => $this->resolveFatherOrSpouseName($personObj),
-                'moh_vill'         => $addr['moh_vill'],
-                'ward'             => $addr['ward'],
-                'panchayat'        => $addr['panchayat'],
-                'po'               => $addr['po'],
-                'ps'               => $addr['ps'],
-                'block_circle'     => $addr['block_circle'],
-                'district'         => $addr['district'],
-                'state'            => $addr['state'],
-                'pin'              => $addr['pin'],
-                'contact_no'       => $contNo,
-                'land_dist'        => !empty($lr->lo_district) ? $lr->lo_district : $landAddr['district'],
-                'land_block'       => !empty($lr->lo_block) ? $lr->lo_block : $landAddr['block_circle'],
-                'halka_panchayat'  => !empty($lr->halka) ? $lr->halka : (!empty($lr->lo_panchayat) ? $lr->lo_panchayat : $landAddr['panchayat']),
-                'revenue_village'  => !empty($lr->mauze_name) ? $lr->mauze_name : (!empty($lr->lo_village) ? $lr->lo_village : $landAddr['moh_vill']),
-                'thana_no'         => !empty($lr->thana_no) ? $lr->thana_no : '-',
-                'khata_new'        => $khataParts['new'] !== '' ? $khataParts['new'] : ($khataParts['old'] !== '' ? $khataParts['old'] : '-'),
-                'khesra_new'       => $khesParts['new'] !== '' ? $khesParts['new'] : ($khesParts['old'] !== '' ? $khesParts['old'] : '-'),
-                'khesra_no'        => $this->formatKhesraJson($lr->khesra_no ?? null),
-                'rakwa'            => $this->formatRakwaJson($lr->rakuwa ?? null),
-                'rakwa_bigha'      => $rakwaParts['bigha'],
-                'rakwa_kattha'     => $rakwaParts['kattha'],
-                'rakwa_dhoor'      => $rakwaParts['dhoor'],
-                'rakwa_kanma'      => $rakwaParts['kanma'],
-                'rakwa_decimal'    => $rakwaParts['dismil'],
-                'rakwa_sqft'       => $rakwaParts['squarefeet'],
+                'title'                  => $isAgent ? 'AGENT LEDGER' : 'LAND OWNER LEDGER',
+                'name_label'             => $isAgent ? 'Agent Name & ID' : 'Land Owner Name & ID',
+                'name'                   => $isAgent ? ($agentProfile->full_name ?? $code) : ($lr->land_owner_name ?? $code),
+                'person_code'            => $code,
+                'land_id'                => $lr->land_id ?? '',
+                'father_spouse'          => $this->resolveFatherOrSpouseName($personObj),
+                'moh_vill'               => $addr['moh_vill'],
+                'ward'                   => $addr['ward'],
+                'panchayat'              => $addr['panchayat'],
+                'po'                     => $addr['po'],
+                'ps'                     => $addr['ps'],
+                'block_circle'           => $addr['block_circle'],
+                'district'               => $addr['district'],
+                'state'                  => $addr['state'],
+                'pin'                    => $addr['pin'],
+                'contact_no'             => $contNo,
+                'land_dist'              => !empty($lr->lo_district) ? $lr->lo_district : $landAddr['district'],
+                'land_block'             => !empty($lr->lo_block) ? $lr->lo_block : $landAddr['block_circle'],
+                'halka_panchayat'        => !empty($lr->halka) ? $lr->halka : (!empty($lr->lo_panchayat) ? $lr->lo_panchayat : $landAddr['panchayat']),
+                'revenue_village'        => !empty($lr->mauze_name) ? $lr->mauze_name : (!empty($lr->lo_village) ? $lr->lo_village : $landAddr['moh_vill']),
+                'thana_no'               => !empty($lr->thana_no) ? $lr->thana_no : '-',
+                'khata_new'              => $khataParts['new'] !== '' ? $khataParts['new'] : ($khataParts['old'] !== '' ? $khataParts['old'] : '-'),
+                'khesra_new'             => $khesParts['new'] !== '' ? $khesParts['new'] : ($khesParts['old'] !== '' ? $khesParts['old'] : '-'),
+                'khesra_no'              => $this->formatKhesraJson($lr->khesra_no ?? null),
+                'rakwa'                  => $this->formatRakwaJson($lr->rakuwa ?? null),
+                'rakwa_bigha'            => $rakwaParts['bigha'],
+                'rakwa_kattha'           => $rakwaParts['kattha'],
+                'rakwa_dhoor'            => $rakwaParts['dhoor'],
+                'rakwa_kanma'            => $rakwaParts['kanma'],
+                'rakwa_decimal'          => $rakwaParts['dismil'],
+                'rakwa_sqft'             => $rakwaParts['squarefeet'],
                 'bhag_no'                => '',
                 'page_no'                => '',
                 'jamabandi_old'          => !empty($lr->jamabandi_old) ? trim((string) $lr->jamabandi_old) : '-',
                 'jamabandi_computerized' => !empty($lr->jamabandi_computerized) ? trim((string) $lr->jamabandi_computerized) : '-',
                 'rate_per_katha'         => $ratePerKatha,
-                'total_land_value' => $totalValue,
-                'landowner_ref'    => $isAgent ? ($lr->land_owner_name . ' (' . $lr->land_owner_id . ')') : null,
+                'total_land_value'       => $totalValue,
+                'landowner_ref'          => $isAgent ? ($lr->land_owner_name . ' (' . $lr->land_owner_id . ')') : null,
             ];
 
             $blocks[] = [
@@ -1732,18 +1844,22 @@ class LedgerRegisterService
                 : collect([($companyId ?: ($agentProfile->company_id ?? 1)) => collect()]);
 
             foreach ($fallbackGroups as $cId => $items) {
-                $company      = $this->resolveCompanyMeta((int) $cId);
-                $rows         = [];
-                $runningTotal = 0.00;
-                $totalDebit   = 0.00;
-                $totalCredit  = 0.00;
-                $sl           = 1;
+                $company        = $this->resolveCompanyMeta((int) $cId);
+                $rows           = [];
+                $runningTotal   = 0.00;
+                $totalDebit     = 0.00;
+                $totalDebitCash = 0.00;
+                $totalDebitBank = 0.00;
+                $totalCredit    = 0.00;
+                $sl             = 1;
 
                 foreach ($items as $v) {
                     $row = $this->formatLandVoucherRow($v, $sl++, $lookups, $runningTotal);
                     if (!$row['is_excluded']) {
-                        $totalDebit  += $row['debit_amount'];
-                        $totalCredit += $row['credit_amount'];
+                        $totalDebit     += $row['debit_amount'];
+                        $totalDebitCash += $row['debit_cash'];
+                        $totalDebitBank += $row['debit_bank'];
+                        $totalCredit    += $row['credit_amount'];
                     }
                     $rows[] = $row;
                 }
@@ -1765,48 +1881,50 @@ class LedgerRegisterService
                     'company'       => $company['meta'],
                     'company_model' => $company['model'],
                     'profile'       => [
-                        'title'            => $isAgent ? 'AGENT LEDGER' : 'LAND OWNER LEDGER',
-                        'name_label'       => $isAgent ? 'Agent Name & ID' : 'Land Owner Name & ID',
-                        'name'             => $isAgent ? ($agentProfile->full_name ?? $code) : $code,
-                        'person_code'      => $code,
-                        'land_id'          => '',
-                        'father_spouse'    => $isAgent ? $this->resolveFatherOrSpouseName($agentProfile) : '-',
-                        'moh_vill'         => $addr['moh_vill'],
-                        'ward'             => $addr['ward'],
-                        'panchayat'        => $addr['panchayat'],
-                        'po'               => $addr['po'],
-                        'ps'               => $addr['ps'],
-                        'block_circle'     => $addr['block_circle'],
-                        'district'         => $addr['district'],
-                        'state'            => $addr['state'],
-                        'pin'              => $addr['pin'],
-                        'contact_no'       => $contNo,
-                        'land_dist'        => '-',
-                        'land_block'       => '-',
-                        'halka_panchayat'  => '-',
-                        'revenue_village'  => '-',
-                        'thana_no'         => '-',
-                        'khata_new'        => '-',
-                        'khesra_new'       => '-',
-                        'khesra_no'        => '-',
-                        'rakwa'            => '-',
-                        'rakwa_bigha'      => '',
-                        'rakwa_kattha'     => '',
-                        'rakwa_dhoor'      => '',
-                        'rakwa_kanma'      => '',
-                        'rakwa_decimal'    => '',
-                        'rakwa_sqft'       => '',
+                        'title'                  => $isAgent ? 'AGENT LEDGER' : 'LAND OWNER LEDGER',
+                        'name_label'             => $isAgent ? 'Agent Name & ID' : 'Land Owner Name & ID',
+                        'name'                   => $isAgent ? ($agentProfile->full_name ?? $code) : $code,
+                        'person_code'            => $code,
+                        'land_id'                => '',
+                        'father_spouse'          => $isAgent ? $this->resolveFatherOrSpouseName($agentProfile) : '-',
+                        'moh_vill'               => $addr['moh_vill'],
+                        'ward'                   => $addr['ward'],
+                        'panchayat'              => $addr['panchayat'],
+                        'po'                     => $addr['po'],
+                        'ps'                     => $addr['ps'],
+                        'block_circle'           => $addr['block_circle'],
+                        'district'               => $addr['district'],
+                        'state'                  => $addr['state'],
+                        'pin'                    => $addr['pin'],
+                        'contact_no'             => $contNo,
+                        'land_dist'              => '-',
+                        'land_block'             => '-',
+                        'halka_panchayat'        => '-',
+                        'revenue_village'        => '-',
+                        'thana_no'               => '-',
+                        'khata_new'              => '-',
+                        'khesra_new'             => '-',
+                        'khesra_no'              => '-',
+                        'rakwa'                  => '-',
+                        'rakwa_bigha'            => '',
+                        'rakwa_kattha'           => '',
+                        'rakwa_dhoor'            => '',
+                        'rakwa_kanma'            => '',
+                        'rakwa_decimal'          => '',
+                        'rakwa_sqft'             => '',
                         'bhag_no'                => '',
                         'page_no'                => '',
                         'jamabandi_old'          => '-',
                         'jamabandi_computerized' => '-',
                         'rate_per_katha'         => 0.00,
-                        'total_land_value' => 0.00,
-                        'landowner_ref'    => null,
+                        'total_land_value'       => 0.00,
+                        'landowner_ref'          => null,
                     ],
                     'rows'   => $rows,
                     'totals' => [
                         'debit'            => round($totalDebit, 2),
+                        'debit_cash'       => round($totalDebitCash, 2),
+                        'debit_bank'       => round($totalDebitBank, 2),
                         'credit'           => round($totalCredit, 2),
                         'cumulative_total' => round($runningTotal, 2),
                         'remaining_value'  => 0.00,

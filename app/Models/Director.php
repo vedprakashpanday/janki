@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
@@ -10,15 +11,16 @@ use Spatie\Permission\Traits\HasRoles;
 
 class Director extends Authenticatable
 {
-    use HasApiTokens, HasFactory, Notifiable, HasRoles;
+    use HasApiTokens, HasFactory, Notifiable, HasRoles, SoftDeletes;
+    protected $guard_name = 'web';
+    protected $guarded = ['id'];
 
-    protected $guarded = [];
+
 
     protected $hidden = [
         'password',
     ];
 
-    // Password auto-hashing mechanism
     protected static function boot()
     {
         parent::boot();
@@ -36,19 +38,20 @@ class Director extends Authenticatable
         });
     }
 
-public function companies()
-{
-    // Pivot table 'company_director' ko define kiya aur 'role' ko pivot data me liya
-    return $this->belongsToMany(Company::class, 'company_director', 'director_id', 'company_id')
-                ->withPivot('role')
-                ->withTimestamps();
-}
-    
-// Tasks jo is Employee ne doosro ko diye
+    public function companies()
+    {
+        return $this->belongsToMany(Company::class, 'company_director', 'director_id', 'company_id')
+            ->withPivot('role')
+            ->withTimestamps();
+    }
+
+    public function bankAccounts()
+    {
+        return $this->hasMany(BankDetail::class, 'member_id', 'director_id');
+    }
+
     public function tasksAssigned()
     {
         return $this->morphMany(Task::class, 'assigner');
     }
-
-
 }

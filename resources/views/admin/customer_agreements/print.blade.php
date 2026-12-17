@@ -38,13 +38,12 @@
             position: relative;
             width: 210mm;
             height: 296.8mm;
-            /* 0.2mm safety buffer taaki Browsershot me extra blank page na bane */
             background: #ffffff;
             color: #000000;
             font-family: 'Cambria', 'Caladea', 'Liberation Serif', Georgia, serif;
             font-size: 12pt;
             line-height: 1.48;
-            padding: 5mm 14mm 12mm 14mm;
+            padding: 5mm 14mm 22mm 14mm;
             overflow: hidden;
             page-break-after: always;
             break-after: page;
@@ -92,7 +91,7 @@
             color: #000000;
             padding: 0;
             margin: 0 -9mm 2mm -9mm;
-            /* 14mm - 9mm = left/right 5mm padding */
+            /* 14mm - 9mm = left/right 5mm */
         }
 
         .a4-content {
@@ -103,14 +102,41 @@
 
         .a4-footer {
             position: absolute;
-            bottom: 8mm;
-            left: 14mm;
-            right: 14mm;
-            text-align: right;
-            font-size: 10.5pt;
+            bottom: 6mm;
+            left: 5mm;
+            right: 5mm;
+            padding-top: 2mm;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            gap: 6mm;
+            font-size: 10pt;
             font-weight: 700;
             color: #000000;
             z-index: 2;
+        }
+
+        .a4-footer:not(:has(.footer-sig-item)) {
+            justify-content: flex-end;
+        }
+
+        .footer-sig-item {
+            min-width: 38mm;
+            border-top: 1px solid #000000;
+            padding-top: 1mm;
+            text-align: center;
+            font-size: 9pt;
+            font-weight: 700;
+            line-height: 1.1;
+            color: #000000;
+        }
+
+        .footer-page-no {
+            white-space: nowrap;
+            font-size: 10pt;
+            font-weight: 700;
+            line-height: 1.1;
+            color: #000000;
         }
 
         /* Page 1: Rs. 100 Notary Stamp Paper Exact Proportions */

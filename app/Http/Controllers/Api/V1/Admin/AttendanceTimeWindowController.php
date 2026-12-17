@@ -23,16 +23,14 @@ class AttendanceTimeWindowController extends Controller
             $companies = Company::where('status', 'active')->with(['branches' => function ($q) {
                 $q->where('branch_status', 'active');
             }])->get();
-        }
-        elseif ($context->is_director) {
+        } elseif ($context->is_director) {
             $directorMapping = DB::table('company_director')->where('director_id', $context->profile_id)->first();
             $lockedCompanyId = $directorMapping ? $directorMapping->company_id : $context->company_id;
 
             $companies = Company::where('id', $lockedCompanyId)->where('status', 'active')->with(['branches' => function ($q) {
                 $q->where('branch_status', 'active');
             }])->get();
-        }
-        elseif ($context->is_employee) {
+        } elseif ($context->is_employee) {
             $companies = Company::where('id', $context->company_id)->where('status', 'active')->with(['branches' => function ($q) use ($context) {
                 if ($context->branch_id) {
                     $q->where('id', $context->branch_id)->where('branch_status', 'active');
@@ -62,7 +60,7 @@ class AttendanceTimeWindowController extends Controller
         return response()->json(['status' => 'success', 'data' => $dropdownList]);
     }
 
-   public function store(Request $request)
+    public function store(Request $request)
     {
         $context = $this->getGlobalContext();
         $user = auth()->user();
@@ -76,7 +74,7 @@ class AttendanceTimeWindowController extends Controller
             }
         }
 
-       $request->validate([
+        $request->validate([
             'selections' => 'required|array',
             'login_start' => 'required',
             'login_end' => 'required',
@@ -89,7 +87,7 @@ class AttendanceTimeWindowController extends Controller
         ]);
 
         $status = $hasDirect ? 'active' : 'pending';
-        
+
         // 🔥 FIX: Purane rule ko nayi start date se thik 1 din pehle close karna hai
         $newStartDate = Carbon::parse($request->start_date);
         $closeDate = $newStartDate->copy()->subDay()->format('Y-m-d');
@@ -109,10 +107,13 @@ class AttendanceTimeWindowController extends Controller
                 }
 
                 if ($companyId) {
-                    // Purane rule ko close karo
+                    // Purane active/overlapping rule ko close karo (purani closed history safe rahegi)
                     AttendanceTimeWindow::where('company_id', $companyId)
                         ->where('branch_id', $branchId)
-                        ->whereNull('end_date')
+                        ->where(function ($q) use ($request) {
+                            $q->whereNull('end_date')
+                                ->orWhere('end_date', '>=', $request->start_date);
+                        })
                         ->update(['end_date' => $closeDate]);
 
                     // 🔥 FIX: Naya rule user ki di hui dates ke sath save hoga, hardcoded $today nahi
@@ -140,7 +141,7 @@ class AttendanceTimeWindowController extends Controller
         }
     }
 
- public function index(Request $request)
+    public function index(Request $request)
     {
         $context = $this->getGlobalContext();
         $query = AttendanceTimeWindow::with(['company', 'branch']);
@@ -155,10 +156,10 @@ class AttendanceTimeWindowController extends Controller
             // Agar To Date khali hai to aaj ki date le lo
             $periodEnd = $request->filled('to_date') ? $request->to_date : Carbon::today()->format('Y-m-d');
             $isFilterApplied = true;
-        } 
+        }
         // 🔥 PRIORITY 2: Month Filter (Agar Date Range nahi hai tabhi chalega)
         elseif ($request->filled('month')) {
-            $monthStr = $request->month; 
+            $monthStr = $request->month;
             $periodStart = Carbon::parse($monthStr . '-01')->startOfMonth()->format('Y-m-d');
             $periodEnd = Carbon::parse($monthStr . '-01')->endOfMonth()->format('Y-m-d');
             $isFilterApplied = true;
@@ -193,11 +194,15 @@ class AttendanceTimeWindowController extends Controller
         return response()->json(['status' => 'success', 'data' => $query->orderBy('id', 'desc')->get()]);
     }
 
-  public function update(Request $request, $id)
+    public function update(Request $request, $id)
     {
-       $request->validate([
-            'login_start' => 'required', 'login_end' => 'required', 'late_time' => 'required',
-            'logout_start' => 'required', 'logout_end' => 'required', 'min_working_hours' => 'required|numeric',
+        $request->validate([
+            'login_start' => 'required',
+            'login_end' => 'required',
+            'late_time' => 'required',
+            'logout_start' => 'required',
+            'logout_end' => 'required',
+            'min_working_hours' => 'required|numeric',
             'start_date' => 'required|date',
             'end_date' => 'nullable|date'
         ]);
@@ -205,7 +210,7 @@ class AttendanceTimeWindowController extends Controller
         $window = AttendanceTimeWindow::findOrFail($id);
 
         if ($request->has('create_new_version') && $request->create_new_version == 1) {
-            
+
             // Naya version banane ke liye purana kal ki date ya start date se pehle close hoga
             $newStartDate = Carbon::parse($request->start_date);
             $closeDate = $newStartDate->copy()->subDay()->format('Y-m-d');
@@ -236,15 +241,14 @@ class AttendanceTimeWindowController extends Controller
                 DB::rollBack();
                 return response()->json(['status' => 'error', 'message' => $e->getMessage()], 500);
             }
-        } 
-        else {
+        } else {
             // 🔥 FIX: 'Update Current' mein start_date aur end_date shamil kar diya gaya hai!
             $window->update($request->only(['login_start', 'login_end', 'late_time', 'logout_start', 'logout_end', 'min_working_hours', 'start_date', 'end_date']));
             return response()->json(['status' => 'success', 'message' => 'Current Time Window Updated!']);
         }
     }
 
-    
+
     public function destroy($id)
     {
         // Delete karne par record udayenge nahi, bas close kar denge taaki history bachi rahe
@@ -286,7 +290,7 @@ class AttendanceTimeWindowController extends Controller
 
         // Database Entry Check & Insert
         $exists = DB::table('early_duty_offs')->where('date', $request->date)->where('company_id', $companyId)->where('branch_id', $branchId)->exists();
-        
+
         if (!$exists) {
             DB::table('early_duty_offs')->insert([
                 'date' => $request->date,
@@ -299,15 +303,16 @@ class AttendanceTimeWindowController extends Controller
 
             // Sabhi employees ko notify karna
             $empQuery = \App\Models\Employee::where('emp_status', 'active')->where('company_id', $companyId);
-            if ($branchId) $empQuery->where('branch_id', $branchId); else $empQuery->whereNull('branch_id');
-            
+            if ($branchId) $empQuery->where('branch_id', $branchId);
+            else $empQuery->whereNull('branch_id');
+
             $employees = $empQuery->get();
             if ($employees->isNotEmpty()) {
                 Notification::send($employees, new SystemAlertNotification(
-                    'Early Duty Off Declared 🚨', 
-                    'Duty has been closed early today for ' . $locStr . '. You can punch out now!', 
-                    '/employee/dashboard', 
-                    'fa-clock', 
+                    'Early Duty Off Declared 🚨',
+                    'Duty has been closed early today for ' . $locStr . '. You can punch out now!',
+                    '/employee/dashboard',
+                    'fa-clock',
                     'text-danger'
                 ));
             }
@@ -344,5 +349,4 @@ class AttendanceTimeWindowController extends Controller
 
         return response()->json(['status' => 'success', 'message' => 'Early Duty Off has been canceled successfully!']);
     }
-
 }

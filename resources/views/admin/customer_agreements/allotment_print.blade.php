@@ -70,7 +70,7 @@
             font-family: 'Cambria', 'Caladea', 'Liberation Serif', Georgia, serif;
             font-size: 11pt;
             line-height: 1.42;
-            padding: 9mm 14mm 11mm 14mm;
+            padding: 6mm 14mm 22mm 14mm;
             overflow: hidden;
             page-break-after: always;
             break-after: page;
@@ -185,7 +185,7 @@
             text-align: right;
             font-size: 9.5pt;
             font-weight: 700;
-            margin-bottom: 1.5mm;
+            margin: 0 -9mm 1.5mm -9mm;
             color: #000000;
         }
 
@@ -198,8 +198,9 @@
             font-size: 10.5pt;
             font-weight: 700;
             color: #000000;
-            padding-bottom: 3mm;
-            margin-bottom: 2.5mm;
+            padding: 0;
+            margin: 0 -9mm 3mm -9mm;
+            /* 14mm - 9mm = left/right 5mm */
         }
 
         .a4-content {
@@ -210,14 +211,41 @@
 
         .a4-footer {
             position: absolute;
-            bottom: 7mm;
-            left: 14mm;
-            right: 14mm;
-            text-align: right;
+            bottom: 6mm;
+            left: 5mm;
+            right: 5mm;
+            padding-top: 2mm;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            gap: 6mm;
             font-size: 10pt;
             font-weight: 700;
             color: #000000;
             z-index: 2;
+        }
+
+        .a4-footer:not(:has(.footer-sig-item)) {
+            justify-content: flex-end;
+        }
+
+        .footer-sig-item {
+            min-width: 38mm;
+            border-top: 1px solid #000000;
+            padding-top: 1mm;
+            text-align: center;
+            font-size: 9pt;
+            font-weight: 700;
+            line-height: 1.1;
+            color: #000000;
+        }
+
+        .footer-page-no {
+            white-space: nowrap;
+            font-size: 10pt;
+            font-weight: 700;
+            line-height: 1.1;
+            color: #000000;
         }
 
         /* Page 1 */

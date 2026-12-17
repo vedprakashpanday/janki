@@ -8,11 +8,8 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use App\Http\Controllers\Controller;
 use App\Models\Branch;
-use App\Models\Company;
+use App\Models\Company;;
 
-
-
-;
 use Illuminate\Support\Facades\DB;
 use Carbon\Carbon;
 
@@ -25,25 +22,30 @@ class BankDetailController extends Controller
         return BankDetailResource::collection($bankDetails);
     }
 
- // 1. Daily View (Sirf Aaj ka aur apna data)
+    // 1. Daily View (Sirf Aaj ka aur apna data)
     public function getDailyData(Request $request)
     {
         $context = $this->getGlobalContext();
-        
+
         $query = BankDetail::select('tbl_bank_details.*', 'companies.company_name', 'branches.branch_name')
             ->leftJoin('companies', 'tbl_bank_details.company_id', '=', 'companies.id')
             ->leftJoin('branches', 'tbl_bank_details.branch_id', '=', 'branches.id')
             ->whereDate('tbl_bank_details.created_at', Carbon::today());
 
-        // 🔥 FIX: Admin/CEO Bypass - normal user ko sirf apni entry dikhegi
+        // 🔥 FIX: Admin/CEO = All, Director = Own Company (All Employees), Staff = Own created_by
         if (!$context->is_god && $context->role_level !== 'ceo') {
-            $query->where('tbl_bank_details.created_by', $context->profile_id);
+            if ($context->is_director) {
+                $query->where('tbl_bank_details.company_id', $context->company_id);
+            } else {
+                $query->where('tbl_bank_details.created_by', $context->profile_id);
+            }
         }
+
 
         return response()->json($query->orderBy('tbl_bank_details.id', 'desc')->get());
     }
 
-   // 2. Directory View (All time data with Filters & Ownership)
+    // 2. Directory View (All time data with Filters & Ownership)
     public function getDirectoryData(Request $request)
     {
         $context = $this->getGlobalContext();
@@ -53,10 +55,15 @@ class BankDetailController extends Controller
             ->leftJoin('branches', 'tbl_bank_details.branch_id', '=', 'branches.id')
             ->orderBy('tbl_bank_details.id', 'desc');
 
-        // 🔥 FIX: Admin/CEO Bypass - normal user ko sirf apni entry dikhegi
+        // 🔥 FIX: Admin/CEO = All, Director = Own Company (All Employees), Staff = Own created_by
         if (!$context->is_god && $context->role_level !== 'ceo') {
-            $query->where('tbl_bank_details.created_by', $context->profile_id);
+            if ($context->is_director) {
+                $query->where('tbl_bank_details.company_id', $context->company_id);
+            } else {
+                $query->where('tbl_bank_details.created_by', $context->profile_id);
+            }
         }
+
 
         // Apply Filters
         if ($request->filled('company_id')) {
@@ -72,7 +79,7 @@ class BankDetailController extends Controller
         return response()->json($query->get());
     }
 
-  // 3. Search Account Holder (CRASH-PROOF & Company/Branch Filtered)
+    // 3. Search Account Holder (CRASH-PROOF & Company/Branch Filtered)
     public function searchAccountHolder(Request $request)
     {
         $search = $request->input('q');
@@ -113,7 +120,7 @@ class BankDetailController extends Controller
 
                 return $query->limit(5)->get();
             } catch (\Exception $e) {
-                return []; 
+                return [];
             }
         };
 
@@ -123,7 +130,7 @@ class BankDetailController extends Controller
         $results = $results->merge($fetchSafe('adm_regist', 'member_id', 'full_name', 'ADM', true));
         $results = $results->merge($fetchSafe('agents', 'agent_id', 'full_name', 'Agent', true));
         $results = $results->merge($fetchSafe('vendors', 'vendor_id', 'full_name', 'Vendor', true));
-        
+
         // 🔥 NAYA: Directors ab Branch wise check hoga
         $results = $results->merge($fetchSafe('directors', 'director_id', 'full_name', 'Director', true));
 
@@ -172,15 +179,15 @@ class BankDetailController extends Controller
         $bankDetail->update($validated);
 
         return response()->json([
-            'message' => 'Bank details updated successfully', 
+            'message' => 'Bank details updated successfully',
             'data' => $bankDetail
         ], 200);
     }
 
-  public function printPreview(Request $request)
+    public function printPreview(Request $request)
     {
         $query = BankDetail::orderBy('id', 'desc');
-        
+
         $company = null;
         $branch = null;
 
@@ -188,7 +195,7 @@ class BankDetailController extends Controller
             $query->where('company_id', $request->company_id);
             $company = \App\Models\Company::find($request->company_id);
         }
-        
+
         if ($request->filled('branch_id')) {
             $query->where('branch_id', $request->branch_id);
             $branch = \App\Models\Branch::find($request->branch_id);
@@ -251,14 +258,14 @@ class BankDetailController extends Controller
         return new BankDetailResource($bankDetail);
     }
 
-   // 4. Status Update (Approve / Reject)
+    // 4. Status Update (Approve / Reject)
     public function updateStatus(Request $request, $id)
     {
         $context = $this->getGlobalContext();
         $bankDetail = BankDetail::findOrFail($id);
-        
+
         $action = $request->action; // 'approve' or 'reject'
-        
+
         if ($action === 'approve') {
             $bankDetail->status = 'active';
         } elseif ($action === 'reject') {
@@ -280,15 +287,15 @@ class BankDetailController extends Controller
         ], 20);
     }
 
-  
+
     // 2. Company Live Search
     public function searchCompany(Request $request)
     {
         $search = $request->input('q');
         $companies = Company::where('status', 'active')
-            ->where(function($q) use ($search) {
+            ->where(function ($q) use ($search) {
                 $q->where('company_name', 'LIKE', "%{$search}%")
-                  ->orWhere('company_code', 'LIKE', "%{$search}%");
+                    ->orWhere('company_code', 'LIKE', "%{$search}%");
             })->limit(10)->get(['id', 'company_name']);
 
         return response()->json($companies);
@@ -301,7 +308,7 @@ class BankDetailController extends Controller
         $companyId = $request->input('company_id');
 
         $query = Branch::where('branch_status', 'active');
-        
+
         if ($companyId) {
             $query->where('company_id', $companyId);
         }
@@ -322,10 +329,10 @@ class BankDetailController extends Controller
 
             // Agar directly sirf bank_name chahiye list me
             $banks = BankDetail::where('member_id', $memberId)
-                        ->where('status', 'active') // Agar sirf active chahiye to, warna hata dena
-                        ->select('bank_name', 'account_no', 'account_name', 'ifsc_code') // Saath me IFSC/Account No bhi de raha hu form autofill ke liye
-                        ->distinct('bank_name') 
-                        ->get();
+                ->where('status', 'active') // Agar sirf active chahiye to, warna hata dena
+                ->select('bank_name', 'account_no', 'account_name', 'ifsc_code') // Saath me IFSC/Account No bhi de raha hu form autofill ke liye
+                ->distinct('bank_name')
+                ->get();
 
             return response()->json([
                 'status' => 'success',
@@ -338,5 +345,4 @@ class BankDetailController extends Controller
             ]);
         }
     }
-
 }

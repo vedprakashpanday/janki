@@ -609,17 +609,21 @@ class AuthController extends Controller
             'longitude' => 'nullable|string',
         ]);
 
-        // 🔥 1. Strict Location Check
-        if (empty($request->latitude) || empty($request->longitude) || $request->latitude == 'Location Denied') {
-            return response()->json(['status' => 'error', 'message' => 'Punch In ke liye Location permission ON hona zaroori hai!'], 422);
-        }
-
         $login = EmployeeLogin::where('panel_id', $request->panel_id)->first();
         if (!$login) {
             return response()->json(['status' => 'error', 'message' => 'User not found or invalid device panel.'], 404);
         }
 
         $user = $request->user();
+        $isOfficeDevice = $this->isCurrentTokenOfficeDevice($user, $login);
+
+        // 🔥 1. Strict Location Check (Kewal verified Office Device ke liye bypass)
+        $punchLat = (!empty($request->latitude) && $request->latitude !== 'Location Denied') ? $request->latitude : null;
+        $punchLng = (!empty($request->longitude) && $request->longitude !== 'Location Denied') ? $request->longitude : null;
+
+        if (!$isOfficeDevice && (empty($punchLat) || empty($punchLng))) {
+            return response()->json(['status' => 'error', 'message' => 'Punch In ke liye Location permission ON hona zaroori hai!'], 422);
+        }
 
         // 🔥 2. 500-Meter Punch-In Geofencing (Secondary & Personal Primary Only)
         $tokenName = $user && $user->currentAccessToken() ? $user->currentAccessToken()->name : '';
@@ -629,14 +633,13 @@ class AuthController extends Controller
             && !empty($login->primary_device)
             && str_ends_with($tokenName, '_' . (preg_match('/_(P|S|O)_(.+)$/', $login->primary_device, $m) ? $m[2] : $login->primary_device));
 
-        // Office Primary Device ke liye koi geofence check nahi — sirf Secondary aur Personal Primary par lagega
         // Grade D (Drivers / Field Staff) ke liye 500m location restriction bypass
         $empGrade = strtolower(trim((string) ($user->grade ?? '')));
         $isGradeD = in_array($empGrade, ['grade d', 'd', 'Grade D'])
             || (method_exists($user, 'hasRole') && $user->hasRole('Grade D'));
 
         // Office Primary Device aur Grade D ke liye koi 500m geofence check nahi
-        if (($isSecondaryToken || $isPersonalPrimary) && !$isGradeD) {
+        if (!$isOfficeDevice && ($isSecondaryToken || $isPersonalPrimary) && !$isGradeD) {
             $targetLat = null;
             $targetLng = null;
             $locationLabel = '';
@@ -800,7 +803,7 @@ class AuthController extends Controller
 
         $attendance = Attendance::where('user_id', $login->user_id)->where('date', $today)->first();
 
-        $newSession = ['in' => $claimedTimeStr, 'out' => null, 'lat' => $request->latitude ?? null, 'lng' => $request->longitude ?? null];
+        $newSession = ['in' => $claimedTimeStr, 'out' => null, 'lat' => $punchLat, 'lng' => $punchLng];
 
         if (!$attendance) {
             Attendance::create([
@@ -808,9 +811,9 @@ class AuthController extends Controller
                 'date' => $today,
                 'present' => 1,
                 'login_time' => $claimedTimeStr,
-                'latitude' => $request->latitude,
-                'longitude' => $request->longitude,
-                'remarks' => 'Manual Punch via Dashboard',
+                'latitude' => $punchLat,
+                'longitude' => $punchLng,
+                'remarks' => ($isOfficeDevice && empty($punchLat)) ? 'Office Device Punch (Location Bypassed)' : 'Manual Punch via Dashboard',
                 'session_logs' => json_encode([$newSession]),
                 'is_late_punch' => $isLate,
                 'punch_reason' => $finalReason,
@@ -934,14 +937,20 @@ class AuthController extends Controller
             ? EmployeeLogin::where('panel_id', $panelId)->first()
             : ($user ? EmployeeLogin::where('user_id', $user->member_id)->first() : null);
 
+        $isOfficeDevice = $this->isCurrentTokenOfficeDevice($user, $login);
+
         $lat = $request->latitude ?? null;
         $lng = $request->longitude ?? null;
 
         if (empty($lat) || empty($lng) || $lat == 'Location Denied') {
-            return response()->json([
-                'status'  => 'error',
-                'message' => 'Punch Out ke liye Location permission ON hona zaroori hai!'
-            ], 422);
+            if (!$isOfficeDevice) {
+                return response()->json([
+                    'status'  => 'error',
+                    'message' => 'Punch Out ke liye Location permission ON hona zaroori hai!'
+                ], 422);
+            }
+            $lat = null;
+            $lng = null;
         }
 
         if ($login) {
@@ -1046,7 +1055,7 @@ class AuthController extends Controller
                     'logout_time'  => $currentTime,
                     'present'      => 0,
                     'half_day'     => 1,
-                    'remarks'      => 'Missed Punch-In',
+                    'remarks'      => ($isOfficeDevice && empty($lat)) ? 'Missed Punch-In | Office Device (Location Bypassed)' : 'Missed Punch-In',
                     'session_logs' => json_encode([
                         ['in' => null, 'out' => $currentTime, 'out_lat' => $lat, 'out_lng' => $lng]
                     ]),
@@ -1136,6 +1145,8 @@ class AuthController extends Controller
         $permissions = \App\Http\Controllers\Controller::getLiveActivePermissions($user);
         $isSecondaryDevice = false;
         $primaryDeviceType = 'office';
+        $loginRecordForDevice = $user ? EmployeeLogin::where('user_id', $user->member_id)->first() : null;
+        $isOfficeDevice = $this->isCurrentTokenOfficeDevice($user, $loginRecordForDevice);
 
         if ($user && $user->currentAccessToken()) {
             $tokenName = $user->currentAccessToken()->name;
@@ -1216,6 +1227,7 @@ class AuthController extends Controller
                 'branch_name'         => $branchName,
                 'primary_device_type' => $primaryDeviceType,
                 'is_secondary_device' => $isSecondaryDevice,
+                'is_office_device'    => $isOfficeDevice,
                 'is_god'              => $context->is_god ?? false,              // 👈 NAYA
                 'is_privileged'       => $context->is_privileged ?? false,       // 👈 NAYA
                 'privileged_modules'  => $context->privileged_modules ?? [],     // 👈 NAYA
@@ -1653,21 +1665,29 @@ class AuthController extends Controller
         $isBranchEmpty = empty($user->branch_id) || strtoupper((string) $user->branch_id) === 'HO';
 
         $todayTimeWindow = $timeWindows->filter(function ($w) use ($user, $todayISTStr, $isBranchEmpty) {
-            $matchCompany = $w->company_id == $user->company_id;
-            $matchBranch  = $isBranchEmpty ? empty($w->branch_id) : ($w->branch_id == $user->branch_id);
-            $validStart   = empty($w->start_date) || $w->start_date <= $todayISTStr;
-            $validEnd     = empty($w->end_date) || $w->end_date >= $todayISTStr;
-            $isActive     = in_array(strtolower(trim((string) $w->status)), ['active', '1', ''], true);
+            $matchCompany = (int) $w->company_id === (int) $user->company_id;
+            $matchBranch  = $isBranchEmpty ? empty($w->branch_id) : ((int) $w->branch_id === (int) $user->branch_id);
+
+            $startDateStr = !empty($w->start_date) ? Carbon::parse($w->start_date)->format('Y-m-d') : null;
+            $endDateStr   = !empty($w->end_date) ? Carbon::parse($w->end_date)->format('Y-m-d') : null;
+
+            $validStart = empty($startDateStr) || $startDateStr <= $todayISTStr;
+            $validEnd   = empty($endDateStr) || $endDateStr >= $todayISTStr;
+            $isActive   = in_array(strtolower(trim((string) $w->status)), ['active', '1', ''], true);
+
             return $matchCompany && $matchBranch && $validStart && $validEnd && $isActive;
         })->sortByDesc('id')->first();
 
         if (!$todayTimeWindow && $user->company_id) {
             $todayTimeWindow = $timeWindows->filter(function ($w) use ($user, $todayISTStr) {
+                $startDateStr = !empty($w->start_date) ? Carbon::parse($w->start_date)->format('Y-m-d') : null;
+                $endDateStr   = !empty($w->end_date) ? Carbon::parse($w->end_date)->format('Y-m-d') : null;
+
                 $isActive = in_array(strtolower(trim((string) $w->status)), ['active', '1', ''], true);
-                return $w->company_id == $user->company_id
+                return (int) $w->company_id === (int) $user->company_id
                     && empty($w->branch_id)
-                    && (empty($w->start_date) || $w->start_date <= $todayISTStr)
-                    && (empty($w->end_date) || $w->end_date >= $todayISTStr)
+                    && (empty($startDateStr) || $startDateStr <= $todayISTStr)
+                    && (empty($endDateStr) || $endDateStr >= $todayISTStr)
                     && $isActive;
             })->sortByDesc('id')->first();
         }
@@ -1684,18 +1704,17 @@ class AuthController extends Controller
         $logoutStartMins = null;
         $logoutEndMins = null;
 
-        if ($todayTimeWindow) {
-            $loginStartIST  = Carbon::parse($todayISTStr . ' ' . $todayTimeWindow->login_start, 'Asia/Kolkata')->startOfMinute();
-            $loginEndIST    = Carbon::parse($todayISTStr . ' ' . $todayTimeWindow->login_end, 'Asia/Kolkata')->endOfMinute();
-            if ($loginEndIST->lt($loginStartIST)) {
-                $loginEndIST = Carbon::parse($todayISTStr . ' 23:59:59', 'Asia/Kolkata');
-            }
+        if ($todayTimeWindow && !empty($todayTimeWindow->login_start) && !empty($todayTimeWindow->login_end)) {
+            $cleanLoginStart  = Carbon::parse($todayTimeWindow->login_start)->format('H:i:s');
+            $cleanLoginEnd    = Carbon::parse($todayTimeWindow->login_end)->format('H:i:s');
+            $cleanLogoutStart = !empty($todayTimeWindow->logout_start) ? Carbon::parse($todayTimeWindow->logout_start)->format('H:i:s') : '00:00:00';
+            $cleanLogoutEnd   = !empty($todayTimeWindow->logout_end) ? Carbon::parse($todayTimeWindow->logout_end)->format('H:i:s') : '23:59:59';
 
-            $logoutStartIST = Carbon::parse($todayISTStr . ' ' . $todayTimeWindow->logout_start, 'Asia/Kolkata')->startOfMinute();
-            $logoutEndIST   = Carbon::parse($todayISTStr . ' ' . ($todayTimeWindow->logout_end ?: '23:59:59'), 'Asia/Kolkata')->endOfMinute();
-            if ($logoutEndIST->lt($logoutStartIST)) {
-                $logoutEndIST = Carbon::parse($todayISTStr . ' 23:59:59', 'Asia/Kolkata');
-            }
+            $loginStartIST  = Carbon::parse($todayISTStr . ' ' . $cleanLoginStart, 'Asia/Kolkata')->startOfMinute();
+            $loginEndIST    = Carbon::parse($todayISTStr . ' ' . $cleanLoginEnd, 'Asia/Kolkata')->endOfMinute();
+
+            $logoutStartIST = Carbon::parse($todayISTStr . ' ' . $cleanLogoutStart, 'Asia/Kolkata')->startOfMinute();
+            $logoutEndIST   = Carbon::parse($todayISTStr . ' ' . $cleanLogoutEnd, 'Asia/Kolkata')->endOfMinute();
 
             $loginStartMins  = ($loginStartIST->hour * 60) + $loginStartIST->minute;
             $loginEndMins    = ($loginEndIST->hour * 60) + $loginEndIST->minute;
@@ -1703,11 +1722,11 @@ class AuthController extends Controller
             $logoutEndMins   = ($logoutEndIST->hour * 60) + $logoutEndIST->minute;
 
             if (!$hasPunchedOutToday) {
-                if (!$isEarlyOffToday && !$hasPunchedInToday && $nowIST->between($loginStartIST, $loginEndIST)) {
+                if (!$isEarlyOffToday && !$hasPunchedInToday && $nowIST->gte($loginStartIST) && $nowIST->lte($loginEndIST)) {
                     $canPunchIn = true;
                 }
 
-                if ($isEarlyOffToday || $nowIST->between($logoutStartIST, $logoutEndIST)) {
+                if ($isEarlyOffToday || ($nowIST->gte($logoutStartIST) && $nowIST->lte($logoutEndIST))) {
                     $canPunchOut = true;
                 } elseif ($hasPunchedInToday && $nowIST->gt($logoutEndIST)) {
                     $missedPunchOut = true;
@@ -1803,5 +1822,45 @@ class AuthController extends Controller
                     ->orWhere('primary_device_type', '');
             })
             ->exists();
+    }
+
+    // =========================================================================
+    // HELPER: Strictly verify current login token belongs to an Office Device
+    // =========================================================================
+    private function isCurrentTokenOfficeDevice($user, ?EmployeeLogin $login = null): bool
+    {
+        if (!$user || !$user->currentAccessToken()) {
+            return false;
+        }
+
+        $tokenName = (string) $user->currentAccessToken()->name;
+
+        // Secondary (_S_) ya non-_P_ token kabhi office device nahi hoga
+        if ($tokenName === '' || str_contains($tokenName, '_S_') || !str_contains($tokenName, '_P_')) {
+            return false;
+        }
+
+        if (!preg_match('/_P_(.+)$/', $tokenName, $matches) || empty($matches[1])) {
+            return false;
+        }
+
+        $baseToken = $matches[1];
+
+        // Agar employee ka apna primary device 'personal' type ka hai toh bypass nahi hoga
+        if (
+            $login
+            && $login->user_id === $user->member_id
+            && !empty($login->primary_device)
+            && str_ends_with($login->primary_device, '_P_' . $baseToken)
+        ) {
+            $ownType = strtolower(trim((string) ($login->primary_device_type ?? 'office')));
+            if ($ownType === 'personal') {
+                return false;
+            }
+            return in_array($ownType, ['office', ''], true);
+        }
+
+        // Shared Office Primary Device verify karein (DB me strictly office registered hona chahiye)
+        return $this->isRegisteredOfficeDevice($baseToken);
     }
 }

@@ -28,12 +28,12 @@ class RolePermissionController extends Controller
     // 🔥 ROLE MANAGER CASCADING DROPDOWN APIS (ZERO-TRUST) 🔥
     // =======================================================
 
-  // 1. Get Companies (Context Aware + ACTIVE ONLY)
+    // 1. Get Companies (Context Aware + ACTIVE ONLY)
     public function getCompanies(Request $request)
     {
         $user = auth()->user();
         // Agar Company me status column 'status' hai, toh usko active karenge
-        $query = \App\Models\Company::where('status', 'active'); 
+        $query = \App\Models\Company::where('status', 'active');
 
         if (!$this->isMasterAdmin($user)) {
             $query->where('id', $user->company_id);
@@ -88,9 +88,9 @@ class RolePermissionController extends Controller
         if (!$this->isMasterAdmin($user)) {
             $query->where(function ($q) use ($user) {
                 $q->whereNull('company_ids')
-                  ->orWhereJsonContains('company_ids', 'all')
-                  ->orWhereJsonContains('company_ids', (string)$user->company_id)
-                  ->orWhereJsonContains('company_ids', (int)$user->company_id);
+                    ->orWhereJsonContains('company_ids', 'all')
+                    ->orWhereJsonContains('company_ids', (string)$user->company_id)
+                    ->orWhereJsonContains('company_ids', (int)$user->company_id);
             });
         }
 
@@ -136,7 +136,7 @@ class RolePermissionController extends Controller
     {
         // Strict Active Designation
         $query = \App\Models\Designation::where('status', 'active');
-        
+
         if ($request->filled('department_ids')) {
             $query->whereIn('department_id', $request->department_ids);
         }
@@ -161,6 +161,36 @@ class RolePermissionController extends Controller
             $nameField = 'member_name';
         }
 
+        if ($request->type === 'ceo') {
+            $query = \App\Models\SuperAdmin::where('status', 'active');
+            if ($request->has('q')) {
+                $search = $request->q;
+                $query->where(fn($q) => $q->where('full_name', 'LIKE', "%{$search}%")->orWhere('ceo_id', 'LIKE', "%{$search}%"));
+            }
+            $users = $query->limit(50)->get()->map(fn($u) => [
+                'id'   => $u->id,
+                'text' => $u->full_name . ' (' . $u->ceo_id . ')'
+            ]);
+            return response()->json(['results' => $users]);
+        }
+
+        if ($request->type === 'director') {
+            $query = \App\Models\Director::where('status', 'active');
+            if ($request->filled('company_ids')) {
+                $query->whereIn('company_id', $request->company_ids);
+            }
+            if ($request->has('q')) {
+                $search = $request->q;
+                $query->where(fn($q) => $q->where('full_name', 'LIKE', "%{$search}%")->orWhere('director_id', 'LIKE', "%{$search}%"));
+            }
+            $users = $query->limit(50)->get()->map(fn($u) => [
+                'id'   => $u->id,
+                'text' => $u->full_name . ' (' . $u->director_id . ')'
+            ]);
+            return response()->json(['results' => $users]);
+        }
+
+
         if (!$this->isMasterAdmin($user)) {
             if ($user->hasRole(['CEO', 'Company Director'])) {
                 $query->where('company_id', $user->company_id);
@@ -169,28 +199,40 @@ class RolePermissionController extends Controller
             }
         }
 
-        if ($request->filled('company_ids')) { $query->whereIn('company_id', $request->company_ids); }
-        if ($request->filled('department_ids')) { $query->whereIn('department_id', $request->department_ids); }
-        if ($request->filled('designation_ids')) { $query->whereIn('designation_id', $request->designation_ids); }
+        if ($request->filled('company_ids')) {
+            $query->whereIn('company_id', $request->company_ids);
+        }
+        if ($request->filled('department_ids')) {
+            $query->whereIn('department_id', $request->department_ids);
+        }
+        if ($request->filled('designation_ids')) {
+            $query->whereIn('designation_id', $request->designation_ids);
+        }
 
         if ($request->filled('branch_ids')) {
             $branchIds = $request->branch_ids;
             $hasHO = in_array('HO', $branchIds);
-            $query->where(function($q) use ($branchIds, $hasHO) {
-                if ($hasHO) { $q->whereNull('branch_id')->orWhere('branch_id', 0); }
-                $normalBranches = array_filter($branchIds, function($val) { return $val !== 'HO'; });
-                if (!empty($normalBranches)) { $q->orWhereIn('branch_id', $normalBranches); }
+            $query->where(function ($q) use ($branchIds, $hasHO) {
+                if ($hasHO) {
+                    $q->whereNull('branch_id')->orWhere('branch_id', 0);
+                }
+                $normalBranches = array_filter($branchIds, function ($val) {
+                    return $val !== 'HO';
+                });
+                if (!empty($normalBranches)) {
+                    $q->orWhereIn('branch_id', $normalBranches);
+                }
             });
         }
 
         if ($request->has('q')) {
             $search = $request->q;
-            $query->where(function($q) use ($nameField, $search) {
+            $query->where(function ($q) use ($nameField, $search) {
                 $q->where($nameField, 'LIKE', "%{$search}%")->orWhere('member_id', 'LIKE', "%{$search}%");
             });
         }
 
-        $users = $query->limit(50)->get()->map(function($u) use ($nameField) {
+        $users = $query->limit(50)->get()->map(function ($u) use ($nameField) {
             return ['id' => $u->id, 'text' => $u->$nameField . ' (' . $u->member_id . ')'];
         });
         return response()->json(['results' => $users]);
@@ -203,37 +245,37 @@ class RolePermissionController extends Controller
             $time = date('H:i:s'); // 🔥 NAYA: Current Time bhi nikal liya
 
             $query = Employee::with([
-                'roles' => function($q) use ($today, $time) {
+                'roles' => function ($q) use ($today, $time) {
                     // DATE Check
-                    $q->where(function($query) use ($today) {
+                    $q->where(function ($query) use ($today) {
                         $query->whereNull('model_has_roles.access_end_date')
-                              ->orWhere('model_has_roles.access_end_date', '>=', $today);
+                            ->orWhere('model_has_roles.access_end_date', '>=', $today);
                     })
-                    // 🔥 TIME Check (Agar daily time diya hai, toh usko bhi check karega)
-                    ->where(function($query) use ($time) {
-                        $query->whereNull('model_has_roles.daily_end_time')
-                              ->orWhere('model_has_roles.daily_end_time', '>=', $time);
-                    });
+                        // 🔥 TIME Check (Agar daily time diya hai, toh usko bhi check karega)
+                        ->where(function ($query) use ($time) {
+                            $query->whereNull('model_has_roles.daily_end_time')
+                                ->orWhere('model_has_roles.daily_end_time', '>=', $time);
+                        });
                 },
-                'permissions' => function($q) use ($today, $time) {
+                'permissions' => function ($q) use ($today, $time) {
                     // DATE Check
-                    $q->where(function($query) use ($today) {
+                    $q->where(function ($query) use ($today) {
                         $query->whereNull('model_has_permissions.access_end_date')
-                              ->orWhere('model_has_permissions.access_end_date', '>=', $today);
+                            ->orWhere('model_has_permissions.access_end_date', '>=', $today);
                     })
-                    // 🔥 TIME Check (1:50 PM ke baad Admin screen se hide kar dega)
-                    ->where(function($query) use ($time) {
-                        $query->whereNull('model_has_permissions.daily_end_time')
-                              ->orWhere('model_has_permissions.daily_end_time', '>=', $time);
-                    });
+                        // 🔥 TIME Check (1:50 PM ke baad Admin screen se hide kar dega)
+                        ->where(function ($query) use ($time) {
+                            $query->whereNull('model_has_permissions.daily_end_time')
+                                ->orWhere('model_has_permissions.daily_end_time', '>=', $time);
+                        });
                 }
             ]);
 
             // Scope Filtering
             if (!$this->isMasterAdmin($user) && !$user->hasRole(['CEO', 'Director'])) {
                 $query->where('company_id', $user->company_id)
-                      ->where('branch_id', $user->branch_id)
-                      ->where('department_id', $user->department_id); 
+                    ->where('branch_id', $user->branch_id)
+                    ->where('department_id', $user->department_id);
             } elseif (!$this->isMasterAdmin($user)) {
                 $query->where('company_id', $user->company_id);
             }
@@ -434,7 +476,7 @@ class RolePermissionController extends Controller
     }
 
 
-   // =======================================================
+    // =======================================================
     // HELPER: BUILD STRUCTURED MATRIX DATA (FOR MODERN UI)
     // =======================================================
     private function buildStructuredMatrixData(): array
@@ -561,7 +603,13 @@ class RolePermissionController extends Controller
             if (!is_array($targetIds)) $targetIds = [$targetIds];
 
             $matrix = $this->buildStructuredMatrixData();
-            $modelClass = $type === 'member' ? \App\Models\Member::class : \App\Models\Employee::class;
+            $modelClass = match ($type) {
+                'member'   => \App\Models\Member::class,
+                'ceo'      => \App\Models\SuperAdmin::class,
+                'director' => \App\Models\Director::class,
+                default    => \App\Models\Employee::class,
+            };
+
 
             $selectedPerms = [];
             $sources = [];
@@ -608,7 +656,13 @@ class RolePermissionController extends Controller
                 $saveMode = count($targetIds) > 1 ? 'append' : 'replace';
             }
 
-            $modelClass = $type === 'member' ? \App\Models\Member::class : \App\Models\Employee::class;
+            $modelClass = match ($type) {
+                'member'   => \App\Models\Member::class,
+                'ceo'      => \App\Models\SuperAdmin::class,
+                'director' => \App\Models\Director::class,
+                default    => \App\Models\Employee::class,
+            };
+
 
             DB::beginTransaction();
             foreach ($targetIds as $id) {
@@ -653,19 +707,51 @@ class RolePermissionController extends Controller
                         DB::table('model_revoked_permissions')->insert($revokeRows);
                     }
 
-                    // 2. Jo permissions checked hain par inherited NAHI hain -> Direct permissions me sync karo
+                    // 2. Direct permissions ko model_has_permissions me save karna
                     $directToKeep = array_values(array_diff($permissions, $inherited));
-                    $user->syncPermissions($directToKeep);
+
+                    DB::table('model_has_permissions')
+                        ->where('model_id', $user->id)
+                        ->where('model_type', $modelClass)
+                        ->delete();
+
+                    if (!empty($directToKeep)) {
+                        $permIds = Permission::where('guard_name', 'web')
+                            ->whereIn('name', $directToKeep)
+                            ->pluck('id')
+                            ->unique()
+                            ->values();
+
+                        foreach ($permIds as $pId) {
+                            DB::table('model_has_permissions')->updateOrInsert([
+                                'permission_id' => $pId,
+                                'model_type'    => $modelClass,
+                                'model_id'      => $user->id,
+                            ]);
+                        }
+                    }
                 }
             }
 
             app()[\Spatie\Permission\PermissionRegistrar::class]->forgetCachedPermissions();
             DB::commit();
 
+            $savedCount = DB::table('model_has_permissions')
+                ->where('model_id', $user->id ?? 0)
+                ->where('model_type', $modelClass)
+                ->count();
+
             $modeLabel = $saveMode === 'append' ? 'appended (existing preserved)' : 'synced';
             return response()->json([
                 'status'  => 'success',
-                'message' => ucfirst($type) . " permissions successfully {$modeLabel} for " . count($targetIds) . " user(s)!"
+                'message' => ucfirst($type) . " permissions successfully {$modeLabel} for " . count($targetIds) . " user(s)!",
+                'debug'   => [
+                    'received_target_ids' => $targetIds,
+                    'received_type'       => $type,
+                    'model_class'         => $modelClass,
+                    'perms_count_sent'    => count($permissions),
+                    'db_rows_after_save'  => $savedCount,
+                ]
             ]);
         } catch (\Exception $e) {
             DB::rollBack();
@@ -782,6 +868,4 @@ class RolePermissionController extends Controller
             return response()->json(['status' => 'error', 'message' => $e->getMessage()], 500);
         }
     }
-
-
 }

@@ -103,7 +103,6 @@ class ExecutiveCommissionSheetController extends Controller
             || in_array('com_gen_export', $perms, true);
     }
 
-
     /**
      * GET /api/v1/executive-commission-sheet/init-context
      */
@@ -114,9 +113,10 @@ class ExecutiveCommissionSheetController extends Controller
             return response()->json(['status' => 'error', 'message' => 'Unauthorized'], 401);
         }
 
-        $user                = auth()->user();
-        $isMember            = (bool) $context->is_member;
-        $isAdminOrPrivileged = $this->hasAdminOrPrivilegedAccess($context);
+        $user                  = auth()->user();
+        $isMember              = (bool) $context->is_member;
+        $isAdminOrPrivileged   = $this->hasAdminOrPrivilegedAccess($context);
+        $canSelectAllCompanies = (bool) ($context->is_god || $context->can_select_all_companies);
 
         $companiesQuery = DB::table('companies')
             ->where(function ($q) {
@@ -124,7 +124,7 @@ class ExecutiveCommissionSheetController extends Controller
             })
             ->orderBy('company_name', 'asc');
 
-        if ($isMember || (!$isAdminOrPrivileged && !empty($context->company_id))) {
+        if ($isMember || (!$canSelectAllCompanies && !empty($context->company_id))) {
             $companiesQuery->where('id', $context->company_id);
         }
 
@@ -147,11 +147,11 @@ class ExecutiveCommissionSheetController extends Controller
             'data'   => [
                 'is_member'                => $isMember,
                 'is_admin_or_privileged'   => $isAdminOrPrivileged,
-                'can_select_all_companies' => $isAdminOrPrivileged,
+                'can_select_all_companies' => $canSelectAllCompanies,
                 'can_drilldown_payouts'    => $this->canDrilldownPayouts($context),
                 'can_print'                => $this->canPrintSheet($context),
                 'can_export'               => $this->canExportSheet($context),
-                'locked_company_id'        => ($isMember || !$isAdminOrPrivileged)
+                'locked_company_id'        => ($isMember || !$canSelectAllCompanies)
                     ? ($context->company_id ? (int) $context->company_id : null)
                     : null,
                 'locked_member'            => $lockedMember,
@@ -201,7 +201,7 @@ class ExecutiveCommissionSheetController extends Controller
         }
 
         $companyId = $request->filled('company_id') ? (int) $request->input('company_id') : null;
-        if (!$isAdminOrPrivileged && !empty($context->company_id)) {
+        if ((!$isAdminOrPrivileged || $context->is_director) && !empty($context->company_id)) {
             $companyId = (int) $context->company_id;
         }
 
@@ -283,11 +283,10 @@ class ExecutiveCommissionSheetController extends Controller
                 $params['period_filters']
             );
 
-            $report['meta']['can_print']           = $this->canPrintSheet($context);
-            $report['meta']['can_export']          = $this->canExportSheet($context);
-            $report['meta']['can_edit']            = $this->canEditReceiptOrPayout($context);
+            $report['meta']['can_print']             = $this->canPrintSheet($context);
+            $report['meta']['can_export']            = $this->canExportSheet($context);
+            $report['meta']['can_edit']              = $this->canEditReceiptOrPayout($context);
             $report['meta']['can_drilldown_payouts'] = $this->canDrilldownPayouts($context);
-
 
             foreach ($report['sheets'] as &$sheet) {
                 unset($sheet['company_model']);
@@ -341,7 +340,8 @@ class ExecutiveCommissionSheetController extends Controller
                 $memberId,
                 $payoutType,
                 $dateFrom,
-                $dateTo
+                $dateTo,
+                'executive'
             );
 
             return response()->json([
@@ -383,7 +383,6 @@ class ExecutiveCommissionSheetController extends Controller
             'phase',
         ])->findOrFail($id);
 
-
         $showPlotPassbook = false;
         if ($receipt->booking) {
             $netPay = (float) ($receipt->booking->net_payable ?? $receipt->booking->total_amount ?? 0);
@@ -398,7 +397,6 @@ class ExecutiveCommissionSheetController extends Controller
             'isPdf'            => true,
         ])->render();
 
-
         // Strip any inline window.onload / window.print inside modal preview
         $html = preg_replace('/window\.onload\s*=\s*function\s*\(\)\s*\{.*?window\.print\(\);.*?\};?/is', '', $html);
         $html = str_replace('window.print();', '', $html);
@@ -408,7 +406,6 @@ class ExecutiveCommissionSheetController extends Controller
             'html'   => $html,
         ]);
     }
-
 
     /**
      * GET /executive-commission-sheet/export-csv
@@ -470,7 +467,6 @@ class ExecutiveCommissionSheetController extends Controller
                 fputcsv($out, ['COMPANY', $compName, 'MEMBER ID', $memCode, 'DESIGNATION', $desig]);
                 fputcsv($out, ['Month', 'Receipt Date', 'Receipt No', 'Passbook / Booking', 'Type', 'Mode', 'Rate (%)', 'Company Collection (INR)', 'Commission Earned (INR)']);
 
-                $i = 1;
                 foreach (($sheet['months'] ?? []) as $mBlock) {
                     foreach (($mBlock['receipts'] ?? []) as $rv) {
                         $pbBook = 'PB #' . ($rv['passbook_no'] ?? '-')
@@ -487,7 +483,6 @@ class ExecutiveCommissionSheetController extends Controller
                             number_format((float) ($rv['amount'] ?? 0), 2, '.', ''),
                             number_format((float) ($rv['commission'] ?? 0), 2, '.', ''),
                         ]);
-                        $i++;
                     }
                 }
 
@@ -580,7 +575,6 @@ class ExecutiveCommissionSheetController extends Controller
                 403
             );
         }
-
 
         try {
             $params = $this->resolveAuthorizedParams($request);

@@ -16,7 +16,6 @@ class CommissionSheetController extends Controller
     /**
      * Resolve Sanctum token passed via ?token= query param (for Print / CSV Export tabs).
      */
-
     private function authenticateFromQueryToken(Request $request): void
     {
         if (!auth()->check() && $request->filled('token')) {
@@ -76,7 +75,6 @@ class CommissionSheetController extends Controller
         return $this->hasAdminOrPrivilegedAccess($context);
     }
 
-
     private function canEditSheet($context): bool
     {
         if (!$context) {
@@ -105,7 +103,6 @@ class CommissionSheetController extends Controller
             || in_array('com_gen_print', $perms, true);
     }
 
-
     private function canExportSheet($context): bool
     {
         if (!$context) {
@@ -127,9 +124,10 @@ class CommissionSheetController extends Controller
             return response()->json(['status' => 'error', 'message' => 'Unauthorized'], 401);
         }
 
-        $user                = auth()->user();
-        $isMember            = (bool) $context->is_member;
-        $isAdminOrPrivileged = $this->hasAdminOrPrivilegedAccess($context);
+        $user                  = auth()->user();
+        $isMember              = (bool) $context->is_member;
+        $isAdminOrPrivileged   = $this->hasAdminOrPrivilegedAccess($context);
+        $canSelectAllCompanies = (bool) ($context->is_god || $context->can_select_all_companies);
 
         $companiesQuery = DB::table('companies')
             ->where(function ($q) {
@@ -137,7 +135,7 @@ class CommissionSheetController extends Controller
             })
             ->orderBy('company_name', 'asc');
 
-        if ($isMember || (!$isAdminOrPrivileged && !empty($context->company_id))) {
+        if ($isMember || (!$canSelectAllCompanies && !empty($context->company_id))) {
             $companiesQuery->where('id', $context->company_id);
         }
 
@@ -160,12 +158,12 @@ class CommissionSheetController extends Controller
             'data'   => [
                 'is_member'                => $isMember,
                 'is_admin_or_privileged'   => $isAdminOrPrivileged,
-                'can_select_all_companies' => $isAdminOrPrivileged,
+                'can_select_all_companies' => $canSelectAllCompanies,
                 'can_switch_sheet_type'    => $this->canSwitchSheetType($context),
                 'can_drilldown_receipts'   => $this->canDrilldownReceipts($context),
                 'can_print'                => $this->canPrintSheet($context),
                 'can_export'               => $this->canExportSheet($context),
-                'locked_company_id'        => ($isMember || !$isAdminOrPrivileged)
+                'locked_company_id'        => ($isMember || !$canSelectAllCompanies)
                     ? ($context->company_id ? (int) $context->company_id : null)
                     : null,
                 'locked_member'            => $lockedMember,
@@ -173,7 +171,6 @@ class CommissionSheetController extends Controller
             ],
         ]);
     }
-
 
     public function getMembers(Request $request)
     {
@@ -201,7 +198,7 @@ class CommissionSheetController extends Controller
         }
 
         $companyId = $request->filled('company_id') ? (int) $request->input('company_id') : null;
-        if (!$isAdminOrPrivileged && !empty($context->company_id)) {
+        if ((!$isAdminOrPrivileged || $context->is_director) && !empty($context->company_id)) {
             $companyId = (int) $context->company_id;
         }
 
@@ -245,7 +242,6 @@ class CommissionSheetController extends Controller
         ]);
     }
 
-
     private function resolveAuthorizedParams(Request $request): array
     {
         $context = $this->getGlobalContext();
@@ -279,7 +275,6 @@ class CommissionSheetController extends Controller
             }
         }
 
-
         if ($memberId === '') {
             throw new InvalidArgumentException('Please select an Associate Member.');
         }
@@ -298,7 +293,6 @@ class CommissionSheetController extends Controller
             ],
         ];
     }
-
 
     public function generate(Request $request)
     {
@@ -336,7 +330,6 @@ class CommissionSheetController extends Controller
         }
     }
 
-
     public function getPassbookReceipts(Request $request)
     {
         $context = $this->getGlobalContext();
@@ -369,7 +362,6 @@ class CommissionSheetController extends Controller
             return response()->json(['status' => 'error', 'message' => $e->getMessage()], 500);
         }
     }
-
 
     public function getMemberDebitVouchers(Request $request)
     {
@@ -404,7 +396,8 @@ class CommissionSheetController extends Controller
                 $memberId,
                 $payoutType,
                 $dateFrom,
-                $dateTo
+                $dateTo,
+                'member'
             );
 
             return response()->json([
@@ -415,7 +408,6 @@ class CommissionSheetController extends Controller
             return response()->json(['status' => 'error', 'message' => $e->getMessage()], 500);
         }
     }
-
 
     public function exportCsv(Request $request)
     {
@@ -645,7 +637,6 @@ class CommissionSheetController extends Controller
                 403
             );
         }
-
 
         $params = $this->resolveAuthorizedParams($request);
         $report = $this->commissionService->generateReport(

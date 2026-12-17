@@ -14,6 +14,7 @@ class DebitVoucher extends Model
     protected $guarded = [];
     protected $casts = [
         'proof_paths' => 'array',
+        'paid_tds_member' => 'array',
     ];
 
     // ==========================================

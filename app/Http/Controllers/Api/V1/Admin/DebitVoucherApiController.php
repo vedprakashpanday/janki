@@ -33,6 +33,127 @@ class DebitVoucherApiController extends Controller
         return false;
     }
 
+
+    /**
+     * Strict Summary Visibility Guard:
+     * Sirf Admin, CEO, Director, Full Admin access wale employee,
+     * ya fir sirf Debit Voucher ('dv' / 'dv_dir') module ke privileged employee ko hi summary dikhegi.
+     */
+    private function canViewDvSummaries($user): bool
+    {
+        if (!$user) return false;
+
+        $context = $this->getGlobalContext();
+        if (!$context) return false;
+
+        $roleLvl = strtolower((string) ($context->role_level ?? ''));
+
+        if (
+            !empty($context->is_god) ||
+            !empty($context->is_director) ||
+            in_array($roleLvl, ['admin', 'ceo', 'director', 'developer', 'super_admin'], true)
+        ) {
+            return true;
+        }
+
+        if (
+            $this->hasModuleAdminPower($context, 'dv') ||
+            $this->hasModuleAdminPower($context, 'dv_dir')
+        ) {
+            return true;
+        }
+
+        return false;
+    }
+
+    public function getSummaryPermission()
+    {
+        return response()->json([
+            'status'           => 'success',
+            'can_view_summary' => $this->canViewDvSummaries(auth()->user()),
+        ]);
+    }
+
+    /**
+     * Select2 AJAX Member Search for Vendor TDS Distribution (excludes already selected members)
+     */
+    public function searchTdsMembers(Request $request)
+    {
+        $q = trim((string) $request->input('q', ''));
+        $companyId = $request->input('company_id');
+        $excludeRaw = $request->input('exclude_ids', []);
+
+        if (is_string($excludeRaw)) {
+            $excludeIds = array_values(array_filter(array_map('trim', explode(',', $excludeRaw))));
+        } else {
+            $excludeIds = array_values(array_filter(array_map('trim', (array) $excludeRaw)));
+        }
+
+        $query = DB::table('members')
+            ->whereNull('deleted_at')
+            ->select('member_id', 'member_name');
+
+        if (!empty($companyId)) {
+            $query->where('company_id', $companyId);
+        }
+
+        if (!empty($excludeIds)) {
+            $query->whereNotIn('member_id', $excludeIds);
+        }
+
+        if ($q !== '') {
+            $query->where(function ($sub) use ($q) {
+                $sub->where('member_name', 'LIKE', "%{$q}%")
+                    ->orWhere('member_id', 'LIKE', "%{$q}%");
+            });
+        }
+
+        $rows = $query->orderBy('member_name', 'asc')->limit(25)->get();
+
+        $results = $rows->map(fn($m) => [
+            'id'   => $m->member_id,
+            'text' => strtoupper(trim((string) $m->member_name)) . ' (' . $m->member_id . ')',
+        ])->values();
+
+        return response()->json([
+            'status'  => 'success',
+            'results' => $results,
+        ]);
+    }
+
+    /**
+     * Build paid_tds_member JSON map:
+     * { "MEMBER_ID": { "dv_no": "...", "tds_amount": 120.50 } }
+     * Jab treated_as === 'member' ho to hamesha null return karega.
+     */
+    private function buildPaidTdsMemberJson(Request $request, string $treatedAs, string $dvNo): ?array
+    {
+        if (strtolower(trim($treatedAs)) === 'member') {
+            return null;
+        }
+
+        $memberIds  = (array) $request->input('tds_member_ids', []);
+        $tdsAmounts = (array) $request->input('tds_member_amounts', []);
+
+        $result = [];
+        foreach ($memberIds as $idx => $mId) {
+            $cleanId = trim((string) $mId);
+            $amt     = round((float) ($tdsAmounts[$idx] ?? 0), 2);
+            if ($cleanId === '' || $amt <= 0) {
+                continue;
+            }
+            if (!isset($result[$cleanId])) {
+                $result[$cleanId] = [
+                    'dv_no'      => (string) $dvNo,
+                    'tds_amount' => $amt,
+                ];
+            }
+        }
+
+        return !empty($result) ? $result : null;
+    }
+
+
     /**
      * 🔥 HISTORY MODALS ACCESS & SCOPING (HOA, Ledger, Paid To)
      * Returns false if unauthorized, otherwise applies company/branch scope on $query.
@@ -265,10 +386,11 @@ class DebitVoucherApiController extends Controller
             });
 
             return response()->json([
-                "draw"            => intval($request->input('draw')),
-                "recordsTotal"    => $totalData,
-                "recordsFiltered" => $totalFiltered,
-                "data"            => $data,
+                "draw"             => intval($request->input('draw')),
+                "recordsTotal"     => $totalData,
+                "recordsFiltered"  => $totalFiltered,
+                "can_view_summary" => $this->canViewDvSummaries($user),
+                "data"             => $data,
             ]);
         } catch (\Exception $e) {
             return response()->json(['error' => $e->getMessage()], 500);
@@ -320,8 +442,13 @@ class DebitVoucherApiController extends Controller
             $data['is_old_commission_entry'] = !empty($data['is_old_commission_entry']) ? 1 : 0;
 
 
-            // Extra non-DB fields unset karein (salary_month ko rehne dein taaki DB mein save ho)
-            unset($data['salary_id'], $data['salary_payment_type'], $data['account_type'], $data['salary_month_default'], $data['proofs'], $data['agent_landowner_select'], $data['land_payment_mode'], $data['vendor_new_bill_amount'], $data['member_payment_mode'], $data['member_payment_mode_ui'], $data['member_advance_cut'], $data['employee_payment_mode'], $data['employee_payment_mode_ui'], $data['employee_new_incentive_amount'], $data['employee_incentive_type_id'], $data['employee_salary_incentive_amount']);
+            $data['paid_tds_member'] = $this->buildPaidTdsMemberJson(
+                $request,
+                (string) ($data['treated_as'] ?? ''),
+                (string) ($data['dv_no'] ?? '')
+            );
+
+            unset($data['salary_id'], $data['salary_payment_type'], $data['account_type'], $data['salary_month_default'], $data['proofs'], $data['agent_landowner_select'], $data['land_payment_mode'], $data['vendor_new_bill_amount'], $data['member_payment_mode'], $data['member_payment_mode_ui'], $data['member_advance_cut'], $data['employee_payment_mode'], $data['employee_payment_mode_ui'], $data['employee_new_incentive_amount'], $data['employee_incentive_type_id'], $data['employee_salary_incentive_amount'], $data['tds_member_ids'], $data['tds_member_amounts'], $data['paid_tds_member_submitted']);
 
             if (isset($data['paid_to']) && preg_match('/-\s*(.*?)\s*\[/', $data['paid_to'], $match)) {
                 $data['paid_to'] = trim($match[1]);
@@ -839,6 +966,32 @@ class DebitVoucherApiController extends Controller
                 ->value('payout_type');
         }
 
+        // 7. Strict Summary Permission + Saved Vendor TDS Member Rows (Edit Modal ke liye)
+        $payload['can_view_summary'] = $this->canViewDvSummaries($user);
+
+        $tdsMemberRows = [];
+        $rawTdsJson = $voucher->paid_tds_member ?? null;
+        if (is_string($rawTdsJson)) {
+            $rawTdsJson = json_decode($rawTdsJson, true);
+        }
+        if (is_array($rawTdsJson) && !empty($rawTdsJson)) {
+            $mIds = array_keys($rawTdsJson);
+            $nameMap = DB::table('members')
+                ->whereIn('member_id', $mIds)
+                ->pluck('member_name', 'member_id');
+
+            foreach ($rawTdsJson as $mId => $info) {
+                $mName = trim((string) ($nameMap[$mId] ?? ''));
+                $tdsMemberRows[] = [
+                    'member_id'   => (string) $mId,
+                    'member_text' => ($mName !== '' ? strtoupper($mName) . " ({$mId})" : (string) $mId),
+                    'dv_no'       => (string) ($info['dv_no'] ?? $voucher->dv_no),
+                    'tds_amount'  => round((float) ($info['tds_amount'] ?? 0), 2),
+                ];
+            }
+        }
+        $payload['paid_tds_member_rows'] = $tdsMemberRows;
+
         return response()->json(['status' => 'success', 'data' => $payload]);
     }
 
@@ -866,6 +1019,14 @@ class DebitVoucherApiController extends Controller
         $data['is_employee_loan']    = ($empMode === 'advance' || !empty($data['is_employee_loan'])) ? 1 : 0;
         $data['is_old_salary_entry'] = !empty($data['is_old_salary_entry']) ? 1 : 0;
 
+        if ($request->has('paid_tds_member_submitted')) {
+            $data['paid_tds_member'] = $this->buildPaidTdsMemberJson(
+                $request,
+                (string) ($data['treated_as'] ?? ''),
+                (string) ($data['dv_no'] ?? $voucher->dv_no)
+            );
+        }
+
         unset(
             $data['salary_id'],
             $data['salary_payment_type'],
@@ -883,7 +1044,10 @@ class DebitVoucherApiController extends Controller
             $data['employee_payment_mode_ui'],
             $data['employee_new_incentive_amount'],
             $data['employee_incentive_type_id'],
-            $data['employee_salary_incentive_amount']
+            $data['employee_salary_incentive_amount'],
+            $data['tds_member_ids'],
+            $data['tds_member_amounts'],
+            $data['paid_tds_member_submitted']
         );
 
         if (isset($data['paid_to']) && preg_match('/-\s*(.*?)\s*\[/', $data['paid_to'], $match)) {
@@ -1782,9 +1946,18 @@ class DebitVoucherApiController extends Controller
     public function searchCompanies(Request $request)
     {
         if (strlen($request->q) < 3) return response()->json(['data' => []]);
-        $companies = \App\Models\Company::where('company_name', 'LIKE', "%{$request->q}%")->limit(15)->get(['id', 'company_name']);
+
+        $context = $this->getGlobalContext();
+        $query = \App\Models\Company::where('company_name', 'LIKE', "%{$request->q}%");
+
+        if (!$context || !$context->can_select_all_companies) {
+            $query->where('id', $context->company_id ?? auth()->user()->company_id ?? 0);
+        }
+
+        $companies = $query->limit(15)->get(['id', 'company_name']);
         return response()->json(['data' => $companies]);
     }
+
 
     // 🔥 BUG FIX: Branch dropdown search length restriction removed for auto-fetching
     public function searchBranches(Request $request)
@@ -2199,20 +2372,46 @@ class DebitVoucherApiController extends Controller
 
     public function getSenderBankDetails(Request $request)
     {
-        $q = trim((string) $request->q);
+        $q         = trim((string) $request->input('q', ''));
+        $companyId = trim((string) $request->input('company_id', ''));
+        $branchId  = $request->input('branch_id');
+
+        if ($companyId === '') {
+            return response()->json(['status' => 'error', 'data' => [], 'message' => 'Company required']);
+        }
+
+        $companyCode = DB::table('companies')
+            ->where('id', $companyId)
+            ->value('company_code');
+
+        $memberIdMatches = array_values(array_unique(array_filter([
+            (string) $companyId,
+            $companyCode ? trim((string) $companyCode) : null,
+        ])));
 
         $query = DB::table('tbl_bank_details')
-            ->where('member_id', 'LIKE', 'CEO-%');
+            ->where('company_id', $companyId)
+            ->whereIn('member_id', $memberIdMatches);
+
+        $branchIdStr = is_null($branchId) ? '' : trim((string) $branchId);
+        if ($branchIdStr === '' || strcasecmp($branchIdStr, 'HO') === 0 || strtolower($branchIdStr) === 'null') {
+            $query->whereNull('branch_id');
+        } else {
+            $query->where('branch_id', $branchIdStr);
+        }
+
+        if (\Illuminate\Support\Facades\Schema::hasColumn('tbl_bank_details', 'deleted_at')) {
+            $query->whereNull('deleted_at');
+        }
 
         if ($q !== '') {
             $query->where(function ($subQuery) use ($q) {
-                $subQuery->where('member_id', 'LIKE', "%{$q}%")
-                    ->orWhere('bank_name', 'LIKE', "%{$q}%")
+                $subQuery->where('bank_name', 'LIKE', "%{$q}%")
                     ->orWhere('account_no', 'LIKE', "%{$q}%");
             });
         }
 
-        $banks = $query->limit(25)->get();
+        $banks = $query->orderBy('id', 'desc')->limit(25)->get();
 
         if ($banks->count() > 0) {
             return response()->json([
@@ -2237,7 +2436,7 @@ class DebitVoucherApiController extends Controller
             ]);
         }
 
-        return response()->json(['status' => 'error', 'message' => 'No accounts found']);
+        return response()->json(['status' => 'error', 'data' => [], 'message' => 'No accounts found']);
     }
 
     private function extractPersonIdentity(string $paidToRaw): array

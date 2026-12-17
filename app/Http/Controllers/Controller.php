@@ -33,8 +33,11 @@ class Controller extends BaseController
         }
 
         $context = (object)[
+            'is_master_admin'          => false,
             'is_god'                   => false,
+            'is_ceo'                   => false,
             'can_select_all_companies' => false,
+
             'is_privileged'            => false,
             'privileged_modules'       => [],
             'is_director'              => false,
@@ -208,16 +211,19 @@ class Controller extends BaseController
 
         // 2. DEVELOPER / FULL GOD MODE / SCOPED ROUTE GOD MODE
         if (in_array($user->email ?? '', $developerEmails) || $hasFullGodPrivilege || $grantScopedRouteGod) {
-            $context->is_god     = true;
-            $context->role_level = $hasFullGodPrivilege ? 'delegated_admin' : ($grantScopedRouteGod ? 'scoped_admin' : 'developer');
+            $context->is_master_admin = in_array($user->email ?? '', $developerEmails) || $hasFullGodPrivilege;
+            $context->is_god          = true;
+            $context->role_level      = $hasFullGodPrivilege ? 'delegated_admin' : ($grantScopedRouteGod ? 'scoped_admin' : 'developer');
         }
+
         // 3. users TABLE
         elseif ($table === 'users') {
             $role = strtolower($user->role ?? 'customer');
             if (in_array($role, ['admin', 'superadmin', 'ceo', 'super_admin'])) {
-                $context->is_god     = true;
-                $context->role_level = 'admin';
-                $context->profile_id = $user->id;
+                $context->is_master_admin = true;
+                $context->is_god          = true;
+                $context->role_level      = 'admin';
+                $context->profile_id      = $user->id;
             } elseif ($role === 'director') {
                 $context->is_director = true;
                 $context->role_level  = 'director';
@@ -232,12 +238,17 @@ class Controller extends BaseController
                 $context->profile_id  = $user->id;
             }
         }
-        // 4. super_admins TABLE
+        // 4. super_admins TABLE (CEO: Strict Page Permissions + All Companies Data Scope)
         elseif ($table === 'super_admins' || (method_exists($user, 'hasRole') && $user->hasRole(['CEO', 'Super Admin']))) {
-            $context->is_god     = true;
-            $context->role_level = 'ceo';
-            $context->profile_id = $user->ceo_id ?? $user->id;
+            $context->is_master_admin          = false; // 🛡️ Sidebar/UI sirf assigned permissions dikhayega
+            $context->is_god                   = true;  // 🌐 Saare controllers me ALL companies & branches ka data dikhega
+            $context->is_ceo                   = true;
+            $context->can_select_all_companies = true;
+            $context->role_level               = 'ceo';
+            $context->profile_id               = $user->ceo_id ?? $user->id;
         }
+
+
         // 5. directors TABLE
         elseif ($table === 'directors' || (method_exists($user, 'hasRole') && $user->hasRole('Director'))) {
             $context->is_director = true;
@@ -292,8 +303,46 @@ class Controller extends BaseController
         if ($context->is_privileged && !empty($context->privileged_modules)) {
             return in_array('*', $context->privileged_modules) || in_array($moduleSlug, $context->privileged_modules);
         }
+        if ($context->is_director) {
+            $slug = strtolower(trim($moduleSlug));
+            foreach (($context->permissions ?? []) as $perm) {
+                $p = strtolower((string) $perm);
+                if ($p === $slug || str_starts_with($p, $slug . '_')) {
+                    if ($slug === 'task' && str_starts_with($p, 'task_mem')) {
+                        continue;
+                    }
+                    return true;
+                }
+            }
+        }
         return false;
     }
+
+
+    /**
+     * Reusable Company/Branch Scope Helper (CEO = All, Director = Own Company All Branches, Staff = Own Company + Branch)
+     */
+    protected function applyContextScope($query, $context, string $companyCol = 'company_id', ?string $branchCol = 'branch_id')
+    {
+        if (!$context || $context->is_god) {
+            return $query;
+        }
+
+        if ($context->is_director) {
+            return $query->where($companyCol, $context->company_id);
+        }
+
+        if (!empty($context->company_id)) {
+            $query->where($companyCol, $context->company_id);
+        }
+
+        if ($branchCol && !empty($context->branch_id)) {
+            $query->where($branchCol, $context->branch_id);
+        }
+
+        return $query;
+    }
+
 
     // ========================================================
     // UNIFIED 4-LAYER PERMISSION RESOLVER

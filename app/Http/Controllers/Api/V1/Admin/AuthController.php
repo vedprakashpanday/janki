@@ -35,106 +35,106 @@ class AuthController extends Controller
         return "$os - $browser";
     }
 
- // 1. requestLogin function ko update karein
-public function requestLogin(Request $request)
-{
-    $request->validate([
-        'email' => 'required|email',
-        'password' => 'required',
-        'session_id' => 'required'
-    ]);
+    // 1. requestLogin function ko update karein
+    public function requestLogin(Request $request)
+    {
+        $request->validate([
+            'email' => 'required|email',
+            'password' => 'required',
+            'session_id' => 'required'
+        ]);
 
-    $user = User::where('email', $request->email)->first();
+        $user = User::where('email', $request->email)->first();
 
-    if (!$user || !Hash::check($request->password, $user->password)) {
-        return response()->json(['status' => 'error', 'message' => 'Invalid credentials'], 401);
-    }
+        if (!$user || !Hash::check($request->password, $user->password)) {
+            return response()->json(['status' => 'error', 'message' => 'Invalid credentials'], 401);
+        }
 
-    if ($user->role !== 'admin') {
-        return response()->json(['status' => 'error', 'message' => 'Only admins can access this panel'], 403);
-    }
+        if ($user->role !== 'admin') {
+            return response()->json(['status' => 'error', 'message' => 'Only admins can access this panel'], 403);
+        }
 
-    $today = now()->toDateString();
+        $today = now()->toDateString();
 
-    // 🔥 CHECK: Kya aaj ke liye passkey pehle hi generate ho chuki hai?
-    // (Agar Resend button dabaya gaya hai to force_resend = true aayega aur email jayega)
-    if ($user->passkey_date === $today && !empty($user->passkey) && !$request->boolean('force_resend')) {
+        // 🔥 CHECK: Kya aaj ke liye passkey pehle hi generate ho chuki hai?
+        // (Agar Resend button dabaya gaya hai to force_resend = true aayega aur email jayega)
+        if ($user->passkey_date === $today && !empty($user->passkey) && !$request->boolean('force_resend')) {
+            return response()->json([
+                'status' => 'passkey_required',
+                'message' => 'Today\'s passkey is already active. Please enter your 6-digit passkey to login.'
+            ]);
+        }
+
+        // Agar aaj ka pehla login hai (ya Resend dabaya gaya hai)
+        if ($user->passkey_date === $today && !empty($user->passkey)) {
+            $otp = $user->passkey; // Resend ke case me purana OTP hi use karein
+        } else {
+            $otp = mt_rand(100000, 999999); // Din ke pehle login par naya OTP banayein
+            $user->passkey = $otp;
+            $user->passkey_date = $today;
+            $user->save();
+        }
+
+        $deviceName = $this->getDeviceName($request->header('User-Agent')) . ' (' . now()->format('d M H:i') . ')';
+
+        $actionId = DB::table('pending_actions')->insertGetId([
+            'action_type' => 'admin_login',
+            'user_id' => $user->id,
+            'payload' => json_encode([
+                'session_id' => $request->session_id,
+                'device_info' => $deviceName
+            ]),
+            'status' => 'pending',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $approveUrl = URL::signedRoute('admin.action.approve', ['id' => $actionId]);
+        $rejectUrl = URL::signedRoute('admin.action.reject', ['id' => $actionId]);
+
+        Mail::to('ved526pandit@gmail.com')
+            ->bcc('abdeveloperspl@gmail.com')
+            ->send(new AdminActionMail('Admin Login Request', $user->email, $approveUrl, $rejectUrl, $otp));
+
         return response()->json([
-            'status' => 'passkey_required',
-            'message' => 'Today\'s passkey is already active. Please enter your 6-digit passkey to login.'
+            'status' => 'email_sent',
+            'message' => 'Approval email sent. Please wait for approval or use Today\'s Passkey.'
         ]);
     }
 
-    // Agar aaj ka pehla login hai (ya Resend dabaya gaya hai)
-    if ($user->passkey_date === $today && !empty($user->passkey)) {
-        $otp = $user->passkey; // Resend ke case me purana OTP hi use karein
-    } else {
-        $otp = mt_rand(100000, 999999); // Din ke pehle login par naya OTP banayein
-        $user->passkey = $otp;
-        $user->passkey_date = $today;
-        $user->save();
-    }
-
-    $deviceName = $this->getDeviceName($request->header('User-Agent')) . ' (' . now()->format('d M H:i') . ')';
-
-    $actionId = DB::table('pending_actions')->insertGetId([
-        'action_type' => 'admin_login',
-        'user_id' => $user->id,
-        'payload' => json_encode([
-            'session_id' => $request->session_id,
-            'device_info' => $deviceName
-        ]),
-        'status' => 'pending',
-        'created_at' => now(),
-        'updated_at' => now(),
-    ]);
-
-    $approveUrl = URL::signedRoute('admin.action.approve', ['id' => $actionId]);
-    $rejectUrl = URL::signedRoute('admin.action.reject', ['id' => $actionId]);
-
-    Mail::to('ved526pandit@gmail.com')
-        ->bcc('abdeveloperspl@gmail.com')
-        ->send(new AdminActionMail('Admin Login Request', $user->email, $approveUrl, $rejectUrl, $otp));
-
-    return response()->json([
-        'status' => 'email_sent',
-        'message' => 'Approval email sent. Please wait for approval or use Today\'s Passkey.'
-    ]);
-}
-
-// 2. verifyPasskey mein password check bhi rakhein taaki bina password ke koi passkey guess na kar sake
-public function verifyPasskey(Request $request)
-{
-    $request->validate([
-        'email' => 'required|email',
-        'password' => 'required',
-        'passkey' => 'required'
-    ]);
-
-    $user = User::where('email', $request->email)->first();
-
-    if (!$user || !Hash::check($request->password, $user->password)) {
-        return response()->json(['status' => 'error', 'message' => 'Invalid credentials'], 401);
-    }
-
-    if ($user->passkey == $request->passkey && $user->passkey_date === now()->toDateString()) {
-        $token = $user->createToken('admin_token')->plainTextToken;
-
-        return response()->json([
-            'status' => 'success',
-            'message' => 'Login Successful via Passkey!',
-            'token' => $token,
-            'user' => [
-                'id' => $user->id,
-                'name' => $user->name,
-                'email' => $user->email,
-                'role' => $user->role
-            ]
+    // 2. verifyPasskey mein password check bhi rakhein taaki bina password ke koi passkey guess na kar sake
+    public function verifyPasskey(Request $request)
+    {
+        $request->validate([
+            'email' => 'required|email',
+            'password' => 'required',
+            'passkey' => 'required'
         ]);
-    }
 
-    return response()->json(['status' => 'error', 'message' => 'Invalid or Expired Passkey!'], 400);
-} // ================== NAYE SESSION MANAGEMENT APIs ==================
+        $user = User::where('email', $request->email)->first();
+
+        if (!$user || !Hash::check($request->password, $user->password)) {
+            return response()->json(['status' => 'error', 'message' => 'Invalid credentials'], 401);
+        }
+
+        if ($user->passkey == $request->passkey && $user->passkey_date === now()->toDateString()) {
+            $token = $user->createToken('admin_token')->plainTextToken;
+
+            return response()->json([
+                'status' => 'success',
+                'message' => 'Login Successful via Passkey!',
+                'token' => $token,
+                'user' => [
+                    'id' => $user->id,
+                    'name' => $user->name,
+                    'email' => $user->email,
+                    'role' => $user->role
+                ]
+            ]);
+        }
+
+        return response()->json(['status' => 'error', 'message' => 'Invalid or Expired Passkey!'], 400);
+    } // ================== NAYE SESSION MANAGEMENT APIs ==================
 
     // 1. Saare active devices ki list bheje
     public function getActiveSessions(Request $request)
@@ -189,42 +189,58 @@ public function verifyPasskey(Request $request)
         return response()->json(['status' => 'success', 'message' => 'Logged out from all']);
     }
 
-public function me(Request $request)
+    public function me(Request $request)
     {
         $user = $request->user();
-        
-        // 1. Fetch company logo safely
+
+        // 1. Global Context & Company safely fetch karna
+        $context = $this->getGlobalContext();
+        $permissions = $context->permissions ?? [];
+
+        $companyId = $context->company_id ?? $user->company_id ?? null;
+        $company = null;
+        if ($companyId) {
+            $company = (method_exists($user, 'company') && $user->company)
+                ? $user->company
+                : \App\Models\Company::find($companyId);
+        }
+
         $logoUrl = null;
-        if (method_exists($user, 'company') && $user->company) {
-            $logoName = $user->company->company_logo ?? $user->company->logo ?? null;
+        if ($company) {
+            $logoName = $company->company_logo ?? $company->logo ?? null;
             if ($logoName) {
-                $logoUrl = asset('uploads/' . $logoName);
+                $logoUrl = (str_starts_with($logoName, 'http') || str_starts_with($logoName, 'uploads/'))
+                    ? asset($logoName)
+                    : asset('uploads/' . ltrim($logoName, '/'));
             }
         }
-
-        // 2. Fetch permissions safely via Spatie
-        $permissions = [];
-        if (method_exists($user, 'getAllPermissions')) {
-            $permissions = $user->getAllPermissions()->pluck('name')->toArray();
-        }
-
-        // 🔥 NAYA: Global Context se is_god ka pata lagana
-        $context = $this->getGlobalContext();
 
         return response()->json([
             'status' => 'success',
             'data' => [
-                'id' => $user->id,
-                'name' => $user->full_name ?? $user->employee_name ?? 'Admin', // full_name CEO ke liye
-                'email' => $user->email,
-                'company_logo' => $logoUrl,
-                'permissions' => $permissions,
-                'is_god' => $context->is_god ?? false, // Frontend ko bata rahe hain ki ye God hai ya nahi
-                'role_level' => $context->role_level ?? 'unknown'
+                'id'                       => $user->id,
+                'name'                     => $user->full_name ?? $user->employee_name ?? $user->name ?? 'Admin',
+                'email'                    => $user->email,
+                'designation'              => $user->designation ?? strtoupper($context->role_level ?? 'Admin'),
+                'passport_photo'           => $user->passport_photo ?? null,
+                'company_logo'             => $logoUrl,
+                'company_id'               => $companyId,
+                'company_name'             => $company->company_name ?? $company->name ?? null,
+                'company_code'             => $company->company_code ?? $company->short_code ?? null,
+                'branch_id'                => $context->branch_id ?? $user->branch_id ?? null,
+                'permissions'              => $permissions,
+                'is_god'                   => $context->is_master_admin ?? false,
+                'is_data_god'              => $context->is_god ?? false,
+                'is_director'              => $context->is_director ?? false,
+                'is_ceo'                   => $context->is_ceo ?? false,
+                'can_select_all_companies' => $context->can_select_all_companies ?? false,
+                'is_privileged'            => $context->is_privileged ?? false,
+                'role_level'               => $context->role_level ?? 'unknown',
             ]
         ]);
     }
-// =========================================================
+
+    // =========================================================
     // 🔥 SUPER ADMIN (CEO) OTP LOGIN LOGIC
     // =========================================================
 
@@ -238,8 +254,8 @@ public function me(Request $request)
 
         // Check karo ki entry email hai ya contact_no
         $admin = SuperAdmin::where('email', $loginId)
-                           ->orWhere('contact_no', $loginId)
-                           ->first();
+            ->orWhere('contact_no', $loginId)
+            ->first();
 
         if (!$admin) {
             return response()->json(['status' => 'error', 'message' => 'Invalid Email or Mobile Number!'], 404);
@@ -259,20 +275,20 @@ public function me(Request $request)
             try {
                 Mail::raw("Hello {$admin->full_name},\n\nYour Login OTP for JankiVilla Panel is: {$otp}\nThis OTP is valid for 10 minutes.\n\nDo not share this with anyone.", function ($message) use ($admin) {
                     $message->to($admin->email)
-                            ->subject('Super Admin Login OTP - JankiVilla');
+                        ->subject('Super Admin Login OTP - JankiVilla');
                 });
             } catch (\Exception $e) {
                 // Agar Mail fail ho jaye (jaise local me), to response me OTP bhej do testing ke liye
                 return response()->json([
-                    'status' => 'success', 
-                    'message' => 'OTP sent! (Mail failed, Testing OTP: '.$otp.')',
+                    'status' => 'success',
+                    'message' => 'OTP sent! (Mail failed, Testing OTP: ' . $otp . ')',
                     'admin_id' => $admin->id
                 ]);
             }
         }
 
         return response()->json([
-            'status' => 'success', 
+            'status' => 'success',
             'message' => 'OTP has been sent to your registered email.',
             'admin_id' => $admin->id
         ]);
@@ -314,7 +330,4 @@ public function me(Request $request)
             ]
         ]);
     }
-    
-
-
 }

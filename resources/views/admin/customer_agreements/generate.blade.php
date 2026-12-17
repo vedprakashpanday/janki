@@ -49,7 +49,7 @@
             font-size: 12px;
         }
 
-        /* Switch Tabs Styling */
+        /* Listing Switch Tabs Styling */
         .doc-switch-tabs {
             display: inline-flex;
             background: #e2e8f0;
@@ -79,6 +79,51 @@
             background: #1A365D;
             color: #ffffff;
             box-shadow: 0 2px 6px rgba(26, 54, 93, 0.25);
+        }
+
+        /* Choose Document Type Modal */
+        #chooseDocTypeModal {
+            z-index: 1065;
+        }
+
+        .doc-choice-btn {
+            border: 2px solid #e2e8f0;
+            border-radius: 12px;
+            padding: 18px 14px;
+            background: #ffffff;
+            transition: all 0.18s ease;
+            text-align: center;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+
+        .doc-choice-btn.choice-agreement:hover {
+            border-color: #1A365D;
+            background: #f0f5ff;
+            transform: translateY(-2px);
+            box-shadow: 0 6px 18px rgba(26, 54, 93, 0.14);
+        }
+
+        .doc-choice-btn.choice-allotment:hover {
+            border-color: #0284c7;
+            background: #f0f9ff;
+            transform: translateY(-2px);
+            box-shadow: 0 6px 18px rgba(2, 132, 199, 0.14);
+        }
+
+        .doc-choice-icon {
+            width: 48px;
+            height: 48px;
+            border-radius: 50%;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
         }
 
         /* Compact Form Controls inside Modal */
@@ -441,11 +486,55 @@
         </button>
     </div>
 
-    <!-- ADD / REQUEST / EDIT MODAL (ALL-DEVICE RESPONSIVE & SCROLLABLE) -->
+    <!-- STEP 1: CHOOSE DOCUMENT TYPE POPUP (CUSTOMER AGREEMENT OR CUSTOMER ALLOTMENT LETTER) -->
+    <div class="modal fade" id="chooseDocTypeModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered" style="max-width: 500px;">
+            <div class="modal-content border-0 shadow-lg">
+                <div class="modal-header bg-dark text-white py-2 px-3">
+                    <h6 class="modal-title fw-bold mb-0" id="chooseDocTypeTitle">
+                        <i class="fas fa-file-contract me-2 text-warning"></i>Select Document Type
+                    </h6>
+                    <button type="button" class="btn-close btn-close-white btn-sm" data-bs-dismiss="modal"
+                        aria-label="Close"></button>
+                </div>
+                <div class="modal-body p-3 p-sm-4">
+                    <p class="text-center text-muted fw-semibold mb-3" id="chooseDocTypeSubtitle">
+                        Aap kya banana chahte hain? Niche se select karein:
+                    </p>
+                    <div class="row g-3">
+                        <div class="col-12 col-sm-6">
+                            <button type="button" class="doc-choice-btn choice-agreement" id="btnChooseAgreement">
+                                <span class="doc-choice-icon bg-primary bg-opacity-10 text-primary">
+                                    <i class="fas fa-file-signature"></i>
+                                </span>
+                                <span class="fw-bold text-dark">Customer Agreement</span>
+                                <small class="text-muted" style="font-size: 11.5px;">Sale Agreement (5-Page A4)</small>
+                            </button>
+                        </div>
+                        <div class="col-12 col-sm-6">
+                            <button type="button" class="doc-choice-btn choice-allotment" id="btnChooseAllotment">
+                                <span class="doc-choice-icon bg-info bg-opacity-10 text-info">
+                                    <i class="fas fa-file-invoice"></i>
+                                </span>
+                                <span class="fw-bold text-dark">Customer Allotment Letter</span>
+                                <small class="text-muted" style="font-size: 11.5px;">Allotment Letter (4-Page A4)</small>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light py-2 px-3">
+                    <button type="button" class="btn btn-outline-secondary btn-sm"
+                        data-bs-dismiss="modal">Cancel</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- STEP 2: DEDICATED ADD / REQUEST / EDIT MODAL (NO SWITCH TABS) -->
     <div class="modal fade" id="agreementModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
         <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
             <form id="agreementForm" class="modal-content border-0 shadow-lg" autocomplete="off">
-                <div class="modal-header bg-primary text-white py-2 px-3">
+                <div class="modal-header bg-primary text-white py-2 px-3" id="agreementModalHeader">
                     <h5 class="modal-title fw-bold mb-0" id="agreementModalTitle">
                         <i class="fas fa-file-signature me-2"></i>Add Customer Agreement
                     </h5>
@@ -457,18 +546,6 @@
                     <input type="hidden" id="ag_edit_id" value="">
                     <input type="hidden" id="ag_edit_type" value="">
                     <input type="hidden" id="ag_save_mode" value="direct">
-
-                    <!-- MODAL DOCUMENT TYPE TABS (AGREEMENT / ALLOTMENT) -->
-                    <div class="mb-2" id="modalDocTabsWrap">
-                        <div class="doc-switch-tabs w-100 d-flex" id="modalDocTabs" role="tablist">
-                            <button type="button" class="doc-tab-btn flex-fill active" data-modal-type="agreement">
-                                <i class="fas fa-file-signature me-1"></i> Agreement
-                            </button>
-                            <button type="button" class="doc-tab-btn flex-fill" data-modal-type="allotment">
-                                <i class="fas fa-file-invoice me-1"></i> Allotment
-                            </button>
-                        </div>
-                    </div>
 
                     <div class="row g-2">
                         <!-- Date -->
@@ -673,7 +750,12 @@
             let mobileSearchTimer = null;
             let isPopulatingEdit = false;
 
+            const $chooseModal = $('#chooseDocTypeModal');
             const $modal = $('#agreementModal');
+
+            let pendingCreateSaveMode = 'direct';
+            let pendingCreateDocType = null;
+            let modalDocType = 'agreement';
 
             function getListApiUrl() {
                 if (activeTab === 'allotments') return '/api/v1/customer-allotments';
@@ -938,6 +1020,14 @@
                 });
             }
 
+            function fetchActiveDocSeries(force = false) {
+                if (modalDocType === 'allotment') {
+                    fetchNextAllotmentRefNumber(force);
+                } else {
+                    fetchNextAgreementNumber(force);
+                }
+            }
+
             // Modal Cascade Events
             $('#ag_company_id').on('change', function() {
                 if (isPopulatingEdit) return;
@@ -948,8 +1038,7 @@
 
                 loadBranchesForCompany(cId, 'HO');
                 loadBoardMembersForCompany(cId, []);
-                fetchNextAgreementNumber();
-                fetchNextAllotmentRefNumber();
+                fetchActiveDocSeries();
             });
 
             $('#ag_branch_id').on('change', function() {
@@ -967,28 +1056,21 @@
 
             $('#ag_booking_id, #ag_date').on('change', function() {
                 if (isPopulatingEdit) return;
-                fetchNextAgreementNumber();
-                fetchNextAllotmentRefNumber();
+                fetchActiveDocSeries();
             });
 
             $('#btnRefreshAgreeNo').on('click', () => fetchNextAgreementNumber(true));
             $('#btnRefreshRefNo').on('click', () => fetchNextAllotmentRefNumber(true));
 
             // ========================================================
-            // OPEN MODAL (CREATE / EDIT AGREEMENT OR ALLOTMENT)
+            // STEP 1: CHOOSE POPUP -> STEP 2: DEDICATED MODAL
             // ========================================================
-            let modalDocType = 'agreement';
-
             function setModalDocType(docType, isEdit = false) {
                 modalDocType = (docType === 'allotment') ? 'allotment' : 'agreement';
-
-                $('#modalDocTabsWrap').toggleClass('d-none', isEdit);
-                $('#modalDocTabs .doc-tab-btn').removeClass('active');
-                $(`#modalDocTabs .doc-tab-btn[data-modal-type="${modalDocType}"]`).addClass('active');
-
                 const saveMode = $('#ag_save_mode').val() || 'direct';
 
                 if (modalDocType === 'allotment') {
+                    $('#agreementModalHeader').removeClass('bg-primary').css('background-color', '#0284c7');
                     $('#lblAgDate').html('Allotment Date <span class="text-danger">*</span>');
                     $('#wrapAgNumber').addClass('d-none');
                     $('#wrapAlRefNumber').removeClass('d-none');
@@ -998,14 +1080,12 @@
                     if (!isEdit) {
                         $('#agreementModalTitle').html(
                             saveMode === 'request' ?
-                            '<i class="fas fa-paper-plane me-2"></i>Request Allotment Letter' :
-                            '<i class="fas fa-file-invoice me-2"></i>Add Allotment Letter'
+                            '<i class="fas fa-paper-plane me-2"></i>Request Customer Allotment Letter' :
+                            '<i class="fas fa-file-invoice me-2"></i>Add Customer Allotment Letter'
                         );
-                        if (!($('#al_ref_number').val() || '').trim()) {
-                            fetchNextAllotmentRefNumber();
-                        }
                     }
                 } else {
+                    $('#agreementModalHeader').css('background-color', '').addClass('bg-primary');
                     $('#lblAgDate').html('Agreement Date <span class="text-danger">*</span>');
                     $('#wrapAgNumber').removeClass('d-none');
                     $('#wrapAlRefNumber').addClass('d-none');
@@ -1018,22 +1098,46 @@
                             '<i class="fas fa-paper-plane me-2"></i>Request Customer Agreement' :
                             '<i class="fas fa-file-signature me-2"></i>Add Customer Agreement'
                         );
-                        if (!($('#ag_number').val() || '').trim()) {
-                            fetchNextAgreementNumber();
-                        }
                     }
                 }
             }
 
-            $('#modalDocTabs').on('click', '.doc-tab-btn', function() {
-                if ($('#ag_edit_id').val()) return;
-                const nextType = $(this).data('modal-type');
-                if (nextType && nextType !== modalDocType) {
-                    setModalDocType(nextType, false);
+            function openDocTypeChooser(saveMode) {
+                pendingCreateSaveMode = saveMode;
+                pendingCreateDocType = null;
+
+                if (saveMode === 'request') {
+                    $('#chooseDocTypeTitle').html(
+                        '<i class="fas fa-paper-plane me-2 text-warning"></i>Request Document');
+                    $('#chooseDocTypeSubtitle').text('Aap kya request karna chahte hain? Niche se select karein:');
+                } else {
+                    $('#chooseDocTypeTitle').html(
+                        '<i class="fas fa-plus-circle me-2 text-warning"></i>Create New Document');
+                    $('#chooseDocTypeSubtitle').text('Aap kya banana chahte hain? Niche se select karein:');
+                }
+
+                $chooseModal.modal('show');
+            }
+
+            $('#btnChooseAgreement').on('click', function() {
+                pendingCreateDocType = 'agreement';
+                $chooseModal.modal('hide');
+            });
+
+            $('#btnChooseAllotment').on('click', function() {
+                pendingCreateDocType = 'allotment';
+                $chooseModal.modal('hide');
+            });
+
+            $chooseModal.on('hidden.bs.modal', function() {
+                if (pendingCreateDocType) {
+                    const chosenType = pendingCreateDocType;
+                    pendingCreateDocType = null;
+                    openCreateModal(pendingCreateSaveMode, chosenType);
                 }
             });
 
-            function openCreateModal(saveMode) {
+            function openCreateModal(saveMode, chosenDocType) {
                 isPopulatingEdit = false;
                 $('#agreementForm')[0].reset();
                 $('#ag_edit_id').val('');
@@ -1045,8 +1149,7 @@
                 $('#ag_number').val('');
                 $('#al_ref_number').val('');
 
-                const defaultModalType = (activeTab === 'allotments') ? 'allotment' : 'agreement';
-                setModalDocType(defaultModalType, false);
+                setModalDocType(chosenDocType, false);
 
                 $('#ag_customer_id').val(null).empty().trigger('change.select2');
                 $('#ag_booking_id').html('<option value="">-- Select Customer First --</option>').trigger(
@@ -1072,8 +1175,8 @@
                 $modal.modal('show');
             }
 
-            $('#btnAddDirectAgreement').on('click', () => openCreateModal('direct'));
-            $('#btnAddRequestAgreement').on('click', () => openCreateModal('request'));
+            $('#btnAddDirectAgreement').on('click', () => openDocTypeChooser('direct'));
+            $('#btnAddRequestAgreement').on('click', () => openDocTypeChooser('request'));
 
             window.openEditDocumentModal = function(id, type) {
                 const isAllotment = (type === 'allotment');
@@ -1104,7 +1207,7 @@
                     if (isAllotment) {
                         setModalDocType('allotment', true);
                         $('#agreementModalTitle').html(
-                            '<i class="fas fa-edit me-2"></i>Edit Allotment Letter');
+                            '<i class="fas fa-edit me-2"></i>Edit Customer Allotment Letter');
                         $('#ag_date').val(rec.allotment_date);
                         $('#al_ref_number').val(rec.ref_no);
                     } else {
@@ -1144,7 +1247,7 @@
             };
 
             // ========================================================
-            // DUAL GENERATE BUTTONS (AGREEMENT VS ALLOTMENT)
+            // GENERATE BUTTONS (AGREEMENT VS ALLOTMENT)
             // ========================================================
             function collectCommonFormValues() {
                 return {

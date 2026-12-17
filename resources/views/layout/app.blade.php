@@ -9,7 +9,7 @@
         $allModules = $allModules ?? \App\Models\Module::where('status', 'active')->orderBy('sequence', 'asc')->get();
 
         $currentSegment = trim(request()->path(), '/');
-        $cleanCurrentRoute = preg_replace('/^(admin|employee|customer|member)\//i', '', $currentSegment);
+        $cleanCurrentRoute = preg_replace('/^(admin|employee|customer|member|ceo|director)\//i', '', $currentSegment);
 
         // 1. Database Module se current page ka naam check karein
         $matchedModule = $allModules->first(function ($mod) use ($cleanCurrentRoute) {
@@ -621,6 +621,10 @@
             $currentPortalPrefix = 'customer';
         } elseif (request()->is('member/*')) {
             $currentPortalPrefix = 'member';
+        } elseif (request()->is('ceo/*')) {
+            $currentPortalPrefix = 'ceo';
+        } elseif (request()->is('director/*')) {
+            $currentPortalPrefix = 'director';
         }
 
         if (!function_exists('buildDesktopMenu')) {
@@ -907,12 +911,15 @@
                             </a>
                         </li>
 
-                        <li class="secured-item" data-permission="public">
-                            <a href="{{ url($currentPortalPrefix . '/my-penalties') }}"
-                                class="{{ request()->is('*/my-penalties') ? 'active' : '' }}">
-                                <i class="fa-solid fa-file-invoice-dollar"></i> My Fine/Penalties
-                            </a>
-                        </li>
+                        @if (!in_array($currentPortalPrefix, ['ceo', 'director']))
+                            <li class="secured-item" data-permission="public">
+                                <a href="{{ url($currentPortalPrefix . '/my-penalties') }}"
+                                    class="{{ request()->is('*/my-penalties') ? 'active' : '' }}">
+                                    <i class="fa-solid fa-file-invoice-dollar"></i> My Fine/Penalties
+                                </a>
+                            </li>
+                        @endif
+
                     </ul>
                 </div>
 
@@ -1098,11 +1105,14 @@
                     <div><i class="fas fa-bell text-danger menu-icon"></i> My Notices</div>
                 </a>
 
-                <a href="{{ url($currentPortalPrefix . '/my-penalties') }}"
-                    class="nav-item-custom secured-item border-bottom mb-2 {{ request()->is('*/my-penalties') ? 'active' : '' }}"
-                    data-permission="public">
-                    <div><i class="fa-solid fa-file-invoice-dollar menu-icon"></i> My Fine/Penalties</div>
-                </a>
+                @if (!in_array($currentPortalPrefix, ['ceo', 'director']))
+                    <a href="{{ url($currentPortalPrefix . '/my-penalties') }}"
+                        class="nav-item-custom secured-item border-bottom mb-2 {{ request()->is('*/my-penalties') ? 'active' : '' }}"
+                        data-permission="public">
+                        <div><i class="fa-solid fa-file-invoice-dollar menu-icon"></i> My Fine/Penalties</div>
+                    </a>
+                @endif
+
 
             </div>
             <div class="sidebar-user-card mt-auto">
@@ -1213,7 +1223,17 @@
                 loginUrl = '/member/login';
                 authApiUrl = '/api/v1/member/auth/me';
                 logoutApiUrl = '/api/v1/member/auth/logout';
+            } else if (currentPath.startsWith('/ceo')) {
+                currentPortal = 'ceo';
+                tokenKey = 'admin_token';
+                loginUrl = '/ceo/login';
+            } else if (currentPath.startsWith('/director')) {
+                currentPortal = 'director';
+                tokenKey = 'admin_token';
+                loginUrl = '/director/login';
             }
+
+
 
             const layoutToken = localStorage.getItem(tokenKey) || localStorage.getItem('token') || '';
 
@@ -1225,10 +1245,23 @@
                     }
                 });
 
+                // 🛡️ Guard: Agar koi child view $.ajaxSetup ya header ko khali 'Bearer ' / 'Bearer null' kar de, toh auto-fix ho jaye
+                $.ajaxPrefilter(function(options) {
+                    let currentAuth = (options.headers && options.headers['Authorization']) ||
+                        ($.ajaxSettings.headers && $.ajaxSettings.headers['Authorization']) || '';
+
+                    if (!currentAuth || currentAuth.trim() === 'Bearer' || currentAuth.includes('null') ||
+                        currentAuth.includes('undefined')) {
+                        options.headers = options.headers || {};
+                        options.headers['Authorization'] = 'Bearer ' + layoutToken;
+                    }
+                });
+
                 if (typeof window.axios !== 'undefined') {
                     window.axios.defaults.headers.common['Authorization'] = 'Bearer ' + layoutToken;
                 }
             }
+
 
             $(document).ajaxError(function(event, jqxhr, settings, thrownError) {
                 if (jqxhr.status === 401) {
@@ -1794,6 +1827,49 @@
                         window.userGodMode = isGodMode;
                         window.userIsPrivileged = Boolean(u.is_privileged);
                         window.userPerms = perms;
+                        window.userContext = u;
+
+                        // 🌐 Global Director Modal Auto-Fill (Har modal me apni company auto-select + dependent fields unlock)
+                        if (!window._directorModalHookBound && u.is_director && u.company_id) {
+                            window._directorModalHookBound = true;
+
+                            const applyDirectorCompanyToModal = function($modal) {
+                                const cid = String(u.company_id);
+                                const cname = u.company_name || ('Company #' + cid);
+
+                                $modal.find('select').each(function() {
+                                    const $sel = $(this);
+                                    const name = ($sel.attr('name') || '')
+                                .toLowerCase();
+                                    const id = ($sel.attr('id') || '').toLowerCase();
+
+                                    const isCompanySelect =
+                                        name === 'company_id' ||
+                                        id === 'company_id' ||
+                                        id === 'company' ||
+                                        id.endsWith('_company_id') ||
+                                        id.endsWith('companyid');
+
+                                    if (!isCompanySelect || id.includes('branch') ||
+                                        name.includes('branch')) return;
+
+                                    if (!$sel.val()) {
+                                        if ($sel.find('option[value="' + cid + '"]')
+                                            .length === 0) {
+                                            $sel.append(new Option(cname, cid, true,
+                                                true));
+                                        }
+                                        $sel.val(cid).trigger('change');
+                                    }
+                                });
+                            };
+
+                            $(document).on('shown.bs.modal', '.modal', function() {
+                                const $modal = $(this);
+                                setTimeout(() => applyDirectorCompanyToModal($modal), 150);
+                            });
+                        }
+
 
                         window.applyPermissions = function() {
                             $('.secured-item').each(function() {

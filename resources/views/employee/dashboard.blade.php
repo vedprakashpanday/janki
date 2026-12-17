@@ -1227,10 +1227,13 @@
             let today = new Date();
             $('#monthSelector').val(`${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`);
 
-            // Helper: Convert ANY time string ("9:30", "09:30:00", "04:00 PM") -> integer minutes from midnight
+            // Helper: Convert ANY time string ("9:30", "09:30:00", "2026-12-15 09:30:00", "04:00 PM") -> integer minutes
             function parseTimeToMinutes(timeStr) {
                 if (!timeStr) return null;
                 let clean = String(timeStr).trim();
+                if (/^\d{4}-\d{2}-\d{2}\s+/.test(clean)) {
+                    clean = clean.replace(/^\d{4}-\d{2}-\d{2}\s+/, '');
+                }
                 let isPM = /pm/i.test(clean);
                 let isAM = /am/i.test(clean);
                 clean = clean.replace(/am|pm/gi, '').trim();
@@ -1248,7 +1251,11 @@
             // Helper: Format HH:MM(:SS) -> 12-hr AM/PM
             function formatTo12Hr(timeStr) {
                 if (!timeStr) return '--:--';
-                let parts = timeStr.split(':');
+                let clean = String(timeStr).trim();
+                if (/^\d{4}-\d{2}-\d{2}\s+/.test(clean)) {
+                    clean = clean.replace(/^\d{4}-\d{2}-\d{2}\s+/, '');
+                }
+                let parts = clean.split(':');
                 let h = parseInt(parts[0], 10);
                 let m = String(parts[1] || '00').padStart(2, '0');
                 let ampm = h >= 12 ? 'PM' : 'AM';
@@ -1259,6 +1266,7 @@
 
             // Helper: Get Current IST HH:MM string & minutes reliably
             let serverOffsetMs = 0;
+            let lastCheckedIstMinute = null;
 
             function getNowIST() {
                 let adjusted = new Date(Date.now() + serverOffsetMs);
@@ -1289,15 +1297,25 @@
                 };
             }
 
-            // Live IST Clock Ticker
+            // Live IST Clock Ticker + Exact Minute Transition Button Auto-Hide
             setInterval(function() {
                 let ist = getNowIST();
                 $('#liveIstClockText').text(ist.display + ' IST');
+
+                if (lastCheckedIstMinute !== null && ist.minutes !== lastCheckedIstMinute) {
+                    if (typeof checkTimeWindowAndToggleUI === 'function') {
+                        checkTimeWindowAndToggleUI();
+                    }
+                }
+                lastCheckedIstMinute = ist.minutes;
             }, 1000);
+
+            let isOfficeDevice = false;
 
             // Helper: Populate Profile Header
             function populateUserProfile(raw) {
                 let d = (raw && raw.data) ? raw.data : (raw || {});
+                isOfficeDevice = Boolean(d.is_office_device === true);
                 let empName = d.name || d.full_name || d.employee_name || d.username || localStorage.getItem(
                     'emp_name') || 'Team Member';
                 let empCode = d.member_id || d.emp_code || d.employee_code || d.user_id || d.id || 'N/A';
@@ -1602,6 +1620,7 @@
 
                 let ist = getNowIST();
                 let currentMins = ist.minutes;
+                lastCheckedIstMinute = currentMins;
 
                 let todayInVal = $('#todayInTime').text().trim();
                 let todayOutVal = $('#todayOutTime').text().trim();
@@ -1617,24 +1636,24 @@
                 let showPunchOut = false;
                 let bannerHtml = '';
 
-                if (globalTimeWindow) {
-                    let loginStartMins = (globalWindowState && globalWindowState.login_start_mins !== null) ?
+                if (globalTimeWindow && globalTimeWindow.login_start && globalTimeWindow.login_end) {
+                    let loginStartMins = (globalWindowState && globalWindowState.login_start_mins !== null &&
+                            globalWindowState.login_start_mins !== undefined) ?
                         Number(globalWindowState.login_start_mins) :
                         parseTimeToMinutes(globalTimeWindow.login_start);
-                    let loginEndMins = (globalWindowState && globalWindowState.login_end_mins !== null) ?
+                    let loginEndMins = (globalWindowState && globalWindowState.login_end_mins !== null &&
+                            globalWindowState.login_end_mins !== undefined) ?
                         Number(globalWindowState.login_end_mins) :
                         parseTimeToMinutes(globalTimeWindow.login_end);
 
-                    if (loginEndMins === 0 && loginStartMins > 0) loginEndMins = 1440;
-
-                    let logoutStartMins = (globalWindowState && globalWindowState.logout_start_mins !== null) ?
+                    let logoutStartMins = (globalWindowState && globalWindowState.logout_start_mins !== null &&
+                            globalWindowState.logout_start_mins !== undefined) ?
                         Number(globalWindowState.logout_start_mins) :
                         parseTimeToMinutes(globalTimeWindow.logout_start);
-                    let logoutEndMins = (globalWindowState && globalWindowState.logout_end_mins !== null) ?
+                    let logoutEndMins = (globalWindowState && globalWindowState.logout_end_mins !== null &&
+                            globalWindowState.logout_end_mins !== undefined) ?
                         Number(globalWindowState.logout_end_mins) :
                         (globalTimeWindow.logout_end ? parseTimeToMinutes(globalTimeWindow.logout_end) : 1439);
-
-                    if (logoutEndMins === 0 && logoutStartMins > 0) logoutEndMins = 1440;
 
                     if (globalEarlyOffActive) {
                         $('#activeWindowDisplay')
@@ -1651,11 +1670,25 @@
                             `);
                     }
 
-                    // 1. STRICT PUNCH-IN RULE
-                    if (!globalEarlyOffActive && !hasPunchedIn && !hasPunchedOut &&
-                        loginStartMins !== null && loginEndMins !== null &&
-                        currentMins >= loginStartMins && currentMins <= loginEndMins) {
+                    // 1. STRICT PUNCH-IN RULE: Sirf login_start se login_end ke beech hi dikhega
+                    let withinLoginWindow = (loginStartMins !== null && loginEndMins !== null &&
+                        currentMins >= loginStartMins && currentMins <= loginEndMins);
+
+                    if (!globalEarlyOffActive && !hasPunchedIn && !hasPunchedOut && withinLoginWindow) {
                         showPunchIn = true;
+                    } else if (!globalEarlyOffActive && !hasPunchedIn && !hasPunchedOut && loginStartMins !==
+                        null && loginEndMins !== null) {
+                        if (currentMins < loginStartMins) {
+                            bannerHtml = `<div class="text-primary small fw-semibold d-flex align-items-center gap-2">
+                                <i class="fas fa-clock"></i>
+                                <span>Punch-In window <b>${formatTo12Hr(globalTimeWindow.login_start)}</b> par start hoga.</span>
+                            </div>`;
+                        } else if (currentMins > loginEndMins) {
+                            bannerHtml = `<div class="text-danger small fw-semibold d-flex align-items-center gap-2">
+                                <i class="fas fa-lock"></i>
+                                <span>Punch-In time window (<b>${formatTo12Hr(globalTimeWindow.login_start)} - ${formatTo12Hr(globalTimeWindow.login_end)}</b>) samapt ho chuka hai. Field duty ke liye <b>Mark On Duty (OD)</b> use karein.</span>
+                            </div>`;
+                        }
                     }
 
                     // 2. STRICT PUNCH-OUT RULE
@@ -1695,7 +1728,7 @@
                     $('#btnInitiatePunch').removeClass('d-none');
                 } else {
                     $('#punchInTimeWrapper').addClass('d-none');
-                    $('#claimedTime').prop('disabled', true);
+                    $('#claimedTime').prop('disabled', true).val('');
                     $('#btnInitiatePunch').addClass('d-none');
                 }
 
@@ -1723,7 +1756,6 @@
                 }
             }
             setInterval(checkTimeWindowAndToggleUI, 15000);
-
             // =====================================================================
             // PUNCH OUT HANDLER
             // =====================================================================
@@ -1789,6 +1821,19 @@
             });
 
             function proceedWithPunchOutLocation() {
+                // Kewal verified Office Device par location bypass hoga
+                if (isOfficeDevice) {
+                    Swal.fire({
+                        title: 'Punching Out...',
+                        text: 'Office Device verified — recording punch out...',
+                        allowOutsideClick: false,
+                        didOpen: () => {
+                            Swal.showLoading();
+                        }
+                    });
+                    return executePunchOut(null, null);
+                }
+
                 Swal.fire({
                     title: 'Punching Out...',
                     text: 'Fetching GPS location...',
@@ -1879,6 +1924,25 @@
             });
 
             function executePunchAPI(claimedTimeStr, reason = null, files = []) {
+                let formData = new FormData();
+                formData.append('panel_id', currentPanelId);
+                formData.append('claimed_time', claimedTimeStr);
+                if (reason) formData.append('reason', reason);
+                files.forEach((file) => formData.append('proof_images[]', file));
+
+                // Kewal verified Office Device par location bypass hoga
+                if (isOfficeDevice) {
+                    Swal.fire({
+                        title: 'Recording Punch In...',
+                        text: 'Office Device verified — recording punch in...',
+                        allowOutsideClick: false,
+                        didOpen: () => {
+                            Swal.showLoading();
+                        }
+                    });
+                    return sendData(formData);
+                }
+
                 Swal.fire({
                     title: 'Recording Punch In...',
                     text: 'Fetching GPS location...',
@@ -1887,12 +1951,6 @@
                         Swal.showLoading();
                     }
                 });
-
-                let formData = new FormData();
-                formData.append('panel_id', currentPanelId);
-                formData.append('claimed_time', claimedTimeStr);
-                if (reason) formData.append('reason', reason);
-                files.forEach((file) => formData.append('proof_images[]', file));
 
                 let geoOptions = {
                     enableHighAccuracy: true,

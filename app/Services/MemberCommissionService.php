@@ -168,25 +168,46 @@ class MemberCommissionService
             }
         }
 
-        // 2. Already Paid / Settled Commission & Site Visits (As-Of $asOfDate)
+        // 1B. Agar Member FM / ED (position > 12) hai toh unka Executive Turnover Commission bhi add karo
+        $execCommissionEarned  = app(ExecutiveCommissionSheetService::class)
+            ->getExecutiveCommissionTotalAsOf($memberId, $asOfDate);
+        $totalCommissionEarned = round($totalCommissionEarned + $execCommissionEarned, 2);
+
+        // 2. Already Paid / Settled Commission & Site Visits (As-Of $asOfDate & Active DVs Only)
         $commissionPaid      = 0.0;
         $siteVisitPaidCount  = 0;
         $siteVisitPaidAmount = 0.0;
 
         if (Schema::hasTable('member_commission_payouts')) {
-            $commissionPaid = (float) DB::table('member_commission_payouts')
-                ->where('member_id', $memberId)
-                ->where('payout_type', 'commission')
-                ->where('status', 'active')
-                ->whereDate('payout_date', '<=', $asOfDate)
-                ->sum('commission_settled');
+            $commissionPaid = (float) DB::table('member_commission_payouts as mcp')
+                ->leftJoin('debit_vouchers as dv', 'mcp.debit_voucher_id', '=', 'dv.id')
+                ->where('mcp.member_id', $memberId)
+                ->where('mcp.payout_type', 'commission')
+                ->where('mcp.status', 'active')
+                ->whereDate('mcp.payout_date', '<=', $asOfDate)
+                ->where(function ($q) {
+                    $q->whereNull('mcp.debit_voucher_id')
+                        ->orWhere(function ($sq) {
+                            $sq->whereNull('dv.deleted_at')
+                                ->whereNotIn('dv.status', ['cancelled', 'rejected', 'inactive']);
+                        });
+                })
+                ->sum('mcp.commission_settled');
 
-            $svStats = DB::table('member_commission_payouts')
-                ->where('member_id', $memberId)
-                ->where('payout_type', 'site_visit')
-                ->where('status', 'active')
-                ->whereDate('payout_date', '<=', $asOfDate)
-                ->selectRaw('COUNT(*) as cnt, COALESCE(SUM(amount_paid), 0) as total_amt')
+            $svStats = DB::table('member_commission_payouts as mcp')
+                ->leftJoin('debit_vouchers as dv', 'mcp.debit_voucher_id', '=', 'dv.id')
+                ->where('mcp.member_id', $memberId)
+                ->where('mcp.payout_type', 'site_visit')
+                ->where('mcp.status', 'active')
+                ->whereDate('mcp.payout_date', '<=', $asOfDate)
+                ->where(function ($q) {
+                    $q->whereNull('mcp.debit_voucher_id')
+                        ->orWhere(function ($sq) {
+                            $sq->whereNull('dv.deleted_at')
+                                ->whereNotIn('dv.status', ['cancelled', 'rejected', 'inactive']);
+                        });
+                })
+                ->selectRaw('COUNT(*) as cnt, COALESCE(SUM(mcp.amount_paid), 0) as total_amt')
                 ->first();
 
             $siteVisitPaidCount  = (int) ($svStats->cnt ?? 0);
@@ -230,29 +251,95 @@ class MemberCommissionService
         $remainingAdvance = round($totalAdvance - $advanceRepaid, 2);
 
         // 4. Active TDS Rate & Site Visit Rate for $asOfDate
-        $tdsRule       = TdsSetting::getTdsRateForDate($asOfDate);
-        $tdsPercent    = $tdsRule ? (float) $tdsRule->tds_percent : 0.0;
-        $svCurrentRule = TdsSetting::getSiteVisitAmountForDate($asOfDate);
+        $tdsRule        = TdsSetting::getTdsRateForDate($asOfDate);
+        $tdsPercent     = $tdsRule ? (float) $tdsRule->tds_percent : 0.0;
+        $svCurrentRule  = TdsSetting::getSiteVisitAmountForDate($asOfDate);
         $svRatePerVisit = $svCurrentRule ? (float) $svCurrentRule->site_visit_amount : 0.0;
 
-        // 🔥 MEMBER TDS STATS (As-Of Voucher Date & Active Only)
-        $tdsTotal = 0.00;
-        $tdsPaid  = 0.00;
+        // 5. MEMBER TDS STATS (As-Of $asOfDate & Active Only — Direct Member TDS + Vendor paid_tds_member JSON)
+        $tdsTotal     = 0.00;
+        $tdsPaid      = 0.00;
+        $seenTdsDvIds = [];
 
-        if (\Illuminate\Support\Facades\Schema::hasTable('member_commission_payouts')) {
-            $tdsTotal = (float) DB::table('member_commission_payouts')
-                ->where('member_id', $memberId)
-                ->whereIn('payout_type', ['commission', 'advance'])
-                ->where('status', 'active')
-                ->whereDate('payout_date', '<=', $voucherDate)
-                ->sum('tds_amount');
+        if (Schema::hasTable('member_commission_payouts')) {
+            $tdsTotal = (float) DB::table('member_commission_payouts as mcp')
+                ->leftJoin('debit_vouchers as dv', 'mcp.debit_voucher_id', '=', 'dv.id')
+                ->where('mcp.member_id', $memberId)
+                ->whereIn('mcp.payout_type', ['commission', 'advance'])
+                ->where('mcp.status', 'active')
+                ->whereDate('mcp.payout_date', '<=', $asOfDate)
+                ->where(function ($q) {
+                    $q->whereNull('mcp.debit_voucher_id')
+                        ->orWhere(function ($sq) {
+                            $sq->whereNull('dv.deleted_at')
+                                ->whereNotIn('dv.status', ['cancelled', 'rejected', 'inactive']);
+                        });
+                })
+                ->sum('mcp.tds_amount');
 
-            $tdsPaid = (float) DB::table('member_commission_payouts')
-                ->where('member_id', $memberId)
-                ->where('payout_type', 'tds')
-                ->where('status', 'active')
-                ->whereDate('payout_date', '<=', $voucherDate)
-                ->sum('amount_paid');
+            $directTdsRows = DB::table('member_commission_payouts as mcp')
+                ->leftJoin('debit_vouchers as dv', 'mcp.debit_voucher_id', '=', 'dv.id')
+                ->where('mcp.member_id', $memberId)
+                ->where('mcp.payout_type', 'tds')
+                ->where('mcp.status', 'active')
+                ->whereDate('mcp.payout_date', '<=', $asOfDate)
+                ->where(function ($q) {
+                    $q->whereNull('mcp.debit_voucher_id')
+                        ->orWhere(function ($sq) {
+                            $sq->whereNull('dv.deleted_at')
+                                ->whereNotIn('dv.status', ['cancelled', 'rejected', 'inactive']);
+                        });
+                })
+                ->get(['mcp.debit_voucher_id', 'mcp.amount_paid']);
+
+            foreach ($directTdsRows as $dRow) {
+                $tdsPaid += (float) ($dRow->amount_paid ?? 0);
+                if (!empty($dRow->debit_voucher_id)) {
+                    $seenTdsDvIds[(int) $dRow->debit_voucher_id] = true;
+                }
+            }
+        }
+
+        // Vendor / Non-Member TDS DVs mein save paid_tds_member JSON ka split amount bhi jodo
+        if (Schema::hasColumn('debit_vouchers', 'paid_tds_member')) {
+            $targetUpper  = strtoupper(trim($memberId));
+            $vendorTdsDvs = DB::table('debit_vouchers')
+                ->whereNull('deleted_at')
+                ->whereNotIn('status', ['cancelled', 'rejected', 'inactive'])
+                ->whereNotNull('paid_tds_member')
+                ->where('paid_tds_member', 'LIKE', '%"' . $memberId . '"%')
+                ->whereDate('voucher_date', '<=', $asOfDate)
+                ->get(['id', 'paid_tds_member']);
+
+            foreach ($vendorTdsDvs as $vDv) {
+                if (isset($seenTdsDvIds[(int) $vDv->id])) {
+                    continue;
+                }
+
+                $decoded = is_string($vDv->paid_tds_member)
+                    ? json_decode($vDv->paid_tds_member, true)
+                    : (is_array($vDv->paid_tds_member) ? $vDv->paid_tds_member : null);
+
+                if (!is_array($decoded)) {
+                    continue;
+                }
+
+                foreach ($decoded as $mKey => $entryVal) {
+                    if (strtoupper(trim((string) $mKey)) !== $targetUpper) {
+                        continue;
+                    }
+
+                    $entries = (isset($entryVal['tds_amount']) || isset($entryVal['dv_no']))
+                        ? [$entryVal]
+                        : (is_array($entryVal) ? $entryVal : []);
+
+                    foreach ($entries as $item) {
+                        if (is_array($item) && (float) ($item['tds_amount'] ?? 0) > 0) {
+                            $tdsPaid += (float) $item['tds_amount'];
+                        }
+                    }
+                }
+            }
         }
 
         $tdsRemaining = round($tdsTotal - $tdsPaid, 2);
@@ -273,9 +360,9 @@ class MemberCommissionService
             'site_visit_rem_amt'     => $siteVisitRemaining,
             'site_visit_paid'        => $siteVisitPaidCount,
             'tds_percent'            => $tdsPercent,
-            'tds_total'     => round($tdsTotal, 2),
-            'tds_paid'      => round($tdsPaid, 2),
-            'tds_remaining' => $tdsRemaining,
+            'tds_total'              => round($tdsTotal, 2),
+            'tds_paid'               => round($tdsPaid, 2),
+            'tds_remaining'          => $tdsRemaining,
         ];
     }
 }

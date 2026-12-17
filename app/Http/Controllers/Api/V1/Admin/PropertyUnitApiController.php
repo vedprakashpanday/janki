@@ -14,6 +14,9 @@ class PropertyUnitApiController extends Controller
         $context = $this->getGlobalContext();
         // Area aur Category hat chuke hain, eager load karne ki zarurat nahi
         $query = PropertyUnit::with(['company', 'branch', 'project', 'phase']);
+        $query->where(function ($q) {
+            $q->whereNull('is_split_container')->orWhere('is_split_container', 0);
+        });
 
         if (!$context->is_god) {
             $query->where('company_id', $context->company_id);
@@ -31,7 +34,7 @@ class PropertyUnitApiController extends Controller
             $query->offset($request->input('start', 0))->limit($request->input('length', 10));
         }
 
-        $data = $query->latest()->get()->map(function($unit) {
+        $data = $query->latest()->get()->map(function ($unit) {
             $chargeNames = [];
             if (!empty($unit->charge_ids)) {
                 $cIds = is_string($unit->charge_ids) ? json_decode($unit->charge_ids, true) : $unit->charge_ids;
@@ -48,7 +51,7 @@ class PropertyUnitApiController extends Controller
             "recordsTotal" => $totalData,
             "recordsFiltered" => $totalFiltered,
             "data" => $data,
-            "permissions" => $context->permissions 
+            "permissions" => $context->permissions
         ]);
     }
 
@@ -97,22 +100,22 @@ class PropertyUnitApiController extends Controller
             'unit_number' => $request->unit_number,
             'boundaries' => $request->boundaries,
             'charge_ids' => $request->charge_ids ?? [],
-            'map_coordinates' => $mapCoords, 
+            'map_coordinates' => $mapCoords,
             'status' => $status,
             'created_by' => $context->profile_id
         ]);
 
         return response()->json([
-            'success' => true, 
+            'success' => true,
             'message' => 'Entity saved successfully!',
-            'unit_id' => $unit->id 
+            'unit_id' => $unit->id
         ]);
     }
 
     public function update(Request $request, $id)
     {
         $unit = PropertyUnit::findOrFail($id);
-        
+
         $mapCoords = null;
         if ($request->has('map_coordinates') && !empty($request->map_coordinates)) {
             $mapCoords = json_decode($request->map_coordinates, true);
@@ -132,7 +135,7 @@ class PropertyUnitApiController extends Controller
         $manualArea = $request->has('manual_area') ? $request->manual_area : $unit->virtual_area;
 
         $unit->update([
-            'project_id' => $request->project_id ?? $unit->project_id, 
+            'project_id' => $request->project_id ?? $unit->project_id,
             'entity_type' => $request->entity_type ?? $unit->entity_type,
             'property_type_id' => null,
             'property_category_id' => null,
@@ -146,31 +149,58 @@ class PropertyUnitApiController extends Controller
         ]);
 
         return response()->json([
-            'success' => true, 
+            'success' => true,
             'message' => 'Entity updated successfully!',
             'unit_id' => $unit->id
         ]);
     }
 
-    public function destroy($id) { PropertyUnit::findOrFail($id)->delete(); return response()->json(['success' => true, 'message' => 'Entity permanently deleted!']); }
-    public function bulkDelete(Request $request) { PropertyUnit::whereIn('id', $request->ids)->delete(); return response()->json(['success' => true, 'message' => 'Deleted successfully!']); }
-    public function approve($id) { PropertyUnit::findOrFail($id)->update(['status' => 'active']); return response()->json(['success' => true, 'message' => 'Approved!']); }
-    public function reject($id) { PropertyUnit::findOrFail($id)->update(['status' => 'inactive']); return response()->json(['success' => true, 'message' => 'Rejected!']); }
+    public function destroy($id)
+    {
+        PropertyUnit::findOrFail($id)->delete();
+        return response()->json(['success' => true, 'message' => 'Entity permanently deleted!']);
+    }
+    public function bulkDelete(Request $request)
+    {
+        PropertyUnit::whereIn('id', $request->ids)->delete();
+        return response()->json(['success' => true, 'message' => 'Deleted successfully!']);
+    }
+    public function approve($id)
+    {
+        PropertyUnit::findOrFail($id)->update(['status' => 'active']);
+        return response()->json(['success' => true, 'message' => 'Approved!']);
+    }
+    public function reject($id)
+    {
+        PropertyUnit::findOrFail($id)->update(['status' => 'inactive']);
+        return response()->json(['success' => true, 'message' => 'Rejected!']);
+    }
 
-    public function getPhaseCharges($phase_id) {
+    public function getPhaseCharges($phase_id)
+    {
         $charges = PropertyCharge::where('phase_id', $phase_id)->where('status', 'active')
             ->select('id', 'charge_name', 'charge_percentage')->get();
         return response()->json(['success' => true, 'data' => $charges]);
     }
 
     public function printPreview(Request $request)
-     {
+    {
         // Simple View Print Logic Here (Kept same)
-        if ($request->has('token')) { $token = \Laravel\Sanctum\PersonalAccessToken::findToken($request->token); if ($token) auth()->setUser($token->tokenable); }
-        $context = $this->getGlobalContext(); if (!$context) return abort(401, 'Unauthorized Access.');
+        if ($request->has('token')) {
+            $token = \Laravel\Sanctum\PersonalAccessToken::findToken($request->token);
+            if ($token) auth()->setUser($token->tokenable);
+        }
+        $context = $this->getGlobalContext();
+        if (!$context) return abort(401, 'Unauthorized Access.');
 
         $query = PropertyUnit::with(['company', 'branch', 'project', 'phase']);
-        if (!$context->is_god) { $query->where('company_id', $context->company_id); if (!$context->is_director && $context->branch_id) $query->where('branch_id', $context->branch_id); }
+        $query->where(function ($q) {
+            $q->whereNull('is_split_container')->orWhere('is_split_container', 0);
+        });
+        if (!$context->is_god) {
+            $query->where('company_id', $context->company_id);
+            if (!$context->is_director && $context->branch_id) $query->where('branch_id', $context->branch_id);
+        }
 
         $propertyUnits = $query->latest()->get();
         $company = $context->company_id ? \App\Models\Company::find($context->company_id) : null;
@@ -178,29 +208,43 @@ class PropertyUnitApiController extends Controller
         return view('admin.property_units.print', compact('propertyUnits', 'company', 'branch'));
     }
 
-    public function exportExcel(Request $request) 
+    public function exportExcel(Request $request)
     {
         // Export Logic Same
-        if ($request->has('token')) { $token = \Laravel\Sanctum\PersonalAccessToken::findToken($request->token); if ($token) auth()->setUser($token->tokenable); }
-        $context = $this->getGlobalContext(); if (!$context) return abort(401, 'Unauthorized Access.');
+        if ($request->has('token')) {
+            $token = \Laravel\Sanctum\PersonalAccessToken::findToken($request->token);
+            if ($token) auth()->setUser($token->tokenable);
+        }
+        $context = $this->getGlobalContext();
+        if (!$context) return abort(401, 'Unauthorized Access.');
 
         $query = PropertyUnit::with(['company', 'branch', 'project', 'phase']);
-        if (!$context->is_god) { $query->where('company_id', $context->company_id); if (!$context->is_director && $context->branch_id) $query->where('branch_id', $context->branch_id); }
+        $query->where(function ($q) {
+            $q->whereNull('is_split_container')->orWhere('is_split_container', 0);
+        });
+        if (!$context->is_god) {
+            $query->where('company_id', $context->company_id);
+            if (!$context->is_director && $context->branch_id) $query->where('branch_id', $context->branch_id);
+        }
 
         $propertyUnits = $query->latest()->get();
         $fileName = 'property_units_' . date('Y-m-d_H-i') . '.csv';
-        $headers = [ "Content-type" => "text/csv", "Content-Disposition" => "attachment; filename=$fileName", "Pragma" => "no-cache", "Cache-Control" => "must-revalidate", "Expires" => "0" ];
+        $headers = ["Content-type" => "text/csv", "Content-Disposition" => "attachment; filename=$fileName", "Pragma" => "no-cache", "Cache-Control" => "must-revalidate", "Expires" => "0"];
 
-        $callback = function() use($propertyUnits) {
+        $callback = function () use ($propertyUnits) {
             $file = fopen('php://output', 'w');
             fputcsv($file, ['ID', 'Unit Number', 'Area (SqFt)', 'East', 'West', 'North', 'South', 'Availability', 'Status']);
             foreach ($propertyUnits as $row) {
                 fputcsv($file, [
-                    $row->id, $row->unit_number, 
+                    $row->id,
+                    $row->unit_number,
                     $row->virtual_area ?? 'N/A',
-                    $row->boundaries['east'] ?? '-', $row->boundaries['west'] ?? '-',
-                    $row->boundaries['north'] ?? '-', $row->boundaries['south'] ?? '-',
-                    strtoupper($row->availability_status), strtoupper($row->status)
+                    $row->boundaries['east'] ?? '-',
+                    $row->boundaries['west'] ?? '-',
+                    $row->boundaries['north'] ?? '-',
+                    $row->boundaries['south'] ?? '-',
+                    strtoupper($row->availability_status),
+                    strtoupper($row->status)
                 ]);
             }
             fclose($file);
@@ -208,56 +252,104 @@ class PropertyUnitApiController extends Controller
         return response()->stream($callback, 200, $headers);
     }
 
-    public function getPhaseMapData($phase_id) 
+    public function getPhaseMapData($phase_id)
     {
-        \App\Models\PropertyUnit::where('availability_status', 'hold')
-            ->where('updated_at', '<', now()->subMinutes(5)) 
-            ->update(['availability_status' => 'available']);
+        try {
+            $hasSplitCol = \Illuminate\Support\Facades\Schema::hasColumn('property_units', 'is_split_container');
 
-        $phase = \App\Models\Phase::find($phase_id);
-        if (!$phase) return response()->json(['success' => false, 'message' => 'Phase not found']);
+            $holdQuery = \App\Models\PropertyUnit::where('availability_status', 'hold')
+                ->where('updated_at', '<', now()->subMinutes(5));
+            if ($hasSplitCol) {
+                $holdQuery->where(function ($q) {
+                    $q->whereNull('is_split_container')->orWhere('is_split_container', 0);
+                });
+            }
+            $holdQuery->update(['availability_status' => 'available']);
 
-        $allCharges = \App\Models\PropertyCharge::pluck('charge_name', 'id')->toArray();
+            $phase = \App\Models\Phase::find($phase_id);
+            if (!$phase) {
+                return response()->json(['success' => false, 'message' => 'Phase not found']);
+            }
 
-        $units = \App\Models\PropertyUnit::where('phase_id', $phase_id)->get()->map(function($unit) use ($allCharges) {
-            $chargeNames = [];
-            if (!empty($unit->charge_ids)) {
-                $cIds = is_string($unit->charge_ids) ? json_decode($unit->charge_ids, true) : $unit->charge_ids;
-                if(is_array($cIds)) {
-                    foreach($cIds as $cId) {
-                        if(isset($allCharges[$cId])) { $chargeNames[] = $allCharges[$cId]; }
+            $allCharges = \App\Models\PropertyCharge::pluck('charge_name', 'id')->toArray();
+
+            $unitsQuery = \App\Models\PropertyUnit::where('phase_id', $phase_id);
+            if ($hasSplitCol) {
+                $unitsQuery->where(function ($q) {
+                    $q->whereNull('is_split_container')->orWhere('is_split_container', 0);
+                });
+            }
+
+            $units = $unitsQuery->get()->map(function ($unit) use ($allCharges) {
+                $chargeNames = [];
+                if (!empty($unit->charge_ids)) {
+                    $cIds = is_string($unit->charge_ids) ? json_decode($unit->charge_ids, true) : $unit->charge_ids;
+                    if (is_array($cIds)) {
+                        foreach ($cIds as $cId) {
+                            if (isset($allCharges[$cId])) {
+                                $chargeNames[] = $allCharges[$cId];
+                            }
+                        }
                     }
                 }
-            }
-            $unit->charge_names = $chargeNames;
-            return $unit;
-        });
+                $unit->charge_names = $chargeNames;
+                return $unit;
+            })->values();
 
-        return response()->json([
-            'success' => true,
-            'map_url' => $phase->khatiyan_map ? asset($phase->khatiyan_map) . '?v=' . time() : null,
-            'units' => $units
-        ]);
-    }
-
-
-  public function masterMapViewer(Request $request)
-{
-    if ($request->has('token')) {
-        $token = \Laravel\Sanctum\PersonalAccessToken::findToken($request->token);
-        if ($token) {
-            auth()->setUser($token->tokenable);
+            return response()->json([
+                'success' => true,
+                'map_url' => $phase->khatiyan_map ? asset($phase->khatiyan_map) . '?v=' . time() : null,
+                'units'   => $units,
+            ]);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Map load error: ' . $e->getMessage(),
+            ], 500);
         }
     }
 
-    $companies = \App\Models\Company::where('status', 'active')
-        ->select('id', 'company_name')
-        ->orderBy('company_name')
-        ->get();
 
-    return view('admin.property_units.viewer', compact('companies'));
-}
+    public function masterMapViewer(Request $request)
+    {
+        if ($request->has('token')) {
+            $token = \Laravel\Sanctum\PersonalAccessToken::findToken($request->token);
+            if ($token) {
+                auth()->setUser($token->tokenable);
+            }
+        }
 
+        // Same-URL JSON fetch (Mobile + Desktop par zero token/auth mismatch)
+        if ($request->filled('fetch_phase_id')) {
+            return $this->getPhaseMapData($request->fetch_phase_id);
+        }
+
+        $companies = \App\Models\Company::where('status', 'active')
+            ->select('id', 'company_name')
+            ->orderBy('company_name')
+            ->get();
+
+        $branches = \App\Models\Branch::where('branch_status', 'active')
+            ->select('id', 'company_id', 'branch_name')
+            ->orderBy('branch_name')
+            ->get();
+
+        $projectsQuery = \App\Models\Project::select('id', 'company_id', 'branch_id', 'project_name')
+            ->orderBy('project_name');
+        if (\Illuminate\Support\Facades\Schema::hasColumn('projects', 'status')) {
+            $projectsQuery->where('status', 'active');
+        }
+        $projects = $projectsQuery->get();
+
+        $phasesQuery = \App\Models\Phase::select('id', 'company_id', 'branch_id', 'project_id', 'phase_name')
+            ->orderBy('phase_name');
+        if (\Illuminate\Support\Facades\Schema::hasColumn('phases', 'status')) {
+            $phasesQuery->where('status', 'active');
+        }
+        $phases = $phasesQuery->get();
+
+        return view('admin.property_units.viewer', compact('companies', 'branches', 'projects', 'phases'));
+    }
     public function masterMapPrint(Request $request)
     {
         if ($request->has('token')) {
@@ -269,6 +361,10 @@ class PropertyUnitApiController extends Controller
 
         $context = $this->getGlobalContext();
         if (!$context) return abort(401, 'Unauthorized Access.');
+        $perms = $context->permissions ?? [];
+        if (!$context->is_god && !in_array('p_map_print', $perms)) {
+            return abort(403, 'Unauthorized! You do not have Map Print permission.');
+        }
 
         $companyId = $request->company_id ?: $context->company_id;
         $branchId = $request->branch_id ?: $context->branch_id;
@@ -278,5 +374,4 @@ class PropertyUnitApiController extends Controller
 
         return view('admin.property_units.print_map', compact('company', 'branch'));
     }
-
 }

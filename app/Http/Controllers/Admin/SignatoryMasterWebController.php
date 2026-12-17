@@ -10,8 +10,14 @@ class SignatoryMasterWebController extends Controller
 {
     public function index()
     {
-        // Active companies page par bhej rahe hain
-        $companies = Company::where('status', 'active')->get();
+        $query = Company::where('status', 'active');
+        $user = auth()->user();
+
+        if ($user && $user->getTable() === 'directors' && !empty($user->company_id)) {
+            $query->where('id', $user->company_id);
+        }
+
+        $companies = $query->get();
         return view('admin.signatory_master.index', compact('companies'));
     }
 }

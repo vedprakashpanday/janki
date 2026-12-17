@@ -625,6 +625,7 @@ class CustomerAgreementApiController extends Controller
 
         $validated = $request->validate([
             'agreement_no'   => 'required|string|max:150',
+            'edit_id'        => 'nullable|integer',
             'agreement_date' => 'required|date',
             'company_id'     => 'required|exists:companies,id',
             'branch_id'      => 'nullable',
@@ -635,13 +636,59 @@ class CustomerAgreementApiController extends Controller
             'khesra_no'      => 'required|string|max:150',
         ]);
 
-        $docData = $this->buildAgreementDocumentData($validated);
-        $rendered = $this->renderAgreementHtml($docData, (int) $validated['company_id']);
+        $docData     = $this->buildAgreementDocumentData($validated);
+        $rendered    = $this->renderAgreementHtml($docData, (int) $validated['company_id']);
+        $defaultHtml = $rendered['html'];
+        $finalHtml   = $defaultHtml;
+        $hasCustom   = false;
+
+        if (!empty($validated['edit_id'])) {
+            $existing = CustomerAgreement::find((int) $validated['edit_id']);
+            if ($existing && !empty($existing->custom_html)) {
+                $oldDocData = $this->buildAgreementDocumentData([
+                    'id'             => $existing->id,
+                    'agreement_no'   => $existing->agreement_no,
+                    'agreement_date' => Carbon::parse($existing->agreement_date)->format('Y-m-d'),
+                    'company_id'     => $existing->company_id,
+                    'branch_id'      => $existing->branch_id === null ? 'HO' : (string) $existing->branch_id,
+                    'signatories'    => $this->normalizeSignatoryValues($existing->signatories ?? []),
+                    'customer_id'    => $existing->customer_id,
+                    'booking_id'     => $existing->booking_id,
+                    'khata_no'       => $existing->khata_no,
+                    'khesra_no'      => $existing->khesra_no,
+                ], false);
+
+                $oldFields = $this->extractAgreementFieldMap($oldDocData);
+                $newFields = $this->extractAgreementFieldMap($docData);
+
+                $changedFields = [];
+                foreach ($newFields as $k => $v) {
+                    if (!isset($oldFields[$k]) || $oldFields[$k]['value'] !== $v['value']) {
+                        $changedFields[$k] = $v;
+                    }
+                }
+
+                $companyChanged = ((int) $existing->company_id !== (int) $validated['company_id']);
+
+                $finalHtml = (!empty($changedFields) || $companyChanged)
+                    ? $this->syncDynamicFieldsIntoCustomHtml(
+                        $existing->custom_html,
+                        $changedFields,
+                        $companyChanged ? ($docData['watermark_logo'] ?? null) : null,
+                        'data-ag-field'
+                    )
+                    : $existing->custom_html;
+
+                $hasCustom = true;
+            }
+        }
 
         return response()->json([
             'status'                  => 'success',
             'data'                    => $docData,
-            'html'                    => $rendered['html'],
+            'html'                    => $finalHtml,
+            'default_html'            => $defaultHtml,
+            'has_custom_html'         => $hasCustom,
             'used_finalized_template' => $rendered['used_finalized_template'],
             'system_default_html'     => view('admin.customer_agreements._document_pages', ['doc' => $docData])->render(),
         ]);
@@ -691,6 +738,7 @@ class CustomerAgreementApiController extends Controller
             'default_html'            => $defaultHtml,
             'has_custom_html'         => $hasCustomHtml,
             'used_finalized_template' => $rendered['used_finalized_template'],
+            'system_default_html'     => view('admin.customer_agreements._document_pages', ['doc' => $docData])->render(),
         ]);
     }
 
@@ -1240,8 +1288,10 @@ class CustomerAgreementApiController extends Controller
             $sigLines = [];
             foreach ($sigs as $sig) {
                 $ageText = !empty($sig['age']) ? e($sig['age']) : '___';
-                $sigLines[] = '<strong>' . e($sig['full_name'] ?? '') . '</strong>, <strong>S/O.-</strong>'
-                    . e($sig['father_spouse_name'] ?? '') . ' aged about <strong>' . $ageText
+                $gLabel = $sig['guardian_label'] ?? 'S/O';
+                $gName  = $sig['guardian_name'] ?? ($sig['father_name'] ?? '');
+                $sigLines[] = '<strong>' . e($sig['full_name'] ?? '') . '</strong>, <strong>' . e($gLabel) . '.-</strong> '
+                    . e($gName) . ' aged about <strong>' . $ageText
                     . '</strong> years, occupation <strong>Branch Address: -</strong> '
                     . e($sig['branch_address'] ?? '') . ', <strong>Mob. No.-</strong> '
                     . e($sig['contact_no'] ?? '') . ', <strong>Email Id-</strong> '
@@ -1272,6 +1322,7 @@ class CustomerAgreementApiController extends Controller
             '[[FIELD:customer_guardian_label]]'        => e($cust['guardian_label'] ?? 'S/O'),
             '[[FIELD:customer_guardian_name]]'         => e($cust['guardian_name'] ?? ''),
             '[[FIELD:customer_communication_address]]' => e($cust['communication_address'] ?? ''),
+            '[[FIELD:property_type_name]]'             => e($prop['property_type_name'] ?? 'PLOT & VILLA'),
             '[[FIELD:khata_no]]'                       => e($prop['khata_no'] ?? ''),
             '[[FIELD:khesra_no]]'                      => e($prop['khesra_no'] ?? ''),
             '[[FIELD:project_name]]'                   => e($prop['project_name'] ?? ''),
@@ -1381,13 +1432,16 @@ class CustomerAgreementApiController extends Controller
                         $age = null;
                     }
                 }
+                $guardian = $this->resolveSignatoryGuardian($person);
                 $signatoryDetails[] = [
-                    'full_name'          => strtoupper((string) $person->full_name),
-                    'father_spouse_name' => strtoupper((string) ($person->father_spouse_name ?? '')),
-                    'age'                => $age,
-                    'branch_address'     => (string) ($headCompany->address ?? $company->address ?? ''),
-                    'contact_no'         => (string) ($person->contact_no ?? ''),
-                    'email'              => (string) ($person->email ?? ''),
+                    'full_name'      => strtoupper((string) $person->full_name),
+                    'guardian_label' => $guardian['label'],
+                    'guardian_name'  => $guardian['name'],
+                    'father_name'    => $guardian['name'],
+                    'age'            => $age,
+                    'branch_address' => (string) ($headCompany->address ?? $company->address ?? ''),
+                    'contact_no'     => (string) ($person->contact_no ?? ''),
+                    'email'          => (string) ($person->email ?? ''),
                 ];
             }
         }
@@ -1439,6 +1493,31 @@ class CustomerAgreementApiController extends Controller
         $projectName = $project ? strtoupper(trim($project->project_name)) : '';
         $phaseName   = $phase ? strtoupper(trim($phase->phase_name)) : '';
         $phaseLocation = $phase ? trim((string) $phase->phase_location) : '';
+
+        // --- Property Type Name (bookings.property_type_id -> property_types.type_name UPPERCASE) ---
+        $propertyTypeName = '';
+        if (!empty($booking->property_type_id)) {
+            $typeRow = DB::table('property_types')->where('id', $booking->property_type_id)->value('type_name');
+            $propertyTypeName = strtoupper(trim((string) ($typeRow ?? '')));
+        }
+        // Mixed booking (jahan bookings.property_type_id null ho) ke liye fallback
+        if ($propertyTypeName === '' && $matchedPropertyUnits->isNotEmpty()) {
+            $unitTypeIds = $matchedPropertyUnits->pluck('property_type_id')->filter()->unique()->values()->toArray();
+            if (!empty($unitTypeIds)) {
+                $unitTypes = DB::table('property_types')
+                    ->whereIn('id', $unitTypeIds)
+                    ->pluck('type_name')
+                    ->map(fn($t) => strtoupper(trim((string) $t)))
+                    ->filter()
+                    ->unique()
+                    ->values()
+                    ->toArray();
+                $propertyTypeName = implode(' & ', $unitTypes);
+            }
+        }
+        if ($propertyTypeName === '') {
+            $propertyTypeName = 'PLOT & VILLA';
+        }
 
         // --- Consideration (Net Payable) ---
         $netPayable = (float) ($booking->net_payable ?? 0);
@@ -1493,23 +1572,19 @@ class CustomerAgreementApiController extends Controller
         }
         $paymentBreakdownText = !empty($paymentEntries) ? implode(', ', $paymentEntries) : '';
 
-        // --- Remaining Balance Months Calculation ---
-        $tenureTo = 12;
-        if (!empty($booking->emi_plan_id)) {
-            $emiPlan = $booking->emiPlan ?: PropertyEmiPlan::find($booking->emi_plan_id);
-            if ($emiPlan && (int) $emiPlan->tenure_to > 0) {
-                $tenureTo = (int) $emiPlan->tenure_to;
-            }
-        } elseif (!empty($booking->custom_emi_months) && (int) $booking->custom_emi_months > 0) {
-            $tenureTo = (int) $booking->custom_emi_months;
-        }
-
+        // --- Direct EMI Months from bookings.custom_emi_months (No Date Subtraction) ---
         $bookingDate = $booking->booking_date ? Carbon::parse($booking->booking_date) : $agreementDate->copy();
-        $elapsedMonths = (($agreementDate->year - $bookingDate->year) * 12) + ($agreementDate->month - $bookingDate->month);
-        if ($elapsedMonths < 0) {
-            $elapsedMonths = 0;
+
+        $remainingMonths = 0;
+        if ($booking->custom_emi_months !== null && trim((string) $booking->custom_emi_months) !== '' && (int) $booking->custom_emi_months > 0) {
+            $remainingMonths = (int) $booking->custom_emi_months;
+        } elseif (!empty($booking->emi_plan_id)) {
+            $emiPlan = $booking->emiPlan ?: PropertyEmiPlan::find($booking->emi_plan_id);
+            if ($emiPlan) {
+                $remainingMonths = (int) ($emiPlan->emi_tenure ?: ($emiPlan->tenure_to ?? 0));
+            }
         }
-        $remainingMonths = max(0, $tenureTo - $elapsedMonths);
+        $tenureTo = $remainingMonths;
 
         // --- Page 5 Boundaries (Exact viewer.blade.php External Boundary Engine) ---
         $boundaries = $this->resolveExternalBoundaries($booking->phase_id, $matchedPropertyUnits);
@@ -1549,6 +1624,7 @@ class CustomerAgreementApiController extends Controller
             ],
             'property'               => [
                 'khata_no'         => trim((string) $input['khata_no']),
+                'property_type_name' => $propertyTypeName,
                 'khesra_no'        => trim((string) $input['khesra_no']),
                 'project_name'     => $projectName,
                 'phase_name'       => $phaseName,
@@ -1672,6 +1748,36 @@ class CustomerAgreementApiController extends Controller
         }
 
         return strtoupper($clean);
+    }
+
+    private function resolveSignatoryGuardian($person): array
+    {
+        $gender = strtolower(trim((string) ($person->gender ?? '')));
+        $father = trim((string) ($person->father_name ?? ''));
+        $spouse = trim((string) ($person->spouse_name ?? ''));
+
+        $isEmpty = fn(string $v) => $v === '' || in_array(strtoupper($v), ['N/A', 'NA', '-'], true);
+        $hasFather = !$isEmpty($father);
+        $hasSpouse = !$isEmpty($spouse);
+
+        if ($gender === 'female' || $gender === 'f') {
+            if ($hasSpouse) {
+                return ['label' => 'W/O', 'name' => strtoupper($spouse)];
+            }
+            if ($hasFather) {
+                return ['label' => 'D/O', 'name' => strtoupper($father)];
+            }
+            return ['label' => 'W/O', 'name' => ''];
+        }
+
+        if ($hasFather) {
+            return ['label' => 'S/O', 'name' => strtoupper($father)];
+        }
+        if ($hasSpouse) {
+            return ['label' => 'W/O', 'name' => strtoupper($spouse)];
+        }
+
+        return ['label' => 'S/O', 'name' => ''];
     }
 
     // ========================================================
@@ -1839,5 +1945,185 @@ class CustomerAgreementApiController extends Controller
         }
 
         return trim($text) . ' Only';
+    }
+    private function extractAgreementFieldMap(array $docData): array
+    {
+        $comp   = $docData['company'] ?? [];
+        $sigs   = $docData['signatories'] ?? [];
+        $cust   = $docData['customer'] ?? [];
+        $prop   = $docData['property'] ?? [];
+        $pay    = $docData['payments'] ?? [];
+        $bounds = $prop['boundaries'] ?? ['north' => 'N/A', 'south' => 'N/A', 'east' => 'N/A', 'west' => 'N/A'];
+
+        if (!empty($sigs)) {
+            $sigLines = [];
+            foreach ($sigs as $sig) {
+                $ageText = !empty($sig['age']) ? e($sig['age']) : '___';
+                $gLabel = $sig['guardian_label'] ?? 'S/O';
+                $gName  = $sig['guardian_name'] ?? ($sig['father_name'] ?? '');
+                $sigLines[] = '<strong>' . e($sig['full_name'] ?? '') . '</strong>, <strong>' . e($gLabel) . '.-</strong> '
+                    . e($gName) . ' aged about <strong>' . $ageText
+                    . '</strong> years, occupation <strong>Branch Address: -</strong> '
+                    . e($sig['branch_address'] ?? '') . ', <strong>Mob. No.-</strong> '
+                    . e($sig['contact_no'] ?? '') . ', <strong>Email Id-</strong> '
+                    . e($sig['email'] ?? '') . '.';
+            }
+            $sigsHtml = implode('<br>', $sigLines);
+        } else {
+            $sigsHtml = '________________________________________________';
+        }
+
+        $payClauseHtml = !empty($pay['has_payments'])
+            ? 'and such payment has been successfully made through multiple methods, <strong>' . e($pay['breakdown_text'] ?? '') . '.</strong> Bank transfer (UPI/NEFT);'
+            : '';
+
+        return [
+            'agreement_no'                   => ['value' => (string) ($docData['agreement_no'] ?? ''), 'is_html' => false],
+            'agreement_date'                 => ['value' => (string) ($docData['agreement_date'] ?? ''), 'is_html' => false],
+            'company_name'                   => ['value' => (string) ($comp['name'] ?? ''), 'is_html' => false],
+            'company_cin_no'                 => ['value' => (string) ($comp['cin_no'] ?? ''), 'is_html' => false],
+            'company_address'                => ['value' => (string) ($comp['address'] ?? ''), 'is_html' => false],
+            'company_phone_text'             => ['value' => (string) ($comp['phone_text'] ?? ''), 'is_html' => false],
+            'company_email'                  => ['value' => (string) ($comp['email'] ?? ''), 'is_html' => false],
+            'signatories_block'              => ['value' => $sigsHtml, 'is_html' => true],
+            'customer_name'                  => ['value' => (string) ($cust['name'] ?? ''), 'is_html' => false],
+            'customer_guardian_label'        => ['value' => (string) ($cust['guardian_label'] ?? 'S/O'), 'is_html' => false],
+            'customer_guardian_name'         => ['value' => (string) ($cust['guardian_name'] ?? ''), 'is_html' => false],
+            'customer_communication_address' => ['value' => (string) ($cust['communication_address'] ?? ''), 'is_html' => false],
+            'property_type_name'             => ['value' => (string) ($prop['property_type_name'] ?? 'PLOT & VILLA'), 'is_html' => false],
+            'khata_no'                       => ['value' => (string) ($prop['khata_no'] ?? ''), 'is_html' => false],
+            'khesra_no'                      => ['value' => (string) ($prop['khesra_no'] ?? ''), 'is_html' => false],
+            'project_name'                   => ['value' => (string) ($prop['project_name'] ?? ''), 'is_html' => false],
+            'phase_name'                     => ['value' => (string) ($prop['phase_name'] ?? ''), 'is_html' => false],
+            'plot_numbers'                   => ['value' => (string) ($prop['plot_numbers'] ?? ''), 'is_html' => false],
+            'page2_area'                     => ['value' => (string) ($prop['page2_area'] ?? ''), 'is_html' => false],
+            'page5_area'                     => ['value' => (string) ($prop['page5_area'] ?? ''), 'is_html' => false],
+            'phase_location'                 => ['value' => (string) ($prop['phase_location'] ?? ''), 'is_html' => false],
+            'passbook_no'                    => ['value' => (string) ($prop['passbook_no'] ?? ''), 'is_html' => false],
+            'net_payable'                    => ['value' => (string) ($prop['net_payable'] ?? '0'), 'is_html' => false],
+            'net_payable_words'              => ['value' => (string) ($prop['net_payable_words'] ?? ''), 'is_html' => false],
+            'total_paid'                     => ['value' => (string) ($pay['total_paid'] ?? '0'), 'is_html' => false],
+            'total_paid_words'               => ['value' => (string) ($pay['total_paid_words'] ?? ''), 'is_html' => false],
+            'payments_breakdown_clause'      => ['value' => $payClauseHtml, 'is_html' => true],
+            'remaining_months'               => ['value' => (string) ($pay['remaining_months'] ?? '0'), 'is_html' => false],
+            'booking_date'                   => ['value' => (string) ($prop['booking_date'] ?? ''), 'is_html' => false],
+            'boundary_north'                 => ['value' => (string) ($bounds['north'] ?? 'N/A'), 'is_html' => false],
+            'boundary_south'                 => ['value' => (string) ($bounds['south'] ?? 'N/A'), 'is_html' => false],
+            'boundary_east'                  => ['value' => (string) ($bounds['east'] ?? 'N/A'), 'is_html' => false],
+            'boundary_west'                  => ['value' => (string) ($bounds['west'] ?? 'N/A'), 'is_html' => false],
+        ];
+    }
+
+    private function syncDynamicFieldsIntoCustomHtml(
+        string $customHtml,
+        array $changedFields,
+        ?string $watermarkLogo,
+        string $attrName,
+        ?string $headerHtml = null
+    ): string {
+        $prevErrors = libxml_use_internal_errors(true);
+        $dom = new \DOMDocument('1.0', 'UTF-8');
+        $wrapped = '<?xml encoding="utf-8" ?><!DOCTYPE html><html><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"/></head><body><div id="__root_wrap__">'
+            . $customHtml
+            . '</div></body></html>';
+        $dom->loadHTML($wrapped);
+        libxml_clear_errors();
+        libxml_use_internal_errors($prevErrors);
+
+        $xpath = new \DOMXPath($dom);
+
+        if ($headerHtml !== null) {
+            $headerNodes = $xpath->query('//*[@data-al-header="1"]');
+            if ($headerNodes && $headerNodes->length > 0) {
+                foreach ($headerNodes as $hNode) {
+                    while ($hNode->firstChild) {
+                        $hNode->removeChild($hNode->firstChild);
+                    }
+                    $fragDom = new \DOMDocument('1.0', 'UTF-8');
+                    $pe = libxml_use_internal_errors(true);
+                    $fragDom->loadHTML('<?xml encoding="utf-8" ?><html><body><div id="__frag__">' . $headerHtml . '</div></body></html>');
+                    libxml_clear_errors();
+                    libxml_use_internal_errors($pe);
+                    $fXpath = new \DOMXPath($fragDom);
+                    $fragRoot = $fXpath->query('//*[@id="__frag__"]')->item(0);
+                    if ($fragRoot) {
+                        foreach ($fragRoot->childNodes as $child) {
+                            $hNode->appendChild($dom->importNode($child, true));
+                        }
+                    }
+                }
+            }
+        }
+
+        if (!empty($changedFields)) {
+            $fieldNodes = $xpath->query('//*[@' . $attrName . ']');
+            if ($fieldNodes && $fieldNodes->length > 0) {
+                foreach ($fieldNodes as $node) {
+                    $key = $node->getAttribute($attrName);
+                    if (!array_key_exists($key, $changedFields)) {
+                        continue;
+                    }
+                    $entry = $changedFields[$key];
+
+                    $fmtStyle = '';
+                    $fmtNodes = $xpath->query('.//*[contains(concat(" ", normalize-space(@class), " "), " ag-fmt ")]', $node);
+                    if ($fmtNodes && $fmtNodes->length > 0) {
+                        $fmtStyle = (string) $fmtNodes->item(0)->getAttribute('style');
+                    }
+
+                    while ($node->firstChild) {
+                        $node->removeChild($node->firstChild);
+                    }
+
+                    if (!empty($entry['is_html'])) {
+                        if ($entry['value'] !== '') {
+                            $fragDom = new \DOMDocument('1.0', 'UTF-8');
+                            $pe = libxml_use_internal_errors(true);
+                            $fragDom->loadHTML('<?xml encoding="utf-8" ?><html><body><div id="__frag__">' . $entry['value'] . '</div></body></html>');
+                            libxml_clear_errors();
+                            libxml_use_internal_errors($pe);
+                            $fXpath = new \DOMXPath($fragDom);
+                            $fragRoot = $fXpath->query('//*[@id="__frag__"]')->item(0);
+                            if ($fragRoot) {
+                                foreach ($fragRoot->childNodes as $child) {
+                                    $node->appendChild($dom->importNode($child, true));
+                                }
+                            }
+                        }
+                    } else {
+                        if ($fmtStyle !== '') {
+                            $span = $dom->createElement('span');
+                            $span->setAttribute('class', 'ag-fmt');
+                            $span->setAttribute('style', $fmtStyle);
+                            $span->appendChild($dom->createTextNode((string) $entry['value']));
+                            $node->appendChild($span);
+                        } else {
+                            $node->appendChild($dom->createTextNode((string) $entry['value']));
+                        }
+                    }
+                }
+            }
+        }
+
+        if (!empty($watermarkLogo)) {
+            $wmImgs = $xpath->query('//*[contains(concat(" ", normalize-space(@class), " "), " a4-watermark ")]//img');
+            if ($wmImgs && $wmImgs->length > 0) {
+                foreach ($wmImgs as $img) {
+                    $img->setAttribute('src', $watermarkLogo);
+                }
+            }
+        }
+
+        $rootWrap = $xpath->query('//*[@id="__root_wrap__"]')->item(0);
+        if (!$rootWrap) {
+            return $customHtml;
+        }
+
+        $out = '';
+        foreach ($rootWrap->childNodes as $child) {
+            $out .= $dom->saveHTML($child);
+        }
+
+        return trim($out) !== '' ? trim($out) : $customHtml;
     }
 }

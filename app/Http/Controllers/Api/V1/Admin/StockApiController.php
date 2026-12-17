@@ -14,8 +14,8 @@ class StockApiController extends Controller
     public function index(Request $request)
     {
         $context = $this->getGlobalContext();
-        
-      
+
+
         $query = Stock::with(['company', 'branch', 'category', 'type', 'brand', 'purchaseStore', 'incharge', 'attributeValues'])->latest();
 
         // 🛡️ ZERO-TRUST SCOPING
@@ -28,12 +28,12 @@ class StockApiController extends Controller
             $search = $request->input('search.value');
             $query->where(function ($q) use ($search) {
                 $q->where('item_name', 'LIKE', "%{$search}%")
-                  ->orWhere('serial_number', 'LIKE', "%{$search}%")
-                  ->orWhere('category', 'LIKE', "%{$search}%");
+                    ->orWhere('serial_number', 'LIKE', "%{$search}%")
+                    ->orWhere('category', 'LIKE', "%{$search}%");
             });
         }
 
-       // 2. FILTERS
+        // 2. FILTERS
         if ($request->filled('company_id')) {
             $query->where('company_id', $request->company_id);
         }
@@ -43,7 +43,7 @@ class StockApiController extends Controller
         if ($request->filled('status')) {
             $query->where('status', $request->status);
         }
-        
+
         // 🔥 NAYA FILTER LOGIC: Category aur Store ke liye 🔥
         if ($request->filled('category_id')) {
             $query->where('category_id', $request->category_id);
@@ -116,8 +116,8 @@ class StockApiController extends Controller
 
         $context = $this->getGlobalContext();
         $user = auth()->user();
-        
-        $createdBy = $context->is_employee ? ($user->member_id ?? 'EMP-'.$user->id) : ($user->email ?? 'Admin');
+
+        $createdBy = $context->is_employee ? ($user->member_id ?? 'EMP-' . $user->id) : ($user->email ?? 'Admin');
 
         DB::beginTransaction();
         try {
@@ -177,7 +177,7 @@ class StockApiController extends Controller
         }
     }
 
-   public function destroy($id)
+    public function destroy($id)
     {
         $context = $this->getGlobalContext();
         if (!$context->is_god && !in_array('stock_delete', $context->permissions)) {
@@ -200,11 +200,11 @@ class StockApiController extends Controller
             }
             $stock->delete();
         }
-        
+
         return response()->json(['status' => 'success', 'message' => 'Stock & Images Deleted!']);
     }
 
-   public function bulkDelete(Request $request)
+    public function bulkDelete(Request $request)
     {
         $context = $this->getGlobalContext();
         if (!$context->is_god && !in_array('stock_delete', $context->permissions)) {
@@ -244,9 +244,11 @@ class StockApiController extends Controller
         $context = $this->getGlobalContext();
         $query = Company::where('status', 'active');
 
-        if (!$context->is_god && !$context->is_director) {
+        if (!$context->is_god && !empty($context->company_id)) {
             $query->where('id', $context->company_id);
         }
+
+
 
         if ($request->has('q')) {
             $query->where('company_name', 'LIKE', '%' . $request->q . '%');
@@ -269,11 +271,11 @@ class StockApiController extends Controller
         $companyName = $company ? $company->company_name : 'Selected Company';
 
         $branches = Branch::where('company_id', $companyId)->where('branch_status', 'active')->get(['id', 'branch_name']);
-        
+
         // 🔥 NAYA LOGIC: Default "Head Office" option at the top 🔥
         $result = [];
         $result[] = [
-            'id' => '', 
+            'id' => '',
             'branch_name' => "Head Office ({$companyName})"
         ];
 
@@ -302,7 +304,7 @@ class StockApiController extends Controller
     public function getFilterOptions(Request $request)
     {
         $query = Stock::where('status', 'active');
-        
+
         if ($request->filled('company_id')) {
             $query->where('company_id', $request->company_id);
         }
@@ -336,7 +338,7 @@ class StockApiController extends Controller
     }
 
     // Generate Report (Print View)
-   // Generate Report (Print View)
+    // Generate Report (Print View)
     public function printReport(Request $request)
     {
         // 🔥 FIX: Naye tab me auth headers nahi aate, isliye URL wale token se login kara rahe hain
@@ -348,9 +350,9 @@ class StockApiController extends Controller
         }
 
         $context = $this->getGlobalContext();
-        
+
         $query = Stock::with(['company', 'branch']);
-        
+
         // 🔥 FIX: Safe context check (Agar by chance context null ho to crash na kare)
         if ($context && !$context->is_god && !$context->is_director) {
             $query->where('company_id', $context->company_id);
@@ -362,17 +364,15 @@ class StockApiController extends Controller
         if ($request->filled('product')) $query->where('item_name', $request->product);
 
         $stocks = $query->get();
-        
+
         // Print header components ke liye company aur branch data fetch karna
         $company = $request->filled('company_id') ? Company::find($request->company_id) : null;
         $branch = $request->filled('branch_id') ? Branch::find($request->branch_id) : null;
 
-        if(!$company && $stocks->isNotEmpty()) {
+        if (!$company && $stocks->isNotEmpty()) {
             $company = $stocks->first()->company;
         }
 
         return view('admin.stocks.print_report', compact('stocks', 'company', 'branch'));
     }
-
-   
 }

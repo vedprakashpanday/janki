@@ -1,10 +1,16 @@
 <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
 <style>
-    #voucherModal .select2-container {
-        width: 100% !important;
+    #voucherModal .col-12,
+    #voucherModal .col-md-6 {
+        position: relative;
     }
 
-    #voucherModal .select2-container .select2-selection--single {
+    #voucherModal .select2.select2-container {
+        width: 100% !important;
+        max-width: 100% !important;
+    }
+
+    #voucherModal .select2.select2-container .select2-selection--single {
         height: 38px !important;
         border: 1px solid #ced4da;
         border-radius: 0.375rem;
@@ -21,13 +27,37 @@
         height: 36px;
     }
 
+    #voucherModal .select2-container.select2-container--open {
+        z-index: 1095 !important;
+    }
+
     #voucherModal .select2-container--open .select2-dropdown {
         z-index: 1095 !important;
+        margin-top: 2px;
+    }
+
+    /* Strict Summary Guard: Normal employees aur non-DV privileged staff ke liye saari summaries hide */
+    #voucherModal.dv-no-summary .dv-summary-restricted {
+        display: none !important;
+    }
+
+    #voucherModal .tds-member-row .select2-container .select2-selection--single {
+        height: 31px !important;
+    }
+
+    #voucherModal .tds-member-row .select2-container--default .select2-selection--single .select2-selection__rendered {
+        line-height: 29px !important;
+        font-size: 12.5px !important;
+    }
+
+    #voucherModal .tds-member-row .select2-container--default .select2-selection--single .select2-selection__arrow {
+        height: 29px !important;
     }
 </style>
 
 {{-- Exact Debit Voucher Edit Modal --}}
-<div class="modal fade" id="voucherModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static" style="z-index: 1075;">
+<div class="modal fade dv-no-summary" id="voucherModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static"
+    style="z-index: 1075;">
     <div class="modal-dialog modal-lg modal-dialog-scrollable modal-fullscreen-sm-down">
         <div class="modal-content border-0 shadow-lg">
             <div class="modal-header bg-light border-bottom py-3">
@@ -148,7 +178,7 @@
                             <input type="hidden" id="m_member_payment_mode" name="member_payment_mode"
                                 value="">
 
-                            <div class="row text-center bg-white rounded-3 shadow-sm p-2 border mx-0 mb-2"
+                            <div class="row text-center bg-white rounded-3 shadow-sm p-2 border mx-0 mb-2 dv-summary-restricted"
                                 id="memberCommSummaryBox">
                                 <div class="col-4"><small class="text-muted fw-bold d-block">Total Comm.</small><span
                                         class="fw-bold text-dark small" id="disp_mem_comm_earned">₹0.00</span></div>
@@ -159,7 +189,7 @@
                                         class="fw-bold text-primary small" id="disp_mem_comm_rem">₹0.00</span></div>
                             </div>
 
-                            <div class="row text-center bg-white rounded-3 shadow-sm p-2 border mx-0 mb-2"
+                            <div class="row text-center bg-white rounded-3 shadow-sm p-2 border mx-0 mb-2 dv-summary-restricted"
                                 id="memberAdvSummaryBox">
                                 <div class="col-4"><small class="text-muted fw-bold d-block">Advance</small><span
                                         class="fw-bold text-dark small" id="disp_mem_adv_total">₹0.00</span></div>
@@ -194,7 +224,7 @@
                             </div>
 
                             <div id="memberTdsBox"
-                                class="row text-center bg-white rounded-3 shadow-sm p-2 border border-warning mx-0"
+                                class="row text-center bg-white rounded-3 shadow-sm p-2 border border-warning mx-0 dv-summary-restricted"
                                 style="display: none;">
                                 <div class="col-4"><small class="text-muted fw-bold d-block">Total TDS</small><span
                                         class="fw-bold text-dark small" id="disp_mem_tds_total">₹0.00</span></div>
@@ -205,6 +235,29 @@
                                         TDS</small><span class="fw-bold text-danger small"
                                         id="disp_mem_tds_rem">₹0.00</span></div>
                             </div>
+                        </div>
+
+                        {{-- Vendor / Non-Member TDS Multi-Member Distribution Section --}}
+                        <input type="hidden" id="paid_tds_member_submitted" name="paid_tds_member_submitted"
+                            value="0" disabled>
+                        <div id="tdsMemberSplitSection"
+                            class="col-12 mb-1 bg-light p-3 rounded-3 border border-warning" style="display: none;">
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                                <h6 class="fw-bold text-warning-emphasis mb-0">
+                                    <i class="fas fa-percentage me-1"></i> Member-wise TDS Paid Split
+                                </h6>
+                                <div class="d-flex align-items-center gap-2 small">
+                                    <span class="badge bg-dark text-warning" id="tdsSplitTotalBadge">Split Total:
+                                        ₹0.00</span>
+                                    <span class="badge bg-secondary-subtle text-dark border" id="tdsSplitMatchBadge"
+                                        style="display: none;"></span>
+                                </div>
+                            </div>
+                            <div id="tdsMemberRowsContainer"></div>
+                            <small class="text-muted d-block mt-1" style="font-size: 11px;">
+                                <i class="fas fa-info-circle text-warning me-1"></i>
+                                Ek baar select kiya hua member agli row mein dobara nahi dikhega.
+                            </small>
                         </div>
 
                         <div class="col-12 col-md-4">
@@ -345,8 +398,11 @@
             let dvModalInitialized = false;
 
             function getDvToken() {
-                return localStorage.getItem('admin_token') || localStorage.getItem('emp_token') || localStorage.getItem(
-                    'token') || '';
+                return localStorage.getItem('admin_token') ||
+                    localStorage.getItem('emp_token') ||
+                    localStorage.getItem('token') ||
+                    sessionStorage.getItem('token') ||
+                    '';
             }
 
             function dvAuthHeaders() {
@@ -357,6 +413,10 @@
                 } : {
                     'Accept': 'application/json'
                 };
+            }
+
+            function setDvFullSummaryVisibility(canView) {
+                $('#voucherModal').toggleClass('dv-no-summary', !Boolean(canView));
             }
 
             function dvConvertToWords(amount) {
@@ -388,17 +448,220 @@
                 $('#bankTransferSection').toggle(isBank);
                 $('#bankTransferSection input, #bankTransferSection select').prop('disabled', !isBank);
                 if (isBank) {
+                    const companyId = $('#hidden_company_id').val() || $('#m_company_id').val() || '';
+                    const branchId = $('#hidden_branch_id').val() || $('#m_branch_id').val() || 'HO';
+                    if (!companyId) {
+                        $('#senderBankList').html('');
+                        return;
+                    }
                     $.ajax({
                         url: '/api/v1/get-sender-bank',
                         headers: dvAuthHeaders(),
+                        data: {
+                            company_id: companyId,
+                            branch_id: branchId
+                        },
                         success: function(res) {
-                            if (res && res.status === 'success') {
+                            if (res && res.status === 'success' && Array.isArray(res.data)) {
                                 let opts = '';
-                                (res.data || []).forEach(i => opts += `<option value="${i.display_name}">`);
+                                res.data.forEach(i => opts += `<option value="${i.display_name}">`);
                                 $('#senderBankList').html(opts);
+                            } else {
+                                $('#senderBankList').html('');
                             }
+                        },
+                        error: function() {
+                            $('#senderBankList').html('');
                         }
                     });
+                }
+            }
+
+            // ============================================================
+            // VENDOR / NON-MEMBER TDS MULTI-MEMBER SELECT2 ENGINE
+            // ============================================================
+            function updateTdsSplitTotal() {
+                let sum = 0;
+                $('#tdsMemberRowsContainer .tds-member-amount').each(function() {
+                    let v = parseFloat($(this).val()) || 0;
+                    if (v > 0) sum += v;
+                });
+                $('#tdsSplitTotalBadge').text('Split Total: ₹' + sum.toFixed(2));
+
+                let dvAmt = parseFloat($('#m_amount').val()) || 0;
+                let $match = $('#tdsSplitMatchBadge');
+                if (dvAmt > 0 && sum > 0) {
+                    let diff = dvAmt - sum;
+                    if (Math.abs(diff) <= 0.01) {
+                        $match.attr('class', 'badge bg-success-subtle text-success border border-success')
+                            .text('Matches DV Amt').show();
+                    } else {
+                        $match.attr('class', 'badge bg-danger-subtle text-danger border border-danger')
+                            .text('Diff: ₹' + diff.toFixed(2)).show();
+                    }
+                } else {
+                    $match.hide();
+                }
+            }
+
+            function refreshTdsMemberButtons() {
+                let $rows = $('#tdsMemberRowsContainer .tds-member-row');
+                $rows.each(function(idx) {
+                    let $btnWrap = $(this).find('.tds-row-actions');
+                    if (idx === 0) {
+                        $btnWrap.html(
+                            '<button type="button" class="btn btn-sm btn-success btn-add-tds-member px-2" title="Add Member Row">' +
+                            '<i class="fas fa-plus"></i></button>'
+                        );
+                    } else {
+                        $btnWrap.html(
+                            '<button type="button" class="btn btn-sm btn-success btn-add-tds-member px-2" title="Add Member Row">' +
+                            '<i class="fas fa-plus"></i></button>' +
+                            '<button type="button" class="btn btn-sm btn-danger btn-remove-tds-member px-2" title="Remove Row">' +
+                            '<i class="fas fa-minus"></i></button>'
+                        );
+                    }
+                });
+            }
+
+            function clearTdsMemberRows() {
+                $('#tdsMemberRowsContainer .tds-member-select').each(function() {
+                    if ($(this).hasClass('select2-hidden-accessible')) {
+                        $(this).select2('destroy');
+                    }
+                });
+                $('#tdsMemberRowsContainer').empty();
+                updateTdsSplitTotal();
+            }
+
+            function addTdsMemberRow(memberId = '', memberText = '', tdsAmount = '') {
+                let safeAmt = (tdsAmount !== '' && tdsAmount !== null && tdsAmount !== undefined && Number(tdsAmount) >
+                        0) ?
+                    Number(tdsAmount) :
+                    '';
+
+                let $row = $(`
+                    <div class="row g-2 align-items-center mb-2 tds-member-row">
+                        <div class="col-12 col-md-6">
+                            <select class="form-select form-select-sm tds-member-select" name="tds_member_ids[]" style="width: 100%;">
+                                <option value=""></option>
+                            </select>
+                        </div>
+                        <div class="col-8 col-md-4">
+                            <input type="number" step="0.01" min="0"
+                                class="form-control form-control-sm tds-member-amount"
+                                name="tds_member_amounts[]"
+                                placeholder="Enter TDS Amount"
+                                value="${safeAmt}">
+                        </div>
+                        <div class="col-4 col-md-2 d-flex justify-content-end gap-1 tds-row-actions"></div>
+                    </div>
+                `);
+
+                $('#tdsMemberRowsContainer').append($row);
+                refreshTdsMemberButtons();
+
+                let $select = $row.find('.tds-member-select');
+                $select.select2({
+                    dropdownParent: $select.parent().css('position', 'relative'),
+                    placeholder: 'Search Member (Name / ID)...',
+                    allowClear: true,
+                    width: '100%',
+                    ajax: {
+                        url: '/api/v1/debit_vouchers/search-tds-members',
+                        dataType: 'json',
+                        delay: 250,
+                        headers: dvAuthHeaders(),
+                        cache: false,
+                        data: function(params) {
+                            let excludeIds = [];
+                            $('#tdsMemberRowsContainer .tds-member-select').each(function() {
+                                if (this !== $select[0]) {
+                                    let v = $(this).val();
+                                    if (v) excludeIds.push(String(v).trim());
+                                }
+                            });
+                            return {
+                                q: (params.term || '').trim(),
+                                company_id: $('#hidden_company_id').val() || '',
+                                exclude_ids: excludeIds.join(',')
+                            };
+                        },
+                        processResults: function(res) {
+                            return {
+                                results: (res && Array.isArray(res.results)) ? res.results : []
+                            };
+                        }
+                    }
+                });
+
+                if (memberId) {
+                    let opt = new Option(memberText || memberId, memberId, true, true);
+                    $select.append(opt).trigger('change');
+                }
+
+                $select.on('select2:select', function(e) {
+                    let picked = String((e.params && e.params.data && e.params.data.id) || '').trim();
+                    if (!picked) return;
+                    let duplicateFound = false;
+                    $('#tdsMemberRowsContainer .tds-member-select').each(function() {
+                        if (this !== $select[0] && String($(this).val() || '').trim() === picked) {
+                            duplicateFound = true;
+                        }
+                    });
+                    if (duplicateFound) {
+                        $select.val(null).trigger('change');
+                        if (typeof Swal !== 'undefined') {
+                            Swal.fire('Duplicate Member', 'Ye member pehle hi select ho chuka hai.', 'warning');
+                        }
+                    }
+                });
+
+                updateTdsSplitTotal();
+            }
+
+            function syncTdsMemberSplitSection() {
+                let parentLedger = $('#m_head_of_account').val() || '';
+                let childLedger = $('#m_tbl_ledger_id option:selected').text() || '';
+                if (childLedger === 'Select Ledger...') childLedger = '';
+                let paidTo = ($('#m_paid_to').val() || '').trim();
+                let combinedLedger = (parentLedger + ' ' + childLedger).toLowerCase();
+
+                let tagMatch = paidTo.match(/\[(.*?)\]/);
+                let defaultTag = tagMatch ? tagMatch[1].toLowerCase().trim() : '';
+                let treatedAs = ($('input[name="treated_as"]:checked').val() || defaultTag || '').toLowerCase();
+
+                let isTdsLedger = combinedLedger.includes('tds') || combinedLedger.includes('t.d.s');
+                let hadSavedTdsRows = Boolean(
+                    dvEditPreselect &&
+                    Array.isArray(dvEditPreselect.paid_tds_member_rows) &&
+                    dvEditPreselect.paid_tds_member_rows.length > 0
+                );
+
+                let showSplit = Boolean(paidTo && isTdsLedger && treatedAs !== 'member');
+
+                if (showSplit) {
+                    $('#paid_tds_member_submitted').val('1').prop('disabled', false);
+                    if (!$('#tdsMemberSplitSection').is(':visible')) {
+                        $('#tdsMemberSplitSection').fadeIn(150);
+                    }
+                    if ($('#tdsMemberRowsContainer .tds-member-row').length === 0) {
+                        let preRows = hadSavedTdsRows ? dvEditPreselect.paid_tds_member_rows : [];
+                        if (preRows.length > 0) {
+                            preRows.forEach(r => addTdsMemberRow(r.member_id, r.member_text, r.tds_amount));
+                        } else {
+                            addTdsMemberRow();
+                        }
+                    }
+                    updateTdsSplitTotal();
+                } else {
+                    $('#tdsMemberSplitSection').hide();
+                    if ((treatedAs === 'member' && isTdsLedger) || hadSavedTdsRows) {
+                        $('#paid_tds_member_submitted').val('1').prop('disabled', false);
+                    } else {
+                        $('#paid_tds_member_submitted').val('0').prop('disabled', true);
+                    }
+                    clearTdsMemberRows();
                 }
             }
 
@@ -455,19 +718,73 @@
             function initDvFullModalOnce() {
                 if (dvModalInitialized) return;
                 dvModalInitialized = true;
-                const $parent = $('#voucherModal .modal-body');
+
+                function pinModalSelect2Below($sel) {
+                    let inst = $sel.data('select2');
+                    if (!inst || !inst.$container) return;
+
+                    let $box = inst.$container;
+                    let $ddCont = (inst.dropdown && inst.dropdown.$dropdownContainer) ?
+                        inst.dropdown.$dropdownContainer :
+                        $sel.parent().children('.select2-container--open').not($box).first();
+                    let $dd = (inst.dropdown && inst.dropdown.$dropdown) ?
+                        inst.dropdown.$dropdown :
+                        $ddCont.find('.select2-dropdown').first();
+
+                    if (!$ddCont.length || !$dd.length) return;
+
+                    let pos = $box.position();
+                    let boxW = Math.round($box.outerWidth());
+                    let boxH = Math.round($box.outerHeight());
+
+                    $ddCont.css({
+                        position: 'absolute',
+                        top: Math.round(pos.top + boxH) + 'px',
+                        left: Math.round(pos.left) + 'px',
+                        width: boxW + 'px',
+                        zIndex: 1095
+                    });
+
+                    $dd.removeClass('select2-dropdown--above')
+                        .addClass('select2-dropdown--below')
+                        .css({
+                            width: boxW + 'px',
+                            minWidth: boxW + 'px'
+                        });
+                }
+
+                $('#voucherModal').on('select2:open', 'select', function() {
+                    let $sel = $(this);
+                    let inst = $sel.data('select2');
+                    $sel.parent().css('z-index', 1090);
+
+                    if (inst && inst.dropdown && typeof inst.dropdown._positionDropdown === 'function' && !inst
+                        ._dvPinPatched) {
+                        inst._dvPinPatched = true;
+                        let origPos = inst.dropdown._positionDropdown.bind(inst.dropdown);
+                        inst.dropdown._positionDropdown = function() {
+                            origPos();
+                            pinModalSelect2Below($sel);
+                        };
+                    }
+
+                    pinModalSelect2Below($sel);
+                    setTimeout(() => pinModalSelect2Below($sel), 0);
+                }).on('select2:close', 'select', function() {
+                    $(this).parent().css('z-index', '');
+                });
 
                 $('.select2-dv-company').select2({
-                    dropdownParent: $parent,
+                    dropdownParent: $('.select2-dv-company').parent().css('position', 'relative'),
                     width: '100%'
                 });
                 $('.select2-dv-child').select2({
-                    dropdownParent: $parent,
+                    dropdownParent: $('.select2-dv-child').parent().css('position', 'relative'),
                     width: '100%',
                     allowClear: true
                 });
                 $('.select2-dv-hoa').select2({
-                    dropdownParent: $parent,
+                    dropdownParent: $('.select2-dv-hoa').parent().css('position', 'relative'),
                     width: '100%',
                     allowClear: true,
                     ajax: {
@@ -489,10 +806,77 @@
                     }
                 });
 
+                $('#m_head_of_account').on('change select2:select', function() {
+                    let hoaVal = $(this).val() || '';
+                    let match = hoaVal.match(/\(([^()]+)\)$/);
+                    let parentCode = match ? match[1].trim() : hoaVal.trim();
+                    if (!parentCode) {
+                        $('#childLedgerSection').hide();
+                        $('#m_tbl_ledger_id').html('<option value="">Select Ledger...</option>').val('')
+                            .trigger('change.select2');
+                        syncTdsMemberSplitSection();
+                        return;
+                    }
+                    $.ajax({
+                        url: '/api/v1/debit_vouchers/get-child-ledgers',
+                        type: 'GET',
+                        headers: dvAuthHeaders(),
+                        data: {
+                            parent_code: parentCode
+                        },
+                        success: function(res) {
+                            let opts = '<option value="">Select Ledger...</option>';
+                            if (res && res.status === 'success' && Array.isArray(res.data) && res
+                                .data
+                                .length > 0) {
+                                res.data.forEach(c => opts +=
+                                    `<option value="${c.id}">${c.ledger_name} (${c.ledger_code})</option>`
+                                );
+                                $('#childLedgerSection').show();
+                                $('#m_tbl_ledger_id').html(opts).val('').trigger('change.select2');
+                            } else {
+                                $('#childLedgerSection').hide();
+                                $('#m_tbl_ledger_id').html(opts).val('').trigger('change.select2');
+                            }
+                            syncTdsMemberSplitSection();
+                        }
+                    });
+                });
+
+                $('#m_tbl_ledger_id').on('change select2:select', syncTdsMemberSplitSection);
+                $('#m_paid_to').on('input change', syncTdsMemberSplitSection);
+                $('.treated-as-radio').on('change', function() {
+                    let isMem = $(this).val() === 'member';
+                    if (!isMem) $('#memberPaymentSection').hide();
+                    syncTdsMemberSplitSection();
+                });
+
+                $(document).on('click', '#tdsMemberRowsContainer .btn-add-tds-member', function() {
+                    addTdsMemberRow();
+                });
+                $(document).on('click', '#tdsMemberRowsContainer .btn-remove-tds-member', function() {
+                    let $row = $(this).closest('.tds-member-row');
+                    let $sel = $row.find('.tds-member-select');
+                    if ($sel.hasClass('select2-hidden-accessible')) $sel.select2('destroy');
+                    $row.remove();
+                    refreshTdsMemberButtons();
+                    updateTdsSplitTotal();
+                });
+                $(document).on('input', '#tdsMemberRowsContainer .tds-member-amount', updateTdsSplitTotal);
+
+                $('#m_branch_id').on('change', function() {
+                    $('#hidden_branch_id').val($(this).val() || 'HO');
+                    $('#senderBankList').html('');
+                    if ($('#m_payment_mode').val() === 'Bank Transfer') {
+                        toggleDvBankFields();
+                    }
+                });
+
                 $('#m_payment_mode').on('change', toggleDvBankFields);
                 $('#m_amount, #m_member_advance_cut').on('input', function() {
                     dvConvertToWords($('#m_amount').val());
                     updateDvMemberMath();
+                    updateTdsSplitTotal();
                 });
                 $('#m_narration').on('input', function() {
                     $('#char_count').text($(this).val().length);
@@ -555,11 +939,17 @@
             window.openFullDvEditModal = function(dvId, onSaved) {
                 initDvFullModalOnce();
                 dvEditCallback = onSaved || null;
+                dvEditPreselect = null;
+                setDvFullSummaryVisibility(false);
+
                 $('#dvFullEditForm')[0].reset();
                 $('#dvFullModalError').addClass('d-none').text('');
                 $('#dvFullModalFields').addClass('d-none');
                 $('#dvFullModalLoader').removeClass('d-none');
-                $('#memberPaymentSection, #treatedAsSection, #childLedgerSection, #bankTransferSection').hide();
+                $('#memberPaymentSection, #treatedAsSection, #childLedgerSection, #bankTransferSection, #tdsMemberSplitSection')
+                    .hide();
+                $('#paid_tds_member_submitted').val('0').prop('disabled', true);
+                clearTdsMemberRows();
 
                 bootstrap.Modal.getOrCreateInstance(document.getElementById('voucherModal')).show();
 
@@ -575,6 +965,8 @@
                             return;
                         }
                         const d = res.data;
+                        setDvFullSummaryVisibility(Boolean(d.can_view_summary));
+
                         $('#dvFullModalFields').removeClass('d-none');
                         $('#v_id').val(d.id);
                         $('#m_dv_no').val(d.dv_no || '');
@@ -612,7 +1004,7 @@
                             let cOpts = '<option value="">Select Ledger...</option>';
                             childList.forEach(c => cOpts +=
                                 `<option value="${c.id}">${c.ledger_name} (${c.ledger_code})</option>`
-                                );
+                            );
                             $('#childLedgerSection').show();
                             $('#m_tbl_ledger_id').html(cOpts).val(d.tbl_ledger_id ? String(d
                                 .tbl_ledger_id) : '').trigger('change.select2');
@@ -649,13 +1041,16 @@
                             `<option value="${d.approved_by}" selected>${d.approved_by}</option>`);
                         if (d.authorized_signatory) $('#m_authorized_signatory').html(
                             `<option value="${d.authorized_signatory}" selected>${d.authorized_signatory}</option>`
-                            );
+                        );
 
-                        // Member Payment Stats (Commission / TDS / Advance)
+                        // Member Payment Stats (Commission / TDS / Advance) + Saved Vendor TDS Split Rows
                         dvEditPreselect = {
                             amount: parseFloat(d.amount) || 0,
-                            member_payment_mode: d.member_payment_mode || ''
+                            member_payment_mode: d.member_payment_mode || '',
+                            paid_tds_member_rows: Array.isArray(d.paid_tds_member_rows) ? d
+                                .paid_tds_member_rows : []
                         };
+
                         if (String(d.treated_as || '').toLowerCase() === 'member' && d
                             .member_payment_mode) {
                             $('#memberPaymentSection').show();
@@ -685,6 +1080,9 @@
                                 }
                             });
                         }
+
+                        // Sync Vendor / Non-Member TDS Multi-Member Split Section
+                        syncTdsMemberSplitSection();
                     },
                     error: function(xhr) {
                         $('#dvFullModalLoader').addClass('d-none');

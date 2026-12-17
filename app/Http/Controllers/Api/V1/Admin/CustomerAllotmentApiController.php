@@ -515,6 +515,7 @@ class CustomerAllotmentApiController extends Controller
         }
 
         $validated = $request->validate([
+            'edit_id'        => 'nullable|integer',
             'ref_no'         => 'required|string|max:150',
             'allotment_date' => 'required|date',
             'company_id'     => 'required|exists:companies,id',
@@ -526,17 +527,68 @@ class CustomerAllotmentApiController extends Controller
             'khesra_no'      => 'required|string|max:150',
         ]);
 
-        $docData  = $this->buildAllotmentDocumentData($validated, false);
-        $rendered = $this->renderAllotmentHtml($docData, (int) $validated['company_id'], false);
+        $docData     = $this->buildAllotmentDocumentData($validated, false);
+        $rendered    = $this->renderAllotmentHtml($docData, (int) $validated['company_id'], false);
+        $defaultHtml = $rendered['html'];
+        $finalHtml   = $defaultHtml;
+        $hasCustom   = false;
+
+        if (!empty($validated['edit_id'])) {
+            $existing = CustomerAllotment::find((int) $validated['edit_id']);
+            if ($existing && !empty($existing->custom_html)) {
+                $oldDocData = $this->buildAllotmentDocumentData([
+                    'id'             => $existing->id,
+                    'ref_no'         => $existing->ref_no,
+                    'allotment_date' => Carbon::parse($existing->allotment_date)->format('Y-m-d'),
+                    'company_id'     => $existing->company_id,
+                    'branch_id'      => $existing->branch_id === null ? 'HO' : (string) $existing->branch_id,
+                    'signatories'    => $this->normalizeSignatoryValues($existing->signatories ?? []),
+                    'customer_id'    => $existing->customer_id,
+                    'booking_id'     => $existing->booking_id,
+                    'khata_no'       => $existing->khata_no,
+                    'khesra_no'      => $existing->khesra_no,
+                ], false);
+
+                $oldFields = $this->extractAllotmentFieldMap($oldDocData);
+                $newFields = $this->extractAllotmentFieldMap($docData);
+
+                $changedFields = [];
+                foreach ($newFields as $k => $v) {
+                    if (!isset($oldFields[$k]) || $oldFields[$k]['value'] !== $v['value']) {
+                        $changedFields[$k] = $v;
+                    }
+                }
+
+                $oldBranch = $existing->branch_id === null ? 'HO' : (string) $existing->branch_id;
+                $newBranchRaw = $validated['branch_id'] ?? 'HO';
+                $newBranch = ($newBranchRaw === '' || $newBranchRaw === null || $newBranchRaw === 'null') ? 'HO' : (string) $newBranchRaw;
+                $headerChanged = ((int) $existing->company_id !== (int) $validated['company_id']) || ($oldBranch !== $newBranch);
+
+                $finalHtml = (!empty($changedFields) || $headerChanged)
+                    ? $this->syncDynamicFieldsIntoCustomHtml(
+                        $existing->custom_html,
+                        $changedFields,
+                        $headerChanged ? ($docData['watermark_logo'] ?? null) : null,
+                        'data-al-field',
+                        $headerChanged ? ($docData['header_html'] ?? null) : null
+                    )
+                    : $existing->custom_html;
+
+                $hasCustom = true;
+            }
+        }
 
         return response()->json([
             'status'                  => 'success',
             'data'                    => $this->stripModelsFromDocData($docData),
-            'html'                    => $rendered['html'],
+            'html'                    => $finalHtml,
+            'default_html'            => $defaultHtml,
+            'has_custom_html'         => $hasCustom,
             'used_finalized_template' => $rendered['used_finalized_template'],
             'system_default_html'     => view('admin.customer_agreements._allotment_pages', ['doc' => $docData])->render(),
         ]);
     }
+
 
     public function show($id)
     {
@@ -582,6 +634,7 @@ class CustomerAllotmentApiController extends Controller
             'default_html'            => $defaultHtml,
             'has_custom_html'         => $hasCustomHtml,
             'used_finalized_template' => $rendered['used_finalized_template'],
+            'system_default_html'     => view('admin.customer_agreements._allotment_pages', ['doc' => $docData])->render(),
         ]);
     }
 
@@ -1143,13 +1196,16 @@ class CustomerAllotmentApiController extends Controller
                     }
                 }
 
+                $guardian = $this->resolveSignatoryGuardian($person);
                 $signatoryDetails[] = [
-                    'full_name'          => strtoupper((string) $person->full_name),
-                    'father_spouse_name' => strtoupper((string) ($person->father_spouse_name ?? '')),
-                    'age'                => $age,
-                    'branch_address'     => (string) ($headCompany->address ?? $company->address ?? ''),
-                    'contact_no'         => (string) ($person->contact_no ?? ''),
-                    'email'              => (string) ($person->email ?? ''),
+                    'full_name'      => strtoupper((string) $person->full_name),
+                    'guardian_label' => $guardian['label'],
+                    'guardian_name'  => $guardian['name'],
+                    'father_name'    => $guardian['name'],
+                    'age'            => $age,
+                    'branch_address' => (string) ($headCompany->address ?? $company->address ?? ''),
+                    'contact_no'     => (string) ($person->contact_no ?? ''),
+                    'email'          => (string) ($person->email ?? ''),
                 ];
             }
         }
@@ -1398,8 +1454,10 @@ class CustomerAllotmentApiController extends Controller
             $sigLines = [];
             foreach ($sigs as $sig) {
                 $ageText = !empty($sig['age']) ? e($sig['age']) : '___';
-                $sigLines[] = '<strong>' . e($sig['full_name'] ?? '') . '</strong>, <strong>S/O.-</strong>'
-                    . e($sig['father_spouse_name'] ?? '') . ' aged about <strong>' . $ageText
+                $gLabel = $sig['guardian_label'] ?? 'S/O';
+                $gName  = $sig['guardian_name'] ?? ($sig['father_name'] ?? '');
+                $sigLines[] = '<strong>' . e($sig['full_name'] ?? '') . '</strong>, <strong>' . e($gLabel) . '.-</strong> '
+                    . e($gName) . ' aged about <strong>' . $ageText
                     . '</strong> years, occupation <strong>Branch Address: -</strong> '
                     . e($sig['branch_address'] ?? '') . ', <strong>Mob. No.-</strong> '
                     . e($sig['contact_no'] ?? '') . ', <strong>Email Id-</strong> '
@@ -1505,6 +1563,36 @@ class CustomerAllotmentApiController extends Controller
         $clean = preg_replace('/\sspellcheck\s*=\s*("[^"]*"|\'[^\']*\'|[^\s>]+)/i', '', $clean);
 
         return trim($clean);
+    }
+
+    private function resolveSignatoryGuardian($person): array
+    {
+        $gender = strtolower(trim((string) ($person->gender ?? '')));
+        $father = trim((string) ($person->father_name ?? ''));
+        $spouse = trim((string) ($person->spouse_name ?? ''));
+
+        $isEmpty = fn(string $v) => $v === '' || in_array(strtoupper($v), ['N/A', 'NA', '-'], true);
+        $hasFather = !$isEmpty($father);
+        $hasSpouse = !$isEmpty($spouse);
+
+        if ($gender === 'female' || $gender === 'f') {
+            if ($hasSpouse) {
+                return ['label' => 'W/O', 'name' => strtoupper($spouse)];
+            }
+            if ($hasFather) {
+                return ['label' => 'D/O', 'name' => strtoupper($father)];
+            }
+            return ['label' => 'W/O', 'name' => ''];
+        }
+
+        if ($hasFather) {
+            return ['label' => 'S/O', 'name' => strtoupper($father)];
+        }
+        if ($hasSpouse) {
+            return ['label' => 'W/O', 'name' => strtoupper($spouse)];
+        }
+
+        return ['label' => 'S/O', 'name' => ''];
     }
 
     private function parseSignatoriesForStorage(array $signatories): array
@@ -1666,5 +1754,190 @@ class CustomerAllotmentApiController extends Controller
         }
 
         return trim($text) . ' Only';
+    }
+
+    private function extractAllotmentFieldMap(array $docData): array
+    {
+        $comp = $docData['company'] ?? [];
+        $sigs = $docData['signatories'] ?? [];
+        $cust = $docData['customer'] ?? [];
+        $prop = $docData['property'] ?? [];
+        $pay  = $docData['payments'] ?? [];
+
+        if (!empty($sigs)) {
+            $sigLines = [];
+            foreach ($sigs as $sig) {
+                $ageText = !empty($sig['age']) ? e($sig['age']) : '___';
+                $gLabel = $sig['guardian_label'] ?? 'S/O';
+                $gName  = $sig['guardian_name'] ?? ($sig['father_name'] ?? '');
+                $sigLines[] = '<strong>' . e($sig['full_name'] ?? '') . '</strong>, <strong>' . e($gLabel) . '.-</strong> '
+                    . e($gName) . ' aged about <strong>' . $ageText
+                    . '</strong> years, occupation <strong>Branch Address: -</strong> '
+                    . e($sig['branch_address'] ?? '') . ', <strong>Mob. No.-</strong> '
+                    . e($sig['contact_no'] ?? '') . ', <strong>Email Id-</strong> '
+                    . e($sig['email'] ?? '') . '.';
+            }
+            $sigsHtml = implode('<br>', $sigLines);
+        } else {
+            $sigsHtml = '________________________________________________';
+        }
+
+        $chargeDisplay  = !empty($prop['charge_name']) ? '(' . $prop['charge_name'] . '), ' : '';
+        $typeCatDisplay = !empty($prop['type_category_display']) ? $prop['type_category_display'] . ', ' : '';
+
+        return [
+            'ref_no'                         => ['value' => (string) ($docData['ref_no'] ?? ''), 'is_html' => false],
+            'allotment_date'                 => ['value' => (string) ($docData['allotment_date'] ?? ''), 'is_html' => false],
+            'company_name'                   => ['value' => (string) ($comp['name'] ?? ''), 'is_html' => false],
+            'company_cin_no'                 => ['value' => (string) ($comp['cin_no'] ?? ''), 'is_html' => false],
+            'company_address'                => ['value' => (string) ($comp['address'] ?? ''), 'is_html' => false],
+            'company_phone_text'             => ['value' => (string) ($comp['phone_text'] ?? ''), 'is_html' => false],
+            'company_email'                  => ['value' => (string) ($comp['email'] ?? ''), 'is_html' => false],
+            'signatories_block'              => ['value' => $sigsHtml, 'is_html' => true],
+            'customer_name'                  => ['value' => (string) ($cust['name'] ?? ''), 'is_html' => false],
+            'customer_guardian_label'        => ['value' => (string) ($cust['guardian_label'] ?? 'S/O'), 'is_html' => false],
+            'customer_guardian_name'         => ['value' => (string) ($cust['guardian_name'] ?? ''), 'is_html' => false],
+            'customer_communication_address' => ['value' => (string) ($cust['communication_address'] ?? ''), 'is_html' => false],
+            'customer_mobile'                => ['value' => (string) ($cust['mobile'] ?? ''), 'is_html' => false],
+            'unit_descriptor'                => ['value' => (string) ($prop['unit_descriptor'] ?? ''), 'is_html' => false],
+            'plot_numbers'                   => ['value' => (string) ($prop['plot_numbers'] ?? ''), 'is_html' => false],
+            'khata_no'                       => ['value' => (string) ($prop['khata_no'] ?? ''), 'is_html' => false],
+            'khesra_no'                      => ['value' => (string) ($prop['khesra_no'] ?? ''), 'is_html' => false],
+            'project_name'                   => ['value' => (string) ($prop['project_name'] ?? ''), 'is_html' => false],
+            'phase_name'                     => ['value' => (string) ($prop['phase_name'] ?? ''), 'is_html' => false],
+            'plot_dimensions'                => ['value' => (string) ($prop['plot_dimensions'] ?? ''), 'is_html' => false],
+            'total_area'                     => ['value' => (string) ($prop['total_area'] ?? ''), 'is_html' => false],
+            'charge_badge'                   => ['value' => $chargeDisplay, 'is_html' => false],
+            'type_category_badge'            => ['value' => $typeCatDisplay, 'is_html' => false],
+            'road_width'                     => ['value' => (string) ($prop['road_width'] ?? '20 Feet'), 'is_html' => false],
+            'phase_location'                 => ['value' => (string) ($prop['phase_location'] ?? ''), 'is_html' => false],
+            'passbook_no'                    => ['value' => (string) ($prop['passbook_no'] ?? ''), 'is_html' => false],
+            'booking_date'                   => ['value' => (string) ($prop['booking_date'] ?? ''), 'is_html' => false],
+            'net_payable'                    => ['value' => (string) ($prop['net_payable'] ?? '0'), 'is_html' => false],
+            'net_payable_words'              => ['value' => (string) ($prop['net_payable_words'] ?? ''), 'is_html' => false],
+            'paid_amount'                    => ['value' => (string) ($pay['paid_amount'] ?? '0'), 'is_html' => false],
+            'paid_amount_words'              => ['value' => (string) ($pay['paid_amount_words'] ?? ''), 'is_html' => false],
+            'paid_percent'                   => ['value' => (string) ($pay['paid_percent'] ?? '10'), 'is_html' => false],
+            'further_amount'                 => ['value' => (string) ($pay['further_amount'] ?? '0'), 'is_html' => false],
+            'further_amount_words'           => ['value' => (string) ($pay['further_amount_words'] ?? ''), 'is_html' => false],
+            'further_percent'                => ['value' => (string) ($pay['further_percent'] ?? '15'), 'is_html' => false],
+            'milestone_25_amount'            => ['value' => (string) ($pay['milestone_25_amount'] ?? '0'), 'is_html' => false],
+            'milestone_25_words'             => ['value' => (string) ($pay['milestone_25_words'] ?? ''), 'is_html' => false],
+            'remaining_balance'              => ['value' => (string) ($pay['remaining_balance'] ?? '0'), 'is_html' => false],
+            'remaining_words'                => ['value' => (string) ($pay['remaining_words'] ?? ''), 'is_html' => false],
+        ];
+    }
+
+    private function syncDynamicFieldsIntoCustomHtml(
+        string $customHtml,
+        array $changedFields,
+        ?string $watermarkLogo,
+        string $attrName,
+        ?string $headerHtml = null
+    ): string {
+        $prevErrors = libxml_use_internal_errors(true);
+        $dom = new \DOMDocument('1.0', 'UTF-8');
+        $wrapped = '<?xml encoding="utf-8" ?><!DOCTYPE html><html><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"/></head><body><div id="__root_wrap__">'
+            . $customHtml
+            . '</div></body></html>';
+        $dom->loadHTML($wrapped);
+        libxml_clear_errors();
+        libxml_use_internal_errors($prevErrors);
+
+        $xpath = new \DOMXPath($dom);
+
+        if ($headerHtml !== null) {
+            $headerNodes = $xpath->query('//*[@data-al-header="1"]');
+            if ($headerNodes && $headerNodes->length > 0) {
+                foreach ($headerNodes as $hNode) {
+                    while ($hNode->firstChild) {
+                        $hNode->removeChild($hNode->firstChild);
+                    }
+                    $fragDom = new \DOMDocument('1.0', 'UTF-8');
+                    $pe = libxml_use_internal_errors(true);
+                    $fragDom->loadHTML('<?xml encoding="utf-8" ?><html><body><div id="__frag__">' . $headerHtml . '</div></body></html>');
+                    libxml_clear_errors();
+                    libxml_use_internal_errors($pe);
+                    $fXpath = new \DOMXPath($fragDom);
+                    $fragRoot = $fXpath->query('//*[@id="__frag__"]')->item(0);
+                    if ($fragRoot) {
+                        foreach ($fragRoot->childNodes as $child) {
+                            $hNode->appendChild($dom->importNode($child, true));
+                        }
+                    }
+                }
+            }
+        }
+
+        if (!empty($changedFields)) {
+            $fieldNodes = $xpath->query('//*[@' . $attrName . ']');
+            if ($fieldNodes && $fieldNodes->length > 0) {
+                foreach ($fieldNodes as $node) {
+                    $key = $node->getAttribute($attrName);
+                    if (!array_key_exists($key, $changedFields)) {
+                        continue;
+                    }
+                    $entry = $changedFields[$key];
+
+                    $fmtStyle = '';
+                    $fmtNodes = $xpath->query('.//*[contains(concat(" ", normalize-space(@class), " "), " ag-fmt ")]', $node);
+                    if ($fmtNodes && $fmtNodes->length > 0) {
+                        $fmtStyle = (string) $fmtNodes->item(0)->getAttribute('style');
+                    }
+
+                    while ($node->firstChild) {
+                        $node->removeChild($node->firstChild);
+                    }
+
+                    if (!empty($entry['is_html'])) {
+                        if ($entry['value'] !== '') {
+                            $fragDom = new \DOMDocument('1.0', 'UTF-8');
+                            $pe = libxml_use_internal_errors(true);
+                            $fragDom->loadHTML('<?xml encoding="utf-8" ?><html><body><div id="__frag__">' . $entry['value'] . '</div></body></html>');
+                            libxml_clear_errors();
+                            libxml_use_internal_errors($pe);
+                            $fXpath = new \DOMXPath($fragDom);
+                            $fragRoot = $fXpath->query('//*[@id="__frag__"]')->item(0);
+                            if ($fragRoot) {
+                                foreach ($fragRoot->childNodes as $child) {
+                                    $node->appendChild($dom->importNode($child, true));
+                                }
+                            }
+                        }
+                    } else {
+                        if ($fmtStyle !== '') {
+                            $span = $dom->createElement('span');
+                            $span->setAttribute('class', 'ag-fmt');
+                            $span->setAttribute('style', $fmtStyle);
+                            $span->appendChild($dom->createTextNode((string) $entry['value']));
+                            $node->appendChild($span);
+                        } else {
+                            $node->appendChild($dom->createTextNode((string) $entry['value']));
+                        }
+                    }
+                }
+            }
+        }
+
+        if (!empty($watermarkLogo)) {
+            $wmImgs = $xpath->query('//*[contains(concat(" ", normalize-space(@class), " "), " a4-watermark ")]//img');
+            if ($wmImgs && $wmImgs->length > 0) {
+                foreach ($wmImgs as $img) {
+                    $img->setAttribute('src', $watermarkLogo);
+                }
+            }
+        }
+
+        $rootWrap = $xpath->query('//*[@id="__root_wrap__"]')->item(0);
+        if (!$rootWrap) {
+            return $customHtml;
+        }
+
+        $out = '';
+        foreach ($rootWrap->childNodes as $child) {
+            $out .= $dom->saveHTML($child);
+        }
+
+        return trim($out) !== '' ? trim($out) : $customHtml;
     }
 }

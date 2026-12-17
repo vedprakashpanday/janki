@@ -63,12 +63,19 @@ Route::prefix('v1')->group(function () {
         // 🔥 Ye dono nayi line add karni hai CEO OTP Login ke liye
         Route::post('/auth/super-admin/request-otp', [AdminAuthController::class, 'superAdminRequestOtp']);
         Route::post('/auth/super-admin/verify-otp', [AdminAuthController::class, 'superAdminVerifyOtp']);
+        // 🔥 CEO & Director Unified OTP + 24-hr Passkey Login
+        Route::post('/auth/board/request-otp', [\App\Http\Controllers\Api\V1\Admin\BoardAuthController::class, 'requestOtp']);
+        Route::post('/auth/board/verify-login', [\App\Http\Controllers\Api\V1\Admin\BoardAuthController::class, 'verifyLogin']);
 
-        Route::middleware(['auth:sanctum'])->group(function () {
+
+        Route::middleware(['auth:sanctum', \App\Http\Middleware\EnforceBoardCompanyScope::class])->group(function () {
+
             Route::get('/auth/me', [AdminAuthController::class, 'me']);
             Route::post('/auth/logout-current', [AdminAuthController::class, 'logoutCurrent']);
             Route::post('/auth/logout-all', [AdminAuthController::class, 'logoutAll']);
             Route::post('/auth/logout-device/{id}', [AdminAuthController::class, 'logoutDevice']);
+            Route::get('/auth/board/passkey', [\App\Http\Controllers\Api\V1\Admin\BoardAuthController::class, 'getPasskey']);
+
             Route::get('/auth/sessions', [AdminAuthController::class, 'getActiveSessions']);
 
             Route::get('/general-leads/export', [\App\Http\Controllers\Api\V1\Admin\InterestedCustomerController::class, 'downloadExport'])->name('general_leads.export');
@@ -90,7 +97,8 @@ Route::prefix('v1')->group(function () {
         Route::post('/biometric/login-verify', [\App\Http\Controllers\Api\V1\Employee\BiometricAttendanceController::class, 'biometricLogin']);
         Route::post('/resend-otp', [\App\Http\Controllers\Api\V1\Employee\AuthController::class, 'resendOtp']);
 
-        Route::middleware(['auth:sanctum'])->group(function () {
+        Route::middleware(['auth:sanctum', \App\Http\Middleware\EnforceBoardCompanyScope::class])->group(function () {
+
             Route::get('/auth/me', [EmployeeAuthController::class, 'me']);
             Route::post('/mark-attendance', [EmployeeAuthController::class, 'markAttendance']);
             Route::post('/mark-on-duty', [EmployeeAuthController::class, 'markOnDuty']);
@@ -158,8 +166,7 @@ Route::prefix('v1')->group(function () {
             Route::apiResource('modules', ModuleController::class);
             Route::apiResource('system-actions', SystemActionController::class);
             // Isko show/update/destroy wale routes se upar add karein
-            Route::get('v1/super-admins/next-id', [SuperAdminController::class, 'getNextId']);
-            Route::apiResource('super-admins', SuperAdminController::class)->except(['index']);
+
 
 
             // Dynamic Task Tracking Setup (Developer Only)
@@ -291,13 +298,23 @@ Route::prefix('v1')->group(function () {
         Route::post('branches/{id}/reject', [BranchController::class, 'reject']);
         Route::apiResource('branches', BranchController::class);
 
-        // --- Users & Stakeholders ---
-        // 🔥 CEO dropdown ke liye GET route (Privileged employees ke liye unlocked)
-        Route::get('super-admins', [SuperAdminController::class, 'index']);
 
-        // 🔥 Active directors route hamesha apiResource se UPAR hona chahiye
-        Route::get('/directors/active', [DirectorController::class, 'getActiveDirectors']);
+        // --- Users & Stakeholders ---
+        Route::get('super-admins/next-id', [SuperAdminController::class, 'getNextId']);
+        Route::post('super-admins/bulk-delete', [SuperAdminController::class, 'bulkDelete']);
+        Route::patch('super-admins/{id}/status', [SuperAdminController::class, 'updateStatus']);
+        Route::post('super-admins/bulk-delete-permanent', [SuperAdminController::class, 'bulkDeletePermanent']);
+
+        Route::apiResource('super-admins', SuperAdminController::class);
+
+
+        Route::get('directors/active', [DirectorController::class, 'getActiveDirectors']);
+        Route::get('directors/next-id', [DirectorController::class, 'getNextId']);
+        Route::post('directors/bulk-delete', [DirectorController::class, 'bulkDelete']);
+        Route::post('directors/bulk-delete-permanent', [DirectorController::class, 'bulkDeletePermanent']);
+        Route::patch('directors/{id}/status', [DirectorController::class, 'updateStatus']);
         Route::apiResource('directors', DirectorController::class);
+
 
 
         Route::post('employees/search-transfer', [EmployeeController::class, 'searchForTransfer']);
@@ -448,6 +465,8 @@ Route::prefix('v1')->group(function () {
         Route::get('/debit_vouchers/search-branches', [DebitVoucherApiController::class, 'searchBranches']);
         Route::get('/debit_vouchers/search-ledgers', [DebitVoucherApiController::class, 'searchLedgers']);
         Route::get('/debit_vouchers/search-paid-to', [DebitVoucherApiController::class, 'searchPaidTo']);
+        Route::get('/debit_vouchers/summary-permission', [DebitVoucherApiController::class, 'getSummaryPermission']);
+        Route::get('/debit_vouchers/search-tds-members', [DebitVoucherApiController::class, 'searchTdsMembers']);
         Route::get('/debit_vouchers/get-salary-details', [DebitVoucherApiController::class, 'fetchSalaryDetails']);
 
         // 2. Action Modifiers & Utilities
@@ -1239,6 +1258,21 @@ Route::prefix('v1')->group(function () {
             Route::post('/{id}/reject', [\App\Http\Controllers\Api\V1\Admin\CustomerAllotmentApiController::class, 'reject'])->whereNumber('id');
         });
         Route::apiResource('customer-allotments', \App\Http\Controllers\Api\V1\Admin\CustomerAllotmentApiController::class);
+
+        // =======================================================
+        // CUSTOMER PAYMENTS LEDGER MODULE (cust_pay) API ROUTES
+        // =======================================================
+        Route::prefix('cust-pay')->group(function () {
+            Route::get('/init-context', [\App\Http\Controllers\Api\V1\Admin\CustomerPaymentApiController::class, 'initContext']);
+            Route::get('/branches', [\App\Http\Controllers\Api\V1\Admin\CustomerPaymentApiController::class, 'getBranches']);
+            Route::get('/projects', [\App\Http\Controllers\Api\V1\Admin\CustomerPaymentApiController::class, 'getProjects']);
+            Route::get('/phases', [\App\Http\Controllers\Api\V1\Admin\CustomerPaymentApiController::class, 'getPhases']);
+            Route::get('/customers', [\App\Http\Controllers\Api\V1\Admin\CustomerPaymentApiController::class, 'getCustomers']);
+            Route::post('/preview-data', [\App\Http\Controllers\Api\V1\Admin\CustomerPaymentApiController::class, 'previewData']);
+            Route::post('/bulk-delete', [\App\Http\Controllers\Api\V1\Admin\CustomerPaymentApiController::class, 'bulkDelete']);
+            Route::post('/bulk-force-delete', [\App\Http\Controllers\Api\V1\Admin\CustomerPaymentApiController::class, 'bulkForceDelete']);
+        });
+        Route::apiResource('cust-pay', \App\Http\Controllers\Api\V1\Admin\CustomerPaymentApiController::class);
     });
 
 

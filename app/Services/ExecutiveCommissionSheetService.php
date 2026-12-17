@@ -14,7 +14,6 @@ class ExecutiveCommissionSheetService
     public const MIN_EXECUTIVE_POSITION = 12; // Strictly position > 12 (above Marketing Director)
     public const ENROLLMENT_DEDUCTION   = 0.00; // Enrollment deduction disabled (only Admission ₹1,100 excluded)
 
-
     /**
      * Fetch active members whose designation has position > 12.
      */
@@ -218,7 +217,6 @@ class ExecutiveCommissionSheetService
         return $minSubmissionDate ? (string) $minSubmissionDate : null;
     }
 
-
     /**
      * BFS traversal for self + downline member_ids.
      */
@@ -343,7 +341,8 @@ class ExecutiveCommissionSheetService
         object $memberRow,
         string $dateFrom,
         string $dateTo,
-        bool $isAllTime
+        bool $isAllTime,
+        bool $skipPayoutSummary = false
     ): array {
         $companyId  = (int) $company->id;
         $memberCode = trim((string) $memberRow->member_id);
@@ -365,7 +364,6 @@ class ExecutiveCommissionSheetService
         [$declaredBookingIds, $declaredPassbookNos] = $this->getDeclaredBookingAndPassbookSets($companyId);
 
         // Track cumulative prior non-admission collection per passbook/booking BEFORE $calcDateFrom
-        // so the ₹15,000 Enrollment deduction is applied accurately across time!
         $priorCollectionByKey = [];
         $hasBookingDateCol    = Schema::hasColumn('bookings', 'booking_date');
 
@@ -383,7 +381,6 @@ class ExecutiveCommissionSheetService
         } elseif ($calcDateFrom > $dateTo) {
             $rvQuery->whereRaw('1 = 0');
         } else {
-            // Fetch up to $dateTo so prior receipts (< $calcDateFrom) establish whether ₹15,000 Enrollment was already absorbed
             $rvQuery->where('rv.receipt_date', '<=', $dateTo);
         }
 
@@ -433,7 +430,6 @@ class ExecutiveCommissionSheetService
                 $hasDeclaration = true;
             }
 
-            // If receipt date is before $calcDateFrom, only accumulate toward the ₹15,000 Enrollment threshold and skip display
             if ($rDateRaw < $calcDateFrom) {
                 if (!$isCancelled && $hasDeclaration) {
                     $priorCollectionByKey[$pbKey] = round(($priorCollectionByKey[$pbKey] ?? 0.00) + $amt, 2);
@@ -456,17 +452,14 @@ class ExecutiveCommissionSheetService
                 $rateType = 'Plot';
             }
 
-            // RULE: Total Collection includes ₹15,000 Enrollment (excludes ₹1,100 Admission),
-            // but Commissionable Deposit = Total Collection - ₹15,000 Enrollment!
-            // Cancelled booking appears in list/table as CANCELLED, but contributes 0 to Grand Totals.
             $effectiveAmt          = $isCancelled ? 0.00 : $amt;
             $commissionableDeposit = 0.00;
 
             if (!$isCancelled) {
-                $prevPaid         = $priorCollectionByKey[$pbKey] ?? 0.00;
-                $newCumulative    = round($prevPaid + $amt, 2);
-                $prevDeposit      = max(0.00, round($prevPaid - self::ENROLLMENT_DEDUCTION, 2));
-                $newDeposit       = max(0.00, round($newCumulative - self::ENROLLMENT_DEDUCTION, 2));
+                $prevPaid              = $priorCollectionByKey[$pbKey] ?? 0.00;
+                $newCumulative         = round($prevPaid + $amt, 2);
+                $prevDeposit           = max(0.00, round($prevPaid - self::ENROLLMENT_DEDUCTION, 2));
+                $newDeposit            = max(0.00, round($newCumulative - self::ENROLLMENT_DEDUCTION, 2));
                 $commissionableDeposit = round($newDeposit - $prevDeposit, 2);
 
                 $priorCollectionByKey[$pbKey] = $newCumulative;
@@ -481,6 +474,9 @@ class ExecutiveCommissionSheetService
                 $grandCommission += $effectiveComm;
             }
 
+            if ($skipPayoutSummary) {
+                continue;
+            }
 
             $pbLabel = $pbDisplay !== '' ? 'PB #' . $pbDisplay : 'Direct';
 
@@ -556,6 +552,21 @@ class ExecutiveCommissionSheetService
             }
         }
 
+        $totalGeneratedComm = round($grandCommission, 2);
+
+        if ($skipPayoutSummary) {
+            return [
+                'company_id' => $companyId,
+                'totals'     => [
+                    'total_receipts'         => $eligibleRvCount,
+                    'total_passbooks'        => 0,
+                    'grand_total_collection' => round($grandCollection, 2),
+                    'grand_total_deposit'    => round($grandDeposit, 2),
+                    'grand_total_commission' => $totalGeneratedComm,
+                ],
+            ];
+        }
+
         $months    = array_values($groupedByMonth);
         $passbooks = array_values($groupedPassbook);
 
@@ -564,82 +575,45 @@ class ExecutiveCommissionSheetService
             ? (float) ($tdsRule->tds_percent ?? 0)
             : (float) ($tdsRule ?? 0);
 
-        $totalGeneratedComm = round($grandCommission, 2);
-
         $tdsOnGenerated    = ($tdsPercent > 0 && $totalGeneratedComm != 0.0)
             ? round(($totalGeneratedComm * $tdsPercent) / 100, 2)
             : 0.00;
         $afterTdsTotalComm = round($totalGeneratedComm - $tdsOnGenerated, 2);
 
-        $paidCommissionPeriod  = 0.00;
-        $paidCommWithoutTdsRaw = 0.00;
-        $tdsPaidPeriod         = 0.00;
+        // FIFO Overflow Allocation:
+        // Pehle Member Commission (declaration-based) settle hoga,
+        // bacha hua overflow Paid Comm & T.D.S Paid (Direct + Vendor JSON) FM/Executive Sheet par aayega.
+        $commService   = app(CommissionSheetService::class);
+        $memberCommCap = $commService->computeMemberGeneratedCommissionTotal(
+            $companyId,
+            $memberCode,
+            $isAllTime ? null : $dateFrom,
+            $dateTo,
+            $isAllTime
+        );
 
-        if (Schema::hasTable('member_commission_payouts')) {
-            $basePayoutQ = DB::table('member_commission_payouts as mcp')
-                ->leftJoin('debit_vouchers as dv', 'mcp.debit_voucher_id', '=', 'dv.id')
-                ->where('mcp.company_id', $companyId)
-                ->where('mcp.member_id', $memberCode)
-                ->where('mcp.status', 'active')
-                ->where(function ($q) {
-                    $q->whereNull('mcp.debit_voucher_id')
-                        ->orWhere(function ($sq) {
-                            $sq->whereNull('dv.deleted_at')
-                                ->whereNotIn('dv.status', ['cancelled', 'rejected', 'inactive']);
-                        });
-                });
+        $fifo = $commService->resolveFifoPayoutBreakdown(
+            $companyId,
+            $memberCode,
+            'executive',
+            $memberCommCap,
+            $isAllTime ? null : $dateFrom,
+            $dateTo,
+            $isAllTime,
+            $tdsPercent
+        );
 
-            if (!$isAllTime) {
-                $basePayoutQ->whereBetween('mcp.payout_date', [$dateFrom, $dateTo]);
-            }
-
-            if (Schema::hasColumn('member_commission_payouts', 'tds_percent')) {
-                $commSlabs = (clone $basePayoutQ)
-                    ->where('mcp.payout_type', 'commission')
-                    ->selectRaw('mcp.tds_percent, COALESCE(SUM(mcp.amount_paid), 0) as slab_paid')
-                    ->groupBy('mcp.tds_percent')
-                    ->get();
-
-                foreach ($commSlabs as $slab) {
-                    $slabPaid = (float) ($slab->slab_paid ?? 0);
-                    $slabTds  = $slab->tds_percent !== null ? (float) $slab->tds_percent : $tdsPercent;
-
-                    $paidCommissionPeriod += $slabPaid;
-
-                    if ($slabTds > 0 && $slabTds < 100 && $slabPaid != 0.0) {
-                        $paidCommWithoutTdsRaw += ($slabPaid * 100) / (100 - $slabTds);
-                    } else {
-                        $paidCommWithoutTdsRaw += $slabPaid;
-                    }
-                }
-            } else {
-                $paidCommissionPeriod = (float) (clone $basePayoutQ)
-                    ->where('mcp.payout_type', 'commission')
-                    ->sum('mcp.amount_paid');
-
-                $paidCommWithoutTdsRaw = ($tdsPercent > 0 && $tdsPercent < 100 && $paidCommissionPeriod != 0.0)
-                    ? ($paidCommissionPeriod * 100) / (100 - $tdsPercent)
-                    : $paidCommissionPeriod;
-            }
-
-            $paidCommissionPeriod = round($paidCommissionPeriod, 2);
-            $tdsPaidPeriod        = round(
-                (float) (clone $basePayoutQ)->where('mcp.payout_type', 'tds')->sum('mcp.amount_paid'),
-                2
-            );
-        }
-
-        $paidCommWithoutTds = round($paidCommWithoutTdsRaw, 2);
-        $totalTdsGenOnPaid  = round($paidCommWithoutTds - $paidCommissionPeriod, 2);
-        $tdsUnpaid          = round($totalTdsGenOnPaid - $tdsPaidPeriod, 2);
+        $paidCommissionPeriod = $fifo['paid_commission'];
+        $paidCommWithoutTds   = $fifo['paid_comm_without_tds'];
+        $totalTdsGenOnPaid    = $fifo['total_tds_gen_on_paid'];
+        $tdsPaidPeriod        = $fifo['tds_paid'];
+        $tdsUnpaid            = $fifo['tds_unpaid'];
 
         $eligibilityComm = round($totalGeneratedComm - $paidCommissionPeriod, 2);
         $tdsOnRemaining  = ($tdsPercent > 0 && $eligibilityComm != 0.0)
             ? round(($eligibilityComm * $tdsPercent) / 100, 2)
             : 0.00;
-        $netEligibility  = ($eligibilityComm >= 0)
-            ? round($eligibilityComm - $tdsOnRemaining, 2)
-            : round($eligibilityComm + $tdsOnRemaining, 2);
+        $netEligibility  = round($eligibilityComm - $tdsOnRemaining, 2);
 
         // Watermark Fix
         $logoRaw = trim((string) ($company->company_logo ?? ''));
@@ -686,7 +660,6 @@ class ExecutiveCommissionSheetService
                 'grand_total_deposit'    => round($grandDeposit, 2),
                 'grand_total_commission' => $totalGeneratedComm,
             ],
-
             'months'            => $months,
             'passbooks'         => $passbooks,
             'statement_summary' => [
@@ -704,6 +677,50 @@ class ExecutiveCommissionSheetService
                 'net_eligibility_commission' => $netEligibility,
             ],
         ];
+    }
+
+    /**
+     * Lightweight total FM/Executive commission earned by a member up to $asOfDate
+     * (Used by Debit Voucher Modal so Total Comm. = Member Comm + FM Comm).
+     */
+    public function getExecutiveCommissionTotalAsOf(string $memberId, string $asOfDate): float
+    {
+        $memberId = trim($memberId);
+        if ($memberId === '') {
+            return 0.00;
+        }
+
+        $memberRows = DB::table('members as m')
+            ->join('designations as d', 'm.designation_id', '=', 'd.id')
+            ->where('m.member_id', $memberId)
+            ->whereNull('m.deleted_at')
+            ->where('d.status', 'active')
+            ->whereNotNull('d.position')
+            ->where('d.position', '>', self::MIN_EXECUTIVE_POSITION)
+            ->get([
+                'm.*',
+                'd.position',
+                'd.designation_code',
+                'd.designation_name',
+                'd.plot_commission',
+                'd.construction_commission',
+            ]);
+
+        if ($memberRows->isEmpty()) {
+            return 0.00;
+        }
+
+        $total = 0.00;
+        foreach ($memberRows as $mRow) {
+            $company = Company::find((int) $mRow->company_id);
+            if (!$company) {
+                continue;
+            }
+            $sheet = $this->buildCompanySheet($company, $mRow, '2000-01-01', $asOfDate, true, true);
+            $total += (float) ($sheet['totals']['grand_total_commission'] ?? 0);
+        }
+
+        return round($total, 2);
     }
 
     /**

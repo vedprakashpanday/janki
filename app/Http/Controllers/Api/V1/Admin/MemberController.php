@@ -1991,9 +1991,10 @@ class MemberController extends Controller
             });
 
         $isMasterHO = ($context->is_employee && empty($context->branch_id));
-        if (!$context->is_god && !$context->is_director && !$isMasterHO && $context->company_id) {
+        if (!$context->is_god && ($context->is_director || !$isMasterHO) && $context->company_id) {
             $query->where('id', $context->company_id);
         }
+
 
         return response()->json(['status' => 'success', 'data' => $query->limit(20)->get(['id', 'company_name', 'company_code'])]);
     }
