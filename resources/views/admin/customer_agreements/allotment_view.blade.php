@@ -197,7 +197,7 @@
             font-family: 'Cambria', 'Caladea', 'Liberation Serif', Georgia, serif;
             font-size: 11pt;
             line-height: 1.42;
-            padding: 6mm 14mm 22mm 14mm;
+            padding: 6mm 14mm 30mm 14mm;
             box-sizing: border-box;
             box-shadow: 0 10px 28px rgba(0, 0, 0, 0.20);
             overflow: hidden;
@@ -315,7 +315,7 @@
             bottom: 6mm;
             left: 5mm;
             right: 5mm;
-            padding-top: 2mm;
+            padding-top: 5mm;
             display: flex;
             justify-content: space-between;
             align-items: flex-end;
@@ -347,6 +347,11 @@
             font-weight: 700;
             line-height: 1.1;
             color: #000000;
+        }
+
+        .al-letterhead-gap {
+            height: 110px;
+            width: 100%;
         }
 
         /* Page 1 Specific */
@@ -531,6 +536,25 @@
             font-weight: 700;
             font-size: 11pt;
             color: #000000;
+        }
+
+        /* Word-style Line Split Formatting */
+        .ag-split-first {
+            margin-bottom: 0 !important;
+        }
+
+        .ag-split-justify {
+            text-align-last: justify !important;
+        }
+
+        .ag-split-cont {
+            text-indent: 0 !important;
+            margin-top: 0 !important;
+        }
+
+        .ag-split-li-cont {
+            list-style: none !important;
+            counter-increment: none !important;
         }
 
         @media (max-width: 767.98px) {
@@ -959,11 +983,20 @@
             }
 
             // ========================================================
-            // WORD-LIKE AUTO PAGE REFLOW (OVERFLOW -> NEXT, SHRINK -> PREV)
+            // WORD-LIKE LINE-BY-LINE AUTO PAGE REFLOW
+            // (OVERFLOW -> NEXT LINE/PAGE, SHRINK -> PULL LINES UP)
             // ========================================================
             let reflowTimer = null;
             let isReflowing = false;
             let splitListSeq = 1;
+            let splitParaSeq = 1;
+
+            const ATOMIC_BLOCK_CLASSES = [
+                'al-ref-date-row', 'al-main-title', 'al-para-center', 'al-party-center',
+                'al-in-favour-title', 'al-vendee-party-left', 'al-sig-row-four',
+                'al-customer-note-box', 'al-customer-sig-line', 'al-letterhead-gap',
+                'al-spec-line'
+            ];
 
             function getRenderableChildren(container) {
                 return Array.from(container.children).filter(el => el.tagName !== 'SCRIPT' && el.tagName !== 'STYLE');
@@ -972,9 +1005,9 @@
             function getSafeBottomPx(sheet) {
                 const footer = sheet.querySelector('.a4-footer');
                 if (footer) {
-                    return footer.getBoundingClientRect().top - 14;
+                    return footer.getBoundingClientRect().top - 52;
                 }
-                return sheet.getBoundingClientRect().bottom - 78;
+                return sheet.getBoundingClientRect().bottom - 115;
             }
 
             function isSheetOverflowing(sheet) {
@@ -997,19 +1030,452 @@
                     el.classList.contains('al-in-favour-title');
             }
 
+            function isSplittableTextBlock(el) {
+                if (!el || el.nodeType !== 1) return false;
+                if (!['P', 'DIV', 'LI'].includes(el.tagName)) return false;
+                if (isHeadingElement(el)) return false;
+                if (ATOMIC_BLOCK_CLASSES.some(cls => el.classList.contains(cls))) return false;
+                if (el.querySelector('table, img, div, p, ol, ul')) return false;
+                const align = window.getComputedStyle(el).textAlign;
+                if (align === 'center' || align === 'right') return false;
+                return el.textContent.trim().length > 1;
+            }
+
             function ensureSplitGroupId(olEl) {
                 if (!olEl.dataset.splitList) {
                     if (olEl.classList.contains('al-clauses-list')) {
                         olEl.dataset.splitList = 'al_clauses_chain';
                     } else {
-                        olEl.dataset.splitList = 'al_list_' + (splitListSeq++);
+                        olEl.dataset.splitList = 'al_list_' + Date.now().toString(36) + '_' + (splitListSeq++);
                     }
                 }
                 return olEl.dataset.splitList;
             }
 
+            function ensureSplitParaId(el) {
+                if (!el.dataset.splitId) {
+                    el.dataset.splitId = 'sp_' + Date.now().toString(36) + '_' + (splitParaSeq++);
+                    return {
+                        id: el.dataset.splitId,
+                        created: true
+                    };
+                }
+                return {
+                    id: el.dataset.splitId,
+                    created: false
+                };
+            }
+
+            function pruneEmptyInlineNodes(container) {
+                let removed = true;
+                while (removed) {
+                    removed = false;
+                    container.querySelectorAll('span, strong, b, em, i, u, font').forEach(node => {
+                        if (node.querySelector('img, br')) return;
+                        if (node.textContent === '') {
+                            node.remove();
+                            removed = true;
+                        }
+                    });
+                }
+            }
+
+            function mergeAdjacentIdenticalInline(el) {
+                const inlineTags = new Set(['STRONG', 'B', 'EM', 'I', 'U', 'SPAN']);
+                let node = el.firstChild;
+                while (node) {
+                    if (node.nodeType === 1 && inlineTags.has(node.tagName)) {
+                        mergeAdjacentIdenticalInline(node);
+                        const next = node.nextSibling;
+                        if (
+                            next && next.nodeType === 1 &&
+                            next.tagName === node.tagName &&
+                            next.className === node.className &&
+                            (next.getAttribute('style') || '') === (node.getAttribute('style') || '') &&
+                            (next.getAttribute('data-al-field') || '') === (node.getAttribute('data-al-field') || '')
+                        ) {
+                            while (next.firstChild) node.appendChild(next.firstChild);
+                            next.remove();
+                            node.normalize();
+                            continue;
+                        }
+                    }
+                    node = node.nextSibling;
+                }
+            }
+
+            function buildBreakPoints(el) {
+                const segs = [];
+                const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, {
+                    acceptNode: (node) => {
+                        if (node.nodeType === 3) return NodeFilter.FILTER_ACCEPT;
+                        if (node.tagName === 'BR') return NodeFilter.FILTER_ACCEPT;
+                        return NodeFilter.FILTER_SKIP;
+                    }
+                });
+                let n;
+                while ((n = walker.nextNode())) segs.push(n);
+
+                const breaks = [];
+                let lastNonSpace = null;
+                let prevWasSpaceOrBr = false;
+                let firstTextSeen = false;
+
+                for (const seg of segs) {
+                    if (seg.nodeType === 1 && seg.tagName === 'BR') {
+                        if (lastNonSpace) {
+                            breaks.push({
+                                cutNode: seg,
+                                cutOffset: 0,
+                                isBr: true,
+                                measureNode: lastNonSpace.node,
+                                measureOffset: lastNonSpace.offset
+                            });
+                        }
+                        prevWasSpaceOrBr = true;
+                        continue;
+                    }
+
+                    const text = seg.nodeValue || '';
+                    for (let i = 0; i < text.length; i++) {
+                        if (/\s/.test(text[i])) {
+                            prevWasSpaceOrBr = true;
+                        } else {
+                            if (firstTextSeen && prevWasSpaceOrBr && lastNonSpace) {
+                                breaks.push({
+                                    cutNode: seg,
+                                    cutOffset: i,
+                                    isBr: false,
+                                    measureNode: lastNonSpace.node,
+                                    measureOffset: lastNonSpace.offset
+                                });
+                            }
+                            firstTextSeen = true;
+                            prevWasSpaceOrBr = false;
+                            lastNonSpace = {
+                                node: seg,
+                                offset: i + 1
+                            };
+                        }
+                    }
+                }
+                return breaks;
+            }
+
+            function measureBreakBottom(el, bp) {
+                const r = document.createRange();
+                r.setStart(el, 0);
+                r.setEnd(bp.measureNode, bp.measureOffset);
+                const rects = r.getClientRects();
+                let maxBottom = -Infinity;
+                for (let i = 0; i < rects.length; i++) {
+                    if (rects[i].height > 0 && rects[i].width > 0 && rects[i].bottom > maxBottom) {
+                        maxBottom = rects[i].bottom;
+                    }
+                }
+                if (maxBottom === -Infinity) {
+                    maxBottom = r.getBoundingClientRect().bottom;
+                }
+                return maxBottom;
+            }
+
+            function findMaxFittingBreakIndex(el, breaks, safeBottom) {
+                let lo = 0;
+                let hi = breaks.length - 1;
+                let best = -1;
+                while (lo <= hi) {
+                    const mid = (lo + hi) >> 1;
+                    if (measureBreakBottom(el, breaks[mid]) <= safeBottom) {
+                        best = mid;
+                        lo = mid + 1;
+                    } else {
+                        hi = mid - 1;
+                    }
+                }
+                return best;
+            }
+
+            function executeDomSplit(el, bp, wasJustified) {
+                const {
+                    id: splitId
+                } = ensureSplitParaId(el);
+
+                const splitRange = document.createRange();
+                if (bp.isBr) {
+                    splitRange.setStartBefore(bp.cutNode);
+                } else {
+                    splitRange.setStart(bp.cutNode, bp.cutOffset);
+                }
+                splitRange.setEnd(el, el.childNodes.length);
+
+                const tailFrag = splitRange.extractContents();
+
+                if (bp.isBr) {
+                    const firstBr = tailFrag.querySelector('br');
+                    if (firstBr) {
+                        const checkR = document.createRange();
+                        checkR.setStart(tailFrag, 0);
+                        checkR.setEndBefore(firstBr);
+                        if (checkR.toString() === '') {
+                            firstBr.remove();
+                        }
+                    }
+                }
+
+                pruneEmptyInlineNodes(el);
+                pruneEmptyInlineNodes(tailFrag);
+
+                const contEl = el.cloneNode(false);
+                contEl.removeAttribute('id');
+                contEl.removeAttribute('data-split-cont');
+                contEl.removeAttribute('data-br-split');
+                contEl.classList.remove('ag-split-first', 'ag-split-justify');
+                contEl.dataset.splitId = splitId;
+                contEl.dataset.splitCont = '1';
+                if (bp.isBr) contEl.dataset.brSplit = '1';
+                if (el.dataset.reflowTrack === '1') contEl.dataset.reflowTrack = '1';
+
+                contEl.classList.add('ag-split-cont');
+                if (el.tagName === 'LI') {
+                    contEl.classList.add('ag-split-li-cont');
+                }
+                contEl.appendChild(tailFrag);
+
+                if (!contEl.textContent.trim() && !contEl.querySelector('br, img')) {
+                    if (bp.isBr) el.appendChild(document.createElement('br'));
+                    while (contEl.firstChild) el.appendChild(contEl.firstChild);
+                    el.normalize();
+                    mergeAdjacentIdenticalInline(el);
+                    return null;
+                }
+
+                el.classList.add('ag-split-first');
+                if (wasJustified) {
+                    el.classList.add('ag-split-justify');
+                }
+
+                return contEl;
+            }
+
+            function undoDomSplit(el, contEl, hadSplitIdBefore) {
+                if (contEl.dataset.brSplit === '1') {
+                    el.appendChild(document.createElement('br'));
+                }
+                while (contEl.firstChild) el.appendChild(contEl.firstChild);
+                el.normalize();
+                mergeAdjacentIdenticalInline(el);
+                el.classList.remove('ag-split-first', 'ag-split-justify');
+                if (!hadSplitIdBefore) {
+                    el.removeAttribute('data-split-id');
+                }
+            }
+
+            function splitBlockAtY(el, safeBottom) {
+                if (!isSplittableTextBlock(el)) return null;
+
+                const cs = window.getComputedStyle(el);
+                const wasJustified = cs.textAlign === 'justify';
+                const hadSplitIdBefore = Boolean(el.dataset.splitId);
+
+                let breaks = buildBreakPoints(el);
+                if (breaks.length === 0) return null;
+
+                let bestIdx = findMaxFittingBreakIndex(el, breaks, safeBottom);
+                if (bestIdx === -1) return null;
+
+                let targetBottom = measureBreakBottom(el, breaks[bestIdx]);
+                let contEl = executeDomSplit(el, breaks[bestIdx], wasJustified);
+                if (!contEl) return null;
+
+                // Post-split verification: ensure border-box truly fits above safeBottom
+                let attempts = 0;
+                while (attempts < 4 && el.getBoundingClientRect().bottom > safeBottom + 0.5) {
+                    attempts++;
+                    undoDomSplit(el, contEl, hadSplitIdBefore);
+                    breaks = buildBreakPoints(el);
+                    if (breaks.length === 0) return null;
+
+                    bestIdx = findMaxFittingBreakIndex(el, breaks, targetBottom - 2);
+                    if (bestIdx === -1) return null;
+
+                    targetBottom = measureBreakBottom(el, breaks[bestIdx]);
+                    contEl = executeDomSplit(el, breaks[bestIdx], wasJustified);
+                    if (!contEl) return null;
+                }
+
+                if (el.getBoundingClientRect().bottom > safeBottom + 0.5) {
+                    undoDomSplit(el, contEl, hadSplitIdBefore);
+                    return null;
+                }
+
+                return contEl;
+            }
+
+            function mergeAllSplitFragments($bundle) {
+                const seen = new Set();
+                const splitEls = Array.from($bundle.find('[data-split-id]'));
+
+                splitEls.forEach(el => {
+                    const sid = el.getAttribute('data-split-id');
+                    if (!sid || seen.has(sid)) return;
+                    seen.add(sid);
+
+                    const chain = Array.from($bundle.find(`[data-split-id="${sid}"]`));
+                    if (chain.length === 0) return;
+
+                    const primary = chain[0];
+                    for (let i = 1; i < chain.length; i++) {
+                        const part = chain[i];
+                        const partParent = part.parentElement;
+
+                        if (part.dataset.brSplit === '1') {
+                            primary.appendChild(document.createElement('br'));
+                        }
+                        while (part.firstChild) {
+                            primary.appendChild(part.firstChild);
+                        }
+                        part.remove();
+
+                        if (partParent && (partParent.tagName === 'OL' || partParent.tagName === 'UL') &&
+                            partParent.children.length === 0) {
+                            partParent.remove();
+                        }
+                    }
+
+                    primary.classList.remove('ag-split-first', 'ag-split-justify', 'ag-split-cont',
+                        'ag-split-li-cont');
+                    primary.removeAttribute('data-split-id');
+                    primary.removeAttribute('data-split-cont');
+                    primary.removeAttribute('data-br-split');
+                    primary.normalize();
+                    mergeAdjacentIdenticalInline(primary);
+                });
+            }
+
+            function getOwningBlock(node) {
+                const el = node.nodeType === 3 ? node.parentElement : node;
+                if (!el) return null;
+                const li = el.closest('li');
+                if (li && li.closest('#allotmentPagesContainer .a4-content')) return li;
+                let cur = el;
+                while (cur && cur.parentElement) {
+                    if (cur.parentElement.classList && cur.parentElement.classList.contains('a4-content')) {
+                        return cur;
+                    }
+                    cur = cur.parentElement;
+                }
+                return null;
+            }
+
+            function getOffsetWithinChain(chainEls, targetNode, targetOffset) {
+                let total = 0;
+                for (const el of chainEls) {
+                    if (el === targetNode || el.contains(targetNode)) {
+                        const r = document.createRange();
+                        r.setStart(el, 0);
+                        try {
+                            r.setEnd(targetNode, targetOffset);
+                            return total + r.toString().length;
+                        } catch (e) {
+                            return total;
+                        }
+                    }
+                    total += el.textContent.length;
+                }
+                return null;
+            }
+
+            function resolveChainPoint(chainEls, targetOffset) {
+                let remaining = Math.max(0, targetOffset);
+                let lastNode = null;
+                for (const el of chainEls) {
+                    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null, false);
+                    let tn;
+                    while ((tn = walker.nextNode())) {
+                        lastNode = tn;
+                        if (remaining <= tn.nodeValue.length) {
+                            return {
+                                node: tn,
+                                offset: remaining
+                            };
+                        }
+                        remaining -= tn.nodeValue.length;
+                    }
+                }
+                if (lastNode) return {
+                    node: lastNode,
+                    offset: lastNode.nodeValue.length
+                };
+                const lastEl = chainEls[chainEls.length - 1];
+                return {
+                    node: lastEl,
+                    offset: lastEl.childNodes.length
+                };
+            }
+
+            function captureSelectionState($bundle) {
+                const sel = window.getSelection();
+                if (!sel || sel.rangeCount === 0) return null;
+                const range = sel.getRangeAt(0);
+                if (!isNodeInsideEditable(range.startContainer) || !isNodeInsideEditable(range.endContainer))
+                    return null;
+
+                const ownerStart = getOwningBlock(range.startContainer);
+                const ownerEnd = getOwningBlock(range.endContainer);
+                if (!ownerStart || !ownerEnd) return null;
+
+                const sidStart = ownerStart.dataset.splitId || null;
+                const sidEnd = ownerEnd.dataset.splitId || null;
+                const sameChain = (ownerStart === ownerEnd) || (sidStart && sidStart === sidEnd);
+                if (!sameChain) return null;
+
+                const chainEls = sidStart ?
+                    Array.from($bundle.find(`[data-split-id="${sidStart}"]`)) : [ownerStart];
+
+                const startOff = getOffsetWithinChain(chainEls, range.startContainer, range.startOffset);
+                const endOff = range.isCollapsed ?
+                    startOff :
+                    getOffsetWithinChain(chainEls, range.endContainer, range.endOffset);
+                if (startOff === null || endOff === null) return null;
+
+                chainEls.forEach(el => {
+                    el.dataset.reflowTrack = '1';
+                });
+                return {
+                    startOff,
+                    endOff,
+                    isCollapsed: range.isCollapsed
+                };
+            }
+
+            function restoreSelectionState($bundle, state) {
+                if (!state) return;
+                const chainEls = Array.from($bundle.find('[data-reflow-track="1"]'));
+                if (chainEls.length === 0) return;
+
+                try {
+                    const pStart = resolveChainPoint(chainEls, state.startOff);
+                    const pEnd = state.isCollapsed ? pStart : resolveChainPoint(chainEls, state.endOff);
+                    const newRange = document.createRange();
+                    newRange.setStart(pStart.node, pStart.offset);
+                    newRange.setEnd(pEnd.node, pEnd.offset);
+
+                    const sel = window.getSelection();
+                    sel.removeAllRanges();
+                    sel.addRange(newRange);
+
+                    if (!state.isCollapsed) {
+                        savedRange = newRange.cloneRange();
+                        syncToolbarReadouts(savedRange);
+                    }
+                } catch (e) {}
+
+                chainEls.forEach(el => {
+                    delete el.dataset.reflowTrack;
+                });
+            }
+
             function createContinuationSheet(templateSheet, $bundle) {
-                // Prefer cloning a non-Page-1 sheet so continuation page has .a4-header instead of PrintHeader
                 const existingHeaderSheet = $bundle.find('> .a4-sheet').filter(function() {
                     return $(this).find('.a4-header').length > 0;
                 }).last()[0];
@@ -1020,6 +1486,8 @@
                 if (hdrSlot) hdrSlot.remove();
                 const topPageNo = clone.querySelector('.a4-top-pageno');
                 if (topPageNo) topPageNo.remove();
+                const lhGap = clone.querySelector('.al-letterhead-gap');
+                if (lhGap) lhGap.remove();
 
                 const content = clone.querySelector('.a4-content');
                 if (content) {
@@ -1039,12 +1507,8 @@
 
                 sheets.forEach((sheet, idx) => {
                     const num = idx + 1;
-                    const topPageNo = sheet.querySelector('.a4-top-pageno');
-                    if (topPageNo) topPageNo.textContent = `Page ${num} of ${total}`;
-                    const hdrRight = sheet.querySelector('.a4-header-right');
-                    if (hdrRight) hdrRight.textContent = `Page ${num} of ${total}`;
                     const ftrNo = sheet.querySelector('.footer-page-no');
-                    if (ftrNo) ftrNo.textContent = `${num} | Page`;
+                    if (ftrNo) ftrNo.textContent = `Page ${num} of ${total}`;
                 });
 
                 const groupCounts = {};
@@ -1054,13 +1518,27 @@
                     if (!gKey) return;
                     this.dataset.splitList = gKey;
 
-                    const countBefore = groupCounts[gKey] || 0;
-                    if (countBefore > 0) {
-                        this.setAttribute('start', String(countBefore + 1));
-                    } else {
+                    let countBefore = groupCounts[gKey] || 0;
+                    const lis = Array.from(this.querySelectorAll(':scope > li'));
+                    let firstRealAssigned = false;
+
+                    lis.forEach(li => {
+                        if (li.dataset.splitCont === '1') {
+                            li.removeAttribute('value');
+                        } else {
+                            countBefore++;
+                            if (!firstRealAssigned) {
+                                this.setAttribute('start', String(countBefore));
+                                firstRealAssigned = true;
+                            }
+                            li.setAttribute('value', String(countBefore));
+                        }
+                    });
+
+                    if (!firstRealAssigned) {
                         this.removeAttribute('start');
                     }
-                    groupCounts[gKey] = countBefore + this.querySelectorAll(':scope > li').length;
+                    groupCounts[gKey] = countBefore;
                 });
             }
 
@@ -1071,30 +1549,34 @@
 
                 isReflowing = true;
                 let changed = false;
+                const selState = captureSelectionState($bundle);
 
                 try {
                     const activeSheet = activeEl && activeEl.closest ? activeEl.closest('.a4-sheet') : null;
                     let sheets = Array.from($bundle.find('> .a4-sheet'));
                     const startPullIdx = activeSheet ? Math.max(0, sheets.indexOf(activeSheet)) : 0;
 
-                    // PASS 1: PUSH OVERFLOWING CONTENT FORWARD
+                    // PRE-PASS: Re-merge previously split paragraphs/clauses so reflow recalculates cleanly
+                    if ($bundle.find('[data-split-id]').length > 0) {
+                        mergeAllSplitFragments($bundle);
+                        changed = true;
+                    }
+
+                    // PASS 1: PUSH OVERFLOWING LINES/BLOCKS FORWARD
+                    sheets = Array.from($bundle.find('> .a4-sheet'));
                     for (let i = 0; i < sheets.length; i++) {
-                        let sheet = sheets[i];
-                        let content = sheet.querySelector('.a4-content');
+                        const sheet = sheets[i];
+                        const content = sheet.querySelector('.a4-content');
                         if (!content) continue;
 
+                        const safeBottom = getSafeBottomPx(sheet);
                         let guard = 0;
-                        while (isSheetOverflowing(sheet) && guard < 40) {
+                        while (isSheetOverflowing(sheet) && guard < 60) {
                             guard++;
                             const kids = getRenderableChildren(content);
                             if (kids.length === 0) break;
 
                             const lastEl = kids[kids.length - 1];
-                            const isSplittableList = (lastEl.tagName === 'OL' || lastEl.tagName === 'UL') && lastEl
-                                .children.length > 1;
-
-                            if (kids.length === 1 && !isSplittableList) break;
-
                             let nextSheet = sheets[i + 1];
                             if (!nextSheet) {
                                 nextSheet = createContinuationSheet(sheet, $bundle);
@@ -1109,30 +1591,60 @@
                                 const lastLi = lastEl.lastElementChild;
                                 if (!lastLi) break;
 
-                                const nextFirst = nextContent.firstElementChild;
-                                if (nextFirst && nextFirst.tagName === lastEl.tagName && ensureSplitGroupId(
-                                        nextFirst) === groupId) {
-                                    nextFirst.insertBefore(lastLi, nextFirst.firstChild);
-                                } else {
+                                const getOrPrependNextList = () => {
+                                    const nextFirst = nextContent.firstElementChild;
+                                    if (nextFirst && nextFirst.tagName === lastEl.tagName && ensureSplitGroupId(
+                                            nextFirst) === groupId) {
+                                        return nextFirst;
+                                    }
                                     const newList = document.createElement(lastEl.tagName);
                                     newList.className = lastEl.className;
                                     newList.dataset.splitList = groupId;
-                                    newList.appendChild(lastLi);
                                     nextContent.insertBefore(newList, nextContent.firstChild);
+                                    return newList;
+                                };
+
+                                if (isSplittableTextBlock(lastLi)) {
+                                    const contLi = splitBlockAtY(lastLi, safeBottom);
+                                    if (contLi) {
+                                        const targetNextList = getOrPrependNextList();
+                                        targetNextList.insertBefore(contLi, targetNextList.firstChild);
+                                        changed = true;
+                                        continue;
+                                    }
                                 }
 
-                                if (lastEl.children.length === 0) {
-                                    lastEl.remove();
-                                }
+                                if (kids.length === 1 && lastEl.children.length === 1) break;
+
+                                const targetNextList = getOrPrependNextList();
+                                targetNextList.insertBefore(lastLi, targetNextList.firstChild);
+                                if (lastEl.children.length === 0) lastEl.remove();
+                                changed = true;
                             } else {
-                                nextContent.insertBefore(lastEl, nextContent.firstChild);
-                            }
+                                if (isSplittableTextBlock(lastEl)) {
+                                    const contEl = splitBlockAtY(lastEl, safeBottom);
+                                    if (contEl) {
+                                        nextContent.insertBefore(contEl, nextContent.firstChild);
+                                        changed = true;
+                                        continue;
+                                    }
+                                }
 
-                            changed = true;
+                                if (kids.length === 1) break;
+                                nextContent.insertBefore(lastEl, nextContent.firstChild);
+                                changed = true;
+
+                                const remainingKids = getRenderableChildren(content);
+                                if (remainingKids.length > 1 && isHeadingElement(remainingKids[remainingKids.length -
+                                        1])) {
+                                    nextContent.insertBefore(remainingKids[remainingKids.length - 1], nextContent
+                                        .firstChild);
+                                }
+                            }
                         }
                     }
 
-                    // PASS 2: PULL CONTENT BACK FROM NEXT PAGE WHEN SPACE OPENS UP
+                    // PASS 2: PULL LINES/BLOCKS UP FROM NEXT PAGE WHEN SPACE OPENS
                     if (allowPullBack) {
                         sheets = Array.from($bundle.find('> .a4-sheet'));
                         for (let i = startPullIdx; i < sheets.length - 1; i++) {
@@ -1142,8 +1654,9 @@
                             const nextContent = nextSheet ? nextSheet.querySelector('.a4-content') : null;
                             if (!content || !nextContent) continue;
 
+                            const safeBottom = getSafeBottomPx(sheet);
                             let guard = 0;
-                            while (!isSheetOverflowing(sheet) && guard < 30) {
+                            while (!isSheetOverflowing(sheet) && guard < 40) {
                                 guard++;
                                 const nextKids = getRenderableChildren(nextContent);
                                 if (nextKids.length === 0) break;
@@ -1176,23 +1689,83 @@
                                     targetList.appendChild(firstLi);
 
                                     if (isSheetOverflowing(sheet)) {
+                                        if (isSplittableTextBlock(firstLi)) {
+                                            const contLi = splitBlockAtY(firstLi, safeBottom);
+                                            if (contLi) {
+                                                firstNext.insertBefore(contLi, firstNext.firstChild);
+                                                changed = true;
+                                                break;
+                                            }
+                                        }
                                         firstNext.insertBefore(firstLi, firstNext.firstChild);
                                         if (createdTempList) targetList.remove();
                                         break;
                                     }
 
-                                    if (firstNext.children.length === 0) {
-                                        firstNext.remove();
-                                    }
+                                    if (firstNext.children.length === 0) firstNext.remove();
                                     changed = true;
-                                } else {
-                                    const pairedEl = (isHeadingElement(firstNext) && nextKids.length > 1) ? nextKids[
-                                        1] : null;
+                                } else if (isHeadingElement(firstNext) && nextKids.length > 1) {
+                                    const pairedEl = nextKids[1];
                                     content.appendChild(firstNext);
-                                    if (pairedEl) content.appendChild(pairedEl);
 
+                                    if (pairedEl.tagName === 'OL' || pairedEl.tagName === 'UL') {
+                                        const firstLi = pairedEl.firstElementChild;
+                                        if (!firstLi) {
+                                            pairedEl.remove();
+                                            changed = true;
+                                            continue;
+                                        }
+                                        const groupId = ensureSplitGroupId(pairedEl);
+                                        const tempList = document.createElement(pairedEl.tagName);
+                                        tempList.className = pairedEl.className;
+                                        tempList.dataset.splitList = groupId;
+                                        tempList.appendChild(firstLi);
+                                        content.appendChild(tempList);
+
+                                        if (isSheetOverflowing(sheet)) {
+                                            if (isSplittableTextBlock(firstLi)) {
+                                                const contLi = splitBlockAtY(firstLi, safeBottom);
+                                                if (contLi) {
+                                                    pairedEl.insertBefore(contLi, pairedEl.firstChild);
+                                                    changed = true;
+                                                    break;
+                                                }
+                                            }
+                                            pairedEl.insertBefore(firstLi, pairedEl.firstChild);
+                                            tempList.remove();
+                                            nextContent.insertBefore(firstNext, nextContent.firstChild);
+                                            break;
+                                        }
+                                        if (pairedEl.children.length === 0) pairedEl.remove();
+                                        changed = true;
+                                    } else {
+                                        content.appendChild(pairedEl);
+                                        if (isSheetOverflowing(sheet)) {
+                                            if (isSplittableTextBlock(pairedEl)) {
+                                                const contPaired = splitBlockAtY(pairedEl, safeBottom);
+                                                if (contPaired) {
+                                                    nextContent.insertBefore(contPaired, nextContent.firstChild);
+                                                    changed = true;
+                                                    break;
+                                                }
+                                            }
+                                            nextContent.insertBefore(pairedEl, nextContent.firstChild);
+                                            nextContent.insertBefore(firstNext, nextContent.firstChild);
+                                            break;
+                                        }
+                                        changed = true;
+                                    }
+                                } else {
+                                    content.appendChild(firstNext);
                                     if (isSheetOverflowing(sheet)) {
-                                        if (pairedEl) nextContent.insertBefore(pairedEl, nextContent.firstChild);
+                                        if (isSplittableTextBlock(firstNext)) {
+                                            const contEl = splitBlockAtY(firstNext, safeBottom);
+                                            if (contEl) {
+                                                nextContent.insertBefore(contEl, nextContent.firstChild);
+                                                changed = true;
+                                                break;
+                                            }
+                                        }
                                         nextContent.insertBefore(firstNext, nextContent.firstChild);
                                         break;
                                     }
@@ -1201,7 +1774,7 @@
                             }
                         }
 
-                        // Remove empty auto-created trailing pages
+                        // Remove empty trailing pages
                         sheets = Array.from($bundle.find('> .a4-sheet'));
                         for (let i = sheets.length - 1; i >= 1; i--) {
                             const c = sheets[i].querySelector('.a4-content');
@@ -1217,8 +1790,29 @@
                     if (changed) {
                         updateSheetNumbersAndLists($bundle);
                     }
+                    return changed;
                 } finally {
+                    restoreSelectionState($bundle, selState);
                     isReflowing = false;
+                }
+            }
+
+            function enforceInitialSignatureGap() {
+                const run = () => {
+                    const moved = reflowAllPages(false);
+                    if (moved && canInlineEdit) {
+                        hasManualInlineChanges = true;
+                        if (savedAllotmentId) {
+                            isDirty = true;
+                            $('#btnSaveLabel').text('Update Allotment');
+                            $('#btnSaveAllotment').removeClass('d-none');
+                        }
+                    }
+                };
+                if (document.fonts && document.fonts.ready) {
+                    document.fonts.ready.then(() => setTimeout(run, 80));
+                } else {
+                    setTimeout(run, 150);
                 }
             }
 
@@ -1234,9 +1828,8 @@
                         currentPayload.draft_custom_html = reflowHtml;
                         sessionStorage.setItem('cust_allotment_draft', JSON.stringify(currentPayload));
                     }
-                }, 160);
+                }, 180);
             }
-
             $(document).on('input', '#allotmentPagesContainer .a4-content', function() {
                 markDocumentDirty();
                 schedulePageReflow(true, this);
@@ -1767,7 +2360,7 @@
                                     hasManualInlineChanges = true;
                                     isDirty = true;
                                     $('#allotmentPagesContainer').html(currentPayload
-                                    .draft_custom_html);
+                                        .draft_custom_html);
                                 } else {
                                     hasManualInlineChanges = Boolean(res.has_custom_html);
                                     $('#allotmentPagesContainer').html(res.html);
@@ -1775,6 +2368,7 @@
 
                                 enableInlineEditing();
                                 syncApplyLatestButton();
+                                enforceInitialSignatureGap();
 
                                 if (hasManualInlineChanges && canInlineEdit) {
                                     $('#btnResetDefault').removeClass('d-none');
@@ -1822,6 +2416,7 @@
 
                                 enableInlineEditing();
                                 syncApplyLatestButton();
+                                enforceInitialSignatureGap();
 
                                 if (hasManualInlineChanges && canInlineEdit) $('#btnResetDefault')
                                     .removeClass('d-none');

@@ -1,9 +1,11 @@
 @extends('layout.app')
 
 @section('content')
-<style>
-   .my-swal-zindex { z-index: 99999 !important; } 
-</style>
+    <style>
+        .my-swal-zindex {
+            z-index: 99999 !important;
+        }
+    </style>
     <div class="container-fluid">
         <div class="row mb-3 align-items-center">
             <div class="col-md-5">
@@ -186,6 +188,10 @@
                             style="font-size: 0.85rem;"></small>
                     </h5>
                     <div class="d-flex align-items-center gap-2 flex-wrap">
+                        <button class="btn btn-sm btn-success" onclick="syncMapFromServer()"
+                            title="Fetch latest saved units from server">
+                            <i class="fas fa-sync-alt"></i> Sync / Update Map
+                        </button>
                         <button class="btn btn-sm btn-outline-info" onclick="addCompass()"><i
                                 class="fas fa-compass"></i></button>
                         <button class="btn btn-sm btn-outline-light" onclick="activateDrawMode()"><i
@@ -683,79 +689,86 @@
             }
         }
 
-       // 🔥 FIRE-TESTED ZOOM LOGIC: Centers perfectly on all screens 🔥
+        // 🔥 FIRE-TESTED ZOOM LOGIC: Centers perfectly on all screens 🔥
         window.getMapFocusZoom = function(containerW, containerH, w, h) {
             let padding = 60; // Thodi extra padding dono sides ke liye
             let zoomX = (containerW - (padding * 2)) / w;
             let zoomY = (containerH - (padding * 2)) / h;
             let zoom = Math.min(zoomX, zoomY);
-            
-            if (zoom > 1) zoom = 1; 
-            if (zoom < 0.05) zoom = 0.05; 
-            
+
+            if (zoom > 1) zoom = 1;
+            if (zoom < 0.05) zoom = 0.05;
+
             return {
                 zoom: zoom,
                 cx: w / 2, // Map ka exact center point X
-                cy: h / 2  // Map ka exact center point Y
+                cy: h / 2 // Map ka exact center point Y
             };
         };
 
         window.createEntityGroup = function(unitData, targetCanvas, isViewer, hideText = false) {
-            let rawCoords = (unitData.is_sliced && unitData.virtual_map_coordinates) ? unitData.virtual_map_coordinates : unitData.map_coordinates;
+            let rawCoords = (unitData.is_sliced && unitData.virtual_map_coordinates) ? unitData
+                .virtual_map_coordinates : unitData.map_coordinates;
             if (!rawCoords || rawCoords.length === 0) return null;
 
             let points = typeof rawCoords === 'string' ? JSON.parse(rawCoords) : rawCoords;
-            let rawBounds = (unitData.is_sliced && unitData.virtual_boundaries) ? unitData.virtual_boundaries : unitData.boundaries;
+            let rawBounds = (unitData.is_sliced && unitData.virtual_boundaries) ? unitData.virtual_boundaries : unitData
+                .boundaries;
             let bData = typeof rawBounds === 'string' ? JSON.parse(rawBounds) : (rawBounds || {});
 
             // 🔥 FIX: COMPASS RENDERING LOGIC YAHAN WAPAS AAYEGA 🔥
             if (unitData.entity_type && unitData.entity_type.toLowerCase() === 'compass') {
-                let svgString = `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100"><circle cx="50" cy="50" r="45" fill="#ffffff" stroke="#333333" stroke-width="3"/><polygon points="50,10 60,50 50,45 40,50" fill="#e74c3c"/><polygon points="50,90 60,50 50,55 40,50" fill="#95a5a6"/><text x="50" y="28" font-family="Arial" font-size="16" font-weight="bold" fill="#000000" text-anchor="middle">N</text></svg>`;
-                
+                let svgString =
+                    `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100"><circle cx="50" cy="50" r="45" fill="#ffffff" stroke="#333333" stroke-width="3"/><polygon points="50,10 60,50 50,45 40,50" fill="#e74c3c"/><polygon points="50,90 60,50 50,55 40,50" fill="#95a5a6"/><text x="50" y="28" font-family="Arial" font-size="16" font-weight="bold" fill="#000000" text-anchor="middle">N</text></svg>`;
+
                 fabric.loadSVGFromString(svgString, function(objects, options) {
                     let compass = fabric.util.groupSVGElements(objects, options);
-                    let minX = Math.min(...points.map(p => p.x)), minY = Math.min(...points.map(p => p.y));
-                    let maxX = Math.max(...points.map(p => p.x)), maxY = Math.max(...points.map(p => p.y));
+                    let minX = Math.min(...points.map(p => p.x)),
+                        minY = Math.min(...points.map(p => p.y));
+                    let maxX = Math.max(...points.map(p => p.x)),
+                        maxY = Math.max(...points.map(p => p.y));
                     let compassAngle = bData.angle ? parseFloat(bData.angle) : 0;
-                    
+
                     let cx = minX + (maxX - minX) / 2;
                     let cy = minY + (maxY - minY) / 2;
                     let w = maxX - minX;
                     let h = maxY - minY;
 
-                    compass.set({ 
-                        left: cx, 
-                        top: cy, 
-                        originX: 'center', 
-                        originY: 'center', 
-                        angle: compassAngle, 
-                        scaleX: w / 100, 
-                        scaleY: h / 100, 
-                        lockUniScaling: true, 
+                    compass.set({
+                        left: cx,
+                        top: cy,
+                        originX: 'center',
+                        originY: 'center',
+                        angle: compassAngle,
+                        scaleX: w / 100,
+                        scaleY: h / 100,
+                        lockUniScaling: true,
                         selectable: !isViewer, // Viewer me select nahi hoga, builder me hoga
-                        evented: true, 
+                        evented: true,
                         hasControls: !isViewer, // Viewer me controls hide
-                        hasBorders: !isViewer, 
-                        db_id: unitData.id, 
-                        db_data: unitData, 
-                        id: 'compass_icon', 
-                        original_cx: cx, 
-                        original_cy: cy, 
-                        original_points: points 
+                        hasBorders: !isViewer,
+                        db_id: unitData.id,
+                        db_data: unitData,
+                        id: 'compass_icon',
+                        original_cx: cx,
+                        original_cy: cy,
+                        original_points: points
                     });
-                    
+
                     if (isViewer) {
-                        compass.on('mousedown', function() { showViewerDetails(this.db_data); });
+                        compass.on('mousedown', function() {
+                            showViewerDetails(this.db_data);
+                        });
                     }
-                    
-                    targetCanvas.add(compass); 
-                    compass.bringToFront(); 
+
+                    targetCanvas.add(compass);
+                    compass.bringToFront();
                     targetCanvas.renderAll();
                 });
                 // Return null so it doesn't create the default polygon shape for compass
-                return null; 
+                return null;
             }
-           let isBookableEntity = (unitData.virtual_area != null || unitData.property_area_id != null);
+            let isBookableEntity = (unitData.virtual_area != null || unitData.property_area_id != null);
             let eTypeLower = (unitData.entity_type || '').toLowerCase();
             let bgColor = bData.color || ENTITY_HEX_COLORS[eTypeLower] || '#ffffff';
             let txtColor = bData.text_color || '#000000';
@@ -816,18 +829,34 @@
             if (textSize < 8) textSize = 8;
 
             // FIX: Removed hideText condition to ensure label renders
-            let text = new fabric.Text(textToDraw, { left: 0, top: 0, fontSize: textSize, fill: txtColor, originX: 'center', originY: 'center', fontWeight: 'bold', angle: textAngle, objectCaching: false });
-            
+            let text = new fabric.Text(textToDraw, {
+                left: 0,
+                top: 0,
+                fontSize: textSize,
+                fill: txtColor,
+                originX: 'center',
+                originY: 'center',
+                fontWeight: 'bold',
+                angle: textAngle,
+                objectCaching: false
+            });
+
             // 🔥 NAYA FIX YAHAN HAI 🔥 (Locking movement for Viewer)
-            let group = new fabric.Group([poly, text], { 
-                left: cx, top: cy, originX: 'center', originY: 'center', 
+            let group = new fabric.Group([poly, text], {
+                left: cx,
+                top: cy,
+                originX: 'center',
+                originY: 'center',
                 selectable: !isViewer, // Viewer me select hi nahi hoga
-                evented: true, 
-                hasControls: false, 
+                evented: true,
+                hasControls: false,
                 lockMovementX: isViewer, // X axis me move lock
                 lockMovementY: isViewer, // Y axis me move lock
-                db_id: unitData.id, db_data: unitData, 
-                original_cx: cx, original_cy: cy, original_points: points 
+                db_id: unitData.id,
+                db_data: unitData,
+                original_cx: cx,
+                original_cy: cy,
+                original_points: points
             });
 
             if (isViewer) group.on('mousedown', function() {
@@ -894,7 +923,7 @@
                         data: 'charge_names',
                         render: function(data) {
                             if (!data || data.length === 0)
-                            return '<span class="text-muted">None</span>';
+                                return '<span class="text-muted">None</span>';
                             return data.map(c =>
                                 `<span class="badge bg-info text-white me-1">${c}</span>`).join(
                                 '');
@@ -969,7 +998,7 @@
             $('#company_id').on('change', function() {
                 let id = $(this).val();
                 $('#branch_id, #project_id, #phase_id, #charge_ids, #entity_type').empty().trigger(
-                'change');
+                    'change');
                 if (id) loadBranches([id]);
             });
             $('#branch_id').on('change', function() {
@@ -1016,7 +1045,7 @@
                         if (res.success && res.data) {
                             res.data.forEach(c => o +=
                                 `<option value="${c.id}">${c.charge_name} (+${c.charge_percentage}%)</option>`
-                                );
+                            );
                         }
                         $('#charge_ids').html(o);
                     });
@@ -1026,7 +1055,7 @@
                             res.data.forEach(e => {
                                 phaseEntitiesData[e.entity_name] = e;
                                 o +=
-                                `<option value="${e.entity_name}">${e.entity_name}</option>`;
+                                    `<option value="${e.entity_name}">${e.entity_name}</option>`;
                             });
                         }
                         $('#entity_type').html(o);
@@ -1343,7 +1372,7 @@
                     if (res.success && res.data) {
                         res.data.forEach(c => {
                             o +=
-                            `<option value="${c.id}">${c.charge_name} (+${c.charge_percentage}%)</option>`;
+                                `<option value="${c.id}">${c.charge_name} (+${c.charge_percentage}%)</option>`;
                         });
                     }
                     $('#charge_ids').html(o);
@@ -1387,7 +1416,7 @@
 
         window.openVisualBuilder = function() {
             showMapSelectorSwal('Open Map Builder', '<i class="fas fa-map-marked-alt"></i> Load Map', function(
-            phaseId) {
+                phaseId) {
                 loadMapBuilderData(phaseId);
             });
         };
@@ -1420,7 +1449,8 @@
                 }
                 $('#v_charge_ids').html(oCharge).trigger('change');
             });
-            $.get(`/api/v1/property-units/phase-map/${phaseId}`, function(res) {
+            $.get(`/api/v1/property-units/phase-map/${phaseId}?_t=${Date.now()}`, function(res) {
+
                 $('#builderPhaseName').text(` (Phase ID: ${phaseId})`);
                 $('#mapBuilderModal').modal('show');
                 let bestSize = calculateDynamicMapSize(2500, 2500, res.units);
@@ -1450,6 +1480,43 @@
                 }
             });
         }
+
+        window.syncMapFromServer = function() {
+            if (!currentPhaseId) return;
+
+            Swal.fire({
+                title: 'Syncing Latest Map...',
+                allowOutsideClick: false,
+                didOpen: () => Swal.showLoading()
+            });
+
+            $.get(`/api/v1/property-units/phase-map/${currentPhaseId}?_t=${Date.now()}`, function(res) {
+                Swal.close();
+                if (!res.success) {
+                    return Swal.fire('Error', res.message || 'Failed to sync map.', 'error');
+                }
+
+                // Purana local canvas size cache hata kar latest units ke hisaab se calculate karein
+                localStorage.removeItem('map_size_' + currentPhaseId);
+                let bestSize = calculateDynamicMapSize(2500, 2500, res.units);
+
+                // Canvas ko latest DB units ke sath re-render karein
+                initBlankCanvas(bestSize.w, bestSize.h, res.units);
+
+                Swal.fire({
+                    toast: true,
+                    position: 'top-end',
+                    icon: 'success',
+                    title: `Map Synced! (${res.units ? res.units.length : 0} units loaded)`,
+                    showConfirmButton: false,
+                    timer: 2500
+                });
+            }).fail(function() {
+                Swal.close();
+                Swal.fire('Error', 'Server se latest map fetch nahi ho paya.', 'error');
+            });
+        };
+
 
         window.toggleEntityFields = function() {
             let type = $('#v_entity_type').val();
@@ -1573,13 +1640,13 @@
                 id: 'grid_bg',
                 objectCaching: false
             });
-           canvas.add(gridPath);
+            canvas.add(gridPath);
 
             canvas.setZoom(focus.zoom);
             let vpt = canvas.viewportTransform;
             // Formula wapis laga diya taaki theek center me open ho
             vpt[4] = (container.clientWidth / 2) - (focus.cx * focus.zoom);
-            vpt[5] = (container.clientHeight / 2) - (focus.cy * focus.zoom); 
+            vpt[5] = (container.clientHeight / 2) - (focus.cy * focus.zoom);
 
             renderExistingUnits(existingUnits, canvas);
             attachCanvasEvents(canvas);
@@ -1645,7 +1712,7 @@
                     id: 'grid_bg',
                     objectCaching: false
                 });
-              canvas.add(gridPath);
+                canvas.add(gridPath);
 
                 canvas.setZoom(focus.zoom);
                 let vpt = canvas.viewportTransform;
@@ -1968,91 +2035,105 @@
             targetCanvas.on('object:added', saveUnsavedProgress);
             targetCanvas.on('object:removed', saveUnsavedProgress);
 
-           targetCanvas.on('object:modified', function(options) {
-    let obj = options.target;
-    if (!obj) return;
+            targetCanvas.on('object:modified', function(options) {
+                let obj = options.target;
+                if (!obj) return;
 
-   if (obj.id === 'compass_icon' && obj.db_id) {
-        let halfW = (100 * obj.scaleX) / 2;
-        let halfH = (100 * obj.scaleY) / 2;
-        let absPoints = [
-            { x: Math.round(obj.left - halfW), y: Math.round(obj.top - halfH) },
-            { x: Math.round(obj.left + halfW), y: Math.round(obj.top - halfH) },
-            { x: Math.round(obj.left + halfW), y: Math.round(obj.top + halfH) },
-            { x: Math.round(obj.left - halfW), y: Math.round(obj.top + halfH) }
-        ];
-        let angleVal = Math.round(obj.angle || 0);
+                if (obj.id === 'compass_icon' && obj.db_id) {
+                    let halfW = (100 * obj.scaleX) / 2;
+                    let halfH = (100 * obj.scaleY) / 2;
+                    let absPoints = [{
+                            x: Math.round(obj.left - halfW),
+                            y: Math.round(obj.top - halfH)
+                        },
+                        {
+                            x: Math.round(obj.left + halfW),
+                            y: Math.round(obj.top - halfH)
+                        },
+                        {
+                            x: Math.round(obj.left + halfW),
+                            y: Math.round(obj.top + halfH)
+                        },
+                        {
+                            x: Math.round(obj.left - halfW),
+                            y: Math.round(obj.top + halfH)
+                        }
+                    ];
+                    let angleVal = Math.round(obj.angle || 0);
 
-        // Local db_data bhi sync karein
-        if (obj.db_data) {
-            obj.db_data.boundaries = { angle: angleVal };
-            obj.db_data.map_coordinates = absPoints;
-        }
+                    // Local db_data bhi sync karein
+                    if (obj.db_data) {
+                        obj.db_data.boundaries = {
+                            angle: angleVal
+                        };
+                        obj.db_data.map_coordinates = absPoints;
+                    }
 
-        $.ajax({
-            url: `/api/v1/property-units/${obj.db_id}`,
-            type: 'POST',
-            data: {
-                _method: 'PUT',
-                entity_type: 'compass',
-                unit_number: 'Compass',
-                map_coordinates: JSON.stringify(absPoints),
-                'boundaries[angle]': angleVal,
-                phase_id: currentPhaseId,
-                _token: $('meta[name="csrf-token"]').attr('content')
-            },
-            success: function() {
-                console.log('Compass angle saved:', angleVal);
-            },
-            error: function(err) {
-                console.error('Compass save failed:', err.responseText);
-            }
-        });
-    }
-    
-    // 2. Koi bhi saved Plot/Entity move hone par uski nayi position auto-save karein
-    else if (obj.type === 'group' && obj.db_id && obj.db_data) {
-        let dx = obj.left - obj.original_cx;
-        let dy = obj.top - obj.original_cy;
+                    $.ajax({
+                        url: `/api/v1/property-units/${obj.db_id}`,
+                        type: 'POST',
+                        data: {
+                            _method: 'PUT',
+                            entity_type: 'compass',
+                            unit_number: 'Compass',
+                            map_coordinates: JSON.stringify(absPoints),
+                            'boundaries[angle]': angleVal,
+                            phase_id: currentPhaseId,
+                            _token: $('meta[name="csrf-token"]').attr('content')
+                        },
+                        success: function() {
+                            console.log('Compass angle saved:', angleVal);
+                        },
+                        error: function(err) {
+                            console.error('Compass save failed:', err.responseText);
+                        }
+                    });
+                }
 
-        if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) {
-            let newPoints = obj.original_points.map(p => ({
-                x: Math.round(p.x + dx),
-                y: Math.round(p.y + dy)
-            }));
+                // 2. Koi bhi saved Plot/Entity move hone par uski nayi position auto-save karein
+                else if (obj.type === 'group' && obj.db_id && obj.db_data) {
+                    let dx = obj.left - obj.original_cx;
+                    let dy = obj.top - obj.original_cy;
 
-            // Local reference update karein taaki agli baar move karne par galat offset na aaye
-            obj.original_points = newPoints;
-            obj.original_cx = obj.left;
-            obj.original_cy = obj.top;
-            obj.db_data.map_coordinates = newPoints;
+                    if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) {
+                        let newPoints = obj.original_points.map(p => ({
+                            x: Math.round(p.x + dx),
+                            y: Math.round(p.y + dy)
+                        }));
 
-            let d = obj.db_data;
-            let rawBounds = typeof d.boundaries === 'string' ? JSON.parse(d.boundaries) : (d.boundaries || {});
-            let areaVal = d.virtual_area ? d.virtual_area : (d.area ? d.area.area_name : '');
+                        // Local reference update karein taaki agli baar move karne par galat offset na aaye
+                        obj.original_points = newPoints;
+                        obj.original_cx = obj.left;
+                        obj.original_cy = obj.top;
+                        obj.db_data.map_coordinates = newPoints;
 
-            $.ajax({
-                url: `/api/v1/property-units/${obj.db_id}`,
-                type: 'PUT',
-                data: {
-                    entity_type: d.entity_type,
-                    unit_number: d.unit_number,
-                    phase_id: currentPhaseId,
-                    map_coordinates: JSON.stringify(newPoints),
-                    boundaries: rawBounds,
-                    manual_area: areaVal,
-                    charge_ids: d.charge_ids || [],
-                    _token: $('meta[name="csrf-token"]').attr('content')
+                        let d = obj.db_data;
+                        let rawBounds = typeof d.boundaries === 'string' ? JSON.parse(d.boundaries) : (d
+                            .boundaries || {});
+                        let areaVal = d.virtual_area ? d.virtual_area : (d.area ? d.area.area_name : '');
+
+                        $.ajax({
+                            url: `/api/v1/property-units/${obj.db_id}`,
+                            type: 'PUT',
+                            data: {
+                                entity_type: d.entity_type,
+                                unit_number: d.unit_number,
+                                phase_id: currentPhaseId,
+                                map_coordinates: JSON.stringify(newPoints),
+                                boundaries: rawBounds,
+                                manual_area: areaVal,
+                                charge_ids: d.charge_ids || [],
+                                _token: $('meta[name="csrf-token"]').attr('content')
+                            }
+                        });
+                    }
+                }
+
+                if (!isHistoryActing) {
+                    saveUnsavedProgress();
+                    pushHistory();
                 }
             });
-        }
-    }
-
-    if (!isHistoryActing) {
-        saveUnsavedProgress();
-        pushHistory();
-    }
-});
 
             targetCanvas.on('object:added', function(options) {
                 if (!isHistoryActing) {
@@ -2078,7 +2159,10 @@
                     let zoom = targetCanvas.getZoom() * opt.self.scale;
                     if (zoom > 20) zoom = 20;
                     if (zoom < 0.05) zoom = 0.05;
-                    targetCanvas.zoomToPoint({ x: opt.self.x, y: opt.self.y }, zoom);
+                    targetCanvas.zoomToPoint({
+                        x: opt.self.x,
+                        y: opt.self.y
+                    }, zoom);
                     opt.e.preventDefault();
                     opt.e.stopPropagation();
                 }
@@ -2153,7 +2237,7 @@
             }).fail(function(err) {
                 Swal.close();
                 Swal.fire('Error', err.responseJSON?.message || 'Server Error. Could not add compass.',
-                'error');
+                    'error');
             });
         };
 
@@ -2450,16 +2534,16 @@
             });
         };
 
-       window.openMasterMap = function() {
+        window.openMasterMap = function() {
             showMapSelectorSwal('View Master Map', '<i class="fas fa-eye"></i> View Map', function(phaseId) {
                 $('#viewerPhaseName').text(' - Loading...');
                 $.get(`/api/v1/property-units/phase-map/${phaseId}`, function(mapRes) {
                     if (!mapRes.success) return Swal.fire('Error', mapRes.message, 'error');
-                    
+
                     $('#viewerPhaseName').text(` (Phase ID: ${phaseId})`);
                     $('#viewerRightPanel').hide();
                     $('#masterMapModal').modal('show');
-                    
+
                     setTimeout(() => {
                         // 🔥 FIX YAHAN HAI: Sirf mapRes.units bhejna hai, URL nahi 🔥
                         initViewerCanvas(mapRes.units);
@@ -2526,7 +2610,7 @@
                                     let oP = '<option value="">Select Project</option>';
                                     res.data.forEach(p => oP +=
                                         `<option value="${p.id}">${p.project_name}</option>`
-                                        );
+                                    );
                                     $('#swal_project_id').html(oP);
                                 }
                             });
@@ -2562,10 +2646,10 @@
             });
         };
 
-     window.initViewerCanvas = function(existingUnits) {
+        window.initViewerCanvas = function(existingUnits) {
             let container = document.getElementById('viewerCanvasContainer');
             $(container).empty().append('<canvas id="viewerCanvas"></canvas>');
-            
+
             viewerCanvas = new fabric.Canvas('viewerCanvas', {
                 width: container.clientWidth,
                 height: container.clientHeight,
@@ -2576,16 +2660,20 @@
             });
 
             // Map ka area properly calculate karein 
-            let bestSize = calculateDynamicMapSize ? calculateDynamicMapSize(2500, 2500, existingUnits) : { w: 2500, h: 2500 }; 
+            let bestSize = calculateDynamicMapSize ? calculateDynamicMapSize(2500, 2500, existingUnits) : {
+                w: 2500,
+                h: 2500
+            };
             // fallback for viewer.blade.php where calculateDynamicMapSize might not be fully functional.
 
             let maxW = bestSize.w;
             let maxH = bestSize.h;
-            
+
             // Recompute max dimensions from existing units explicitly for viewer
             if (existingUnits && existingUnits.length > 0) {
                 existingUnits.forEach(u => {
-                    let coords = typeof u.map_coordinates === 'string' ? JSON.parse(u.map_coordinates) : u.map_coordinates;
+                    let coords = typeof u.map_coordinates === 'string' ? JSON.parse(u.map_coordinates) : u
+                        .map_coordinates;
                     if (Array.isArray(coords)) {
                         coords.forEach(p => {
                             if (p.x > maxW) maxW = p.x;
@@ -2697,14 +2785,14 @@
             }
 
             if ($(window).width() < 992) {
-            let mobileHtml = `
+                let mobileHtml = `
                 <div class="text-center mb-3">
                     <h3 class="fw-bold text-primary mb-0">${dispName}</h3>
                     <span class="badge bg-secondary text-uppercase">${displayType}</span>
                 </div>`;
-            
-            if (isBookable) {
-                mobileHtml += `
+
+                if (isBookable) {
+                    mobileHtml += `
                     <div class="text-start p-3 bg-light rounded border mb-3" style="font-size:14px;">
                         <p class="mb-2"><i class="fas fa-vector-square text-muted me-2"></i> <strong>Area:</strong> ${displayArea}</p>
                         <p class="mb-0"><i class="fas fa-rupee-sign text-muted me-2"></i> <strong>Charges:</strong> <span class="text-info fw-bold">${chargesText}</span></p>
@@ -2718,21 +2806,21 @@
                             <div class="col-6 mb-1"><strong>South:</strong> ${boundSouth}</div>
                         </div>
                     </div>`;
-            }
-            mobileHtml += `<div class="mt-4 pt-3 border-top text-center">${statusBadge}</div>`;
-
-            // 🔥 MOBILE POPUP Z-INDEX FIX 🔥
-            Swal.fire({
-                html: mobileHtml,
-                showConfirmButton: true,
-                confirmButtonText: '<i class="fas fa-times me-1"></i> Close',
-                confirmButtonColor: '#6c757d',
-                width: '95%',
-                padding: '1em',
-                customClass: {
-                    container: 'my-swal-zindex' // Ye z-index assure karega
                 }
-            });
+                mobileHtml += `<div class="mt-4 pt-3 border-top text-center">${statusBadge}</div>`;
+
+                // 🔥 MOBILE POPUP Z-INDEX FIX 🔥
+                Swal.fire({
+                    html: mobileHtml,
+                    showConfirmButton: true,
+                    confirmButtonText: '<i class="fas fa-times me-1"></i> Close',
+                    confirmButtonColor: '#6c757d',
+                    width: '95%',
+                    padding: '1em',
+                    customClass: {
+                        container: 'my-swal-zindex' // Ye z-index assure karega
+                    }
+                });
             } else {
                 $('#viewerRightPanel').show();
                 $('#vu_name').text(dispName);
@@ -2782,7 +2870,11 @@
                 }
             });
 
-            let exportOptions = { format: 'jpeg', quality: 0.95, multiplier: 1 };
+            let exportOptions = {
+                format: 'jpeg',
+                quality: 0.95,
+                multiplier: 1
+            };
             if (hasShapes && minX !== Infinity) {
                 let padding = 60;
                 exportOptions.left = Math.max(0, minX - padding);
@@ -2805,14 +2897,14 @@
             let idoc = iframe.contentWindow || iframe.contentDocument;
             if (idoc.document) idoc = idoc.document;
             let oldTitle = document.title;
-                let printTitle = window.currentMapPrintTitle || 'Master Map';
-                document.title = printTitle;
+            let printTitle = window.currentMapPrintTitle || 'Master Map';
+            document.title = printTitle;
 
-                idoc.open();
-                idoc.write(
-                    `<html><head><title>${printTitle}</title><style>@page { size: portrait; margin: 10mm; } body { margin: 0; display: flex; justify-content: center; align-items: center; min-height: 90vh; background: #fff; } img { max-width: 100%; max-height: 100%; object-fit: contain; }</style></head><body><img src="${dataUrl}" onload="window.print(); setTimeout(function(){ window.parent.document.title = '${oldTitle}'; window.parent.document.body.removeChild(window.frameElement); }, 1000);"></body></html>`
-                );
-                idoc.close();
+            idoc.open();
+            idoc.write(
+                `<html><head><title>${printTitle}</title><style>@page { size: portrait; margin: 10mm; } body { margin: 0; display: flex; justify-content: center; align-items: center; min-height: 90vh; background: #fff; } img { max-width: 100%; max-height: 100%; object-fit: contain; }</style></head><body><img src="${dataUrl}" onload="window.print(); setTimeout(function(){ window.parent.document.title = '${oldTitle}'; window.parent.document.body.removeChild(window.frameElement); }, 1000);"></body></html>`
+            );
+            idoc.close();
         };
 
         window.copyEntity = function() {

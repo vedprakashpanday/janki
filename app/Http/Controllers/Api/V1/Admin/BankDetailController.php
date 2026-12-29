@@ -18,9 +18,15 @@ class BankDetailController extends Controller
     // 1. Sare data list karne ke liye
     public function index()
     {
-        $bankDetails = BankDetail::orderBy('id', 'desc')->get();
-        return BankDetailResource::collection($bankDetails);
+        $context = $this->getGlobalContext();
+        $query = BankDetail::orderBy('id', 'desc');
+        if ($context && $context->is_director) {
+            $allowedIds = $this->getAllowedCompanyIds($context);
+            $query->whereIn('company_id', !empty($allowedIds) ? $allowedIds : [0]);
+        }
+        return BankDetailResource::collection($query->get());
     }
+
 
     // 1. Daily View (Sirf Aaj ka aur apna data)
     public function getDailyData(Request $request)
@@ -35,12 +41,15 @@ class BankDetailController extends Controller
         // 🔥 FIX: Admin/CEO = All, Director = Own Company (All Employees), Staff = Own created_by
         if (!$context->is_god && $context->role_level !== 'ceo') {
             if ($context->is_director) {
-                $query->where('tbl_bank_details.company_id', $context->company_id);
+                $allowedIds = $this->getAllowedCompanyIds($context);
+                $query->whereIn('tbl_bank_details.company_id', !empty($allowedIds) ? $allowedIds : [0]);
             } else {
                 $query->where('tbl_bank_details.created_by', $context->profile_id);
             }
         }
-
+        if ($request->filled('company_id')) {
+            $query->where('tbl_bank_details.company_id', $request->company_id);
+        }
 
         return response()->json($query->orderBy('tbl_bank_details.id', 'desc')->get());
     }
@@ -58,7 +67,8 @@ class BankDetailController extends Controller
         // 🔥 FIX: Admin/CEO = All, Director = Own Company (All Employees), Staff = Own created_by
         if (!$context->is_god && $context->role_level !== 'ceo') {
             if ($context->is_director) {
-                $query->where('tbl_bank_details.company_id', $context->company_id);
+                $allowedIds = $this->getAllowedCompanyIds($context);
+                $query->whereIn('tbl_bank_details.company_id', !empty($allowedIds) ? $allowedIds : [0]);
             } else {
                 $query->where('tbl_bank_details.created_by', $context->profile_id);
             }
@@ -90,6 +100,11 @@ class BankDetailController extends Controller
         if (strlen($search) < 3 || empty($companyId)) {
             return response()->json([]);
         }
+        $context = $this->getGlobalContext();
+        if ($context && $context->is_director && !$this->isCompanyAllowed($context, $companyId)) {
+            return response()->json([]);
+        }
+
 
         $q = "%{$search}%";
         $results = collect([]);
@@ -153,6 +168,11 @@ class BankDetailController extends Controller
     {
         $context = $this->getGlobalContext();
         $bankDetail = BankDetail::findOrFail($id);
+        $dirCtx = $this->getGlobalContext();
+        if ($dirCtx && $dirCtx->is_director && !$this->isCompanyAllowed($dirCtx, $bankDetail->company_id)) {
+            return response()->json(['message' => 'Unauthorized Company Scope!'], 403);
+        }
+
 
         $validated = $request->validate([
             'company_id' => 'nullable|integer',
@@ -187,6 +207,12 @@ class BankDetailController extends Controller
     public function printPreview(Request $request)
     {
         $query = BankDetail::orderBy('id', 'desc');
+        $context = $this->getGlobalContext();
+        if ($context && $context->is_director) {
+            $allowedIds = $this->getAllowedCompanyIds($context);
+            $query->whereIn('company_id', !empty($allowedIds) ? $allowedIds : [0]);
+        }
+
 
         $company = null;
         $branch = null;
@@ -235,6 +261,10 @@ class BankDetailController extends Controller
 
         // Default Values
         $validated['company_id'] = $request->company_id ?? 1;
+        if ($context->is_director && !$this->isCompanyAllowed($context, $validated['company_id'])) {
+            return response()->json(['message' => 'Unauthorized Company Scope!'], 403);
+        }
+
         $validated['branch_id'] = $request->branch_id ?? null;
         $validated['created_by'] = $context->profile_id;
 
@@ -255,6 +285,11 @@ class BankDetailController extends Controller
     public function show($id)
     {
         $bankDetail = BankDetail::findOrFail($id);
+        $dirCtx = $this->getGlobalContext();
+        if ($dirCtx && $dirCtx->is_director && !$this->isCompanyAllowed($dirCtx, $bankDetail->company_id)) {
+            return response()->json(['message' => 'Unauthorized Company Scope!'], 403);
+        }
+
         return new BankDetailResource($bankDetail);
     }
 
@@ -263,6 +298,11 @@ class BankDetailController extends Controller
     {
         $context = $this->getGlobalContext();
         $bankDetail = BankDetail::findOrFail($id);
+        $dirCtx = $this->getGlobalContext();
+        if ($dirCtx && $dirCtx->is_director && !$this->isCompanyAllowed($dirCtx, $bankDetail->company_id)) {
+            return response()->json(['message' => 'Unauthorized Company Scope!'], 403);
+        }
+
 
         $action = $request->action; // 'approve' or 'reject'
 
@@ -280,11 +320,16 @@ class BankDetailController extends Controller
     public function destroy($id)
     {
         $bankDetail = BankDetail::findOrFail($id);
+        $dirCtx = $this->getGlobalContext();
+        if ($dirCtx && $dirCtx->is_director && !$this->isCompanyAllowed($dirCtx, $bankDetail->company_id)) {
+            return response()->json(['message' => 'Unauthorized Company Scope!'], 403);
+        }
+
         $bankDetail->delete();
 
         return response()->json([
             'message' => 'Bank details successfully deleted'
-        ], 20);
+        ], 200);
     }
 
 
@@ -292,14 +337,22 @@ class BankDetailController extends Controller
     public function searchCompany(Request $request)
     {
         $search = $request->input('q');
-        $companies = Company::where('status', 'active')
+        $context = $this->getGlobalContext();
+
+        $query = Company::where('status', 'active')
             ->where(function ($q) use ($search) {
                 $q->where('company_name', 'LIKE', "%{$search}%")
                     ->orWhere('company_code', 'LIKE', "%{$search}%");
-            })->limit(10)->get(['id', 'company_name']);
+            });
 
-        return response()->json($companies);
+        if (!$context || !$context->can_select_all_companies) {
+            $allowedIds = $this->getAllowedCompanyIds($context);
+            $query->whereIn('id', !empty($allowedIds) ? $allowedIds : [0]);
+        }
+
+        return response()->json($query->limit(10)->get(['id', 'company_name']));
     }
+
 
     // 3. Branch Live Search (Based on Company)
     public function searchBranch(Request $request)

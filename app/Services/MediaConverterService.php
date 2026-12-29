@@ -199,4 +199,42 @@ class MediaConverterService
         $this->saveToDb($originalName, $relativePath, 'document', $extension, filesize($destination));
         return $relativePath;
     }
+
+    /**
+     * Social Media (FB/IG) & Blog ke liye JPG format (max 1080px, 80% quality) me save karne ke liye
+     */
+    public function uploadSocialImage($file, string $targetSubFolder = 'uploads/social_posts'): string
+    {
+        $originalName = $file->getClientOriginalName();
+        $uploadPath = public_path($targetSubFolder);
+
+        if (!File::exists($uploadPath)) {
+            File::makeDirectory($uploadPath, 0775, true);
+            @chmod($uploadPath, 0775);
+        }
+
+        $fileName = time() . '_' . uniqid() . '.jpg';
+        $destination = $uploadPath . '/' . $fileName;
+
+        try {
+            $img = Image::make($file->getRealPath())->orientate();
+
+            if ($img->width() > 1080) {
+                $img->resize(1080, null, function ($constraint) {
+                    $constraint->aspectRatio();
+                    $constraint->upsize();
+                });
+            }
+
+            $img->encode('jpg', 80)->save($destination);
+        } catch (\Exception $e) {
+            // Fallback: agar Intervention fail ho toh direct move_uploaded_file
+            move_uploaded_file($file->getRealPath(), $destination);
+        }
+
+        $relativePath = $targetSubFolder . '/' . $fileName;
+        $this->saveToDb($originalName, $relativePath, 'image', 'jpg', file_exists($destination) ? filesize($destination) : 0);
+
+        return $relativePath;
+    }
 }

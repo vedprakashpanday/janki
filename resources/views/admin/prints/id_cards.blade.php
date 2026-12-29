@@ -149,6 +149,7 @@
             position: relative;
             z-index: 10;
             height: 100%;
+            box-sizing: border-box;
         }
 
         .header {
@@ -168,8 +169,25 @@
             text-align: center;
             width: 4cm;
             background: white;
-            margin-bottom: -0.3cm;
+            display: inline-block;
             cursor: pointer;
+        }
+
+        /* FIXED HEIGHT SLOT: ISO rahe ya na rahe, niche ke elements apni exact jagah par rahenge */
+        .iso-slot {
+            display: block;
+            height: 0.28cm;
+            line-height: 0.28cm;
+            overflow: hidden;
+            margin-top: 0.02cm;
+        }
+
+        .iso-caption {
+            color: red;
+            font-size: 5.5px;
+            font-weight: bold;
+            display: inline-block;
+            line-height: 1.1;
         }
 
         .photo {
@@ -179,7 +197,7 @@
             border: 0.07cm solid white;
             box-shadow: 0 0.13cm 0.33cm rgba(0, 0, 0, 0.4);
             display: block;
-            margin: 0 auto 0.4cm;
+            margin: 0 auto 0.32cm;
             object-fit: cover;
             cursor: pointer;
             background: #fff;
@@ -205,7 +223,7 @@
         .info-list li:nth-child(1) h1 {
             font-size: 0.33cm;
             font-weight: 800;
-            margin-bottom: 0.09cm;
+            margin: 0 0 0.09cm 0;
         }
 
         .info-list li:nth-child(2) {
@@ -245,11 +263,58 @@
             left: auto;
         }
 
+        /* ORIGINAL DETAILS BOX POSITION & SPACING */
+        .details-box {
+            background-color: white;
+            color: black;
+            font-weight: 500;
+            border: 0.015cm solid black;
+            border-radius: 0.08cm;
+            padding: 0.20cm 0.15cm;
+            margin: 0.48cm auto 0.20cm;
+            font-size: 0.17cm;
+            letter-spacing: 0.0001cm;
+            line-height: 2.2;
+            list-style: none;
+            width: 4.8cm;
+            max-width: 100%;
+            box-sizing: border-box;
+            text-align: left;
+            box-shadow: 0 0.02cm 0.05cm rgba(0, 0, 0, 0.2);
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
 
+        .details-box li {
+            display: flex;
+            margin-bottom: 0.015cm;
+            align-items: flex-start;
+            flex: 1;
+        }
+
+        .details-box .label {
+            width: 1.55cm;
+            display: inline-block;
+            text-align: left;
+            flex-shrink: 0;
+            font-size: 7px;
+        }
+
+        .details-box .value {
+            font-weight: 700;
+            flex: 1;
+            margin-left: 0.05cm;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            font-size: 7px;
+        }
+
+        /* ORIGINAL CEO SIGNATURE POSITION (White area ke andar) */
         .signature-box {
             position: relative;
-            margin-left: auto;
-            margin-right: 0.1cm;
+            margin-left: 2.7cm;
             width: fit-content;
             text-align: center;
             z-index: 20;
@@ -275,50 +340,59 @@
             padding-top: 0.03cm;
         }
 
-        .details-box {
-            background-color: white;
-            color: black;
-            font-weight: 500;
-            border: 0.015cm solid black;
-            border-radius: 0.08cm;
-            padding: 0.20cm 0.15cm;
-            margin: 0.5cm auto 0.2cm;
-            font-size: 0.17cm;
-            letter-spacing: 0.0001cm;
-            line-height: 2.2;
-            list-style: none;
+        /* BACK ADDRESS BLOCK (H.O. & B.O. AUTO-ADJUST) */
+        .back-footer-block {
             width: 100%;
-            box-sizing: border-box;
-            text-align: left;
-            box-shadow: 0 0.02cm 0.05cm rgba(0, 0, 0, 0.2);
-            display: flex;
-            flex-direction: column;
-            justify-content: space-between;
+            text-align: center;
+            z-index: 15;
+            position: relative;
+            margin-top: 0.4cm;
         }
 
-        .details-box li {
-            display: flex;
-            margin-bottom: 0.015cm;
-            align-items: flex-start;
-            flex: 1;
+        .back-address-list {
+            list-style: none;
+            padding: 0;
+            margin: 1px 0 0 0;
+            color: #2610b5;
+            text-align: center;
         }
 
-        .details-box .label {
-            width: 1.5cm;
-            display: inline-block;
-            text-align: left;
-            flex-shrink: 0;
-            font-size: 7px;
+        .back-address-list li {
+            line-height: 1.2;
+            margin-bottom: 1.5px;
+            word-break: break-word;
         }
 
-        .details-box .value {
-            font-weight: 700;
-            flex: 1;
-            margin-left: 0.05cm;
+        .addr-line {
+            font-size: 6.5px;
+            font-weight: 600;
+            color: #2610b5;
+        }
+
+        .back-side.has-bo .addr-line {
+            font-size: 5.8px;
+            line-height: 1.15;
+        }
+
+        .addr-prefix {
+            color: red;
+            font-weight: 800;
+        }
+
+        .back-email-line {
+            font-size: 6.5px;
+            font-weight: 600;
+            color: #2610b5;
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
-            font-size: 7px;
+        }
+
+        .back-contact-line {
+            font-size: 7.2px;
+            font-weight: 700;
+            color: blue;
+            margin-bottom: 0 !important;
         }
 
         /* CROPPER MODAL STYLES */
@@ -436,6 +510,13 @@
 </head>
 
 <body>
+    @php
+        $isoNo = trim((string) ($data['iso_no'] ?? ''));
+        $cinNo = trim((string) ($data['cin_no'] ?? ''));
+        $hoAddress = trim((string) ($data['ho_address'] ?? ($data['company_address'] ?? '')));
+        $boAddress = trim((string) ($data['bo_address'] ?? ''));
+        $hasBo = !empty($boAddress);
+    @endphp
 
     <!-- TOP EDITOR & PRINT TOOLBAR (Print me auto-hide) -->
     <div class="editor-toolbar no-print">
@@ -481,7 +562,7 @@
 
         <div class="toolbar-divider"></div>
 
-        <!-- ROW 2: Font Face, Text Case, Text Size, Card Boundaries (W / H / Border) -->
+        <!-- ROW 2: Font Face, Text Case, Text Size, Card Boundaries (Min 5.5cm x 8.6cm) -->
         <div class="toolbar-row">
             <div class="control-chip">
                 <i class="fas fa-font text-primary"></i>
@@ -503,7 +584,7 @@
                 <span>Case:</span>
                 <select id="ctrlTextCase" class="form-select form-select-sm py-0" style="width: 125px;"
                     onchange="applyTypographyAndBounds()">
-                    <option value="default">Original</option>
+                    <option value="default">Original (Camel)</option>
                     <option value="uppercase">UPPERCASE</option>
                     <option value="lowercase">lowercase</option>
                     <option value="title">Title Case</option>
@@ -530,7 +611,6 @@
                     style="width: 80px;" oninput="applyTypographyAndBounds()">
             </div>
 
-
             <div class="control-chip">
                 <span>Border: <strong id="lblCardBorder" class="text-danger">0.04 cm</strong></span>
                 <input type="range" id="ctrlCardBorder" min="0" max="0.18" step="0.01"
@@ -544,13 +624,18 @@
             <!-- FRONT SIDE -->
             <div class="id-card front-side">
                 <div class="front">
-                    <div class="content-layer">
+                    <div class="content-layer" id="frontContentLayer">
                         <div class="header">
                             <img src="{{ $data['company_logo'] }}" alt="Company Logo" class="card-company-logo"
-                                title="Click to Edit Logo" onclick="openImageEditor('logo')"> <br>
-                            <span class="card-text-node" style="color: red; font-size: 5.5px; font-weight: bold;">(An
-                                ISO {{ $data['iso_no'] }}
-                                Certified Company)</span>
+                                title="Click to Edit Logo" onclick="openImageEditor('logo')">
+                            <div class="iso-slot">
+                                @if ($isoNo !== '')
+                                    <span class="iso-caption card-text-node">(An ISO {{ $isoNo }} Certified
+                                        Company)</span>
+                                @else
+                                    <span class="iso-caption" style="visibility: hidden;">&nbsp;</span>
+                                @endif
+                            </div>
                         </div>
 
                         <img src="{{ $data['photo_url'] }}" alt="{{ $data['name'] }}" class="photo"
@@ -558,26 +643,30 @@
 
                         <ul class="info-list">
                             <li>
-                                <h1 class="card-text-node" style="color: red;">{{ $data['name'] }}</h1>
+                                <h1 class="card-text-node auto-fit-line" style="color: red;">{{ $data['name'] }}</h1>
                             </li>
 
-                            <li class="card-text-node" style="color: #2610b5;">{{ $data['designation'] }}</li>
+                            <li class="card-text-node auto-fit-line" style="color: #2610b5;">
+                                {{ $data['designation'] }}</li>
 
                             <li class="card-text-node"
                                 style="color: #2610b5; border-top: 0.013cm solid #2610b5; border-bottom: 0.013cm solid #2610b5;">
                                 {{ $data['code_label'] }} - {{ $data['id'] }}
                             </li>
 
-                            <li class="card-text-node"
-                                style="color: red; margin-bottom: 0; font-weight:800; font-size: 8px; width: 100%; white-space: nowrap; display: block;">
+                            <li class="card-text-node auto-fit-line"
+                                style="color: red; margin-bottom: 0; font-weight: 800; font-size: 8px; width: 100%; white-space: nowrap; display: block;">
                                 {{ strtoupper($data['company_name']) }}
                             </li>
 
-                            <li class="card-text-node" style="color: black; font-weight: 600; font-size: 7px;">CIN
-                                NO.: {{ $data['cin_no'] }}</li>
+                            @if ($cinNo !== '')
+                                <li class="card-text-node" style="color: black; font-weight: 600; font-size: 7px;">
+                                    CIN NO.: {{ $cinNo }}
+                                </li>
+                            @endif
 
                             <li class="card-text-node" style="color: blue; font-weight: 600;">
-                                Contact No. - {{ $data['mobile'] }} @if ($data['company_phone'])
+                                Contact No. - {{ $data['mobile'] }}@if (!empty($data['company_phone']))
                                     / 9031079721
                                 @endif
                             </li>
@@ -589,30 +678,39 @@
             </div>
 
             <!-- BACK SIDE -->
-            <div class="id-card back-side">
+            <div class="id-card back-side {{ $hasBo ? 'has-bo' : '' }}">
                 <div class="back">
-                    <div class="content-layer">
+                    <div class="content-layer" id="backContentLayer">
                         <div class="header">
                             <img src="{{ $data['company_logo'] }}" alt="Company Logo" class="card-company-logo"
                                 title="Click to Edit Logo" onclick="openImageEditor('logo')">
-                            <br>
-                            <span class="card-text-node" style="color: red; font-size: 5.5px; font-weight: bold;">(An
-                                ISO {{ $data['iso_no'] }}
-                                Certified Company)</span>
+                            <div class="iso-slot">
+                                @if ($isoNo !== '')
+                                    <span class="iso-caption card-text-node">(An ISO {{ $isoNo }} Certified
+                                        Company)</span>
+                                @else
+                                    <span class="iso-caption" style="visibility: hidden;">&nbsp;</span>
+                                @endif
+                            </div>
                         </div>
-                        <ul class="details-box">
-                            <li><span class="label card-text-node">{{ $data['relation_label'] }}</span><span
-                                    class="value card-text-node">:
-                                    {{ $data['father_name'] }}</span></li>
-                            <li><span class="label card-text-node">Date of Birth:</span><span
-                                    class="value card-text-node">: {{ $data['dob'] }}</span>
+
+                        <ul class="details-box" id="backDetailsBox">
+                            <li>
+                                <span class="label card-text-node">{{ $data['relation_label'] }}</span>
+                                <span class="value card-text-node">: {{ $data['father_name'] }}</span>
                             </li>
-                            <li><span class="label card-text-node">Aadhar No.:</span><span
-                                    class="value card-text-node">: {{ $data['aadhar'] }}</span>
+                            <li>
+                                <span class="label card-text-node">Date Of Birth</span>
+                                <span class="value card-text-node">: {{ $data['dob'] }}</span>
                             </li>
-                            <li><span class="label card-text-node">Blood Group:</span><span
-                                    class="value card-text-node">:
-                                    {{ $data['blood_group'] }}</span></li>
+                            <li>
+                                <span class="label card-text-node">Aadhar No.</span>
+                                <span class="value card-text-node">: {{ $data['aadhar'] }}</span>
+                            </li>
+                            <li>
+                                <span class="label card-text-node">Blood Group</span>
+                                <span class="value card-text-node">: {{ $data['blood_group'] }}</span>
+                            </li>
                         </ul>
 
                         <div class="signature-box">
@@ -625,43 +723,46 @@
                             <div class="signature-text card-text-node">Authorised Signatory</div>
                         </div>
 
-                        <ul class="info-list">
-                            <li class="card-text-node"
-                                style="text-decoration: underline; color: red; font-size: 0.2cm; font-weight: 700; margin-bottom: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                                {{ strtoupper($data['company_name']) }}
-                            </li>
-                            <li class="card-text-node"
-                                style="color: black; font-size: 0.16cm; font-weight: 700; margin-top: 0;">
-                                CIN No.: {{ $data['cin_no'] }}
-                            </li>
-                        </ul>
+                        <div class="back-footer-block" id="backFooterBlock">
+                            <ul class="info-list" style="margin: 2px 0 0 0;">
+                                <li class="card-text-node auto-fit-line"
+                                    style="text-decoration: underline; color: red; font-size: 0.2cm; font-weight: 700; margin-bottom: 0; white-space: nowrap; display: block;">
+                                    {{ strtoupper($data['company_name']) }}
+                                </li>
+                                @if ($cinNo !== '')
+                                    <li class="card-text-node addr-auto-fit"
+                                        style="color: black; font-size: 0.16cm; font-weight: 700; margin-top: 0; margin-bottom: 1px;">
+                                        CIN No.: {{ $cinNo }}
+                                    </li>
+                                @endif
+                            </ul>
 
-                        <div style="display: flex;">
-                            <div>
-                                <svg width="0.18cm" height="0.22cm" viewBox="0 0 24 24" fill="red"
-                                    style="margin-right: 0.01cm; margin-top: 0.01cm;">
-                                    <path
-                                        d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z" />
-                                </svg>
-                            </div>
-                            <div>
-                                <ol
-                                    style="z-index: 10; position: relative; color: #2610b5; list-style: none; padding: 0; margin: 0; font-size: 0.16cm; text-align:center;">
-                                    <li class="card-text-node"
-                                        style="white-space: no-wrap; font-weight: 550; font-size: 0.2cm; line-height:1.2; margin-bottom: 0.03cm;">
-                                        {{ $data['company_address'] }}
+                            <ol class="back-address-list" id="backAddressList">
+                                @if ($hoAddress !== '')
+                                    <li class="addr-line addr-auto-fit">
+                                        <span class="addr-prefix">H.O :-</span>
+                                        <span class="card-text-node">{{ $hoAddress }}</span>
                                     </li>
-                                    <li class="card-text-node"
-                                        style="white-space: nowrap; text-overflow: ellipsis; height: 0.25cm; font-weight: 600; font-size: 0.21cm; margin-bottom: 0.02cm;">
-                                        Email: {{ $data['company_email'] }}
+                                @endif
+
+                                @if ($boAddress !== '')
+                                    <li class="addr-line addr-auto-fit">
+                                        <span class="addr-prefix">B.O :-</span>
+                                        <span class="card-text-node">{{ $boAddress }}</span>
                                     </li>
-                                    <li class="card-text-node" style="color: blue; font-weight: 700; font-size: 8px;">
-                                        Contact No. - {{ $data['mobile'] }} @if ($data['company_phone'])
+                                @endif
+
+                                <li class="back-email-line addr-auto-fit">
+                                    <span class="card-text-node">Email: {{ $data['company_email'] }}</span>
+                                </li>
+
+                                <li class="back-contact-line addr-auto-fit">
+                                    <span class="card-text-node">Contact No. - {{ $data['mobile'] }}@if (!empty($data['company_phone']))
                                             / 9031079721
                                         @endif
-                                    </li>
-                                </ol>
-                            </div>
+                                    </span>
+                                </li>
+                            </ol>
                         </div>
                     </div>
                     <div class="shape main"></div>
@@ -837,7 +938,7 @@
         const cropperStageEl = document.getElementById('cropperStage');
 
         // ============================================================
-        // 1. TEXT CASE, FONT FACE, TEXT SIZE & CARD BOUNDARY CONTROLS
+        // 1. TEXT CASE, FONT FACE, TEXT SIZE, CARD BOUNDARIES & AUTO-FIT
         // ============================================================
         function initTextNodeBaselines() {
             document.querySelectorAll('.card-text-node').forEach(el => {
@@ -846,6 +947,11 @@
                 }
                 if (!el.dataset.baseFs) {
                     el.dataset.baseFs = parseFloat(window.getComputedStyle(el).fontSize) || 10;
+                }
+            });
+            document.querySelectorAll('.addr-auto-fit').forEach(el => {
+                if (!el.dataset.baseFs) {
+                    el.dataset.baseFs = parseFloat(window.getComputedStyle(el).fontSize) || 6.5;
                 }
             });
         }
@@ -870,36 +976,96 @@
             return str;
         }
 
+        function autoFitCardLayout() {
+            // 1. Single-line elements (Name, Designation, Company Name) ko width me fit karein
+            document.querySelectorAll('.auto-fit-line').forEach(el => {
+                let fs = parseFloat(window.getComputedStyle(el).fontSize) || 8;
+                let guard = 0;
+                while (el.scrollWidth > el.clientWidth + 1 && fs > 5.0 && guard < 40) {
+                    fs -= 0.25;
+                    el.style.fontSize = fs.toFixed(2) + 'px';
+                    guard++;
+                }
+            });
+
+            // 2. Back side footer address auto-fit (Sirf bottom address shrink hoga, Details Box aur Signature apni exact jagah par rahenge)
+            const backLayer = document.getElementById('backContentLayer');
+            if (backLayer) {
+                const addrItems = backLayer.querySelectorAll('.addr-auto-fit');
+                let guard = 0;
+                while (backLayer.scrollHeight > backLayer.clientHeight + 1 && guard < 40) {
+                    let shrunkAny = false;
+                    addrItems.forEach(item => {
+                        let curFs = parseFloat(window.getComputedStyle(item).fontSize) || 6.2;
+                        if (curFs > 4.4) {
+                            let nextFs = Math.max(4.4, curFs - 0.2);
+                            item.style.fontSize = nextFs.toFixed(2) + 'px';
+                            item.querySelectorAll('.card-text-node, .addr-prefix').forEach(sp => {
+                                sp.style.fontSize = nextFs.toFixed(2) + 'px';
+                            });
+                            shrunkAny = true;
+                        }
+                    });
+                    if (!shrunkAny) break;
+                    guard++;
+                }
+            }
+
+            // 3. Front side overflow protection
+            const frontLayer = document.getElementById('frontContentLayer');
+            if (frontLayer) {
+                const frontItems = frontLayer.querySelectorAll('.info-list .card-text-node');
+                let guard = 0;
+                while (frontLayer.scrollHeight > frontLayer.clientHeight + 1 && guard < 25) {
+                    let shrunkAny = false;
+                    frontItems.forEach(item => {
+                        let curFs = parseFloat(window.getComputedStyle(item).fontSize) || 8;
+                        if (curFs > 5.5) {
+                            item.style.fontSize = (curFs - 0.25).toFixed(2) + 'px';
+                            shrunkAny = true;
+                        }
+                    });
+                    if (!shrunkAny) break;
+                    guard++;
+                }
+            }
+        }
+
         function applyTypographyAndBounds() {
             const fontFam = document.getElementById('ctrlFontFamily').value;
             const textCase = document.getElementById('ctrlTextCase').value;
             const textScale = parseInt(document.getElementById('ctrlTextScale').value, 10) || 100;
-            document.getElementById('ctrlCardW').value = Math.max(5.5, parseFloat(savedSettings.card_width_cm) || 5.5);
-            document.getElementById('ctrlCardH').value = Math.max(8.6, parseFloat(savedSettings.card_height_cm) || 8.6);
-
+            const cardW = Math.max(5.5, parseFloat(document.getElementById('ctrlCardW').value) || 5.5);
+            const cardH = Math.max(8.6, parseFloat(document.getElementById('ctrlCardH').value) || 8.6);
             const cardBorder = parseFloat(document.getElementById('ctrlCardBorder').value);
             const safeBorder = isNaN(cardBorder) ? 0.04 : cardBorder;
 
-            // Update toolbar value labels
             document.getElementById('lblTextScale').textContent = textScale + '%';
             document.getElementById('lblCardW').textContent = cardW.toFixed(2) + ' cm';
             document.getElementById('lblCardH').textContent = cardH.toFixed(2) + ' cm';
             document.getElementById('lblCardBorder').textContent = safeBorder.toFixed(2) + ' cm';
 
-            // Apply CSS Variables for Card Boundaries & Font Face
             const root = document.documentElement;
             root.style.setProperty('--card-w', cardW + 'cm');
             root.style.setProperty('--card-h', cardH + 'cm');
             root.style.setProperty('--card-border', safeBorder + 'cm');
             root.style.setProperty('--card-font', `'${fontFam}', 'Segoe UI', sans-serif`);
 
-            // Apply Text Case & Text Size Scale on every leaf text node
+            document.querySelectorAll('.addr-auto-fit').forEach(el => {
+                const baseFs = parseFloat(el.dataset.baseFs) || 6.5;
+                const scaled = ((baseFs * textScale) / 100).toFixed(2) + 'px';
+                el.style.fontSize = scaled;
+                el.querySelectorAll('.addr-prefix').forEach(p => p.style.fontSize = scaled);
+            });
+
             document.querySelectorAll('.card-text-node').forEach(el => {
                 const orig = el.dataset.origText ?? el.textContent;
                 const baseFs = parseFloat(el.dataset.baseFs) || 10;
                 el.textContent = transformTextCase(orig, textCase);
                 el.style.fontSize = ((baseFs * textScale) / 100).toFixed(2) + 'px';
             });
+
+            autoFitCardLayout();
         }
 
         function applySavedLogoBox() {
@@ -913,18 +1079,22 @@
         window.addEventListener('DOMContentLoaded', function() {
             initTextNodeBaselines();
 
-            // Load DB Saved Settings into Controls
             document.getElementById('ctrlFontFamily').value = savedSettings.font_family || 'Segoe UI';
             document.getElementById('ctrlTextCase').value = savedSettings.text_case || 'default';
             document.getElementById('ctrlTextScale').value = savedSettings.text_scale || 100;
-            document.getElementById('ctrlCardW').value = savedSettings.card_width_cm || 5.5;
-            document.getElementById('ctrlCardH').value = savedSettings.card_height_cm || 8.6;
+            document.getElementById('ctrlCardW').value = Math.max(5.5, parseFloat(savedSettings.card_width_cm) ||
+                5.5);
+            document.getElementById('ctrlCardH').value = Math.max(8.6, parseFloat(savedSettings.card_height_cm) ||
+                8.6);
             document.getElementById('ctrlCardBorder').value = (savedSettings.card_border_cm !== undefined) ?
                 savedSettings.card_border_cm : 0.04;
 
             applySavedLogoBox();
             applyTypographyAndBounds();
         });
+
+        window.addEventListener('load', autoFitCardLayout);
+        window.addEventListener('beforeprint', autoFitCardLayout);
 
         function setLayoutMode(mode) {
             const container = document.getElementById('cardContainer');
@@ -1150,6 +1320,7 @@
                 photoEl.style.height = sizeCm + 'cm';
                 photoEl.style.objectFit = fitMode;
                 editorModal.hide();
+                autoFitCardLayout();
             } else {
                 const wCm = parseFloat(document.getElementById('boxWidthRange').value) || DEFAULT_LOGO_W;
                 const hCm = parseFloat(document.getElementById('boxHeightRange').value) || DEFAULT_LOGO_H;
@@ -1180,6 +1351,7 @@
                 });
 
                 editorModal.hide();
+                autoFitCardLayout();
 
                 if (saveToServerNow) {
                     saveSettingsToServer(true);
@@ -1202,8 +1374,8 @@
                 logo_width_cm: cardState.logo.w,
                 logo_height_cm: cardState.logo.h,
                 logo_fit_mode: cardState.logo.fit,
-                card_width_cm: parseFloat(document.getElementById('ctrlCardW').value) || 5.5,
-                card_height_cm: parseFloat(document.getElementById('ctrlCardH').value) || 8.6,
+                card_width_cm: Math.max(5.5, parseFloat(document.getElementById('ctrlCardW').value) || 5.5),
+                card_height_cm: Math.max(8.6, parseFloat(document.getElementById('ctrlCardH').value) || 8.6),
                 card_border_cm: parseFloat(document.getElementById('ctrlCardBorder').value) || 0.04,
                 font_family: document.getElementById('ctrlFontFamily').value,
                 text_case: document.getElementById('ctrlTextCase').value,

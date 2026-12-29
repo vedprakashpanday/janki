@@ -80,6 +80,13 @@ class EmployeeController extends Controller
 
     private function applyEmployeeReadScope($query, $context): void
     {
+
+        if ($context && $context->is_director) {
+            $allowedIds = $this->getAllowedCompanyIds($context);
+            $query->whereIn('company_id', !empty($allowedIds) ? $allowedIds : [0]);
+            return;
+        }
+
         if ($this->hasEmployeeAdminPower($context)) {
             return;
         }
@@ -501,6 +508,12 @@ class EmployeeController extends Controller
                 }
             }
 
+            if ($context && $context->is_director && !$this->isCompanyAllowed($context, $companyId)) {
+                DB::rollBack();
+                return response()->json(['status' => 'error', 'message' => 'Unauthorized Company Scope!'], 403);
+            }
+
+
             $finalStatus = $hasDirect ? ($request->emp_status ?? 'active') : 'pending';
 
             // ==========================================
@@ -794,9 +807,16 @@ class EmployeeController extends Controller
             'designation'
         ])->find($id);
 
+
+
         if (!$employee) {
             return response()->json(['status' => 'error', 'message' => 'Not found'], 404);
         }
+
+        if ($context && $context->is_director && !$this->isCompanyAllowed($context, $employee->company_id)) {
+            return response()->json(['status' => 'error', 'message' => 'Unauthorized Company Scope!'], 403);
+        }
+
 
         if (!$this->hasEmployeeAdminPower($context)) {
             if (!$this->isCreatedByCurrentUser($employee, $context)) {
@@ -842,6 +862,15 @@ class EmployeeController extends Controller
             $context = $this->getGlobalContext();
             $employee = Employee::find($id);
             if (!$employee) return response()->json(['status' => 'error', 'message' => 'Not found'], 404);
+
+            if ($context && $context->is_director) {
+                $targetCompId = $request->filled('company_id') ? $request->company_id : $employee->company_id;
+                if (!$this->isCompanyAllowed($context, $employee->company_id) || !$this->isCompanyAllowed($context, $targetCompId)) {
+                    DB::rollBack();
+                    return response()->json(['status' => 'error', 'message' => 'Unauthorized Company Scope!'], 403);
+                }
+            }
+
 
             $oldCompanyId = $employee->company_id;
 
@@ -1088,6 +1117,10 @@ class EmployeeController extends Controller
         if (!$employee) {
             return response()->json(['status' => 'error', 'message' => 'Not found'], 404);
         }
+        if ($context && $context->is_director && !$this->isCompanyAllowed($context, $employee->company_id)) {
+            return response()->json(['status' => 'error', 'message' => 'Unauthorized Company Scope!'], 403);
+        }
+
 
         if (!$this->hasEmployeeAdminPower($context) && !$this->isCreatedByCurrentUser($employee, $context)) {
             return response()->json(['status' => 'error', 'message' => 'Unauthorized Scope!'], 403);
@@ -1120,6 +1153,12 @@ class EmployeeController extends Controller
         $targetCompanyId = $request->target_company_id;
 
         if (!$term || !$targetCompanyId) return response()->json(['status' => 'error', 'message' => 'Please select a Company first and enter a keyword.']);
+
+        $context = $this->getGlobalContext();
+        if ($context && $context->is_director && !$this->isCompanyAllowed($context, $targetCompanyId)) {
+            return response()->json(['status' => 'error', 'message' => 'Unauthorized Company Scope!'], 403);
+        }
+
 
         $employees = Employee::with([
             'company' => function ($q) {
@@ -1175,15 +1214,17 @@ class EmployeeController extends Controller
             'designation'
         ])->where('emp_status', 'pending')->latest();
 
-        if (!$this->hasEmployeeAdminPower($context)) {
-            if ($context->is_director) {
-                $query->where('company_id', $context->company_id);
-            } elseif ($context->is_employee) {
+        if ($context && $context->is_director) {
+            $allowedIds = $this->getAllowedCompanyIds($context);
+            $query->whereIn('company_id', !empty($allowedIds) ? $allowedIds : [0]);
+        } elseif (!$this->hasEmployeeAdminPower($context)) {
+            if ($context->is_employee) {
                 $query->where('branch_id', $context->branch_id);
             } else {
                 $query->where('id', -1);
             }
         }
+
 
         if ($request->filled('company_id')) $query->where('company_id', $request->company_id);
         if ($request->filled('branch_id')) $query->where('branch_id', $request->branch_id);
@@ -1237,6 +1278,10 @@ class EmployeeController extends Controller
         }
 
         $employee = Employee::findOrFail($id);
+        if ($context && $context->is_director && !$this->isCompanyAllowed($context, $employee->company_id)) {
+            return response()->json(['status' => 'error', 'message' => 'Unauthorized Company Scope!'], 403);
+        }
+
 
         if (!$isAdminPower && !$this->isCreatedByCurrentUser($employee, $context)) {
             return response()->json(['status' => 'error', 'message' => 'Unauthorized Scope!'], 403);
@@ -1279,6 +1324,10 @@ class EmployeeController extends Controller
             $employees = Employee::whereIn('id', $ids)->get();
 
             foreach ($employees as $employee) {
+                if ($context && $context->is_director && !$this->isCompanyAllowed($context, $employee->company_id)) {
+                    continue;
+                }
+
                 if (!$isAdminPower && !$this->isCreatedByCurrentUser($employee, $context)) {
                     continue;
                 }
@@ -1324,6 +1373,12 @@ class EmployeeController extends Controller
         // 🔥 MAIN FIX 1: Apni Khud ki Data (Employee Scope)
         // ==========================================
         $isAdminPower = $this->hasEmployeeAdminPower($context);
+
+        if ($context->is_director) {
+            $allowedIds = $this->getAllowedCompanyIds($context);
+            $query->whereIn('company_id', !empty($allowedIds) ? $allowedIds : [0]);
+        }
+
 
         if (!$isAdminPower) {
             $userPerms = $context->permissions ?? [];
@@ -1471,6 +1526,11 @@ class EmployeeController extends Controller
             'designation',
             'bankDetails'
         ])->findOrFail($id);
+
+        if ($context->is_director && !$this->isCompanyAllowed($context, $employee->company_id)) {
+            return response("Unauthorized Company Scope!", 403);
+        }
+
 
         // Service History Fetch
         $serviceHistory = \App\Models\ServiceRecord::with('designation')

@@ -46,7 +46,7 @@ class TravelAllowanceApiController extends Controller
         if ($request->filled('company_id')) {
             $query->where('company_id', $request->company_id);
         }
-        
+
         if ($request->filled('branch_id')) {
             if ($request->branch_id === 'HO') {
                 $query->whereNull('branch_id');
@@ -54,7 +54,7 @@ class TravelAllowanceApiController extends Controller
                 $query->where('branch_id', $request->branch_id);
             }
         }
-        
+
         if ($request->filled('department_id')) {
             $query->where('department_id', $request->department_id);
         }
@@ -64,7 +64,7 @@ class TravelAllowanceApiController extends Controller
         if ($request->filled('employee_id')) {
             $query->where('employee_id', $request->employee_id);
         }
-        
+
         // 3. Month Filter
         if ($request->filled('month')) {
             $month = $request->input('month');
@@ -81,7 +81,7 @@ class TravelAllowanceApiController extends Controller
         $isGodMode = in_array($emailStr, $developerEmails) || ($context->is_god ?? false);
 
         $isExecutive = !empty($user->designation_name) && (str_contains(strtolower($user->designation_name), 'ceo') || str_contains(strtolower($user->designation_name), 'director'));
-        
+
         $hasPerms = false;
         if ($context && !empty($context->permissions)) {
             $reqPerms = ['ta_appr', 'ta_rej', 'ta_print', 'ta_export'];
@@ -105,10 +105,12 @@ class TravelAllowanceApiController extends Controller
         $employeeBreakdown = [];
         if ($request->filled('month') || $request->filled('company_id') || $request->filled('employee_id') || $showFilters) {
             $breakdownQuery = clone $query;
-            $breakdownQuery->reorder(); 
-            
+            $breakdownQuery->reorder();
+
             $rawBreakdown = $breakdownQuery->select(
-                'company_id', 'branch_id', 'employee_id',
+                'company_id',
+                'branch_id',
+                'employee_id',
                 \Illuminate\Support\Facades\DB::raw('SUM(amount) as total_applied'),
                 \Illuminate\Support\Facades\DB::raw("SUM(CASE WHEN status = 'active' THEN approved_amount ELSE 0 END) as total_approved")
             )->groupBy('company_id', 'branch_id', 'employee_id')->with(['company', 'branch', 'employee'])->get();
@@ -126,7 +128,7 @@ class TravelAllowanceApiController extends Controller
 
         // 6. Pagination & Response
         $paginated = $query->paginate($request->input('per_page', 20))->toArray();
-        
+
         $paginated['summary'] = [
             'total_applied' => $totalApplied,
             'total_approved' => $totalApproved,
@@ -149,14 +151,14 @@ class TravelAllowanceApiController extends Controller
         $emailStr = strtolower($user->email ?? '');
         $isGodMode = in_array($emailStr, $developerEmails) || ($context->is_god ?? false);
         $isExecutive = !empty($user->designation_name) && (str_contains(strtolower($user->designation_name), 'ceo') || str_contains(strtolower($user->designation_name), 'director'));
-        
+
         $hasPerms = false;
         if ($context && !empty($context->permissions)) {
             $hasPerms = count(array_intersect(['ta_export', 'ta_appr', 'ta_print'], $context->permissions)) > 0;
         } else {
             $hasPerms = method_exists($user, 'hasPermissionTo') && ($user->hasPermissionTo('ta_export') || $user->hasPermissionTo('ta_appr'));
         }
-        
+
         if (!($isGodMode || $isExecutive || $hasPerms)) {
             $query->where('employee_id', $user->id); // Normal employee exports only own data
         }
@@ -169,7 +171,7 @@ class TravelAllowanceApiController extends Controller
         if ($request->filled('department_id')) $query->where('department_id', $request->department_id);
         if ($request->filled('designation_id')) $query->where('designation_id', $request->designation_id);
         if ($request->filled('employee_id')) $query->where('employee_id', $request->employee_id);
-        
+
         if ($request->filled('month')) {
             $month = $request->input('month');
             $parts = explode('-', $month);
@@ -189,7 +191,7 @@ class TravelAllowanceApiController extends Controller
             "Expires" => "0"
         ];
 
-        $callback = function() use ($records) {
+        $callback = function () use ($records) {
             $file = fopen('php://output', 'w');
             fputcsv($file, ['ID', 'Date', 'Company', 'Branch', 'Employee Name', 'Purpose', 'Destination', 'Amount (₹)', 'Approved Amount (₹)', 'Status']);
 
@@ -224,14 +226,14 @@ class TravelAllowanceApiController extends Controller
         $emailStr = strtolower($user->email ?? '');
         $isGodMode = in_array($emailStr, $developerEmails) || ($context->is_god ?? false);
         $isExecutive = !empty($user->designation_name) && (str_contains(strtolower($user->designation_name), 'ceo') || str_contains(strtolower($user->designation_name), 'director'));
-        
+
         $hasPerms = false;
         if ($context && !empty($context->permissions)) {
             $hasPerms = count(array_intersect(['ta_export', 'ta_appr', 'ta_print'], $context->permissions)) > 0;
         } else {
             $hasPerms = method_exists($user, 'hasPermissionTo') && ($user->hasPermissionTo('ta_print') || $user->hasPermissionTo('ta_appr'));
         }
-        
+
         if (!($isGodMode || $isExecutive || $hasPerms)) {
             $query->where('employee_id', $user->id); // Normal employee prints only own data
         }
@@ -244,7 +246,7 @@ class TravelAllowanceApiController extends Controller
         if ($request->filled('department_id')) $query->where('department_id', $request->department_id);
         if ($request->filled('designation_id')) $query->where('designation_id', $request->designation_id);
         if ($request->filled('employee_id')) $query->where('employee_id', $request->employee_id);
-        
+
         if ($request->filled('month')) {
             $month = $request->input('month');
             $parts = explode('-', $month);
@@ -293,7 +295,7 @@ class TravelAllowanceApiController extends Controller
                 }
             }
         }
-        
+
         $employee = Employee::find($request->employee_id);
         $branchId = ($request->branch_id === 'HO') ? null : $request->branch_id;
 
@@ -314,7 +316,7 @@ class TravelAllowanceApiController extends Controller
             'amount' => $request->amount,
             'person_name' => $request->person_name,
             'person_number' => $request->person_number,
-            'number_of_persons' => $request->number_of_persons ?? 1,            
+            'number_of_persons' => $request->number_of_persons ?? 1,
             'proof_file' => count($proofFilesPaths) > 0 ? json_encode($proofFilesPaths) : null,
             'status' => 'pending'
         ]);
@@ -346,7 +348,7 @@ class TravelAllowanceApiController extends Controller
             'purpose' => 'required|string|min:200',
         ]);
 
-       $data = $request->except(['proof_files', 'existing_proofs']);
+        $data = $request->except(['proof_files', 'existing_proofs']);
 
         $employee = Employee::find($ta->employee_id);
         $data['company_id'] = $request->company_id ?: $employee->company_id;
@@ -358,7 +360,7 @@ class TravelAllowanceApiController extends Controller
         if ($request->filled('existing_proofs')) {
             $existing = json_decode($request->existing_proofs, true);
             if (is_array($existing)) {
-                $proofFilesPaths = $existing; 
+                $proofFilesPaths = $existing;
             }
         }
 
@@ -402,7 +404,7 @@ class TravelAllowanceApiController extends Controller
         } elseif ($context->is_director) {
             $roleName = 'Director Management';
         } elseif ($context->is_god) {
-            $roleName = 'HR Management'; 
+            $roleName = 'HR Management';
         }
 
         $ta->update([
@@ -444,7 +446,7 @@ class TravelAllowanceApiController extends Controller
         } elseif ($context->is_director) {
             $roleName = 'Director Management';
         } elseif ($context->is_god) {
-            $roleName = 'HR Management'; 
+            $roleName = 'HR Management';
         }
 
         $ta->update([
@@ -503,65 +505,133 @@ class TravelAllowanceApiController extends Controller
 
     public function searchFilters(Request $request)
     {
-        $type = $request->type;
-        $q = $request->q;
-        
-        if (strlen($q) < 3) return response()->json([]);
+        $type = trim((string) $request->input('type', ''));
+        $q    = trim((string) $request->input('q', ''));
+
+        $context   = $this->getGlobalContext();
+        $canAll    = $context && ($context->is_god || $context->is_ceo || $context->is_master_admin || $context->can_select_all_companies);
+        $isDir     = $context && $context->is_director;
+        $allowedIds = $canAll ? [] : ($isDir ? $this->getAllowedCompanyIds($context) : (!empty($context->company_id) ? [(int) $context->company_id] : []));
+
+        // Company & Branch empty query par bhi load honge (Select2 focus support)
+        if (!in_array($type, ['company', 'branch', 'department', 'designation', 'employee'], true)) {
+            return response()->json([]);
+        }
 
         $data = [];
 
         if ($type === 'company') {
-            $data = \App\Models\Company::where('company_name', 'LIKE', "%{$q}%")
-                ->select('id', 'company_name as text')->limit(15)->get();
-                
+            $query = \App\Models\Company::where(function ($w) {
+                $w->whereNull('status')->orWhere('status', 'active');
+            });
+
+            if (!$canAll) {
+                $query->whereIn('id', !empty($allowedIds) ? $allowedIds : [0]);
+            }
+
+            if ($q !== '') {
+                $query->where(function ($sq) use ($q) {
+                    $sq->where('company_name', 'LIKE', "%{$q}%")
+                        ->orWhere('company_code', 'LIKE', "%{$q}%");
+                });
+            }
+
+            $data = $query->orderBy('company_name', 'asc')
+                ->select('id', 'company_name as text')
+                ->limit(50)
+                ->get();
         } elseif ($type === 'branch') {
-            $query = \App\Models\Branch::where('branch_name', 'LIKE', "%{$q}%");
-            if ($request->company_id) $query->where('company_id', $request->company_id);
-            
-            $branches = $query->select('id', 'branch_name as text')->limit(15)->get()->toArray();
-            
-            if (stripos('head office', $q) !== false || stripos('ho', $q) !== false) {
+            $query = \App\Models\Branch::where('branch_status', 'active');
+
+            if (!$canAll) {
+                $query->whereIn('company_id', !empty($allowedIds) ? $allowedIds : [0]);
+                if (!$isDir && !empty($context->branch_id)) {
+                    $query->where('id', $context->branch_id);
+                }
+            }
+
+            if ($request->filled('company_id')) {
+                $query->where('company_id', $request->company_id);
+            }
+
+            if ($q !== '') {
+                $query->where('branch_name', 'LIKE', "%{$q}%");
+            }
+
+            $branches = $query->orderBy('branch_name', 'asc')
+                ->select('id', 'branch_name as text')
+                ->limit(50)
+                ->get()
+                ->toArray();
+
+            $canSeeHo = $canAll || $isDir || empty($context->branch_id);
+            if ($canSeeHo && ($q === '' || stripos('head office', $q) !== false || stripos('ho', $q) !== false)) {
                 array_unshift($branches, ['id' => 'HO', 'text' => 'Head Office']);
             }
             $data = $branches;
-            
         } elseif ($type === 'department') {
-            $query = \App\Models\Department::where('department_name', 'LIKE', "%{$q}%");
-            
-            if ($request->company_id) {
-                $query->where(function ($q2) use ($request) {
-                    $q2->whereJsonContains('company_ids', (string)$request->company_id)
-                       ->orWhereJsonContains('company_ids', 'all');
+            $query = \App\Models\Department::where('status', 'active');
+            if ($q !== '') {
+                $query->where('department_name', 'LIKE', "%{$q}%");
+            }
+
+            $compId = $request->filled('company_id')
+                ? (string) $request->company_id
+                : ((!$canAll && count($allowedIds) === 1) ? (string) $allowedIds[0] : null);
+
+            if ($compId) {
+                $query->where(function ($q2) use ($compId) {
+                    $q2->whereJsonContains('company_ids', $compId)
+                        ->orWhereJsonContains('company_ids', (int) $compId)
+                        ->orWhereJsonContains('company_ids', 'all')
+                        ->orWhereNull('company_ids');
                 });
             }
-            
-            if ($request->branch_id) {
-                $query->where(function ($q2) use ($request) {
-                    $branchVal = (string)$request->branch_id;
+
+            if ($request->filled('branch_id') && $request->branch_id !== 'HO') {
+                $branchVal = (string) $request->branch_id;
+                $query->where(function ($q2) use ($branchVal) {
                     $q2->whereJsonContains('branch_ids', $branchVal)
-                       ->orWhereJsonContains('branch_ids', 'all')
-                       ->orWhereNull('branch_ids'); 
-                });
-            } else {
-                $query->where(function ($q2) {
-                    $q2->whereJsonContains('branch_ids', 'all')
-                       ->orWhereNull('branch_ids');
+                        ->orWhereJsonContains('branch_ids', 'all')
+                        ->orWhereNull('branch_ids');
                 });
             }
-            
-            $data = $query->select('id', 'department_name as text')->limit(15)->get();
-            
+
+            $data = $query->orderBy('department_name', 'asc')
+                ->select('id', 'department_name as text')
+                ->limit(40)
+                ->get();
         } elseif ($type === 'designation') {
-            $query = \App\Models\Designation::where('designation_name', 'LIKE', "%{$q}%");
-            if ($request->department_id) $query->where('department_id', $request->department_id);
-            $data = $query->select('id', 'designation_name as text')->limit(15)->get();
-            
+            $query = \App\Models\Designation::where('status', 'active');
+            if ($q !== '') {
+                $query->where('designation_name', 'LIKE', "%{$q}%");
+            }
+            if ($request->filled('department_id')) {
+                $query->where('department_id', $request->department_id);
+            }
+            $data = $query->orderBy('designation_name', 'asc')
+                ->select('id', 'designation_name as text')
+                ->limit(40)
+                ->get();
         } elseif ($type === 'employee') {
-            $query = \App\Models\Employee::where(function($sq) use ($q) {
-                $sq->where('full_name', 'LIKE', "%{$q}%")->orWhere('member_id', 'LIKE', "%{$q}%");
-            });
-            if ($request->company_id) $query->where('company_id', $request->company_id);
-            
+            $query = \App\Models\Employee::query();
+
+            if (!$canAll) {
+                $query->whereIn('company_id', !empty($allowedIds) ? $allowedIds : [0]);
+                if (!$isDir && !empty($context->branch_id)) {
+                    $query->where('branch_id', $context->branch_id);
+                }
+            }
+
+            if ($q !== '') {
+                $query->where(function ($sq) use ($q) {
+                    $sq->where('full_name', 'LIKE', "%{$q}%")
+                        ->orWhere('member_id', 'LIKE', "%{$q}%");
+                });
+            }
+            if ($request->filled('company_id')) {
+                $query->where('company_id', $request->company_id);
+            }
             if ($request->filled('branch_id')) {
                 if ($request->branch_id === 'HO') {
                     $query->whereNull('branch_id');
@@ -569,29 +639,78 @@ class TravelAllowanceApiController extends Controller
                     $query->where('branch_id', $request->branch_id);
                 }
             }
-            
-            if ($request->department_id) $query->where('department_id', $request->department_id);
-            if ($request->designation_id) $query->where('designation_id', $request->designation_id);
-            
-            $data = $query->select('id', \Illuminate\Support\Facades\DB::raw("CONCAT(full_name, ' (', member_id, ')') as text"))
-                ->limit(15)->get();
+            if ($request->filled('department_id')) {
+                $query->where('department_id', $request->department_id);
+            }
+            if ($request->filled('designation_id')) {
+                $query->where('designation_id', $request->designation_id);
+            }
+
+            $data = $query->orderBy('full_name', 'asc')
+                ->select('id', \Illuminate\Support\Facades\DB::raw("CONCAT(full_name, ' (', member_id, ')') as text"))
+                ->limit(40)
+                ->get();
         }
 
         return response()->json($data);
     }
 
-     public function generateReport(Request $request)
+    public function generateReport(Request $request)
     {
-        $user = Auth::user();
-        
-        $query = TravelAllowance::with(['company', 'branch', 'employee.designation'])
-                    ->orderBy('company_id', 'asc')
-                    ->orderBy('branch_id', 'asc');
+        $user    = auth()->user();
+        $context = $this->getGlobalContext();
 
-        if ($request->filled('company_id')) {
-            $query->where('company_id', $request->company_id);
+        if (!$user || !$context) {
+            return response()->json(['message' => 'Unauthorized! Please login again.'], 401);
         }
-        
+
+        $livePerms  = self::getLiveActivePermissions($user);
+        $isGodOrCeo = (bool) (
+            $context->is_god
+            || $context->is_ceo
+            || $context->is_master_admin
+            || $context->can_select_all_companies
+            || in_array(strtolower((string) ($context->role_level ?? '')), ['developer', 'admin', 'ceo'], true)
+        );
+        $isDirector = (bool) $context->is_director;
+        $hasTaAdmin = in_array('ta_appr', $livePerms, true)
+            || in_array('ta_rej', $livePerms, true)
+            || in_array('ta_print', $livePerms, true)
+            || in_array('ta_export', $livePerms, true)
+            || $this->hasModuleAdminPower($context, 'ta');
+
+        if (!$isGodOrCeo && !$isDirector && !$hasTaAdmin) {
+            return response()->json(['message' => 'Unauthorized to view this report.'], 403);
+        }
+
+        $query = TravelAllowance::with(['company', 'branch', 'employee.designation'])
+            ->orderBy('company_id', 'asc')
+            ->orderBy('branch_id', 'asc');
+
+        // Zero-Trust Company / Branch Scope
+        if ($isDirector && !$isGodOrCeo) {
+            $allowedIds = $this->getAllowedCompanyIds($context);
+            $query->whereIn('company_id', !empty($allowedIds) ? $allowedIds : [0]);
+            if ($request->filled('company_id')) {
+                $reqCompId = (int) $request->company_id;
+                if (!in_array($reqCompId, $allowedIds, true)) {
+                    return response()->json(['message' => 'Unauthorized Company Scope!'], 403);
+                }
+                $query->where('company_id', $reqCompId);
+            }
+        } elseif (!$isGodOrCeo && $hasTaAdmin) {
+            if (!empty($context->company_id)) {
+                $query->where('company_id', $context->company_id);
+            }
+            if (!empty($context->branch_id)) {
+                $query->where('branch_id', $context->branch_id);
+            }
+        } else {
+            if ($request->filled('company_id')) {
+                $query->where('company_id', $request->company_id);
+            }
+        }
+
         if ($request->filled('branch_id')) {
             if ($request->branch_id === 'HO') {
                 $query->whereNull('branch_id');
@@ -600,43 +719,33 @@ class TravelAllowanceApiController extends Controller
             }
         }
 
-        if ($request->filled('department_id')) $query->where('department_id', $request->department_id);
-        if ($request->filled('designation_id')) $query->where('designation_id', $request->designation_id);
-        if ($request->filled('employee_id')) $query->where('employee_id', $request->employee_id);
+        if ($request->filled('department_id')) {
+            $query->where('department_id', $request->department_id);
+        }
+        if ($request->filled('designation_id')) {
+            $query->where('designation_id', $request->designation_id);
+        }
+        if ($request->filled('employee_id')) {
+            $query->where('employee_id', $request->employee_id);
+        }
 
         if ($request->filled('month')) {
-            $month = $request->input('month');
-            $parts = explode('-', $month);
-            if (count($parts) == 2) {
+            $parts = explode('-', (string) $request->input('month'));
+            if (count($parts) === 2) {
                 $query->whereYear('ta_date', $parts[0])->whereMonth('ta_date', $parts[1]);
             }
         }
 
-        $developerEmails = ['admin@jankivilla.com', 'superadmin@example.com', 'vedprakash@infoera.in'];
-        $emailStr = strtolower($user->email ?? '');
-        $isGodMode = in_array($emailStr, $developerEmails);
-
-        $isExecutive = !empty($user->designation_name) && (str_contains(strtolower($user->designation_name), 'ceo') || str_contains(strtolower($user->designation_name), 'director'));
-        $canApproveReject = method_exists($user, 'hasPermissionTo') && ($user->hasPermissionTo('ta_appr') || $user->hasPermissionTo('ta_rej'));
-
-        if (!$isGodMode) {
-            if ($isExecutive || $canApproveReject) {
-                if ($user->company_id && !$request->filled('company_id')) {
-                    $query->where('company_id', $user->company_id);
-                }
-            } else {
-                return response()->json(['message' => 'Unauthorized to view this report.'], 403);
-            }
-        }
-
-        $records = $query->get();
+        $records    = $query->get();
         $reportData = [];
 
         foreach ($records as $ta) {
-            $compName = $ta->company->company_name ?? 'N/A';
-            $branchName = $ta->branch->branch_location ?? ($ta->branch->branch_name ?? 'Head Office');
+            $compName   = $ta->company->company_name ?? 'N/A';
+            $branchName = $ta->branch
+                ? ($ta->branch->branch_location ?: ($ta->branch->branch_name ?: 'Head Office'))
+                : 'Head Office';
             $empId = $ta->employee_id;
-            
+
             if (!isset($reportData[$compName])) {
                 $reportData[$compName] = [];
             }
@@ -646,17 +755,17 @@ class TravelAllowanceApiController extends Controller
             if (!isset($reportData[$compName][$branchName][$empId])) {
                 $reportData[$compName][$branchName][$empId] = [
                     'employee_name' => $ta->employee->full_name ?? 'N/A',
-                    'designation' => $ta->employee->designation->designation_name ?? 'N/A',
-                    'member_id' => $ta->employee->member_id ?? 'N/A',
-                    'requests' => []
+                    'designation'   => optional(optional($ta->employee)->designation)->designation_name ?? 'N/A',
+                    'member_id'     => $ta->employee->member_id ?? 'N/A',
+                    'requests'      => [],
                 ];
             }
 
             $reportData[$compName][$branchName][$empId]['requests'][] = [
-                'id' => $ta->id,
-                'amount' => $ta->amount,
+                'id'              => $ta->id,
+                'amount'          => $ta->amount,
                 'approved_amount' => $ta->status === 'active' ? $ta->approved_amount : 0,
-                'status' => $ta->status
+                'status'          => $ta->status,
             ];
         }
 

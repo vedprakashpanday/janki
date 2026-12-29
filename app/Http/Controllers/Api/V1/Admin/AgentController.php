@@ -62,13 +62,12 @@ class AgentController extends Controller
             ? Agent::withTrashed()->with(['branch.company', 'company', 'phase'])
             : Agent::with(['branch.company', 'company', 'phase']);
 
-        if (!$isAdminPower) {
-            if ($context && $context->is_director) {
-                $query->where('company_id', $user->company_id);
-            } else {
-                // Non-admin employee sirf apna enter kiya hua data dekhega
-                $query->where('created_by', $user->id);
-            }
+        if ($context && $context->is_director) {
+            $allowedIds = $this->getAllowedCompanyIds($context);
+            $query->whereIn('agents.company_id', !empty($allowedIds) ? $allowedIds : [0]);
+        } elseif (!$isAdminPower) {
+            // Non-admin employee sirf apna enter kiya hua data dekhega
+            $query->where('created_by', $user->id);
         }
 
         $pageType = $request->input('page_type', 'daily');
@@ -261,6 +260,12 @@ class AgentController extends Controller
                 $data['branch_id'] = null;
             }
 
+            if ($context && $context->is_director && !$this->isCompanyAllowed($context, $data['company_id'])) {
+                DB::rollBack();
+                return response()->json(['status' => 'error', 'message' => 'Unauthorized Company Scope!'], 403);
+            }
+
+
             $lockedCompany = \App\Models\Company::where('id', $data['company_id'])->lockForUpdate()->first();
             $companyCode = $lockedCompany ? $lockedCompany->company_code : 'CMP';
 
@@ -441,6 +446,11 @@ class AgentController extends Controller
     public function show($id)
     {
         $agent = Agent::withTrashed()->with(['branch.company', 'company', 'phase'])->findOrFail($id);
+        $dirCtx = $this->getGlobalContext();
+        if ($dirCtx && $dirCtx->is_director && !$this->isCompanyAllowed($dirCtx, $agent->company_id)) {
+            return response()->json(['status' => 'error', 'message' => 'Unauthorized Company Scope!'], 403);
+        }
+
         $user = auth('sanctum')->user() ?? request()->user();
         $isAdminPower = $this->hasAgentAdminPower();
 
@@ -461,6 +471,11 @@ class AgentController extends Controller
     public function update(Request $request, $id)
     {
         $agent = Agent::withTrashed()->findOrFail($id);
+        $dirCtx = $this->getGlobalContext();
+        if ($dirCtx && $dirCtx->is_director && !$this->isCompanyAllowed($dirCtx, $agent->company_id)) {
+            return response()->json(['status' => 'error', 'message' => 'Unauthorized Company Scope!'], 403);
+        }
+
         $user = auth('sanctum')->user() ?? request()->user();
         $isAdminPower = $this->hasAgentAdminPower();
 
@@ -694,6 +709,11 @@ class AgentController extends Controller
     public function destroy($id)
     {
         $agent = Agent::findOrFail($id);
+        $dirCtx = $this->getGlobalContext();
+        if ($dirCtx && $dirCtx->is_director && !$this->isCompanyAllowed($dirCtx, $agent->company_id)) {
+            return response()->json(['status' => 'error', 'message' => 'Unauthorized Company Scope!'], 403);
+        }
+
         $user = auth('sanctum')->user() ?? request()->user();
         $isAdminPower = $this->hasAgentAdminPower();
 
@@ -715,6 +735,12 @@ class AgentController extends Controller
         $deletedBy = $user->member_id ?? $user->ceo_id ?? $user->director_id ?? (string) $user->id;
 
         $query = Agent::query();
+        $context = $this->getGlobalContext();
+        if ($context && $context->is_director) {
+            $allowedIds = $this->getAllowedCompanyIds($context);
+            $query->whereIn('company_id', !empty($allowedIds) ? $allowedIds : [0]);
+        }
+
         if (!$isAdminPower) {
             $query->where('created_by', $user->id);
         }
@@ -756,7 +782,14 @@ class AgentController extends Controller
 
         DB::beginTransaction();
         try {
-            $agents = Agent::withTrashed()->whereIn('id', $ids)->get();
+            $context = $this->getGlobalContext();
+            $delQuery = Agent::withTrashed()->whereIn('id', $ids);
+            if ($context && $context->is_director) {
+                $allowedIds = $this->getAllowedCompanyIds($context);
+                $delQuery->whereIn('company_id', !empty($allowedIds) ? $allowedIds : [0]);
+            }
+            $agents = $delQuery->get();
+
             foreach ($agents as $a) {
                 DB::table('tbl_bank_details')->where('member_id', $a->agent_id)->delete();
                 $a->forceDelete();
@@ -776,6 +809,11 @@ class AgentController extends Controller
         }
 
         $agent = Agent::withTrashed()->findOrFail($id);
+        $dirCtx = $this->getGlobalContext();
+        if ($dirCtx && $dirCtx->is_director && !$this->isCompanyAllowed($dirCtx, $agent->company_id)) {
+            return response()->json(['status' => 'error', 'message' => 'Unauthorized Company Scope!'], 403);
+        }
+
         $agent->deleted_by = null;
         $agent->save();
         $agent->restore();
@@ -789,6 +827,11 @@ class AgentController extends Controller
         $approverCode = $user->member_id ?? $user->ceo_id ?? $user->director_id ?? (string) $user->id;
 
         $agent = Agent::findOrFail($id);
+        $dirCtx = $this->getGlobalContext();
+        if ($dirCtx && $dirCtx->is_director && !$this->isCompanyAllowed($dirCtx, $agent->company_id)) {
+            return response()->json(['status' => 'error', 'message' => 'Unauthorized Company Scope!'], 403);
+        }
+
         $agent->update([
             'agent_status' => 'active',
             'approved_by'  => $approverCode,
@@ -799,6 +842,11 @@ class AgentController extends Controller
     public function reject($id)
     {
         $agent = Agent::findOrFail($id);
+        $dirCtx = $this->getGlobalContext();
+        if ($dirCtx && $dirCtx->is_director && !$this->isCompanyAllowed($dirCtx, $agent->company_id)) {
+            return response()->json(['status' => 'error', 'message' => 'Unauthorized Company Scope!'], 403);
+        }
+
         $agent->update(['agent_status' => 'inactive']);
         return response()->json(['status' => 'success', 'message' => 'Agent Rejected']);
     }
@@ -860,7 +908,14 @@ class AgentController extends Controller
 
     public function getActiveAgents()
     {
-        $agents = Agent::where('agent_status', 'active')->get(['agent_id', 'full_name']);
+        $context = $this->getGlobalContext();
+        $query = Agent::where('agent_status', 'active');
+        if ($context && $context->is_director) {
+            $allowedIds = $this->getAllowedCompanyIds($context);
+            $query->whereIn('company_id', !empty($allowedIds) ? $allowedIds : [0]);
+        }
+        $agents = $query->get(['agent_id', 'full_name']);
+
         return response()->json(['status' => 'success', 'data' => $agents]);
     }
 
@@ -870,6 +925,12 @@ class AgentController extends Controller
         $branchId = $request->input('branch_id');
 
         $query = Agent::where('agent_status', 'active');
+        $context = $this->getGlobalContext();
+        if ($context && $context->is_director) {
+            $allowedIds = $this->getAllowedCompanyIds($context);
+            $query->whereIn('company_id', !empty($allowedIds) ? $allowedIds : [0]);
+        }
+
         if ($companyId) $query->where('company_id', $companyId);
         if ($branchId) {
             $query->where('branch_id', $branchId);
@@ -929,6 +990,11 @@ class AgentController extends Controller
         $isAdminPower = $this->hasAgentAdminPower($context);
 
         $query = Agent::with(['branch', 'company', 'phase']);
+        if ($context && $context->is_director) {
+            $allowedIds = $this->getAllowedCompanyIds($context);
+            $query->whereIn('company_id', !empty($allowedIds) ? $allowedIds : [0]);
+        }
+
         if (!$isAdminPower && $user) {
             $query->where('created_by', $user->id);
         }

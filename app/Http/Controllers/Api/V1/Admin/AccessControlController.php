@@ -71,11 +71,33 @@ class AccessControlController extends Controller
 
         if (!$context->is_god) {
             if ($context->is_director) {
-                $query->where('adm_regist.company_id', $context->company_id);
+                $allowedIds = $this->getAllowedCompanyIds($context);
+                $query->whereIn('adm_regist.company_id', !empty($allowedIds) ? $allowedIds : [0]);
+                if ($request->filled('company_id')) {
+                    $query->where('adm_regist.company_id', $request->company_id);
+                }
+                if ($request->filled('branch_id')) {
+                    if (str_starts_with($request->branch_id, 'HO_')) {
+                        $compId = str_replace('HO_', '', $request->branch_id);
+                        $query->where('adm_regist.company_id', $compId)
+                            ->where(function ($q) {
+                                $q->whereNull('adm_regist.branch_id')
+                                    ->orWhere('adm_regist.branch_id', '')
+                                    ->orWhere('adm_regist.branch_id', '0')
+                                    ->orWhereRaw('LOWER(adm_regist.branch_id) = ?', ['ho']);
+                            });
+                    } else {
+                        $query->where('adm_regist.branch_id', $request->branch_id);
+                    }
+                }
             } else {
                 $query->where('adm_regist.branch_id', $context->branch_id);
             }
         } else {
+            if ($request->filled('company_id')) {
+                $query->where('adm_regist.company_id', $request->company_id);
+            }
+
             if ($request->has('branch_id') && $request->branch_id != '') {
                 if (str_starts_with($request->branch_id, 'HO_')) {
                     $compId = str_replace('HO_', '', $request->branch_id);
@@ -129,7 +151,8 @@ class AccessControlController extends Controller
         $employee = DB::table('adm_regist')->where('member_id', $memberId)->first();
         if (!$employee) return false;
 
-        if ($context->is_director && $employee->company_id != $context->company_id) return false;
+        if ($context->is_director && !$this->isCompanyAllowed($context, $employee->company_id)) return false;
+
         if ($context->is_employee && $employee->branch_id != $context->branch_id) return false;
 
         return true;
@@ -145,7 +168,12 @@ class AccessControlController extends Controller
 
         if (!$context->is_god) {
             if ($context->is_director) {
-                $query->where('company_id', $context->company_id);
+                $allowedIds = $this->getAllowedCompanyIds($context);
+                $query->whereIn('company_id', !empty($allowedIds) ? $allowedIds : [0]);
+                if ($request->filled('company_id')) {
+                    $query->where('company_id', $request->company_id);
+                }
+
                 if ($request->has('branch_id') && $request->branch_id != '') {
                     $query->where('branch_id', $request->branch_id);
                 } else {
@@ -857,7 +885,8 @@ class AccessControlController extends Controller
             'p_time_to'   => 'required'
         ]);
 
-        if (!$context->is_god && $context->is_director && $context->company_id != $request->company_id) {
+        if (!$context->is_god && $context->is_director && !$this->isCompanyAllowed($context, $request->company_id)) {
+
             return response()->json(['status' => 'error', 'message' => 'Unauthorized Scope! You can only update your own company.'], 403);
         }
 

@@ -606,10 +606,25 @@
             background-color: var(--sidebar-bg) !important;
             border-right: none;
         }
+
+        #pjaxProgressBar {
+            position: fixed;
+            top: 0;
+            left: 0;
+            height: 3px;
+            width: 0;
+            background: linear-gradient(90deg, var(--brand-primary), #3182CE);
+            z-index: 99999;
+            opacity: 0;
+            transition: width 0.25s ease, opacity 0.2s ease;
+            pointer-events: none;
+        }
     </style>
 </head>
 
 <body>
+    <div id="pjaxProgressBar"></div>
+
     @php
         $allModules = \App\Models\Module::where('status', 'active')->orderBy('sequence', 'asc')->get();
         $rootModules = $allModules->whereNull('parent_id');
@@ -954,17 +969,17 @@
                     </div>
                 </div>
 
-                <button class="btn btn-light rounded-circle border-0 text-secondary shadow-sm"
-                    onclick="window.location.href='{{ url($currentPortalPrefix . '/travel-allowances') }}'"
-                    title="Travel Allowances">
+                <a href="{{ url($currentPortalPrefix . '/travel-allowances') }}"
+                    class="btn btn-light rounded-circle border-0 text-secondary shadow-sm" title="Travel Allowances">
                     <i class="fas fa-car-side text-success"></i>
-                </button>
+                </a>
 
-                <button class="btn btn-light rounded-circle border-0 text-secondary shadow-sm"
-                    onclick="window.location.href='{{ url($currentPortalPrefix . '/rules-regulations') }}'"
+                <a href="{{ url($currentPortalPrefix . '/rules-regulations') }}"
+                    class="btn btn-light rounded-circle border-0 text-secondary shadow-sm"
                     title="Rules & Regulations">
                     <i class="fas fa-gavel text-primary"></i>
-                </button>
+                </a>
+
 
                 <div class="dropdown" id="globalNotificationDropdown">
                     <button class="btn btn-light rounded-circle border-0 text-secondary shadow-sm position-relative"
@@ -1015,6 +1030,12 @@
                             <a class="dropdown-item py-2 fw-medium rounded"
                                 href="{{ url($currentPortalPrefix . '/my-profile') }}">
                                 <i class="fas fa-user-circle me-2 text-success"></i> My Profile
+                            </a>
+                        </li>
+                        <li>
+                            <a class="dropdown-item py-2 fw-medium rounded"
+                                href="{{ url($currentPortalPrefix . '/my-posts') }}">
+                                <i class="fas fa-pen-to-square me-2 text-warning"></i> My Posts
                             </a>
                         </li>
                         <li><a class="dropdown-item py-2 fw-medium rounded"
@@ -1133,9 +1154,10 @@
         </div>
     </div>
 
-    <main class="app-main">
+    <main class="app-main" id="pjax-main-content">
         @yield('content')
     </main>
+
 
     <!-- 🔥 MOBILE BOTTOM UPWARD SEARCH POPUP (Suggestions upar, Input niche) 🔥 -->
     <div class="mobile-bottom-search-popup" id="mobileBottomSearchPopup">
@@ -1273,11 +1295,28 @@
             });
 
             window.clearLocalDataAndRedirect = function() {
+                let finalLoginUrl = loginUrl;
+                let ctx = window.userContext || null;
+
+                if (ctx && (ctx.is_ceo || ctx.role_level === 'ceo')) {
+                    finalLoginUrl = '/ceo/login';
+                } else if (ctx && (ctx.is_director || ctx.role_level === 'director')) {
+                    finalLoginUrl = '/director/login';
+                } else if (currentPortal === 'admin') {
+                    let savedLogin = localStorage.getItem('jv_role_login_url');
+                    if (savedLogin) finalLoginUrl = savedLogin;
+                }
+
                 localStorage.removeItem(tokenKey);
+                localStorage.removeItem('token');
+                localStorage.removeItem('jv_role_login_url');
                 if (currentPortal === 'employee') localStorage.removeItem('emp_panel_id');
                 sessionStorage.removeItem('attendance_marked_today');
-                window.location.href = loginUrl;
+                sessionStorage.removeItem('jv_voice_greeted_' + currentPortal);
+
+                window.location.href = finalLoginUrl;
             };
+
 
             window.performNormalLogout = function(isAuto = false) {
                 let payload = {};
@@ -1535,7 +1574,12 @@
                         e.preventDefault();
                         let firstLink = $searchResults.find('a.nav-search-result-item').first().attr(
                             'href');
-                        if (firstLink) window.location.href = firstLink;
+                        if (firstLink) {
+                            $searchDropdown.removeClass('show');
+                            window.pjaxNavigate ? window.pjaxNavigate(firstLink) : (window.location
+                                .href = firstLink);
+                        }
+
                     } else if (e.key === 'Escape') {
                         $searchDropdown.removeClass('show');
                     }
@@ -1585,7 +1629,13 @@
                         e.preventDefault();
                         let firstLink = $mobileResults.find('a.nav-search-result-item').first().attr(
                             'href');
-                        if (firstLink) window.location.href = firstLink;
+                        if (firstLink) {
+                            $mobilePopup.removeClass('show');
+                            $mobileBtn.removeClass('active');
+                            window.pjaxNavigate ? window.pjaxNavigate(firstLink) : (window.location
+                                .href = firstLink);
+                        }
+
                     } else if (e.key === 'Escape') {
                         $mobilePopup.removeClass('show');
                         $mobileBtn.removeClass('active');
@@ -1615,10 +1665,17 @@
                 const btnLeft = document.getElementById('btnScrollLeft');
                 const btnRight = document.getElementById('btnScrollRight');
                 $('#viewAllNotifsBtn').attr('href', '/' + currentPortal + '/my-alerts');
-
+                const NAV_SCROLL_KEY = 'jv_desktop_nav_scroll_' + currentPortal;
                 let currentNavScroll = 0;
+                window._navDidDrag = false;
 
                 if (navArea && wrapper && btnLeft && btnRight) {
+                    const saveNavScroll = () => {
+                        try {
+                            sessionStorage.setItem(NAV_SCROLL_KEY, String(Math.round(currentNavScroll)));
+                        } catch (e) {}
+                    };
+
                     const updateScrollButtons = () => {
                         let maxScroll = navArea.scrollWidth - wrapper.clientWidth;
                         if (maxScroll <= 0) {
@@ -1633,10 +1690,29 @@
                         btnRight.style.display = currentNavScroll < maxScroll ? 'flex' : 'none';
                     };
 
+                    window.restoreDesktopNavScroll = () => {
+                        let maxScroll = navArea.scrollWidth - wrapper.clientWidth;
+                        if (maxScroll <= 0) {
+                            updateScrollButtons();
+                            return;
+                        }
+                        let saved = parseInt(sessionStorage.getItem(NAV_SCROLL_KEY) || '0', 10);
+                        if (isNaN(saved) || saved < 0) saved = 0;
+                        if (saved > maxScroll) saved = maxScroll;
+                        currentNavScroll = saved;
+                        navArea.style.transition = 'none';
+                        navArea.style.transform = `translateX(-${currentNavScroll}px)`;
+                        updateScrollButtons();
+                        setTimeout(() => {
+                            navArea.style.transition = 'transform 0.3s ease-in-out';
+                        }, 50);
+                    };
+
                     btnLeft.addEventListener('click', () => {
                         currentNavScroll -= 300;
                         if (currentNavScroll < 0) currentNavScroll = 0;
                         navArea.style.transform = `translateX(-${currentNavScroll}px)`;
+                        saveNavScroll();
                         updateScrollButtons();
                     });
 
@@ -1645,17 +1721,17 @@
                         currentNavScroll += 300;
                         if (currentNavScroll > maxScroll) currentNavScroll = maxScroll;
                         navArea.style.transform = `translateX(-${currentNavScroll}px)`;
+                        saveNavScroll();
                         updateScrollButtons();
                     });
 
                     let isDragging = false;
-                    let didDrag = false;
                     let startX;
                     let initialTransform = 0;
 
                     wrapper.addEventListener('mousedown', (e) => {
                         isDragging = true;
-                        didDrag = false;
+                        window._navDidDrag = false;
                         startX = e.pageX;
                         initialTransform = currentNavScroll;
                         navArea.style.transition = 'none';
@@ -1665,6 +1741,7 @@
                         if (isDragging) {
                             isDragging = false;
                             navArea.style.transition = 'transform 0.3s ease-in-out';
+                            saveNavScroll();
                         }
                     });
 
@@ -1674,7 +1751,7 @@
                         const x = e.pageX;
 
                         if (Math.abs(startX - x) > 5) {
-                            didDrag = true;
+                            window._navDidDrag = true;
                         }
 
                         const walk = (startX - x);
@@ -1682,7 +1759,6 @@
                         if (maxScroll < 0) maxScroll = 0;
 
                         currentNavScroll = initialTransform + walk;
-
                         if (currentNavScroll < 0) currentNavScroll = 0;
                         if (currentNavScroll > maxScroll) currentNavScroll = maxScroll;
 
@@ -1692,7 +1768,7 @@
 
                     navArea.querySelectorAll('a').forEach(link => {
                         link.addEventListener('click', (e) => {
-                            if (didDrag) {
+                            if (window._navDidDrag) {
                                 e.preventDefault();
                                 e.stopPropagation();
                             }
@@ -1711,6 +1787,7 @@
                             if (currentNavScroll < 0) currentNavScroll = 0;
                             if (currentNavScroll > maxScroll) currentNavScroll = maxScroll;
                             navArea.style.transform = `translateX(-${currentNavScroll}px)`;
+                            saveNavScroll();
                             updateScrollButtons();
                         }
                     }, {
@@ -1730,8 +1807,9 @@
                         resizeObserver.observe(wrapper);
                     }
 
-                    setTimeout(updateScrollButtons, 500);
+                    setTimeout(() => window.restoreDesktopNavScroll(), 500);
                 }
+
 
                 $('.desktop-nav li.has-sub').on('mouseenter', function() {
                     let $item = $(this);
@@ -1828,9 +1906,137 @@
                         window.userIsPrivileged = Boolean(u.is_privileged);
                         window.userPerms = perms;
                         window.userContext = u;
+                        window.userPrivilegedModules = Array.isArray(u.privileged_modules) ? u
+                            .privileged_modules : [];
+
+
+                        if (u.is_ceo || u.role_level === 'ceo') {
+                            loginUrl = '/ceo/login';
+                            localStorage.setItem('jv_role_login_url', '/ceo/login');
+                        } else if (u.is_director || u.role_level === 'director') {
+                            loginUrl = '/director/login';
+                            localStorage.setItem('jv_role_login_url', '/director/login');
+                        } else if (currentPortal === 'admin') {
+                            localStorage.removeItem('jv_role_login_url');
+                        }
+
+                        // ==========================================================
+                        // UNIVERSAL VOICE WELCOME GREETING (1-Time Per Login Session)
+                        // ==========================================================
+                        (function triggerWelcomeVoiceGreeting(userObj) {
+                            if (!('speechSynthesis' in window)) return;
+
+                            const greetKey = 'jv_voice_greeted_' + currentPortal;
+                            if (sessionStorage.getItem(greetKey) === '1') return;
+
+                            const userName = String(
+                                userObj.name || userObj.full_name || userObj
+                                .employee_name || userObj.member_name || ''
+                            ).trim();
+                            const compName = String(userObj.company_name || 'Janki Villa')
+                                .trim();
+
+                            const roleLvl = String(userObj.role_level || '').toLowerCase();
+                            const isAdminOrCeo = Boolean(
+                                userObj.is_ceo ||
+                                userObj.is_god || ['admin', 'developer', 'ceo'].includes(
+                                    roleLvl)
+                            );
+
+                            let greetText =
+                                `${userName}, aapka ${compName} mein bahut bahut swagat hai.`;
+                            if (isAdminOrCeo) {
+                                greetText += ' Aapka din shubh rahe.';
+                            }
+
+                            const speakNow = function() {
+                                if (sessionStorage.getItem(greetKey) === '1') return;
+
+                                try {
+                                    window.speechSynthesis.cancel();
+                                    const utter = new SpeechSynthesisUtterance(greetText);
+                                    const voices = window.speechSynthesis.getVoices() || [];
+                                    const preferredVoice =
+                                        voices.find(v => (v.lang || '').toLowerCase() ===
+                                            'hi-in') ||
+                                        voices.find(v => (v.lang || '').toLowerCase() ===
+                                            'en-in') ||
+                                        voices.find(v => (v.lang || '').toLowerCase()
+                                            .startsWith('hi'));
+
+                                    if (preferredVoice) {
+                                        utter.voice = preferredVoice;
+                                        utter.lang = preferredVoice.lang;
+                                    } else {
+                                        utter.lang = 'hi-IN';
+                                    }
+                                    utter.rate = 0.95;
+                                    utter.pitch = 1.0;
+
+                                    let started = false;
+                                    utter.onstart = function() {
+                                        started = true;
+                                        sessionStorage.setItem(greetKey, '1');
+                                    };
+                                    utter.onend = function() {
+                                        sessionStorage.setItem(greetKey, '1');
+                                    };
+
+                                    window.speechSynthesis.speak(utter);
+
+                                    // Agar browser autoplay policy ne bina click ke audio roka, toh first interaction par bol dega
+                                    setTimeout(function() {
+                                        if (!started && sessionStorage.getItem(
+                                                greetKey) !== '1') {
+                                            const unlockHandler = function() {
+                                                document.removeEventListener(
+                                                    'click', unlockHandler,
+                                                    true);
+                                                document.removeEventListener(
+                                                    'touchstart',
+                                                    unlockHandler, true);
+                                                speakNow();
+                                            };
+                                            document.addEventListener('click',
+                                                unlockHandler, true);
+                                            document.addEventListener('touchstart',
+                                                unlockHandler, true);
+                                        }
+                                    }, 650);
+                                } catch (e) {
+                                    // Voice unavailable/blocked - silently ignore
+                                }
+                            };
+
+                            const loadedVoices = window.speechSynthesis.getVoices();
+                            if (loadedVoices && loadedVoices.length > 0) {
+                                setTimeout(speakNow, 400);
+                            } else {
+                                let fired = false;
+                                window.speechSynthesis.onvoiceschanged = function() {
+                                    if (!fired) {
+                                        fired = true;
+                                        speakNow();
+                                    }
+                                };
+                                setTimeout(function() {
+                                    if (!fired) {
+                                        fired = true;
+                                        speakNow();
+                                    }
+                                }, 800);
+                            }
+                        })(u);
+
+
 
                         // 🌐 Global Director Modal Auto-Fill (Har modal me apni company auto-select + dependent fields unlock)
-                        if (!window._directorModalHookBound && u.is_director && u.company_id) {
+                        const allowedCompIds = Array.isArray(u.allowed_company_ids) ? u
+                            .allowed_company_ids : (u.company_id ? [u.company_id] : []);
+                        const shouldAutoFillSingleCompany = !u.can_select_all_companies && (u
+                            .is_director || u.is_company_admin) && allowedCompIds.length === 1;
+                        if (!window._directorModalHookBound && shouldAutoFillSingleCompany) {
+
                             window._directorModalHookBound = true;
 
                             const applyDirectorCompanyToModal = function($modal) {
@@ -1840,7 +2046,7 @@
                                 $modal.find('select').each(function() {
                                     const $sel = $(this);
                                     const name = ($sel.attr('name') || '')
-                                .toLowerCase();
+                                        .toLowerCase();
                                     const id = ($sel.attr('id') || '').toLowerCase();
 
                                     const isCompanySelect =
@@ -1871,9 +2077,23 @@
                         }
 
 
+                        const VALID_ACTION_SUFFIXES = new Set([
+                            'view', 'add', 'add_direct', 'add_request', 'edit', 'delete',
+                            'print', 'export', 'restore', 'appr', 'approve', 'rej',
+                            'reject',
+                            'remark', 'acpt', 'alt', 'appr_by', 'auth_sign', 'penalty_view'
+                        ]);
+
                         window.applyPermissions = function() {
+                            const perms = Array.isArray(window.userPerms) ? window.userPerms :
+                            [];
+                            const privMods = Array.isArray(window.userPrivilegedModules) ?
+                                window.userPrivilegedModules.map(m => String(m).toLowerCase()) :
+                                [];
+
                             $('.secured-item').each(function() {
-                                let reqPerm = $(this).data('permission');
+                                let reqPerm = String($(this).data('permission') || '')
+                                    .trim();
                                 let isPrivItem = $(this).data('privileged-only') == 1;
                                 let isPermitted = false;
 
@@ -1882,19 +2102,53 @@
                                 } else if (isPrivItem && window.userIsPrivileged) {
                                     isPermitted = true;
                                 } else if (reqPerm && reqPerm !== 'node_parent') {
-                                    let base = reqPerm.replace('_view', '');
-
-                                    isPermitted = window.userPerms.some(p => {
-                                        if (p === reqPerm) return true;
-                                        if (p.startsWith(base + '_')) {
-                                            if (base === 'task' && p.startsWith(
-                                                    'task_mem')) {
+                                    if (perms.includes(reqPerm)) {
+                                        isPermitted = true;
+                                    } else if (reqPerm.endsWith('_add')) {
+                                        // visitors_add, customer_add, designation_add, director_add, rules_add, terms_add, etc.
+                                        let base = reqPerm.slice(0, -4);
+                                        isPermitted = perms.includes(base +
+                                                '_add_direct') ||
+                                            perms.includes(base + '_add_request') ||
+                                            (base === 'module_master' && (perms
+                                                .includes('module_add_direct') ||
+                                                perms.includes('modules_add_direct')
+                                            ));
+                                    } else if (reqPerm.endsWith('_add_direct')) {
+                                        let base = reqPerm.slice(0, -11);
+                                        isPermitted = perms.includes(base + '_add');
+                                    } else if (reqPerm.endsWith('_approve') || reqPerm
+                                        .endsWith('_appr')) {
+                                        let base = reqPerm.endsWith('_approve') ?
+                                            reqPerm.slice(0, -8) : reqPerm.slice(0, -5);
+                                        isPermitted = perms.includes(base +
+                                            '_approve') || perms.includes(base +
+                                            '_appr');
+                                    } else if (reqPerm.endsWith('_reject') || reqPerm
+                                        .endsWith('_rej')) {
+                                        let base = reqPerm.endsWith('_reject') ? reqPerm
+                                            .slice(0, -7) : reqPerm.slice(0, -4);
+                                        isPermitted = perms.includes(base +
+                                            '_reject') || perms.includes(base +
+                                            '_rej');
+                                    } else if (reqPerm.endsWith('_view')) {
+                                        let base = reqPerm.slice(0, -5);
+                                        isPermitted = perms.some(p => {
+                                            if (!p.startsWith(base + '_'))
                                                 return false;
-                                            }
-                                            return true;
-                                        }
-                                        return false;
-                                    });
+                                            let suffix = p.slice(base.length +
+                                                1);
+                                            return VALID_ACTION_SUFFIXES.has(
+                                                suffix);
+                                        });
+                                    }
+
+                                    // Module-scoped Privileged Employee check
+                                    if (!isPermitted && privMods.length > 0) {
+                                        let reqLow = reqPerm.toLowerCase();
+                                        isPermitted = privMods.some(mod => reqLow
+                                            .startsWith(mod + '_'));
+                                    }
                                 }
 
                                 if (isPermitted) {
@@ -1903,6 +2157,7 @@
                                     $(this).removeClass('is-visible-node');
                                 }
                             });
+
 
                             let bubbling = true;
                             while (bubbling) {
@@ -1921,15 +2176,21 @@
                             }
 
                             window.buildNavSearchIndex();
+                            if (typeof window.restoreDesktopNavScroll === 'function') {
+                                setTimeout(window.restoreDesktopNavScroll, 60);
+                            }
                         };
+
 
                         window.applyPermissions();
 
                         let targetDashboard = '/' + currentPortal + '/dashboard';
                         $('.brand-logo-img').css('cursor', 'pointer').on('click', function(e) {
                             e.preventDefault();
-                            window.location.href = targetDashboard;
+                            window.pjaxNavigate ? window.pjaxNavigate(targetDashboard) : (
+                                window.location.href = targetDashboard);
                         });
+
 
                         if (typeof window.Echo !== 'undefined') {
                             let currentOptions = window.Echo.connector.options;
@@ -2134,10 +2395,379 @@
                     performNormalLogout();
                 });
 
+                // ==========================================================
+                // 🔥 PARTIAL CONTENT RELOAD ENGINE (NAVBAR & FOOTER STATIC)
+                // ==========================================================
+                (function initPjaxNavigation() {
+                    const $main = $('#pjax-main-content');
+                    const $bar = $('#pjaxProgressBar');
+                    if (!$main.length) return;
+
+                    let isNavigating = false;
+                    let pjaxCapturing = false;
+
+                    // Track already loaded external scripts (taaki jQuery/DataTables/Select2 dobara load na hon)
+                    const loadedExternalScripts = new Set();
+                    const normalizeScriptUrl = (src) => {
+                        try {
+                            const u = new URL(src, window.location.origin);
+                            return u.origin + u.pathname;
+                        } catch (e) {
+                            return src;
+                        }
+                    };
+                    document.querySelectorAll('script[src]').forEach(s => {
+                        loadedExternalScripts.add(normalizeScriptUrl(s.getAttribute('src')));
+                    });
+
+                    // Auto-namespace child page document/window listeners so they clean up cleanly on page leave
+                    const origOn = $.fn.on;
+                    $.fn.on = function(types, selector, data, fn, one) {
+                        if (pjaxCapturing && this.length && (this[0] === document || this[0] ===
+                                window)) {
+                            if (typeof types === 'string') {
+                                types = types.split(/\s+/).filter(Boolean).map(ev =>
+                                    ev.includes('.pjaxPage') ? ev : (ev + '.pjaxPage')
+                                ).join(' ');
+                            } else if (types && typeof types === 'object') {
+                                const wrappedObj = {};
+                                Object.keys(types).forEach(k => {
+                                    const nk = k.split(/\s+/).filter(Boolean).map(ev =>
+                                        ev.includes('.pjaxPage') ? ev : (ev + '.pjaxPage')
+                                    ).join(' ');
+                                    wrappedObj[nk] = types[k];
+                                });
+                                types = wrappedObj;
+                            }
+                        }
+                        return origOn.call(this, types, selector, data, fn, one);
+                    };
+
+                    const origReady = $.fn.ready;
+                    $.fn.ready = function(fn) {
+                        if (pjaxCapturing && typeof fn === 'function') {
+                            return origReady.call(this, function() {
+                                const prev = pjaxCapturing;
+                                pjaxCapturing = true;
+                                try {
+                                    fn.apply(this, arguments);
+                                } finally {
+                                    pjaxCapturing = prev;
+                                }
+                            });
+                        }
+                        return origReady.call(this, fn);
+                    };
+
+                    const shouldBypassPjax = (href, linkEl) => {
+                        if (!href || href === '#' || href.startsWith('#') || href.startsWith(
+                                'javascript:') || href.startsWith('mailto:') || href.startsWith('tel:'))
+                            return true;
+                        if (linkEl) {
+                            if (linkEl.target === '_blank' || linkEl.hasAttribute('download') || linkEl
+                                .hasAttribute('data-no-pjax')) return true;
+                            if (linkEl.classList.contains('handle-logout') || linkEl.getAttribute(
+                                    'data-bs-toggle')) return true;
+                        }
+                        let parsed;
+                        try {
+                            parsed = new URL(href, window.location.origin);
+                        } catch (e) {
+                            return true;
+                        }
+                        if (parsed.origin !== window.location.origin) return true;
+
+                        const p = parsed.pathname.toLowerCase();
+                        const bypassPaths = [
+                            '/master-map-viewer', '/master-map-print', '/login', '/logout',
+                            '/print', '/pdf', '/export', '/download', '/kyc/'
+                        ];
+                        return bypassPaths.some(bp => p.includes(bp));
+                    };
+
+                    const updateActiveNavLinks = (targetUrl) => {
+                        let targetPath;
+                        try {
+                            targetPath = new URL(targetUrl, window.location.origin).pathname.replace(
+                                /\/+$/, '');
+                        } catch (e) {
+                            return;
+                        }
+
+                        $('.desktop-nav a, #mobileSidebar a, .mobile-bottom-nav a').removeClass(
+                            'active');
+                        $('.desktop-nav a, #mobileSidebar a, .mobile-bottom-nav a').each(function() {
+                            const h = $(this).attr('href');
+                            if (!h || h === '#' || h.startsWith('javascript')) return;
+                            try {
+                                const p = new URL(h, window.location.origin).pathname.replace(
+                                    /\/+$/, '');
+                                if (p === targetPath) {
+                                    $(this).addClass('active');
+                                    $(this).closest('li.has-sub').children('a').addClass(
+                                        'active');
+                                }
+                            } catch (e) {}
+                        });
+                    };
+
+                    const cleanupOldPage = () => {
+                        // 1. Close Bootstrap modals & backdrops
+                        document.querySelectorAll('.modal.show').forEach(m => {
+                            try {
+                                const inst = bootstrap.Modal.getInstance(m);
+                                if (inst) inst.hide();
+                            } catch (e) {}
+                        });
+                        $('.modal-backdrop').remove();
+                        $('body').removeClass('modal-open').css({
+                            overflow: '',
+                            paddingRight: ''
+                        });
+
+                        // Close mobile offcanvas & search popups
+                        const offEl = document.getElementById('mobileSidebar');
+                        if (offEl) {
+                            try {
+                                const offInst = bootstrap.Offcanvas.getInstance(offEl);
+                                if (offInst) offInst.hide();
+                            } catch (e) {}
+                        }
+                        $('#navSearchDropdown, #mobileBottomSearchPopup').removeClass('show');
+                        $('#btnToggleMobileBottomSearch').removeClass('active');
+
+                        // 2. Destroy DataTables
+                        if ($.fn.dataTable && typeof $.fn.dataTable.tables === 'function') {
+                            try {
+                                $.fn.dataTable.tables({
+                                    api: true
+                                }).destroy();
+                            } catch (e) {}
+                        }
+
+                        // 3. Destroy Select2 inside old main content
+                        if ($.fn.select2) {
+                            $main.find('.select2-hidden-accessible').each(function() {
+                                try {
+                                    $(this).select2('destroy');
+                                } catch (e) {}
+                            });
+                            $('body > .select2-container').remove();
+                        }
+
+                        // 4. Remove stray modals moved to body by previous page (keep #deviceManagerModal)
+                        $('body > .modal').not('#deviceManagerModal').remove();
+
+                        // 5. Unbind previous page document/window listeners
+                        $(document).off('.pjaxPage');
+                        $(window).off('.pjaxPage');
+                    };
+
+                    const loadExternalScript = (src) => new Promise((resolve) => {
+                        const norm = normalizeScriptUrl(src);
+                        if (loadedExternalScripts.has(norm)) {
+                            resolve();
+                            return;
+                        }
+                        const s = document.createElement('script');
+                        s.src = src;
+                        s.async = false;
+                        s.onload = () => {
+                            loadedExternalScripts.add(norm);
+                            resolve();
+                        };
+                        s.onerror = () => resolve();
+                        document.body.appendChild(s);
+                    });
+
+                    const executeInlineBatch = (code) => {
+                        if (!code || !code.trim()) return;
+                        const s = document.createElement('script');
+                        s.className = 'pjax-inline-script';
+                        // Non-strict block scope: let/const dubara re-declare error nahi denge, aur functions window par accessible rahenge
+                        s.textContent = '{\n' + code + '\n}';
+                        pjaxCapturing = true;
+                        try {
+                            document.getElementById('pjax-page-scripts').appendChild(s);
+                        } finally {
+                            pjaxCapturing = false;
+                        }
+                    };
+
+                    const isExecutableScript = (el) => {
+                        const t = (el.getAttribute('type') || '').trim().toLowerCase();
+                        return !t || t === 'text/javascript' || t === 'application/javascript';
+                    };
+
+                    window.pjaxNavigate = async function(url, pushState = true) {
+                        if (isNavigating) return;
+                        if (shouldBypassPjax(url, null)) {
+                            window.location.href = url;
+                            return;
+                        }
+
+                        isNavigating = true;
+                        $bar.css({
+                            width: '35%',
+                            opacity: 1
+                        });
+
+                        try {
+                            const resp = await fetch(url, {
+                                credentials: 'same-origin',
+                                headers: {
+                                    'X-Requested-With': 'XMLHttpRequest',
+                                    'X-PJAX': '1'
+                                }
+                            });
+
+                            $bar.css({
+                                width: '75%'
+                            });
+
+                            if (!resp.ok || (resp.redirected && resp.url.includes('/login'))) {
+                                window.location.href = url;
+                                return;
+                            }
+
+                            const html = await resp.text();
+                            const doc = new DOMParser().parseFromString(html, 'text/html');
+                            const newMain = doc.getElementById('pjax-main-content');
+
+                            if (!newMain) {
+                                window.location.href = url;
+                                return;
+                            }
+
+                            // Collect all scripts from new content + new page scripts container
+                            const newScriptsWrap = doc.getElementById('pjax-page-scripts');
+                            const scriptNodes = [];
+
+                            newMain.querySelectorAll('script').forEach(s => {
+                                if (isExecutableScript(s)) {
+                                    scriptNodes.push({
+                                        src: s.getAttribute('src'),
+                                        code: s.textContent || ''
+                                    });
+                                    s.remove();
+                                }
+                            });
+
+                            if (newScriptsWrap) {
+                                newScriptsWrap.querySelectorAll('script').forEach(s => {
+                                    if (isExecutableScript(s)) {
+                                        scriptNodes.push({
+                                            src: s.getAttribute('src'),
+                                            code: s.textContent || ''
+                                        });
+                                    }
+                                });
+                            }
+
+                            cleanupOldPage();
+
+                            // Swap ONLY main content area (Navbar & Footer stay untouched!)
+                            $main.html(newMain.innerHTML);
+                            $('#pjax-page-scripts').empty();
+
+                            if (doc.title) {
+                                document.title = doc.title;
+                            }
+
+                            const finalUrl = resp.url || url;
+                            if (pushState) {
+                                window.history.pushState({
+                                    pjax: true,
+                                    url: finalUrl
+                                }, '', finalUrl);
+                            }
+
+                            updateActiveNavLinks(finalUrl);
+                            if (typeof window.applyPermissions === 'function') {
+                                window.applyPermissions();
+                            }
+
+                            // Execute scripts in exact order (external deduplicated, consecutive inline merged into one block)
+                            let inlineBuffer = '';
+                            for (const item of scriptNodes) {
+                                if (item.src) {
+                                    if (inlineBuffer.trim()) {
+                                        executeInlineBatch(inlineBuffer);
+                                        inlineBuffer = '';
+                                    }
+                                    await loadExternalScript(item.src);
+                                } else if (item.code && item.code.trim()) {
+                                    inlineBuffer += '\n' + item.code + '\n';
+                                }
+                            }
+                            if (inlineBuffer.trim()) {
+                                executeInlineBatch(inlineBuffer);
+                            }
+
+                            if (typeof window.applyPermissions === 'function') {
+                                window.applyPermissions();
+                                setTimeout(window.applyPermissions, 150);
+                            }
+
+
+                            window.scrollTo({
+                                top: 0,
+                                behavior: 'instant'
+                            });
+                        } catch (err) {
+                            console.warn('PJAX fallback to full navigation:', err);
+                            window.location.href = url;
+                        } finally {
+                            $bar.css({
+                                width: '100%'
+                            });
+                            setTimeout(() => $bar.css({
+                                opacity: 0,
+                                width: '0%'
+                            }), 200);
+                            isNavigating = false;
+                        }
+                    };
+
+                    // Helper: Form close / save ke baad sirf content section refresh karne ke liye
+                    window.softReloadContent = function() {
+                        return window.pjaxNavigate(window.location.href, false);
+                    };
+
+                    // Intercept clicks on Navbar, Mobile Sidebar, Bottom Nav, and Search Dropdowns
+                    $(document).on('click',
+                        '.app-header-wrapper a, #mobileSidebar a, .mobile-bottom-nav a, #mobileBottomSearchPopup a',
+                        function(e) {
+                            if (window._navDidDrag) {
+                                e.preventDefault();
+                                return;
+                            }
+                            if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.which === 2)
+                                return;
+
+                            const href = $(this).attr('href');
+                            if (shouldBypassPjax(href, this)) return;
+
+                            e.preventDefault();
+                            window.pjaxNavigate(href, true);
+                        });
+
+                    // Browser Back / Forward button support
+                    window.addEventListener('popstate', function() {
+                        window.pjaxNavigate(window.location.href, false);
+                    });
+                })();
+
+
+
+
             });
         })();
     </script>
-    @stack('scripts')
+    <div id="pjax-page-scripts">
+        @stack('scripts')
+    </div>
 </body>
+
 
 </html>

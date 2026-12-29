@@ -69,6 +69,12 @@ class LeaveApplicationApiController extends Controller
         }
         // ==========================================
 
+        if ($request->attributes->get('is_secondary_device') === true) {
+            $query->where('user_id', auth()->id())
+                ->where('user_type', $context->is_member ? 'member' : 'employee');
+        } else
+
+
         if (!$context->is_god && $context->role_level !== 'ceo') {
             if ($context->is_director) {
                 $query->where('company_id', $context->company_id);

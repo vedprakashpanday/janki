@@ -2,7 +2,7 @@
 
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
-use Illuminate\Support\Facades\Schedule; 
+use Illuminate\Support\Facades\Schedule;
 
 
 Artisan::command('inspire', function () {
@@ -31,4 +31,5 @@ Schedule::command('attendance:daily-report')->dailyAt('21:00');
 Schedule::command('attendance:monthly-excel')->monthlyOn(1, '08:00');
 Schedule::command('calling:process-queue')->dailyAt('23:55');
 Schedule::command('calling:automation')->dailyAt('00:01');
+\Illuminate\Support\Facades\Schedule::command('social:sync-comments')->everyFiveMinutes()->withoutOverlapping();
 // Schedule::command('garbage:clean')->dailyAt('00:01');

@@ -19,6 +19,7 @@ use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Spatie\Browsershot\Browsershot;
+use Illuminate\Validation\Rule;
 
 class CustomerAgreementApiController extends Controller
 {
@@ -85,6 +86,11 @@ class CustomerAgreementApiController extends Controller
             return false;
         }
 
+        if (!empty($context->is_director)) {
+            return false;
+        }
+
+
         $user = auth()->user();
         $table = $user ? $user->getTable() : '';
         $developerEmails = ['admin@jankivilla.com', 'superadmin@example.com', 'vedprakash@infoera.in'];
@@ -97,11 +103,7 @@ class CustomerAgreementApiController extends Controller
             return true;
         }
 
-        // Check agar employee/user ki company is_head = 1 hai
-        $compId = $user->company_id ?? $context->company_id ?? null;
-        if (!empty($compId)) {
-            return Company::where('id', $compId)->where('is_head', 1)->exists();
-        }
+
 
         return false;
     }
@@ -195,8 +197,13 @@ class CustomerAgreementApiController extends Controller
         $perms = $context->permissions ?? [];
         $canAllCompanies = $this->canSelectAllCompaniesForAgreement($context);
 
+        $allowedIds = $this->getAllowedCompanyIds($context);
+        $isMultiDir = (bool) ($context->is_director && count($allowedIds) > 1);
+
         $companiesQuery = Company::where('status', 'active')->orderBy('company_name');
-        if (!$canAllCompanies) {
+        if ($context->is_director) {
+            $companiesQuery->whereIn('id', !empty($allowedIds) ? $allowedIds : [0]);
+        } elseif (!$canAllCompanies) {
             $userCompanyId = auth()->user()->company_id ?? $context->company_id ?? 0;
             $companiesQuery->where('id', $userCompanyId);
         }
@@ -206,8 +213,9 @@ class CustomerAgreementApiController extends Controller
             'status' => 'success',
             'data'   => [
                 'is_admin_power'           => $isAdminPower,
-                'can_select_all_companies' => $canAllCompanies,
-                'default_company_id'       => auth()->user()->company_id ?? $context->company_id,
+                'can_select_all_companies' => $canAllCompanies || $isMultiDir,
+                'default_company_id'       => $isMultiDir ? null : (!empty($allowedIds) ? $allowedIds[0] : (auth()->user()->company_id ?? $context->company_id)),
+
                 'default_branch_id'        => auth()->user()->branch_id ?? $context->branch_id,
                 'actor_id'                 => $this->resolveCurrentActorId(),
                 'companies'                => $companies,
@@ -231,6 +239,12 @@ class CustomerAgreementApiController extends Controller
         if (empty($companyId)) {
             return response()->json(['status' => 'success', 'data' => []]);
         }
+
+        $context = $this->getGlobalContext();
+        if ($context && $context->is_director && !$this->isCompanyAllowed($context, $companyId)) {
+            return response()->json(['status' => 'success', 'data' => []]);
+        }
+
 
         $company = Company::find($companyId);
         $search = trim((string) $request->q);
@@ -270,6 +284,12 @@ class CustomerAgreementApiController extends Controller
         if (empty($companyId)) {
             return response()->json(['status' => 'success', 'data' => []]);
         }
+
+        $context = $this->getGlobalContext();
+        if ($context && $context->is_director && !$this->isCompanyAllowed($context, $companyId)) {
+            return response()->json(['status' => 'success', 'data' => []]);
+        }
+
 
         $pivotRows = DB::table('company_director')
             ->where('company_id', $companyId)
@@ -329,6 +349,12 @@ class CustomerAgreementApiController extends Controller
             return response()->json(['status' => 'success', 'data' => []]);
         }
 
+        $context = $this->getGlobalContext();
+        if ($context && $context->is_director && !$this->isCompanyAllowed($context, $companyId)) {
+            return response()->json(['status' => 'success', 'data' => []]);
+        }
+
+
         $query = Customer::where('status', 'active')
             ->where('company_id', $companyId);
 
@@ -370,6 +396,12 @@ class CustomerAgreementApiController extends Controller
         if (empty($companyId) || empty($customerId)) {
             return response()->json(['status' => 'success', 'data' => []]);
         }
+
+        $context = $this->getGlobalContext();
+        if ($context && $context->is_director && !$this->isCompanyAllowed($context, $companyId)) {
+            return response()->json(['status' => 'success', 'data' => []]);
+        }
+
 
         $query = Booking::with(['project:id,project_name,project_code', 'phase:id,phase_name'])
             ->where('company_id', $companyId)
@@ -422,7 +454,8 @@ class CustomerAgreementApiController extends Controller
 
         $year = Carbon::parse($agreementDate)->format('Y');
 
-        $maxSeries = (int) (CustomerAgreement::withTrashed()->max('series_no') ?? 0);
+        $maxSeries = (int) (CustomerAgreement::withoutGlobalScope('tenant_company_scope')->max('series_no') ?? 0);
+
         $nextSeries = $maxSeries + 1;
 
         $agreementNo = "{$compCode}/{$projCode}/{$nextSeries}/P-{$phaseDigit}/{$year}";
@@ -462,6 +495,12 @@ class CustomerAgreementApiController extends Controller
             'booking.bookingUnits.propertyUnit:id,unit_number',
         ]);
 
+        if ($context->is_director) {
+            $allowedIds = $this->getAllowedCompanyIds($context);
+            $query->whereIn('company_id', !empty($allowedIds) ? $allowedIds : [0]);
+        }
+
+
         // Admin / CEO / Director / Privileged -> sabka dikhega; Normal employee -> sirf apna created_by
         if (!$isAdminPower) {
             $query->whereRaw("JSON_UNQUOTE(JSON_EXTRACT(created_by, '$.member_id')) = ?", [$actorId]);
@@ -496,6 +535,9 @@ class CustomerAgreementApiController extends Controller
                     ->orWhereHas('booking', function ($bq) use ($search) {
                         $bq->where('booking_number', 'LIKE', "%{$search}%");
                     });
+                if (stripos('agreement', $search) !== false) {
+                    $q->orWhereNotNull('id');
+                }
             });
         }
 
@@ -636,6 +678,11 @@ class CustomerAgreementApiController extends Controller
             'khesra_no'      => 'required|string|max:150',
         ]);
 
+        if ($context->is_director && !$this->isCompanyAllowed($context, $request->company_id)) {
+            return response()->json(['status' => 'error', 'message' => 'Unauthorized Company Scope!'], 403);
+        }
+
+
         $docData     = $this->buildAgreementDocumentData($validated);
         $rendered    = $this->renderAgreementHtml($docData, (int) $validated['company_id']);
         $defaultHtml = $rendered['html'];
@@ -702,6 +749,10 @@ class CustomerAgreementApiController extends Controller
         }
 
         $agreement = CustomerAgreement::findOrFail($id);
+        if ($context->is_director && !$this->isCompanyAllowed($context, $agreement->company_id)) {
+            return response()->json(['status' => 'error', 'message' => 'Unauthorized Company Scope!'], 403);
+        }
+
         $isAdminPower = $this->hasAgreementAdminPower($context);
         $actorId = $this->resolveCurrentActorId();
 
@@ -758,7 +809,12 @@ class CustomerAgreementApiController extends Controller
         }
 
         $request->validate([
-            'agreement_no'   => 'required|string|max:150|unique:customer_agreements,agreement_no',
+            'agreement_no'   => [
+                'required',
+                'string',
+                'max:150',
+                Rule::unique('customer_agreements', 'agreement_no')->whereNull('deleted_at'),
+            ],
             'agreement_date' => 'required|date',
             'company_id'     => 'required|exists:companies,id',
             'branch_id'      => 'nullable',
@@ -833,6 +889,10 @@ class CustomerAgreementApiController extends Controller
         }
 
         $agreement = CustomerAgreement::findOrFail($id);
+        if ($context->is_director && !$this->isCompanyAllowed($context, $agreement->company_id)) {
+            return response()->json(['status' => 'error', 'message' => 'Unauthorized Company Scope!'], 403);
+        }
+
         $isAdminPower = $this->hasAgreementAdminPower($context);
         $actorId = $this->resolveCurrentActorId();
 
@@ -841,7 +901,12 @@ class CustomerAgreementApiController extends Controller
         }
 
         $request->validate([
-            'agreement_no'   => 'required|string|max:150|unique:customer_agreements,agreement_no,' . $id,
+            'agreement_no'   => [
+                'required',
+                'string',
+                'max:150',
+                Rule::unique('customer_agreements', 'agreement_no')->whereNull('deleted_at')->ignore($id),
+            ],
             'agreement_date' => 'required|date',
             'company_id'     => 'required|exists:companies,id',
             'branch_id'      => 'nullable',
@@ -899,6 +964,10 @@ class CustomerAgreementApiController extends Controller
         }
 
         $agreement = CustomerAgreement::findOrFail($id);
+        if ($context->is_director && !$this->isCompanyAllowed($context, $agreement->company_id)) {
+            return response()->json(['status' => 'error', 'message' => 'Unauthorized Company Scope!'], 403);
+        }
+
         $agreement->update([
             'status'      => 'active',
             'approved_by' => $this->resolveCurrentActorId(),
@@ -915,6 +984,10 @@ class CustomerAgreementApiController extends Controller
         }
 
         $agreement = CustomerAgreement::findOrFail($id);
+        if ($context->is_director && !$this->isCompanyAllowed($context, $agreement->company_id)) {
+            return response()->json(['status' => 'error', 'message' => 'Unauthorized Company Scope!'], 403);
+        }
+
         $agreement->update([
             'status' => 'inactive',
         ]);
@@ -930,6 +1003,10 @@ class CustomerAgreementApiController extends Controller
         }
 
         $agreement = CustomerAgreement::findOrFail($id);
+        if ($context->is_director && !$this->isCompanyAllowed($context, $agreement->company_id)) {
+            return response()->json(['status' => 'error', 'message' => 'Unauthorized Company Scope!'], 403);
+        }
+
         $actorId = $this->resolveCurrentActorId();
 
         if (!$this->hasAgreementAdminPower($context) && (($agreement->created_by['member_id'] ?? '') !== $actorId)) {
@@ -954,6 +1031,11 @@ class CustomerAgreementApiController extends Controller
         $actorId = $this->resolveCurrentActorId();
 
         $query = CustomerAgreement::whereIn('id', $request->ids);
+        if ($context->is_director) {
+            $allowedIds = $this->getAllowedCompanyIds($context);
+            $query->whereIn('company_id', !empty($allowedIds) ? $allowedIds : [0]);
+        }
+
         if (!$this->hasAgreementAdminPower($context)) {
             $query->whereRaw("JSON_UNQUOTE(JSON_EXTRACT(created_by, '$.member_id')) = ?", [$actorId]);
         }
@@ -976,7 +1058,14 @@ class CustomerAgreementApiController extends Controller
         }
 
         $request->validate(['ids' => 'required|array|min:1']);
-        $count = CustomerAgreement::withTrashed()->whereIn('id', $request->ids)->forceDelete();
+        $delQuery = CustomerAgreement::withTrashed()->whereIn('id', $request->ids);
+        if ($context->is_director) {
+            $allowedIds = $this->getAllowedCompanyIds($context);
+            $delQuery->whereIn('company_id', !empty($allowedIds) ? $allowedIds : [0]);
+        }
+        $count = $delQuery->forceDelete();
+
+
 
         return response()->json(['status' => 'success', 'message' => "{$count} Agreement(s) Permanently Deleted!"]);
     }
@@ -998,6 +1087,10 @@ class CustomerAgreementApiController extends Controller
         }
 
         $agreement = CustomerAgreement::findOrFail($id);
+        if ($context->is_director && !$this->isCompanyAllowed($context, $agreement->company_id)) {
+            abort(403, 'Unauthorized Company Scope.');
+        }
+
         $actorId = $this->resolveCurrentActorId();
 
         if (!$this->hasAgreementAdminPower($context) && (($agreement->created_by['member_id'] ?? '') !== $actorId)) {
@@ -1045,6 +1138,11 @@ class CustomerAgreementApiController extends Controller
 
         $actorId = $this->resolveCurrentActorId();
         $query = CustomerAgreement::whereIn('id', $ids);
+        if ($context->is_director) {
+            $allowedIds = $this->getAllowedCompanyIds($context);
+            $query->whereIn('company_id', !empty($allowedIds) ? $allowedIds : [0]);
+        }
+
         if (!$this->hasAgreementAdminPower($context)) {
             $query->whereRaw("JSON_UNQUOTE(JSON_EXTRACT(created_by, '$.member_id')) = ?", [$actorId]);
         }
@@ -1193,6 +1291,11 @@ class CustomerAgreementApiController extends Controller
         $targetCompanyId = ($request->input('scope') === 'company' && $request->filled('company_id'))
             ? (int) $request->input('company_id')
             : null;
+
+        if ($context->is_director && ($targetCompanyId === null || !$this->isCompanyAllowed($context, $targetCompanyId))) {
+            return response()->json(['status' => 'error', 'message' => 'Directors can only finalize templates for their assigned companies.'], 403);
+        }
+
 
         DB::beginTransaction();
         try {
@@ -1826,7 +1929,7 @@ class CustomerAgreementApiController extends Controller
         if ($fallback > 0) {
             return $fallback;
         }
-        return (int) (CustomerAgreement::withTrashed()->max('series_no') ?? 0) + 1;
+        return (int) (CustomerAgreement::withoutGlobalScope('tenant_company_scope')->max('series_no') ?? 0) + 1;
     }
 
     private function formatCleanArea(float $area): string

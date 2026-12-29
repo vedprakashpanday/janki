@@ -24,12 +24,8 @@
             </div>
         @endif
 
-        <div class="a4-top-pageno">Page 1 of 4</div>
-
-        {{-- Dynamic Company Print Header Component --}}
-        <div class="allotment-header-slot" data-al-header="1">
-            {!! $headerHtml !!}
-        </div>
+        {{-- Letterhead Top Blank Gap (150px) --}}
+        <div class="al-letterhead-gap"></div>
 
         <div class="a4-content al-page-1-content">
             <div class="al-ref-date-row">
@@ -122,7 +118,7 @@
             <div class="footer-sig-item">Project Director Signature</div>
             <div class="footer-sig-item">Customer Signature</div>
             <div class="footer-sig-item">Authorized Signatory</div>
-            <div class="footer-page-no">1 | Page</div>
+            <div class="footer-page-no">Page 1 of 4</div>
         </div>
     </div>
 
@@ -136,7 +132,7 @@
 
         <div class="a4-header">
             <div class="a4-header-left">Ref No.- <span data-al-field="ref_no">{{ $refNo }}</span></div>
-            <div class="a4-header-right">Page 2 of 4</div>
+            <div class="a4-header-right">Date- <span data-al-field="allotment_date">{{ $allotDate }}</span></div>
         </div>
 
         <div class="a4-content al-page-2-content">
@@ -215,7 +211,7 @@
             <div class="footer-sig-item">Project Director Signature</div>
             <div class="footer-sig-item">Customer Signature</div>
             <div class="footer-sig-item">Authorized Signatory</div>
-            <div class="footer-page-no">2 | Page</div>
+            <div class="footer-page-no">Page 2 of 4</div>
         </div>
     </div>
 
@@ -229,7 +225,7 @@
 
         <div class="a4-header">
             <div class="a4-header-left">Ref No.- <span data-al-field="ref_no">{{ $refNo }}</span></div>
-            <div class="a4-header-right">Page 3 of 4</div>
+            <div class="a4-header-right">Date- <span data-al-field="allotment_date">{{ $allotDate }}</span></div>
         </div>
 
         <div class="a4-content al-page-3-content">
@@ -287,7 +283,7 @@
             <div class="footer-sig-item">Project Director Signature</div>
             <div class="footer-sig-item">Customer Signature</div>
             <div class="footer-sig-item">Authorized Signatory</div>
-            <div class="footer-page-no">3 | Page</div>
+            <div class="footer-page-no">Page 3 of 4</div>
         </div>
     </div>
 
@@ -301,7 +297,7 @@
 
         <div class="a4-header">
             <div class="a4-header-left">Ref No.- <span data-al-field="ref_no">{{ $refNo }}</span></div>
-            <div class="a4-header-right">Page 4 of 4</div>
+            <div class="a4-header-right">Date- <span data-al-field="allotment_date">{{ $allotDate }}</span></div>
         </div>
 
         <div class="a4-content al-page-4-content">
@@ -364,7 +360,7 @@
             <div class="footer-sig-item">Project Director Signature</div>
             <div class="footer-sig-item">Customer Signature</div>
             <div class="footer-sig-item">Authorized Signatory</div>
-            <div class="footer-page-no">4 | Page</div>
+            <div class="footer-page-no">Page 4 of 4</div>
         </div>
     </div>
 

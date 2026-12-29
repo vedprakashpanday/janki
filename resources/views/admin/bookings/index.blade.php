@@ -338,9 +338,7 @@
                     url: '/api/v1/bookings',
                     type: 'GET'
                 },
-                order: [
-                    [1, 'desc']
-                ],
+                order: [],
                 columns: [{
                         data: 'id',
                         orderable: false,
@@ -671,7 +669,7 @@
             let unitsHtml = rowData.booking_units && rowData.booking_units.length > 0 ? rowData.booking_units.map(u => {
                 let unitName = u.property_unit ? u.property_unit.unit_number : 'N/A';
                 let finalRateVal = (u.final_rate !== null && u.final_rate !== undefined && u.final_rate !==
-                    '') ?
+                        '') ?
                     parseFloat(u.final_rate) :
                     parseFloat(u.rate_applied || 0);
                 let finalTotalVal = (u.final_total_amount !== null && u.final_total_amount !== undefined && u

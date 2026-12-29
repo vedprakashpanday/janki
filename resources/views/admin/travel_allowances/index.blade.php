@@ -90,25 +90,22 @@
                 </div>
 
                 <div class="row g-2 align-items-end">
-                    <!-- 1. Company Filter -->
-                    <div class="col-md-2 position-relative">
+                    <!-- 1. Company Filter (Role-Scoped Select2) -->
+                    <div class="col-md-2">
                         <label class="small text-muted fw-bold">Company</label>
-                        <input type="text" class="form-control form-control-sm" id="search_company"
-                            placeholder="Type company...">
-                        <input type="hidden" id="filter_company_id">
-                        <ul class="dropdown-menu w-100 autocomplete-dropdown shadow-sm" id="suggest_company"
-                            style="max-height: 200px; overflow-y: auto;"></ul>
+                        <select class="form-select form-select-sm" id="filter_company_id" style="width: 100%;">
+                            <option value="">All Companies</option>
+                        </select>
                     </div>
 
-                    <!-- 2. Branch Filter -->
-                    <div class="col-md-2 position-relative">
+                    <!-- 2. Branch Filter (Cascading Select2) -->
+                    <div class="col-md-2">
                         <label class="small text-muted fw-bold">Branch</label>
-                        <input type="text" class="form-control form-control-sm" id="search_branch"
-                            placeholder="Type branch...">
-                        <input type="hidden" id="filter_branch_id">
-                        <ul class="dropdown-menu w-100 autocomplete-dropdown shadow-sm" id="suggest_branch"
-                            style="max-height: 200px; overflow-y: auto;"></ul>
+                        <select class="form-select form-select-sm" id="filter_branch_id" style="width: 100%;">
+                            <option value="">All Branches</option>
+                        </select>
                     </div>
+
 
                     <!-- 3. Department Filter -->
                     <div class="col-md-2 position-relative">
@@ -379,32 +376,42 @@
 @endsection
 @push('scripts')
     <script>
-        const portal = window.location.pathname.split('/')[1];
-        const apiUrl = `/api/v1/travel-allowances`;
+        var portal = window.location.pathname.split('/')[1] || 'admin';
+        var apiUrl = `/api/v1/travel-allowances`;
         window.taDataList = [];
 
         // Pagination state
-        let currentPage = 1;
-        let totalPages = 1;
-        let searchTimer;
+        var currentPage = 1;
+        var totalPages = 1;
+        var searchTimer;
+        var topFiltersInitialized = false;
 
-        $(document).ready(function() {
-            loadData(1);
-            setupDropdowns();
-
-            let isSuperAdmin = window.userGodMode === true;
+        function initTopFiltersIfAllowed() {
+            if (topFiltersInitialized) return;
+            let ctx = window.userContext || {};
+            let isBoardOrAdmin = window.userGodMode === true ||
+                Boolean(ctx.is_god || ctx.is_data_god || ctx.is_ceo || ctx.is_director) ||
+                ['admin', 'ceo', 'director'].includes(portal);
             let hasAdminPerms = Array.isArray(window.userPerms) && (
                 window.userPerms.includes('ta_appr') ||
                 window.userPerms.includes('ta_rej') ||
                 window.userPerms.includes('ta_print') ||
                 window.userPerms.includes('ta_export')
             );
-            let isPortalAdmin = portal === 'admin';
 
-            if (isSuperAdmin || hasAdminPerms || isPortalAdmin) {
+            if (isBoardOrAdmin || hasAdminPerms) {
+                topFiltersInitialized = true;
                 $('#adminTopFilters').show();
                 setupTopFilters();
             }
+        }
+
+        $(document).ready(function() {
+            loadData(1);
+            setupDropdowns();
+            initTopFiltersIfAllowed();
+            setTimeout(initTopFiltersIfAllowed, 450);
+
 
             // 🔥 ADDED: Naye Global Month Filter ko purane filter se Sync karne ka logic 🔥
             $('#global_month_filter').on('change', function() {
@@ -417,8 +424,14 @@
             });
 
             $('#resetFilterBtn').on('click', function() {
-                $('#search_company, #search_branch, #search_department, #search_designation, #search_employee, #filter_company_id, #filter_branch_id, #filter_department_id, #filter_designation_id, #filter_employee_id, #filter_month')
+                $('#search_department, #search_designation, #search_employee, #filter_department_id, #filter_designation_id, #filter_employee_id, #filter_month')
                     .val('');
+                if (!$('#filter_company_id').prop('disabled')) {
+                    $('#filter_company_id').val('').trigger('change');
+                } else {
+                    $('#filter_branch_id').val('').trigger('change');
+                }
+
 
                 // Reset Global Filter back to Current Month
                 let now = new Date();
@@ -512,12 +525,12 @@
                             if (r.status === 'active') {
                                 approvedStr.push(
                                     `<span class="text-success fw-bold">${parseFloat(r.approved_amount)}</span>`
-                                    );
+                                );
                                 totalApproved += parseFloat(r.approved_amount);
                             } else if (r.status === 'rejected') {
                                 approvedStr.push(
                                     `<span class="text-danger" title="Rejected"><del>${parseFloat(r.amount)}</del></span>`
-                                    );
+                                );
                             } else {
                                 approvedStr.push(`<span class="text-warning" title="Pending">Wait</span>`);
                             }
@@ -611,23 +624,79 @@
                 }
             });
 
-            bindAutocomplete('company', '#search_company', '#filter_company_id', '#suggest_company',
-                () => ({}),
-                () => {
-                    $('#search_branch, #search_department, #search_designation, #search_employee').val('');
-                    $('#filter_branch_id, #filter_department_id, #filter_designation_id, #filter_employee_id').val('');
-                }
-            );
+            function loadFilterBranches(companyId) {
+                let $br = $('#filter_branch_id');
+                $br.html('<option value="">Loading branches...</option>');
+                $.get(`/api/v1/travel-allowances/search-filters`, {
+                    type: 'branch',
+                    q: '',
+                    company_id: companyId || ''
+                }, function(res) {
+                    let opts = '<option value="">All Branches</option>';
+                    (Array.isArray(res) ? res : []).forEach(b => {
+                        opts += `<option value="${b.id}">${b.text}</option>`;
+                    });
+                    $br.html(opts).val('').trigger('change.select2');
+                });
+            }
 
-            bindAutocomplete('branch', '#search_branch', '#filter_branch_id', '#suggest_branch',
-                () => ({
-                    company_id: $('#filter_company_id').val()
-                }),
-                () => {
-                    $('#search_department, #search_designation, #search_employee').val('');
-                    $('#filter_department_id, #filter_designation_id, #filter_employee_id').val('');
+            function loadFilterCompanies() {
+                let $comp = $('#filter_company_id');
+                $.get(`/api/v1/travel-allowances/search-filters`, {
+                    type: 'company',
+                    q: ''
+                }, function(res) {
+                    let list = Array.isArray(res) ? res : [];
+                    let opts = list.length === 1 ? '' : '<option value="">All Companies</option>';
+                    list.forEach(c => {
+                        opts += `<option value="${c.id}">${c.text}</option>`;
+                    });
+                    $comp.html(opts);
+
+                    if ($.fn.select2) {
+                        if ($comp.hasClass('select2-hidden-accessible')) $comp.select2('destroy');
+                        $comp.select2({
+                            placeholder: 'Select Company',
+                            allowClear: list.length > 1,
+                            width: '100%'
+                        });
+                    }
+
+                    // Agar Director ya Employee ko sirf 1 company assigned hai -> auto-select & branches load
+                    if (list.length === 1) {
+                        $comp.val(String(list[0].id)).prop('disabled', true).trigger('change.select2');
+                        loadFilterBranches(list[0].id);
+                    } else {
+                        $comp.prop('disabled', false).val('').trigger('change.select2');
+                        loadFilterBranches('');
+                    }
+                });
+            }
+
+            if ($.fn.select2) {
+                if ($('#filter_branch_id').hasClass('select2-hidden-accessible')) {
+                    $('#filter_branch_id').select2('destroy');
                 }
-            );
+                $('#filter_branch_id').select2({
+                    placeholder: 'Select Branch',
+                    allowClear: true,
+                    width: '100%'
+                });
+            }
+
+            $('#filter_company_id').off('change.taFilter').on('change.taFilter', function() {
+                let cid = $(this).val() || '';
+                $('#search_department, #search_designation, #search_employee').val('');
+                $('#filter_department_id, #filter_designation_id, #filter_employee_id').val('');
+                loadFilterBranches(cid);
+            });
+
+            $('#filter_branch_id').off('change.taFilter').on('change.taFilter', function() {
+                $('#search_department, #search_designation, #search_employee').val('');
+                $('#filter_department_id, #filter_designation_id, #filter_employee_id').val('');
+            });
+
+            loadFilterCompanies();
 
             bindAutocomplete('department', '#search_department', '#filter_department_id', '#suggest_department',
                 () => ({
@@ -740,10 +809,10 @@
                 if (records.length === 0) {
                     $('#taTableBody').html(
                         '<tr><td colspan="7" class="text-center text-muted py-4 fw-bold">No Records Found</td></tr>'
-                        );
+                    );
                     $('#taMobileContainer').html(
                         '<div class="text-center text-muted py-4 bg-white border rounded shadow-sm fw-bold">No Records Found</div>'
-                        );
+                    );
                     return;
                 }
 
@@ -847,7 +916,7 @@
         function viewTA(id) {
             $('#viewModalBody').html(
                 '<div class="text-center py-5"><i class="fas fa-spinner fa-spin fa-2x text-primary"></i><p class="mt-2 text-muted">Loading Preview...</p></div>'
-                );
+            );
             $('#viewModal').modal('show');
             $.get(`${apiUrl}/${id}`, function(res) {
                 $('#viewModalBody').html(res.html);
@@ -1272,8 +1341,8 @@
 
         $('#exportExcelBtn').on('click', function() {
             // 🔥 ADDED: f_month sync for export
-            let f_month = $('#global_month_filter').val()||
-            $('#filter_month').val() || '';
+            let f_month = $('#global_month_filter').val() ||
+                $('#filter_month').val() || '';
             let params =
                 `?company_id=${$('#filter_company_id').val()}&branch_id=${$('#filter_branch_id').val()}&department_id=${$('#filter_department_id').val()}&designation_id=${$('#filter_designation_id').val()}&employee_id=${$('#filter_employee_id').val()}&month=${f_month}`;
             window.location.href = `/admin/travel-allowances/export-excel${params}`;
@@ -1281,8 +1350,8 @@
 
         $('#printReportBtn').on('click', function() {
             // 🔥 ADDED: f_month sync for print report
-            let f_month = $('#global_month_filter').val()||
-            $('#filter_month').val() || '';
+            let f_month = $('#global_month_filter').val() ||
+                $('#filter_month').val() || '';
             let params =
                 `?company_id=${$('#filter_company_id').val()}&branch_id=${$('#filter_branch_id').val()}&department_id=${$('#filter_department_id').val()}&designation_id=${$('#filter_designation_id').val()}&employee_id=${$('#filter_employee_id').val()}&month=${f_month}`;
             window.open(`/admin/travel-allowances/print-report${params}`, '_blank');

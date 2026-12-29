@@ -22,12 +22,13 @@ class CompanyApiController extends Controller
         $isGodMode = $this->hasModuleAdminPower($context, 'company')
             || ($context && $context->can_select_all_companies);
 
-        // Director ko hamesha sirf apni company dikhegi (Property Map ko chhod kar)
         if (!$isMapReq && $context && $context->is_director) {
-            $query->where('id', $context->company_id ?? 0);
+            $allowedIds = $this->getAllowedCompanyIds($context);
+            $query->whereIn('id', !empty($allowedIds) ? $allowedIds : [0]);
         } elseif (!$isMapReq && !$isGodMode && !in_array('company_view', $perms)) {
             $query->where('id', $context->company_id ?? 0);
         }
+
 
 
         if ($request->has('search') && $request->input('search.value')) {
@@ -210,6 +211,14 @@ class CompanyApiController extends Controller
         $isGodMode = $this->hasModuleAdminPower($context, 'company')
             || ($context && $context->can_select_all_companies);
 
+        if ($context && $context->is_director && !$this->isCompanyAllowed($context, $company->id)) {
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'Unauthorized Scope! You can only access your assigned companies.'
+            ], 403);
+        }
+
+
         if (!$isGodMode && !in_array('company_view', $perms)) {
             if ($company->id != ($context->company_id ?? 0)) {
                 return response()->json([
@@ -241,6 +250,14 @@ class CompanyApiController extends Controller
         $perms = $context->permissions ?? [];
         $isGodMode = $this->hasModuleAdminPower($context, 'company')
             || ($context && $context->can_select_all_companies);
+
+        if ($context && $context->is_director && !$this->isCompanyAllowed($context, $company->id)) {
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'Unauthorized Scope! You can only update your assigned companies.'
+            ], 403);
+        }
+
 
         if (!$isGodMode && !in_array('company_edit', $perms)) {
             if ($company->id != ($context->company_id ?? 0)) {
@@ -369,6 +386,14 @@ class CompanyApiController extends Controller
         $isGodMode = $this->hasModuleAdminPower($context, 'company')
             || ($context && $context->can_select_all_companies);
 
+        if ($context && $context->is_director && !$this->isCompanyAllowed($context, $company->id)) {
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'Unauthorized Scope! You can only delete your assigned companies.'
+            ], 403);
+        }
+
+
         if (!$isGodMode && !in_array('company_delete', $perms)) {
             return response()->json([
                 'status'  => 'error',
@@ -408,8 +433,10 @@ class CompanyApiController extends Controller
         $context = $this->getGlobalContext();
 
         if (!$this->isPropertyMapRequest($request) && (!$context || !$context->can_select_all_companies)) {
-            $query->where('id', $context->company_id ?? auth()->user()->company_id ?? 0);
+            $allowedIds = $this->getAllowedCompanyIds($context);
+            $query->whereIn('id', !empty($allowedIds) ? $allowedIds : [0]);
         }
+
 
         return response()->json(['status' => 'success', 'data' => $query->get()]);
     }
@@ -421,8 +448,10 @@ class CompanyApiController extends Controller
         $context = $this->getGlobalContext();
 
         if (!$this->isPropertyMapRequest($request) && (!$context || !$context->can_select_all_companies)) {
-            $query->where('id', $context->company_id ?? auth()->user()->company_id ?? 0);
+            $allowedIds = $this->getAllowedCompanyIds($context);
+            $query->whereIn('id', !empty($allowedIds) ? $allowedIds : [0]);
         }
+
 
         if (!empty($q) && strlen($q) >= 1) {
             $query->where(function ($sub) use ($q) {

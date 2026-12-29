@@ -79,6 +79,35 @@
             font-size: 11.5px;
             color: #475569;
         }
+
+        .bio-quick-box {
+            background: linear-gradient(135deg, #f0f9ff 0%, #fffbeb 100%);
+            border: 1.5px solid #D69E2E;
+            border-radius: 12px;
+            padding: 14px;
+            text-align: center;
+            margin-bottom: 16px;
+        }
+
+        .bio-pulse-btn {
+            width: 60px;
+            height: 60px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #1A365D, #2B6CB0);
+            color: #FBD38D;
+            border: 3px solid #D69E2E;
+            font-size: 26px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 8px 20px rgba(26, 54, 93, 0.25);
+            transition: transform 0.16s ease;
+        }
+
+        .bio-pulse-btn:hover {
+            transform: scale(1.06);
+            color: #FFFFFF;
+        }
     </style>
 </head>
 
@@ -97,6 +126,22 @@
         <div class="login-body">
             {{-- STEP 1: MOBILE OR EMAIL --}}
             <div id="step1Box">
+
+                {{-- 1-TAP BIOMETRIC LOGIN BOX (Auto-visible if registered on this device) --}}
+                <div id="bioQuickBox" class="bio-quick-box" style="display: none;">
+                    <button type="button" id="btnQuickBiometric" class="bio-pulse-btn mb-2"
+                        title="Touch Fingerprint / Face ID">
+                        <i class="fas fa-fingerprint"></i>
+                    </button>
+                    <div class="fw-bold text-dark small" id="bioQuickName">Biometric Login Ready</div>
+                    <div class="text-muted mb-2" style="font-size: 11.5px;">Bina OTP / Passkey ke sidha angutha lagayein
+                    </div>
+                    <button type="button" id="btnQuickBiometricText"
+                        class="btn btn-sm btn-primary-brand px-3 rounded-pill">
+                        <i class="fas fa-fingerprint me-1"></i> Touch to Login
+                    </button>
+                </div>
+
                 <form id="requestOtpForm">
                     <div class="mb-3">
                         <label class="form-label small fw-bold text-secondary">Registered Mobile No or Email ID</label>
@@ -144,6 +189,12 @@
                             <i class="fas fa-shield-alt me-1"></i> Verify & Login
                         </button>
                     </div>
+                    <div class="d-grid mb-2 d-none" id="step2BioWrap">
+                        <button type="button" class="btn btn-outline-primary py-2 fw-bold" id="btnStep2Biometric">
+                            <i class="fas fa-fingerprint me-1"></i> Use Biometric / Fingerprint Instead
+                        </button>
+                    </div>
+
 
                     <div class="d-flex justify-content-between align-items-center mt-2 small">
                         <a href="#" id="btnChangeIdentifier" class="text-decoration-none text-secondary">
@@ -164,12 +215,28 @@
     <script>
         $(document).ready(function() {
             const PORTAL_TYPE = "{{ $portalType ?? 'ceo' }}";
+            const BIO_ID_KEY = 'board_bio_id_' + PORTAL_TYPE;
+            const BIO_NAME_KEY = 'board_bio_name_' + PORTAL_TYPE;
             let timerInterval = null;
+            let cachedBioOptions = null;
+
+            function b64urlToBuf(b64) {
+                const pad = '='.repeat((4 - b64.length % 4) % 4);
+                const bin = atob((b64 + pad).replace(/-/g, '+').replace(/_/g, '/'));
+                return Uint8Array.from(bin, c => c.charCodeAt(0));
+            }
+
+            function bufToB64url(buf) {
+                const bytes = new Uint8Array(buf);
+                let str = '';
+                for (let i = 0; i < bytes.byteLength; i++) str += String.fromCharCode(bytes[i]);
+                return btoa(str).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+            }
 
             function startResendTimer() {
                 let sec = 30;
                 $('#btnResendOtp').prop('disabled', true).html(
-                `Resend OTP (<span id="resendTimer">${sec}</span>s)`);
+                    `Resend OTP (<span id="resendTimer">${sec}</span>s)`);
                 clearInterval(timerInterval);
                 timerInterval = setInterval(() => {
                     sec--;
@@ -181,21 +248,33 @@
                 }, 1000);
             }
 
-            // STEP 1: Request OTP
-            $('#requestOtpForm').on('submit', function(e) {
-                e.preventDefault();
-                $('#err_identifier').addClass('d-none').text('');
-
-                const identifier = $('#identifier').val().trim();
-                if (!identifier) {
-                    $('#err_identifier').removeClass('d-none').text('Mobile No or Email ID is required.');
-                    return;
+            function completeLoginRedirect(res, identifier) {
+                localStorage.removeItem('emp_token');
+                localStorage.removeItem('mem_token');
+                localStorage.setItem('admin_token', res.token);
+                localStorage.setItem('portal_type', res.portal_type || PORTAL_TYPE);
+                if (identifier) {
+                    localStorage.setItem(BIO_ID_KEY, res.identifier || identifier);
+                }
+                if (res.full_name) {
+                    localStorage.setItem(BIO_NAME_KEY, res.full_name);
                 }
 
+                Swal.fire({
+                    icon: 'success',
+                    title: 'Authenticated!',
+                    text: res.message,
+                    timer: 1000,
+                    showConfirmButton: false
+                }).then(() => {
+                    window.location.href = res.redirect || `/${PORTAL_TYPE}/dashboard`;
+                });
+            }
+
+            function sendOtpFallback(identifier) {
                 const btn = $('#btnSendOtp');
                 const orig = btn.html();
-                btn.html('<i class="fas fa-spinner fa-spin me-1"></i> Sending OTP...').prop('disabled',
-                    true);
+                btn.html('<i class="fas fa-spinner fa-spin me-1"></i> Sending OTP...').prop('disabled', true);
 
                 $.ajax({
                     url: '/api/v1/admin/auth/board/request-otp',
@@ -205,8 +284,7 @@
                         portal_type: PORTAL_TYPE
                     },
                     success: function(res) {
-                        $('#welcomeUserName').text('Welcome, ' + (res.full_name ||
-                        'Executive'));
+                        $('#welcomeUserName').text('Welcome, ' + (res.full_name || 'Executive'));
                         $('#maskedEmailText').text(res.masked_email || '');
                         $('#step1Box').hide();
                         $('#step2Box').fadeIn();
@@ -223,17 +301,144 @@
                         });
                     },
                     error: function(xhr) {
-                        const msg = xhr.responseJSON ? xhr.responseJSON.message :
-                            'Unable to send OTP.';
+                        const msg = xhr.responseJSON ? xhr.responseJSON.message : 'Unable to send OTP.';
                         $('#err_identifier').removeClass('d-none').text(msg);
                     },
                     complete: function() {
                         btn.html(orig).prop('disabled', false);
                     }
                 });
+            }
+
+            async function runBiometricLogin(identifier, fallbackToOtp) {
+                if (!window.PublicKeyCredential || !navigator.credentials) {
+                    if (fallbackToOtp) sendOtpFallback(identifier);
+                    return;
+                }
+
+                $('#err_identifier').addClass('d-none').text('');
+                const $quickBtn = $('#btnQuickBiometricText');
+                const origQuick = $quickBtn.html();
+                $quickBtn.html('<i class="fas fa-spinner fa-spin me-1"></i> Scanning...').prop('disabled',
+                true);
+
+                try {
+                    const optRes = await $.ajax({
+                        url: '/api/v1/admin/auth/board/biometric/login-options',
+                        type: 'POST',
+                        data: {
+                            identifier: identifier,
+                            portal_type: PORTAL_TYPE
+                        }
+                    });
+
+                    if (!optRes || !optRes.registered || !optRes.options) {
+                        cachedBioOptions = null;
+                        $('#step2BioWrap').addClass('d-none');
+                        if (fallbackToOtp) sendOtpFallback(identifier);
+                        else {
+                            Swal.fire('Not Registered',
+                                'Is account par abhi Biometric register nahi hai. Pehle OTP/Passkey se login karke Dashboard par enable karein.',
+                                'info');
+                        }
+                        return;
+                    }
+
+                    cachedBioOptions = optRes.options;
+                    $('#step2BioWrap').removeClass('d-none');
+
+                    const pubKey = {
+                        challenge: b64urlToBuf(optRes.options.challenge),
+                        rpId: optRes.options.rpId,
+                        userVerification: 'required',
+                        timeout: optRes.options.timeout || 60000,
+                        allowCredentials: (optRes.options.allowCredentials || []).map(c => ({
+                            type: c.type,
+                            id: b64urlToBuf(c.id),
+                            transports: c.transports || ['internal']
+                        }))
+                    };
+
+                    const assertion = await navigator.credentials.get({
+                        publicKey: pubKey
+                    });
+                    if (!assertion) {
+                        if (fallbackToOtp) sendOtpFallback(identifier);
+                        return;
+                    }
+
+                    const verifyRes = await $.ajax({
+                        url: '/api/v1/admin/auth/board/biometric/login',
+                        type: 'POST',
+                        data: {
+                            identifier: identifier,
+                            portal_type: PORTAL_TYPE,
+                            credential_id: assertion.id,
+                            clientDataJSON: bufToB64url(assertion.response.clientDataJSON),
+                            authenticatorData: bufToB64url(assertion.response.authenticatorData)
+                        }
+                    });
+
+                    if (verifyRes && verifyRes.status === 'success') {
+                        completeLoginRedirect(verifyRes, identifier);
+                    }
+                } catch (err) {
+                    const serverMsg = err && err.responseJSON ? err.responseJSON.message : null;
+                    if (serverMsg && err.status === 403 && serverMsg.toLowerCase().includes('inactive')) {
+                        $('#err_identifier').removeClass('d-none').text(serverMsg);
+                        return;
+                    }
+                    // User cancelled thumbprint ya different device -> Smooth fallback to OTP / Passkey
+                    if (fallbackToOtp) {
+                        sendOtpFallback(identifier);
+                    } else if (serverMsg) {
+                        Swal.fire('Biometric Fallback', serverMsg, 'warning');
+                    }
+                } finally {
+                    $quickBtn.html(origQuick).prop('disabled', false);
+                }
+            }
+
+            // Page Load: Agar is device par pehle Biometric register hua tha toh 1-Tap box dikhao
+            const savedBioId = localStorage.getItem(BIO_ID_KEY);
+            const savedBioName = localStorage.getItem(BIO_NAME_KEY);
+            if (savedBioId && window.PublicKeyCredential) {
+                $('#identifier').val(savedBioId);
+                $('#bioQuickName').text(savedBioName ? ('Welcome back, ' + savedBioName) : 'Biometric Login Ready');
+                $('#bioQuickBox').show();
+            }
+
+            $('#btnQuickBiometric, #btnQuickBiometricText').on('click', function() {
+                const idVal = $('#identifier').val().trim() || savedBioId;
+                if (!idVal) return;
+                runBiometricLogin(idVal, true);
             });
 
-            // STEP 2: Verify OTP or Passkey
+            // STEP 1: Next click -> Pehle Biometric check karega, registered ho toh seedha thumb prompt, warna OTP
+            $('#requestOtpForm').on('submit', function(e) {
+                e.preventDefault();
+                $('#err_identifier').addClass('d-none').text('');
+
+                const identifier = $('#identifier').val().trim();
+                if (!identifier) {
+                    $('#err_identifier').removeClass('d-none').text('Mobile No or Email ID is required.');
+                    return;
+                }
+
+                if (window.PublicKeyCredential && navigator.credentials) {
+                    runBiometricLogin(identifier, true);
+                } else {
+                    sendOtpFallback(identifier);
+                }
+            });
+
+            // Step 2: Retry Biometric button
+            $('#btnStep2Biometric').on('click', function() {
+                const identifier = $('#identifier').val().trim();
+                if (identifier) runBiometricLogin(identifier, false);
+            });
+
+            // STEP 2: Verify OTP or Passkey (Unchanged fallback)
             $('#verifyLoginForm').on('submit', function(e) {
                 e.preventDefault();
                 $('#err_code').addClass('d-none').text('');
@@ -259,22 +464,7 @@
                         portal_type: PORTAL_TYPE
                     },
                     success: function(res) {
-                        // Clear other portal tokens & store in admin_token
-                        localStorage.removeItem('emp_token');
-                        localStorage.removeItem('mem_token');
-                        localStorage.setItem('admin_token', res.token);
-                        localStorage.setItem('portal_type', res.portal_type);
-
-                        Swal.fire({
-                            icon: 'success',
-                            title: 'Authenticated!',
-                            text: res.message,
-                            timer: 1200,
-                            showConfirmButton: false
-                        }).then(() => {
-                            window.location.href = res.redirect ||
-                                `/${PORTAL_TYPE}/dashboard`;
-                        });
+                        completeLoginRedirect(res, identifier);
                     },
                     error: function(xhr) {
                         const msg = xhr.responseJSON ? xhr.responseJSON.message :
@@ -288,7 +478,8 @@
             });
 
             $('#btnResendOtp').on('click', function() {
-                $('#requestOtpForm').trigger('submit');
+                const identifier = $('#identifier').val().trim();
+                if (identifier) sendOtpFallback(identifier);
             });
 
             $('#btnChangeIdentifier').on('click', function(e) {
@@ -300,6 +491,7 @@
             });
         });
     </script>
+
 </body>
 
 </html>

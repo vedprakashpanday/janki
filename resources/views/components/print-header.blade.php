@@ -298,7 +298,7 @@
             | <strong>Whatsapp(<i class="fa-brands fa-whatsapp"></i>) - </strong>
             {{ $branch->whatsapp ?? ($company->whatsapp_no ?? '94724670') }}
             | <strong>Website(<i class="fa-solid fa-globe"></i>) - </strong>
-            {{ $company->website ?? 'www.jankivilla.in' }}
+            {{ $company->website ?? 'www.jankivilla.com' }}
         </div>
     </div>
 </div>

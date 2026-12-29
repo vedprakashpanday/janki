@@ -205,6 +205,12 @@ class AuthController extends Controller
                 : \App\Models\Company::find($companyId);
         }
 
+        if (!$company) {
+            $company = \App\Models\Company::where('is_head', 1)->first()
+                ?? \App\Models\Company::where('status', 'active')->orderBy('id', 'asc')->first();
+        }
+
+
         $logoUrl = null;
         if ($company) {
             $logoName = $company->company_logo ?? $company->logo ?? null;
@@ -214,6 +220,15 @@ class AuthController extends Controller
                     : asset('uploads/' . ltrim($logoName, '/'));
             }
         }
+
+        $allowedIds = $context->is_god ? [] : $this->getAllowedCompanyIds($context);
+        $allowedCompanies = (!empty($allowedIds) && !($context->can_select_all_companies ?? false))
+            ? \App\Models\Company::whereIn('id', $allowedIds)
+            ->where('status', 'active')
+            ->orderBy('company_name')
+            ->get(['id', 'company_name', 'company_code'])
+            : [];
+
 
         return response()->json([
             'status' => 'success',
@@ -236,6 +251,12 @@ class AuthController extends Controller
                 'can_select_all_companies' => $context->can_select_all_companies ?? false,
                 'is_privileged'            => $context->is_privileged ?? false,
                 'role_level'               => $context->role_level ?? 'unknown',
+                'is_company_admin'         => $context->is_company_admin ?? false,
+                'company_scope'            => $context->company_scope ?? 'self',
+                'allowed_company_ids'      => $allowedIds,
+                'allowed_companies'        => $allowedCompanies,
+                'is_multi_company'         => count($allowedIds) > 1,
+
             ]
         ]);
     }

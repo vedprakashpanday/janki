@@ -1,2 +1,17 @@
 User-agent: *
-Disallow:
+Disallow: /admin
+Disallow: /adm
+Disallow: /employee
+Disallow: /emp
+Disallow: /ceo
+Disallow: /director
+Disallow: /dir
+Disallow: /member
+Disallow: /mem
+Disallow: /customer
+Disallow: /api
+Disallow: /fix-customer-ids
+
+Allow: /
+
+Sitemap: https://jankivilla.com/sitemap.xml

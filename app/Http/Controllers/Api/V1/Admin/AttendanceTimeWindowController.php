@@ -24,12 +24,12 @@ class AttendanceTimeWindowController extends Controller
                 $q->where('branch_status', 'active');
             }])->get();
         } elseif ($context->is_director) {
-            $directorMapping = DB::table('company_director')->where('director_id', $context->profile_id)->first();
-            $lockedCompanyId = $directorMapping ? $directorMapping->company_id : $context->company_id;
-
-            $companies = Company::where('id', $lockedCompanyId)->where('status', 'active')->with(['branches' => function ($q) {
-                $q->where('branch_status', 'active');
-            }])->get();
+            $allowedIds = $this->getAllowedCompanyIds($context);
+            $companies = Company::whereIn('id', !empty($allowedIds) ? $allowedIds : [0])
+                ->where('status', 'active')
+                ->with(['branches' => function ($q) {
+                    $q->where('branch_status', 'active');
+                }])->get();
         } elseif ($context->is_employee) {
             $companies = Company::where('id', $context->company_id)->where('status', 'active')->with(['branches' => function ($q) use ($context) {
                 if ($context->branch_id) {
@@ -107,6 +107,10 @@ class AttendanceTimeWindowController extends Controller
                 }
 
                 if ($companyId) {
+                    if ($context->is_director && !$this->isCompanyAllowed($context, $companyId)) {
+                        continue;
+                    }
+
                     // Purane active/overlapping rule ko close karo (purani closed history safe rahegi)
                     AttendanceTimeWindow::where('company_id', $companyId)
                         ->where('branch_id', $branchId)
@@ -183,8 +187,11 @@ class AttendanceTimeWindowController extends Controller
 
         // Role-based filtering same rahegi
         if ($context->is_director) {
-            $directorMapping = DB::table('company_director')->where('director_id', $context->profile_id)->first();
-            $query->where('company_id', $directorMapping ? $directorMapping->company_id : $context->company_id);
+            $allowedIds = $this->getAllowedCompanyIds($context);
+            $query->whereIn('company_id', !empty($allowedIds) ? $allowedIds : [0]);
+            if ($request->filled('company_id')) {
+                $query->where('company_id', $request->company_id);
+            }
         } elseif ($context->is_employee) {
             $query->where('company_id', $context->company_id);
             if ($context->branch_id) $query->where('branch_id', $context->branch_id);
@@ -208,6 +215,11 @@ class AttendanceTimeWindowController extends Controller
         ]);
 
         $window = AttendanceTimeWindow::findOrFail($id);
+        $context = $this->getGlobalContext();
+        if ($context && $context->is_director && !$this->isCompanyAllowed($context, $window->company_id)) {
+            return response()->json(['status' => 'error', 'message' => 'Unauthorized Company Scope!'], 403);
+        }
+
 
         if ($request->has('create_new_version') && $request->create_new_version == 1) {
 
@@ -253,6 +265,11 @@ class AttendanceTimeWindowController extends Controller
     {
         // Delete karne par record udayenge nahi, bas close kar denge taaki history bachi rahe
         $window = AttendanceTimeWindow::findOrFail($id);
+        $context = $this->getGlobalContext();
+        if ($context && $context->is_director && !$this->isCompanyAllowed($context, $window->company_id)) {
+            return response()->json(['status' => 'error', 'message' => 'Unauthorized Company Scope!'], 403);
+        }
+
         $window->update(['end_date' => Carbon::yesterday()->format('Y-m-d')]);
         return response()->json(['status' => 'success', 'message' => 'Time Window Rule Closed Successfully!']);
     }
@@ -260,7 +277,14 @@ class AttendanceTimeWindowController extends Controller
     public function bulkDelete(Request $request)
     {
         $request->validate(['ids' => 'required|array']);
-        AttendanceTimeWindow::whereIn('id', $request->ids)->update(['end_date' => Carbon::yesterday()->format('Y-m-d')]);
+        $context = $this->getGlobalContext();
+        $q = AttendanceTimeWindow::whereIn('id', $request->ids);
+        if ($context && $context->is_director) {
+            $allowedIds = $this->getAllowedCompanyIds($context);
+            $q->whereIn('company_id', !empty($allowedIds) ? $allowedIds : [0]);
+        }
+        $q->update(['end_date' => Carbon::yesterday()->format('Y-m-d')]);
+
         return response()->json(['status' => 'success', 'message' => count($request->ids) . ' Time Windows closed successfully!']);
     }
 
@@ -287,6 +311,11 @@ class AttendanceTimeWindowController extends Controller
                 $locStr = $branch->branch_name;
             }
         }
+        $context = $this->getGlobalContext();
+        if ($context && $context->is_director && !$this->isCompanyAllowed($context, $companyId)) {
+            return response()->json(['status' => 'error', 'message' => 'Unauthorized Company Scope!'], 403);
+        }
+
 
         // Database Entry Check & Insert
         $exists = DB::table('early_duty_offs')->where('date', $request->date)->where('company_id', $companyId)->where('branch_id', $branchId)->exists();

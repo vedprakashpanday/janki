@@ -206,6 +206,12 @@ class CustomerController extends Controller
             'associateMember',
         ])->whereDate('created_at', now()->toDateString());
 
+        if ($context->is_director) {
+            $allowedIds = $this->getAllowedCompanyIds($context);
+            $query->whereIn('company_id', !empty($allowedIds) ? $allowedIds : [0]);
+        }
+
+
         if ($isAdminPower) {
             $query->withTrashed();
             if ($request->filled('company_id')) {
@@ -260,6 +266,12 @@ class CustomerController extends Controller
         }
 
         $totalDataQuery = Customer::whereDate('created_at', now()->toDateString());
+        if ($context->is_director) {
+            $allowedIds = $this->getAllowedCompanyIds($context);
+            $totalDataQuery->whereIn('company_id', !empty($allowedIds) ? $allowedIds : [0]);
+        }
+
+
         if ($isAdminPower) {
             $totalDataQuery->withTrashed();
         } else {
@@ -299,6 +311,12 @@ class CustomerController extends Controller
     public function searchOldCustomer(Request $request)
     {
         $query = Customer::query();
+        $context = $this->getGlobalContext();
+        if ($context && $context->is_director) {
+            $allowedIds = $this->getAllowedCompanyIds($context);
+            $query->whereIn('company_id', !empty($allowedIds) ? $allowedIds : [0]);
+        }
+
         if ($request->has('company_id') && !empty($request->company_id)) {
             $query->where('company_id', $request->company_id);
         }
@@ -338,7 +356,8 @@ class CustomerController extends Controller
         $customerId = "{$companyPrefix}-REG/" . str_pad($maxCustIdSeq + 1, 3, '0', STR_PAD_LEFT);
 
         // 🔥 SMART LOGIC: Customer Code ke liye
-        $allCodes = Customer::withTrashed()->whereNotNull('customer_code')->pluck('customer_code');
+        $allCodes = Customer::withoutGlobalScope('tenant_company_scope')->withTrashed()->whereNotNull('customer_code')->pluck('customer_code');
+
         $maxCustCodeSeq = 0;
         foreach ($allCodes as $ccode) {
             if (preg_match('/(\d+)$/', $ccode, $matches)) {
@@ -490,6 +509,11 @@ class CustomerController extends Controller
             }
         }
 
+        if ($context && $context->is_director && !$this->isCompanyAllowed($context, $data['company_id'])) {
+            return response()->json(['status' => 'error', 'message' => 'Unauthorized Company Scope!'], 403);
+        }
+
+
         // Marital status rules
         if ($request->marital_status === 'Unmarried') {
             $data['spouse_name'] = null;
@@ -525,7 +549,8 @@ class CustomerController extends Controller
             $companyCode   = $lockedCompany ? $lockedCompany->company_code : 'CMP';
             Company::where('id', 1)->lockForUpdate()->first();
 
-            $existingCustomer = Customer::where('aadhar_number', $request->aadhar_number)->orderBy('id', 'desc')->first();
+            $existingCustomer = Customer::withoutGlobalScope('tenant_company_scope')->where('aadhar_number', $request->aadhar_number)->orderBy('id', 'desc')->first();
+
 
             $allIds = Customer::withTrashed()->where('company_id', $data['company_id'])->pluck('customer_id');
             $maxCustIdSeq = 0;
@@ -540,7 +565,8 @@ class CustomerController extends Controller
             if ($existingCustomer && !empty($existingCustomer->customer_code)) {
                 $data['customer_code'] = $existingCustomer->customer_code;
             } else {
-                $allCodes = Customer::withTrashed()->whereNotNull('customer_code')->pluck('customer_code');
+                $allCodes = Customer::withoutGlobalScope('tenant_company_scope')->withTrashed()->whereNotNull('customer_code')->pluck('customer_code');
+
                 $maxCustCodeSeq = 0;
                 foreach ($allCodes as $ccode) {
                     if (preg_match('/(\d+)$/', $ccode, $matches)) {
@@ -629,6 +655,10 @@ class CustomerController extends Controller
         }
 
         $customer = $query->find($id);
+        if ($customer && $context && $context->is_director && !$this->isCompanyAllowed($context, $customer->company_id)) {
+            return response()->json(['status' => 'error', 'message' => 'Unauthorized Company Scope!'], 403);
+        }
+
         if ($customer) {
             $bankKey = $customer->customer_code ?: $customer->customer_id;
             $customer->banks = DB::table('tbl_bank_details')
@@ -648,6 +678,14 @@ class CustomerController extends Controller
         $context = $this->getGlobalContext();
         $isAdminPower = $this->hasCustomerAdminPower($context);
         $customer = $isAdminPower ? Customer::withTrashed()->findOrFail($id) : Customer::findOrFail($id);
+
+        if ($context && $context->is_director) {
+            $targetCompId = $request->filled('company_id') ? $request->company_id : $customer->company_id;
+            if (!$this->isCompanyAllowed($context, $customer->company_id) || !$this->isCompanyAllowed($context, $targetCompId)) {
+                return response()->json(['status' => 'error', 'message' => 'Unauthorized Company Scope!'], 403);
+            }
+        }
+
 
         $data = $request->except([
             '_token',
@@ -771,7 +809,8 @@ class CustomerController extends Controller
             if (empty($customer->customer_code) || !str_contains($customer->customer_code, 'ABDPL-CUST/')) {
                 Company::where('id', 1)->lockForUpdate()->first();
                 $prefixCode = "ABDPL-CUST/";
-                $allCodes = Customer::withTrashed()->where('customer_code', 'LIKE', $prefixCode . '%')->pluck('customer_code');
+                $allCodes = Customer::withoutGlobalScope('tenant_company_scope')->withTrashed()->where('customer_code', 'LIKE', $prefixCode . '%')->pluck('customer_code');
+
                 $maxCustCodeSeq = 0;
                 foreach ($allCodes as $ccode) {
                     $parts = explode('/', $ccode);
@@ -838,6 +877,11 @@ class CustomerController extends Controller
         if (!$this->checkPermission('delete')) return response()->json(['message' => 'Unauthorized!'], 403);
         $user = auth()->user();
         $customer = Customer::findOrFail($id);
+        $dirCtx = $this->getGlobalContext();
+        if ($dirCtx && $dirCtx->is_director && !$this->isCompanyAllowed($dirCtx, $customer->company_id)) {
+            return response()->json(['status' => 'error', 'message' => 'Unauthorized Company Scope!'], 403);
+        }
+
         $customer->deleted_by = $user->member_id ?? $user->ceo_id ?? $user->director_id ?? (string) ($user->id ?? '');
         $customer->save();
         $customer->delete();
@@ -851,7 +895,14 @@ class CustomerController extends Controller
         $user = auth()->user();
         $deletedBy = $user->member_id ?? $user->ceo_id ?? $user->director_id ?? (string) ($user->id ?? '');
 
-        $rows = Customer::whereIn('id', $request->ids)->get();
+        $dirCtx = $this->getGlobalContext();
+        $q = Customer::whereIn('id', $request->ids);
+        if ($dirCtx && $dirCtx->is_director) {
+            $allowedIds = $this->getAllowedCompanyIds($dirCtx);
+            $q->whereIn('company_id', !empty($allowedIds) ? $allowedIds : [0]);
+        }
+        $rows = $q->get();
+
         foreach ($rows as $c) {
             $c->deleted_by = $deletedBy;
             $c->save();
@@ -868,7 +919,14 @@ class CustomerController extends Controller
         $ids = $request->ids ?? [];
         if (empty($ids)) return response()->json(['status' => 'error', 'message' => 'No customers selected!'], 400);
 
-        $rows = Customer::withTrashed()->whereIn('id', $ids)->get();
+        $dirCtx = $this->getGlobalContext();
+        $q = Customer::withTrashed()->whereIn('id', $ids);
+        if ($dirCtx && $dirCtx->is_director) {
+            $allowedIds = $this->getAllowedCompanyIds($dirCtx);
+            $q->whereIn('company_id', !empty($allowedIds) ? $allowedIds : [0]);
+        }
+        $rows = $q->get();
+
         foreach ($rows as $c) {
             DB::table('tbl_bank_details')->where('member_id', $c->customer_code)->delete();
             $c->forceDelete();
@@ -882,6 +940,11 @@ class CustomerController extends Controller
             return response()->json(['message' => 'Unauthorized Access!'], 403);
         }
         $customer = Customer::onlyTrashed()->findOrFail($id);
+        $dirCtx = $this->getGlobalContext();
+        if ($dirCtx && $dirCtx->is_director && !$this->isCompanyAllowed($dirCtx, $customer->company_id)) {
+            return response()->json(['status' => 'error', 'message' => 'Unauthorized Company Scope!'], 403);
+        }
+
         $customer->deleted_by = null;
         $customer->save();
         $customer->restore();
@@ -891,6 +954,11 @@ class CustomerController extends Controller
     public function updateStatus(Request $request, $id)
     {
         $customer = Customer::withTrashed()->findOrFail($id);
+        $dirCtx = $this->getGlobalContext();
+        if ($dirCtx && $dirCtx->is_director && !$this->isCompanyAllowed($dirCtx, $customer->company_id)) {
+            return response()->json(['status' => 'error', 'message' => 'Unauthorized Company Scope!'], 403);
+        }
+
         $user = auth()->user();
         $isAdminPower = $this->hasCustomerAdminPower();
 
@@ -933,6 +1001,11 @@ class CustomerController extends Controller
         $viewType = $request->input('type', 'daily');
 
         $query = Customer::with(['company', 'branch', 'teamHeadMember', 'associateMember']);
+        if ($context && $context->is_director) {
+            $allowedIds = $this->getAllowedCompanyIds($context);
+            $query->whereIn('company_id', !empty($allowedIds) ? $allowedIds : [0]);
+        }
+
         if (!$isAdminPower && $context) {
             if ($context->is_director) {
                 $query->where('company_id', $context->company_id);
@@ -999,6 +1072,11 @@ class CustomerController extends Controller
         $viewType = $request->input('type', 'daily');
 
         $query = Customer::with(['company', 'branch', 'teamHeadMember', 'associateMember']);
+        if ($context && $context->is_director) {
+            $allowedIds = $this->getAllowedCompanyIds($context);
+            $query->whereIn('company_id', !empty($allowedIds) ? $allowedIds : [0]);
+        }
+
         if (!$isAdminPower && $context) {
             if ($context->is_director) {
                 $query->where('company_id', $context->company_id);
@@ -1046,6 +1124,12 @@ class CustomerController extends Controller
             'associateMember',
         ]);
 
+        if ($context->is_director) {
+            $allowedIds = $this->getAllowedCompanyIds($context);
+            $query->whereIn('company_id', !empty($allowedIds) ? $allowedIds : [0]);
+        }
+
+
         if ($isAdminPower) {
             $query->withTrashed();
         } else {
@@ -1084,6 +1168,11 @@ class CustomerController extends Controller
         }
 
         $totalDataQuery = Customer::query();
+        if ($context->is_director) {
+            $allowedIds = $this->getAllowedCompanyIds($context);
+            $totalDataQuery->whereIn('company_id', !empty($allowedIds) ? $allowedIds : [0]);
+        }
+
         if ($isAdminPower) {
             $totalDataQuery->withTrashed();
         } else {
@@ -1142,6 +1231,12 @@ class CustomerController extends Controller
                     ->orWhere('member_id', 'LIKE', "%{$q}%");
             });
         }
+
+        if ($context && $context->is_director) {
+            $allowedIds = $this->getAllowedCompanyIds($context);
+            $query->whereIn('company_id', !empty($allowedIds) ? $allowedIds : [0]);
+        }
+
 
         if ($companyId) {
             $query->where('company_id', $companyId);
@@ -1267,12 +1362,14 @@ class CustomerController extends Controller
 
                 // JSON Company Scoping (Zero-Trust)
                 if (!$context->is_god) {
-                    $companyId = $context->company_id;
-                    $q->where(function ($subQ) use ($companyId) {
+                    $allowedIds = $this->getAllowedCompanyIds($context);
+                    $q->where(function ($subQ) use ($allowedIds) {
                         $subQ->whereNull('company_ids')
-                            ->orWhereJsonContains('company_ids', 'all')
-                            ->orWhereJsonContains('company_ids', (string)$companyId)
-                            ->orWhereJsonContains('company_ids', (int)$companyId);
+                            ->orWhereJsonContains('company_ids', 'all');
+                        foreach ($allowedIds as $cid) {
+                            $subQ->orWhereJsonContains('company_ids', (string) $cid)
+                                ->orWhereJsonContains('company_ids', (int) $cid);
+                        }
                     });
                 }
             });
@@ -1450,6 +1547,14 @@ class CustomerController extends Controller
 
         $query = \App\Models\Member::with('company')->where('status', 'active');
 
+        if ($context && $context->is_director) {
+            $allowedIds = $this->getAllowedCompanyIds($context);
+            $query->whereIn('company_id', !empty($allowedIds) ? $allowedIds : [0]);
+        }
+
+
+
+
         if ($companyId) {
             $query->where('company_id', $companyId);
         }
@@ -1581,6 +1686,11 @@ class CustomerController extends Controller
         $customer = Customer::withTrashed()
             ->with(['company', 'teamHeadMember', 'associateMember'])
             ->findOrFail($id);
+
+        if ($context && $context->is_director && !$this->isCompanyAllowed($context, $customer->company_id)) {
+            return response("Unauthorized Company Scope!", 403);
+        }
+
 
         $bankKey = $customer->customer_code ?: $customer->customer_id;
         $customer->banks = DB::table('tbl_bank_details')

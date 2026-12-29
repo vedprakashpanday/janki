@@ -17,49 +17,67 @@ class AttendanceAdminController extends Controller
     public function getFilteredAttendance(Request $request)
     {
         $user = auth()->user();
+        $context = $this->getGlobalContext();
         $developerEmails = ['admin@jankivilla.com', 'superadmin@example.com', 'vedprakash@infoera.in'];
-        $isGodAdmin = in_array(strtolower($user->email), $developerEmails) || (method_exists($user, 'hasRole') && $user->hasRole('CEO'));
-        $isDirector = method_exists($user, 'hasRole') && $user->hasRole('Director');
+        $isGodAdmin = ($context && $context->is_god)
+            || in_array(strtolower($user->email ?? ''), $developerEmails)
+            || (method_exists($user, 'hasRole') && $user->hasRole('CEO'));
+        $isDirector = ($context && $context->is_director)
+            || (method_exists($user, 'hasRole') && $user->hasRole('Director'));
+
 
         // 🔥 FIX 1: Dates ko upar calculate kar liya taaki Inactive employees filter karne me kaam aaye
         $startDate = ($request->filled('start_date') && $request->filled('end_date')) ? Carbon::parse($request->start_date) : Carbon::now()->startOfMonth();
-        $endDate = ($request->filled('start_date') && $request->filled('end_date')) ? Carbon::parse($request->end_date) : Carbon::now()->endOfMonth(); 
+        $endDate = ($request->filled('start_date') && $request->filled('end_date')) ? Carbon::parse($request->end_date) : Carbon::now()->endOfMonth();
 
         $empQuery = \App\Models\Employee::query()->with(['department', 'designation']);
 
         // 🔥 FIX 2: Active employees + wo Inactive employees jinka is date range me attendance/correction hai
         $empQuery->where(function ($q) use ($startDate, $endDate) {
             $q->where('emp_status', 'active')
-              ->orWhereIn('member_id', function($sub) use ($startDate, $endDate) {
-                  $sub->select('user_id')->from('attendances')->whereBetween('date', [$startDate->format('Y-m-d'), $endDate->format('Y-m-d')]);
-              })
-              ->orWhereIn('id', function($sub) use ($startDate, $endDate) {
-                  $sub->select('user_id')->from('attendance_corrections')->whereBetween('date', [$startDate->format('Y-m-d'), $endDate->format('Y-m-d')]);
-              });
+                ->orWhereIn('member_id', function ($sub) use ($startDate, $endDate) {
+                    $sub->select('user_id')->from('attendances')->whereBetween('date', [$startDate->format('Y-m-d'), $endDate->format('Y-m-d')]);
+                })
+                ->orWhereIn('id', function ($sub) use ($startDate, $endDate) {
+                    $sub->select('user_id')->from('attendance_corrections')->whereBetween('date', [$startDate->format('Y-m-d'), $endDate->format('Y-m-d')]);
+                });
         });
 
         // Company, Branch, Department permissions wahi hain
         if ($isGodAdmin) {
             if ($request->filled('company_id')) $empQuery->where('company_id', $request->company_id);
-            if ($request->filled('branch_id')) { if ($request->branch_id === 'HO') $empQuery->whereNull('branch_id'); else $empQuery->where('branch_id', $request->branch_id); }
+            if ($request->filled('branch_id')) {
+                if ($request->branch_id === 'HO') $empQuery->whereNull('branch_id');
+                else $empQuery->where('branch_id', $request->branch_id);
+            }
         } elseif ($isDirector) {
-            $directorMapping = DB::table('company_director')->where('director_id', $user->id)->first();
-            $empQuery->where('company_id', $directorMapping ? $directorMapping->company_id : $user->company_id);
-            if ($request->filled('branch_id')) { if ($request->branch_id === 'HO') $empQuery->whereNull('branch_id'); else $empQuery->where('branch_id', $request->branch_id); }
+            $allowedIds = $this->getAllowedCompanyIds($context);
+            $empQuery->whereIn('company_id', !empty($allowedIds) ? $allowedIds : [0]);
+            if ($request->filled('company_id')) {
+                $empQuery->where('company_id', $request->company_id);
+            }
+            if ($request->filled('branch_id')) {
+                if ($request->branch_id === 'HO') $empQuery->whereNull('branch_id');
+                else $empQuery->where('branch_id', $request->branch_id);
+            }
         } else {
             $empQuery->where('company_id', $user->company_id);
-            if ($user->branch_id) $empQuery->where('branch_id', $user->branch_id); else $empQuery->whereNull('branch_id');
+            if ($user->branch_id) $empQuery->where('branch_id', $user->branch_id);
+            else $empQuery->whereNull('branch_id');
         }
         if ($request->filled('department_id')) $empQuery->where('department_id', $request->department_id);
 
         // Alphabetical sorting jo pehle lagaya tha
-        $employees = $empQuery->get()->sortBy(function($emp) {
+        $employees = $empQuery->get()->sortBy(function ($emp) {
             return strtoupper($emp->full_name ?? $emp->employee_name ?? $emp->name ?? '');
         })->values();
 
         if ($employees->isEmpty()) return response()->json(['success' => true, 'matrix' => []]);
 
-        $dates = []; for ($d = $startDate->copy(); $d->lte($endDate); $d->addDay()) { $dates[] = $d->copy(); }
+        $dates = [];
+        for ($d = $startDate->copy(); $d->lte($endDate); $d->addDay()) {
+            $dates[] = $d->copy();
+        }
 
         // Iske aage ka code ($empIds, $empDbIds wagera...) bilkul same rahega
         $empIds = $employees->pluck('member_id')->toArray();
@@ -72,7 +90,7 @@ class AttendanceAdminController extends Controller
         // 🔥 NAYA: Early Duty Offs fetch kar rahe hain for this date range
         $earlyOffs = DB::table('early_duty_offs')->whereBetween('date', [$startDate->format('Y-m-d'), $endDate->format('Y-m-d')])->get();
 
-       // 🔥 NEW: Optimized Holiday & Special Working Day Array Builder 🔥
+        // 🔥 NEW: Optimized Holiday & Special Working Day Array Builder 🔥
         $holidayData = [];
         $workingDaysData = [];
 
@@ -120,7 +138,7 @@ class AttendanceAdminController extends Controller
             $stats = ['present' => 0, 'absent' => 0, 'half_day' => 0, 'leave' => 0, 'extra_day' => 0, 'late' => 0, 'od' => 0, 'extra_minutes' => 0];
             $rawRecords = [];
             $lateCount = 0;
-           // 🔥 NAYA: Pehle 'doj' check karega, agar nahi mili tabhi 'created_at' use karega
+            // 🔥 NAYA: Pehle 'doj' check karega, agar nahi mili tabhi 'created_at' use karega
             $joinDate = !empty($emp->doj) ? Carbon::parse($emp->doj)->startOfDay() : ($emp->created_at ? Carbon::parse($emp->created_at)->startOfDay() : Carbon::parse('2000-01-01'));
             $leaveDate = !empty($emp->d_o_l) ? Carbon::parse($emp->d_o_l)->startOfDay() : null;
             $isTransferred = (strtolower($emp->emp_status ?? '') === 'transferred' || strtolower($emp->employment_stage ?? '') === 'transferred');
@@ -163,7 +181,7 @@ class AttendanceAdminController extends Controller
                 if ($offEnd && $dStr > $offEnd) $isValidRange = false;
                 if ($isValidRange) $effectiveOffDay = $customOffDay;
 
-               // 🔥 NAYA: Special Working Day Checker for this specific employee 🔥
+                // 🔥 NAYA: Special Working Day Checker for this specific employee 🔥
                 $isSpecialWorkingDay = false;
                 if (isset($workingDaysData[$dStr])) {
                     foreach ($workingDaysData[$dStr] as $n) {
@@ -179,7 +197,7 @@ class AttendanceAdminController extends Controller
                 $isWeeklyOff = (strtolower($dateObj->format('l')) === strtolower($effectiveOffDay));
                 $isHoliday = isset($holidayData[$dStr]);
                 $noticeId = $isHoliday ? $holidayData[$dStr] : null;
-                
+
                 // 🔥 OVERRIDE 🔥
                 if ($isSpecialWorkingDay) {
                     $isWeeklyOff = false;
@@ -318,7 +336,7 @@ class AttendanceAdminController extends Controller
                         $remark = 'Did not punch In/Out';
                         $stats['absent']++;
                     } else {
-                       // 1. LATE PUNCH-IN CHECK
+                        // 1. LATE PUNCH-IN CHECK
                         $isLateIn = false;
                         if ($empWindow) {
                             $lateLimit = !empty($empWindow->late_time) ? Carbon::parse($dStr . ' ' . $empWindow->late_time) : Carbon::parse($dStr . ' ' . $empWindow->login_start)->addMinutes(60);
@@ -359,7 +377,7 @@ class AttendanceAdminController extends Controller
 
                         // 🔥 NAYA LOGIC: Late In HO YA Short Hours HO = LATE MARK (LT)
                         $hasLateMarkToday = $isLateIn || $isShortHours;
-                        
+
                         if ($hasLateMarkToday) {
                             $lateCount++; // Dono case me Late Count badhega
                         }
@@ -369,18 +387,16 @@ class AttendanceAdminController extends Controller
                             $status = 'A';
                             $remark = 'Absent (Penalty for 4th Late/Short Hours)';
                             $stats['absent']++;
-                        } 
-                        elseif ($onLeave && $leaveType === 'SL') {
+                        } elseif ($onLeave && $leaveType === 'SL') {
                             $status = 'SL';
                             $remark = 'Worked on Short Leave';
                             $stats['leave']++;
-                        } 
-                        elseif ($hasLateMarkToday) {
+                        } elseif ($hasLateMarkToday) {
                             // Agar penalty nahi lagi to Late (LT) mark karo
                             $status = 'LT';
                             $wHours = floor($workedMins / 60);
                             $wMins = $workedMins % 60;
-                            
+
                             // Remark me saaf likho ki kis wajah se Late laga hai
                             if ($isLateIn && $isShortHours) {
                                 $remark = 'Late In & Short Hrs (' . $wHours . 'h ' . $wMins . 'm)';
@@ -391,8 +407,7 @@ class AttendanceAdminController extends Controller
                             }
                             $stats['late']++;
                             $stats['present']++; // Present me count hoga, bas mark LT rahega
-                        } 
-                        else {
+                        } else {
                             $status = 'P';
                             $remark = 'On Time' . $remarkExtra;
                             $stats['present']++;
@@ -456,13 +471,13 @@ class AttendanceAdminController extends Controller
 
                 // Agar aaj Weekly Off ('WO') ya Holiday ('HO') hai, tab check karo aage-peeche kya hai
                 if ($data['status'] === 'WO' || $data['status'] === 'HO') {
-                    
+
                     // 🔥 FIX: Agar employee ne chhutti ke din punch-in kiya hai (bhale out na kiya ho), 
                     // toh uspar Sandwich Rule apply NAHI hoga. Usne effort lagaya hai, streak break!
                     if (!empty($data['in'])) {
                         // In-Punch hai, iska matlab us din kuch toh duty ki hai (ED ya HD form me).
                         // Isliye isko Sandwich A mat banao.
-                        continue; 
+                        continue;
                     }
 
                     // 1. Pichhla (Previous) Working Day dhoondo
@@ -487,13 +502,13 @@ class AttendanceAdminController extends Controller
 
                     // 3. Apply Sandwich Rule: Agar dono taraf A/L/SL/HD hai, to beech ka WO/HO bhi Absent (A) ho jayega
                     $penaltyStatuses = ['A', 'L', 'SL', 'HD'];
-                    
+
                     if (in_array($prevStatus, $penaltyStatuses) && in_array($nextStatus, $penaltyStatuses)) {
                         $data['status'] = 'A';
                         $data['remark'] = 'Absent (Sandwich Rule Applied)';
                         $stats['absent']++; // Fine/Absent badha do
                     }
-                    
+
                     $finalDatesRecord[$dStr] = $data;
                 }
             }
@@ -538,6 +553,15 @@ class AttendanceAdminController extends Controller
             'reason' => 'required|string'
         ]);
 
+        $context = $this->getGlobalContext();
+        if ($context && $context->is_director) {
+            $empCompId = Employee::where('id', $request->employee_id)->value('company_id');
+            if (!$this->isCompanyAllowed($context, $empCompId)) {
+                return response()->json(['success' => false, 'message' => 'Unauthorized Company Scope!'], 403);
+            }
+        }
+
+
         AttendanceCorrection::updateOrCreate(
             ['user_id' => $request->employee_id, 'date' => $request->date],
             [
@@ -578,7 +602,7 @@ class AttendanceAdminController extends Controller
 
             $attendance->save();
 
-           $emp = \App\Models\Employee::where('member_id', $attendance->user_id)->first();
+            $emp = \App\Models\Employee::where('member_id', $attendance->user_id)->first();
             if ($emp) {
                 $attDate = Carbon::parse($attendance->date)->format('Y-m-d');
                 $existingCorr = \App\Models\AttendanceCorrection::where('user_id', $emp->id)

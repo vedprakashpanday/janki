@@ -135,9 +135,17 @@ class CommissionSheetController extends Controller
             })
             ->orderBy('company_name', 'asc');
 
-        if ($isMember || (!$canSelectAllCompanies && !empty($context->company_id))) {
-            $companiesQuery->where('id', $context->company_id);
+        $allowedCompanyIds = $this->getAllowedCompanyIds($context);
+        $isMultiCompanyDirector = (bool) ($context->is_director && count($allowedCompanyIds) > 1);
+
+        if ($isMember) {
+            if (!empty($context->company_id)) {
+                $companiesQuery->where('id', $context->company_id);
+            }
+        } elseif (!$canSelectAllCompanies) {
+            $companiesQuery->whereIn('id', !empty($allowedCompanyIds) ? $allowedCompanyIds : [0]);
         }
+
 
         $companies = $companiesQuery->get(['id', 'company_name', 'company_code']);
 
@@ -158,14 +166,15 @@ class CommissionSheetController extends Controller
             'data'   => [
                 'is_member'                => $isMember,
                 'is_admin_or_privileged'   => $isAdminOrPrivileged,
-                'can_select_all_companies' => $canSelectAllCompanies,
+                'can_select_all_companies' => $canSelectAllCompanies || $isMultiCompanyDirector,
                 'can_switch_sheet_type'    => $this->canSwitchSheetType($context),
                 'can_drilldown_receipts'   => $this->canDrilldownReceipts($context),
                 'can_print'                => $this->canPrintSheet($context),
                 'can_export'               => $this->canExportSheet($context),
-                'locked_company_id'        => ($isMember || !$canSelectAllCompanies)
-                    ? ($context->company_id ? (int) $context->company_id : null)
+                'locked_company_id'        => ($isMember || (!$canSelectAllCompanies && !$isMultiCompanyDirector))
+                    ? (!empty($allowedCompanyIds) ? (int) $allowedCompanyIds[0] : ($context->company_id ? (int) $context->company_id : null))
                     : null,
+
                 'locked_member'            => $lockedMember,
                 'companies'                => $companies,
             ],
@@ -198,9 +207,18 @@ class CommissionSheetController extends Controller
         }
 
         $companyId = $request->filled('company_id') ? (int) $request->input('company_id') : null;
-        if ((!$isAdminOrPrivileged || $context->is_director) && !empty($context->company_id)) {
+        $allowedIds = $this->getAllowedCompanyIds($context);
+        if ($context->is_director) {
+            if ($companyId !== null && !in_array($companyId, $allowedIds, true)) {
+                return response()->json(['status' => 'success', 'results' => []]);
+            }
+            if ($companyId === null && count($allowedIds) === 1) {
+                $companyId = $allowedIds[0];
+            }
+        } elseif (!$isAdminOrPrivileged && !empty($context->company_id)) {
             $companyId = (int) $context->company_id;
         }
+
 
         $search = trim((string) $request->input('q', ''));
 
@@ -210,7 +228,10 @@ class CommissionSheetController extends Controller
 
         if ($companyId !== null) {
             $query->where('company_id', $companyId);
+        } elseif ($context->is_director) {
+            $query->whereIn('company_id', !empty($allowedIds) ? $allowedIds : [0]);
         }
+
 
         if ($search !== '') {
             $query->where(function ($q) use ($search) {
@@ -265,9 +286,18 @@ class CommissionSheetController extends Controller
             }
         } else {
             $companyId = $request->filled('company_id') ? (int) $request->input('company_id') : null;
-            if (!$isAdminOrPrivileged && !empty($context->company_id)) {
+            if ($context->is_director) {
+                $allowedIds = $this->getAllowedCompanyIds($context);
+                if ($companyId !== null && !in_array($companyId, $allowedIds, true)) {
+                    throw new InvalidArgumentException('Unauthorized Company Scope!');
+                }
+                if ($companyId === null && count($allowedIds) === 1) {
+                    $companyId = $allowedIds[0];
+                }
+            } elseif (!$isAdminOrPrivileged && !empty($context->company_id)) {
                 $companyId = (int) $context->company_id;
             }
+
             $memberId = trim((string) $request->input('member_id', ''));
 
             if (!in_array($sheetType, ['combined', 'plot', 'construction'], true)) {
@@ -307,6 +337,14 @@ class CommissionSheetController extends Controller
                 $params['sheet_type']
             );
 
+            if ($context->is_director && !empty($report['sheets'])) {
+                $allowedIds = $this->getAllowedCompanyIds($context);
+                $report['sheets'] = array_values(array_filter($report['sheets'], function ($s) use ($allowedIds) {
+                    return in_array((int) ($s['company']['id'] ?? 0), $allowedIds, true);
+                }));
+            }
+
+
             $report['meta']['can_print']  = $this->canPrintSheet($context);
             $report['meta']['can_export'] = $this->canExportSheet($context);
             $report['meta']['can_edit']   = $this->canEditSheet($context);
@@ -342,6 +380,7 @@ class CommissionSheetController extends Controller
         }
 
         $companyId  = (int) $request->input('company_id', 0);
+
         $passbookNo = trim((string) $request->input('passbook_no', ''));
         $mode       = strtolower(trim((string) $request->input('mode', 'total_amt')));
         $dateFrom   = $request->filled('date_from') ? trim((string) $request->input('date_from')) : null;
@@ -350,6 +389,11 @@ class CommissionSheetController extends Controller
         if ($companyId <= 0 || $passbookNo === '') {
             return response()->json(['status' => 'error', 'message' => 'Company ID and Passbook No are required.'], 422);
         }
+
+        if ($context->is_director && !$this->isCompanyAllowed($context, $companyId)) {
+            return response()->json(['status' => 'error', 'message' => 'Unauthorized Company Scope!'], 403);
+        }
+
 
         try {
             $data = $this->commissionService->getPassbookReceipts($companyId, $passbookNo, $mode, $dateTo, $dateFrom);
@@ -389,6 +433,11 @@ class CommissionSheetController extends Controller
                 'message' => 'Company ID and Member ID are required.',
             ], 422);
         }
+
+        if ($context->is_director && !$this->isCompanyAllowed($context, $companyId)) {
+            return response()->json(['status' => 'error', 'message' => 'Unauthorized Company Scope!'], 403);
+        }
+
 
         try {
             $data = $this->commissionService->getMemberDebitVouchers(
@@ -433,6 +482,14 @@ class CommissionSheetController extends Controller
             $params['period_filters'],
             $params['sheet_type']
         );
+
+        if ($context->is_director && !empty($report['sheets'])) {
+            $allowedIds = $this->getAllowedCompanyIds($context);
+            $report['sheets'] = array_values(array_filter($report['sheets'], function ($s) use ($allowedIds) {
+                return in_array((int) ($s['company']['id'] ?? 0), $allowedIds, true);
+            }));
+        }
+
 
         $primaryMember = $report['meta']['primary_member'] ?? [];
         $memberCodeRaw = (string) ($primaryMember['member_id'] ?? $params['member_id']);
@@ -645,6 +702,13 @@ class CommissionSheetController extends Controller
             $params['period_filters'],
             $params['sheet_type']
         );
+        if ($context->is_director && !empty($report['sheets'])) {
+            $allowedIds = $this->getAllowedCompanyIds($context);
+            $report['sheets'] = array_values(array_filter($report['sheets'], function ($s) use ($allowedIds) {
+                return in_array((int) ($s['company']['id'] ?? 0), $allowedIds, true);
+            }));
+        }
+
 
         return view('admin.commissions.print_sheet', compact('report'));
     }

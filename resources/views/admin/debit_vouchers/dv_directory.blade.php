@@ -1999,7 +1999,7 @@
             });
 
             // Dynamic Signatory Fetcher Function (Auto-Select & Hide if Single Option)
-                      window.fetchSignatories = function(compId, branchId, selectedAppr = '', selectedAuth = '') {
+                            window.fetchSignatories = function(compId, branchId, selectedAppr = '', selectedAuth = '') {
                 let token = localStorage.getItem('token') || sessionStorage.getItem('token') || localStorage.getItem('admin_token');
                 let isExec = Boolean(u_is_executive || window.dvIsExecutive);
                 let url =
@@ -2009,34 +2009,55 @@
                     url += `&base_person_id=${u_member_id}`;
                 }
 
+                const finalizeAuthDropdown = function($auth, $authWrap, addedAuth) {
+                    if (selectedAuth) {
+                        if ($auth.find(`option[value='${selectedAuth}']`).length === 0) {
+                            $auth.append(`<option value="${selectedAuth}">${selectedAuth}</option>`);
+                            addedAuth.add(selectedAuth);
+                        }
+                        $auth.val(selectedAuth);
+                    }
+
+                    if (addedAuth.size === 1) {
+                        $auth.val(Array.from(addedAuth)[0]).prop('required', false);
+                        $authWrap.addClass('d-none');
+                    } else if (addedAuth.size > 1) {
+                        $authWrap.removeClass('d-none');
+                        $auth.prop('required', $authWrap.css('display') !== 'none');
+                    } else {
+                        $authWrap.removeClass('d-none');
+                        $auth.prop('required', $authWrap.css('display') !== 'none');
+                    }
+                };
 
                 $.ajax({
                     url: url,
                     type: 'GET',
-                    headers: token ? {
-                        'Authorization': 'Bearer ' + token
-                    } : {},
+                    headers: token ? { 'Authorization': 'Bearer ' + token } : {},
                     success: function(hierarchyRes) {
+                        let allRows = hierarchyRes.data || [];
+                        // 1. Pehle logged-in user ke khud ke mapped rows check karo
+                        let myRows = u_member_id
+                            ? allRows.filter(m => String(m.base_person_id) === String(u_member_id))
+                            : [];
+
+                        // Agar khud ka mapping mila toh wahi use karo; warna Executive ke liye company+branch ke rows
+                        let rowsToUse = myRows.length > 0 ? myRows : (isExec ? allRows : []);
+
                         let apprOptions = '<option value="">Select Approver...</option>';
                         let authOptions = '<option value="">Select Signatory...</option>';
 
                         let addedAppr = new Set();
                         let addedAuth = new Set();
 
-                                                (hierarchyRes.data || []).forEach(m => { 
-                            if (isExec || m.base_person_id === u_member_id) {
-
-                                if (m.target_role === 'approved_by' && !addedAppr.has(m
-                                        .target_person_id)) {
-                                    apprOptions +=
-                                        `<option value="${m.target_person_id}">${m.target_person_name} (${m.target_person_id})</option>`;
-                                    addedAppr.add(m.target_person_id);
-                                } else if (m.target_role === 'authorized_signatory' && !
-                                    addedAuth.has(m.target_person_id)) {
-                                    authOptions +=
-                                        `<option value="${m.target_person_id}">${m.target_person_name} (${m.target_person_id})</option>`;
-                                    addedAuth.add(m.target_person_id);
-                                }
+                        rowsToUse.forEach(m => {
+                            let role = String(m.target_role || '').toLowerCase().trim();
+                            if (role === 'approved_by' && !addedAppr.has(m.target_person_id)) {
+                                apprOptions += `<option value="${m.target_person_id}">${m.target_person_name} (${m.target_person_id})</option>`;
+                                addedAppr.add(m.target_person_id);
+                            } else if ((role === 'authorized_signatory' || role === 'authorized signatory') && !addedAuth.has(m.target_person_id)) {
+                                authOptions += `<option value="${m.target_person_id}">${m.target_person_name} (${m.target_person_id})</option>`;
+                                addedAuth.add(m.target_person_id);
                             }
                         });
 
@@ -2050,41 +2071,54 @@
 
                         if (selectedAppr) {
                             if ($appr.find(`option[value='${selectedAppr}']`).length === 0) {
-                                $appr.append(
-                                    `<option value="${selectedAppr}">${selectedAppr}</option>`);
+                                $appr.append(`<option value="${selectedAppr}">${selectedAppr}</option>`);
                                 addedAppr.add(selectedAppr);
                             }
                             $appr.val(selectedAppr);
                         }
-                        if (selectedAuth) {
-                            if ($auth.find(`option[value='${selectedAuth}']`).length === 0) {
-                                $auth.append(
-                                    `<option value="${selectedAuth}">${selectedAuth}</option>`);
-                                addedAuth.add(selectedAuth);
-                            }
-                            $auth.val(selectedAuth);
-                        }
 
-                        // Approved By: 1 option -> auto-select & hide | >1 ya 0 -> show
+                        // Approved By:
+                        // - 1 mapped -> auto-select & hide
+                        // - 0 mapped & Executive (Admin/CEO/Director/Privileged) -> bypass & hide (backend khud self set karega)
+                        // - >1 mapped -> show dropdown
                         if (addedAppr.size === 1) {
                             $appr.val(Array.from(addedAppr)[0]).prop('required', false);
+                            $apprWrap.addClass('d-none');
+                        } else if (addedAppr.size === 0 && isExec) {
+                            $appr.val('').prop('required', false);
                             $apprWrap.addClass('d-none');
                         } else {
                             $apprWrap.removeClass('d-none');
                             $appr.prop('required', $apprWrap.css('display') !== 'none');
                         }
 
-                        // Authorized Signatory: 1 option -> auto-select & hide | >1 ya 0 -> show
-                        if (addedAuth.size === 1) {
-                            $auth.val(Array.from(addedAuth)[0]).prop('required', false);
-                            $authWrap.addClass('d-none');
+                        // Authorized Signatory:
+                        // Agar Executive ke liye 0 mapped aaye, toh fallback authorized-signatories API se load karo
+                        if (addedAuth.size === 0 && isExec) {
+                            $.ajax({
+                                url: '/api/v1/debit_vouchers/authorized-signatories',
+                                type: 'GET',
+                                headers: token ? { 'Authorization': 'Bearer ' + token } : {},
+                                success: function(res) {
+                                    (res.data || []).forEach(s => {
+                                        if (!addedAuth.has(s.id)) {
+                                            $auth.append(`<option value="${s.id}">${s.name}</option>`);
+                                            addedAuth.add(s.id);
+                                        }
+                                    });
+                                    finalizeAuthDropdown($auth, $authWrap, addedAuth);
+                                },
+                                error: function() {
+                                    finalizeAuthDropdown($auth, $authWrap, addedAuth);
+                                }
+                            });
                         } else {
-                            $authWrap.removeClass('d-none');
-                            $auth.prop('required', $authWrap.css('display') !== 'none');
+                            finalizeAuthDropdown($auth, $authWrap, addedAuth);
                         }
                     }
                 });
             };
+
 
             table = $('#dvDataTable').DataTable({
                 language: {

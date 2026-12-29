@@ -43,7 +43,7 @@
             font-family: 'Cambria', 'Caladea', 'Liberation Serif', Georgia, serif;
             font-size: 12pt;
             line-height: 1.48;
-            padding: 5mm 14mm 22mm 14mm;
+            padding: 5mm 14mm 30mm 14mm;
             overflow: hidden;
             page-break-after: always;
             break-after: page;
@@ -409,6 +409,24 @@
             font-weight: 700;
             font-size: 11.5pt;
             color: #000000;
+        }
+
+        .ag-split-first {
+            margin-bottom: 0 !important;
+        }
+
+        .ag-split-justify {
+            text-align-last: justify !important;
+        }
+
+        .ag-split-cont {
+            text-indent: 0 !important;
+            margin-top: 0 !important;
+        }
+
+        .ag-split-li-cont {
+            list-style: none !important;
+            counter-increment: none !important;
         }
     </style>
 </head>

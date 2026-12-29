@@ -51,6 +51,12 @@ class BookingApiController extends Controller
                     });
             });
 
+        if ($context && $context->is_director) {
+            $allowedIds = $this->getAllowedCompanyIds($context);
+            $query->whereIn('company_id', !empty($allowedIds) ? $allowedIds : [0]);
+        }
+
+
         // Company Filter
         if ($request->has('company_id') && $request->company_id != '') {
             $query->where('company_id', $request->company_id);
@@ -140,6 +146,12 @@ class BookingApiController extends Controller
         ], [
             'customer_ids.required' => 'Please select at least one customer.'
         ]);
+
+        $context = $this->getGlobalContext();
+        if ($context && $context->is_director && !$this->isCompanyAllowed($context, $request->company_id)) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized Company Scope!'], 403);
+        }
+
 
         \Illuminate\Support\Facades\DB::beginTransaction();
         try {
@@ -354,6 +366,13 @@ class BookingApiController extends Controller
     public function getActiveMembers(Request $request)
     {
         $query = \App\Models\Member::where('status', 'active');
+
+        $context = $this->getGlobalContext();
+        if ($context && $context->is_director) {
+            $allowedIds = $this->getAllowedCompanyIds($context);
+            $query->whereIn('company_id', !empty($allowedIds) ? $allowedIds : [0]);
+        }
+
 
         if ($request->has('company_id') && $request->company_id != '') {
             $query->where('company_id', $request->company_id);
@@ -933,73 +952,141 @@ class BookingApiController extends Controller
     {
         $context = $this->getGlobalContext();
 
-        $query = Booking::with([
-            'customer.teamHeadMember',
-            'phase',
-            'project',
-            'company',
-            'branch',
-            'bookingUnits.propertyUnit',
-            'creator',
-            'cadreDiscounts.member',
-            'cadreDiscounts.fromDesignation',
-            'cadreDiscounts.toDesignation'
-        ]);
+        $query = Booking::query()
+            ->leftJoin('customers as cust_sort', 'bookings.customer_id', '=', 'cust_sort.id')
+            ->select('bookings.*')
+            ->with([
+                'customer.teamHeadMember',
+                'phase',
+                'project',
+                'company',
+                'branch',
+                'bookingUnits.propertyUnit',
+                'creator',
+                'cadreDiscounts.member',
+                'cadreDiscounts.fromDesignation',
+                'cadreDiscounts.toDesignation'
+            ]);
 
-        // Scope Security
+        // Scope Security (Table-qualified to avoid ambiguity with leftJoin)
         if (!$context->is_god) {
-            $query->where('company_id', $context->company_id);
+            $query->where('bookings.company_id', $context->company_id);
 
             if ($context->is_director) {
                 // Director ko puri company ka dikhega
             } elseif ($context->role_level === 'employee') {
-                $query->where('created_by', auth()->id())
-                    ->where('created_by_type', 'App\\Models\\User');
+                $query->where('bookings.created_by', auth()->id())
+                    ->where('bookings.created_by_type', 'App\\Models\\User');
             } elseif ($context->role_level === 'member') {
                 $query->where(function ($q) use ($context) {
                     $q->where(function ($subQ) {
-                        $subQ->where('created_by', auth()->id())
-                            ->where('created_by_type', 'App\\Models\\Member');
+                        $subQ->where('bookings.created_by', auth()->id())
+                            ->where('bookings.created_by_type', 'App\\Models\\Member');
                     })
-                        ->orWhereHas('customer', function ($cq) use ($context) {
-                            $cq->where('team_head', $context->profile_id);
-                        })
-                        ->orWhereHas('customer', function ($cq) use ($context) {
+                        ->orWhere('cust_sort.team_head', $context->profile_id)
+                        ->orWhereIn('cust_sort.declaration_token', function ($subQuery) use ($context) {
                             $wildcardProfileId = str_replace('/', '%', $context->profile_id);
-
-                            $cq->whereIn('declaration_token', function ($subQuery) use ($wildcardProfileId) {
-                                $subQuery->select('token_no')
-                                    ->from('declaration_forms')
-                                    ->where('declaration_form', 'LIKE', '%' . $wildcardProfileId . '%');
-                            });
+                            $subQuery->select('token_no')
+                                ->from('declaration_forms')
+                                ->where('declaration_form', 'LIKE', '%' . $wildcardProfileId . '%');
                         });
                 });
             } elseif (!$context->is_director && $context->branch_id) {
-                $query->where('branch_id', $context->branch_id);
+                $query->where('bookings.branch_id', $context->branch_id);
             }
         }
 
-        $totalData = $query->count();
+        $totalData = (clone $query)->count('bookings.id');
 
-        // Search Filter
-        if ($request->has('search') && $request->input('search.value')) {
-            $search = $request->input('search.value');
+        // Smart Search Filter (Passbook No., Customer ID, Customer Code, Name, Mobile, Booking No.)
+        $search = trim((string) $request->input('search.value', ''));
+        if ($search !== '') {
             $query->where(function ($q) use ($search) {
-                $q->where('booking_number', 'LIKE', "%{$search}%")
-                    ->orWhereHas('customer', function ($cq) use ($search) {
-                        $cq->where('customer_name', 'LIKE', "%{$search}%")
-                            ->orWhere('customer_mobile', 'LIKE', "%{$search}%");
-                    });
+                if (preg_match('/^\d+$/', $search)) {
+                    // Pure number search (e.g. "109" ya "79") -> Exact passbook number match (1090, 2109, REG/109 nahi aayega)
+                    $searchNum = (int) $search;
+
+                    if ($searchNum > 0) {
+                        $q->where(function ($pbQ) use ($searchNum) {
+                            $pbQ->whereNotNull('bookings.passbook_no')
+                                ->whereRaw("TRIM(bookings.passbook_no) != ''")
+                                ->whereRaw("TRIM(bookings.passbook_no) != '0'")
+                                ->whereRaw("UPPER(bookings.passbook_no) NOT LIKE '%REG%'")
+                                ->whereRaw("SUBSTRING_INDEX(SUBSTRING_INDEX(SUBSTRING_INDEX(TRIM(bookings.passbook_no), '-', -1), '/', -1), ' ', -1) REGEXP '^[0-9]+$'")
+                                ->whereRaw("CAST(SUBSTRING_INDEX(SUBSTRING_INDEX(SUBSTRING_INDEX(TRIM(bookings.passbook_no), '-', -1), '/', -1), ' ', -1) AS UNSIGNED) = ?", [$searchNum]);
+                        })->orWhere(function ($cidQ) use ($searchNum) {
+                            $cidQ->whereNotNull('cust_sort.customer_id')
+                                ->whereRaw("TRIM(cust_sort.customer_id) != ''")
+                                ->whereRaw("UPPER(cust_sort.customer_id) NOT LIKE '%REG%'")
+                                ->whereRaw("SUBSTRING_INDEX(SUBSTRING_INDEX(SUBSTRING_INDEX(TRIM(cust_sort.customer_id), '-', -1), '/', -1), ' ', -1) REGEXP '^[0-9]+$'")
+                                ->whereRaw("CAST(SUBSTRING_INDEX(SUBSTRING_INDEX(SUBSTRING_INDEX(TRIM(cust_sort.customer_id), '-', -1), '/', -1), ' ', -1) AS UNSIGNED) = ?", [$searchNum]);
+                        });
+                    }
+
+                    // 7+ digit number hone par mobile number par bhi match karega
+                    if (strlen($search) >= 7) {
+                        $q->orWhere('cust_sort.customer_mobile', 'LIKE', "%{$search}%");
+                    }
+                } elseif (preg_match('/[-\\/]\d+$/', $search)) {
+                    // Prefixed ID search (e.g. "ABDPL-109", "ABDPL-REG/012", "ABDPL-CUST/05") -> Exact match
+                    $q->whereRaw('TRIM(bookings.passbook_no) = ?', [$search])
+                        ->orWhereRaw('TRIM(cust_sort.customer_id) = ?', [$search])
+                        ->orWhereRaw('TRIM(cust_sort.customer_code) = ?', [$search])
+                        ->orWhere('bookings.booking_number', 'LIKE', "%{$search}%");
+                } else {
+                    // Normal text search (Name, Booking No., partial text)
+                    $q->where('bookings.booking_number', 'LIKE', "%{$search}%")
+                        ->orWhere('bookings.passbook_no', 'LIKE', "%{$search}%")
+                        ->orWhere('cust_sort.customer_name', 'LIKE', "%{$search}%")
+                        ->orWhere('cust_sort.customer_mobile', 'LIKE', "%{$search}%")
+                        ->orWhere('cust_sort.customer_id', 'LIKE', "%{$search}%")
+                        ->orWhere('cust_sort.customer_code', 'LIKE', "%{$search}%");
+                }
             });
         }
-        $totalFiltered = $query->count();
+
+        $totalFiltered = (clone $query)->count('bookings.id');
+
+        // Effective Passbook: bookings.passbook_no (valid) OR customers.customer_id (non-REG)
+        $effectivePbExpr = "
+            CASE
+                WHEN bookings.passbook_no IS NOT NULL
+                     AND TRIM(bookings.passbook_no) != ''
+                     AND TRIM(bookings.passbook_no) != '0'
+                     AND UPPER(bookings.passbook_no) NOT LIKE '%REG%'
+                     AND bookings.passbook_no REGEXP '[0-9]'
+                THEN TRIM(bookings.passbook_no)
+                WHEN cust_sort.customer_id IS NOT NULL
+                     AND TRIM(cust_sort.customer_id) != ''
+                     AND UPPER(cust_sort.customer_id) NOT LIKE '%REG%'
+                     AND cust_sort.customer_id REGEXP '[0-9]'
+                THEN TRIM(cust_sort.customer_id)
+                ELSE NULL
+            END
+        ";
+
+        // Sorting: Bina passbook_no (REG) wale top par (latest first), uske neeche numeric descending (181, 180, 179... 79, 73)
+        $query->orderByRaw("
+            CASE WHEN ({$effectivePbExpr}) IS NULL THEN 0 ELSE 1 END ASC,
+            CASE
+                WHEN ({$effectivePbExpr}) IS NULL THEN 0
+                ELSE CAST(
+                    SUBSTRING_INDEX(
+                        SUBSTRING_INDEX(
+                            SUBSTRING_INDEX(({$effectivePbExpr}), '-', -1),
+                        '/', -1),
+                    ' ', -1)
+                AS UNSIGNED)
+            END DESC,
+            bookings.id DESC
+        ");
 
         // Pagination
         if ($request->has('length') && $request->input('length') != -1) {
-            $query->offset($request->input('start', 0))->limit($request->input('length', 10));
+            $query->offset((int) $request->input('start', 0))->limit((int) $request->input('length', 10));
         }
 
-        $data = $query->latest()->get();
+        $data = $query->get();
 
         return response()->json([
             "draw"            => intval($request->input('draw')),
@@ -1009,13 +1096,17 @@ class BookingApiController extends Controller
             "permissions"     => $context->permissions
         ]);
     }
-
     // THE BULLETPROOF MAP RESTORATION ENGINE (Bottom-Up Recursive Merge)
     public function cancelBooking(Request $request, $id)
     {
         \Illuminate\Support\Facades\DB::beginTransaction();
         try {
             $booking = Booking::with('bookingUnits.propertyUnit')->findOrFail($id);
+            $dirCtx = $this->getGlobalContext();
+            if ($dirCtx && $dirCtx->is_director && !$this->isCompanyAllowed($dirCtx, $booking->company_id)) {
+                return response()->json(['success' => false, 'message' => 'Unauthorized Company Scope!'], 403);
+            }
+
             if ($booking->status === 'cancelled') return response()->json(['success' => false, 'message' => 'Already cancelled']);
 
             $parentsToCheck = [];
@@ -1465,6 +1556,12 @@ class BookingApiController extends Controller
                 'emiPlan'
             ])->findOrFail($id);
 
+            $dirCtx = $this->getGlobalContext();
+            if ($dirCtx && $dirCtx->is_director && !$this->isCompanyAllowed($dirCtx, $booking->company_id)) {
+                return response()->json(['success' => false, 'message' => 'Unauthorized Company Scope!'], 403);
+            }
+
+
             $coAppIds = json_decode($booking->co_applicant_ids, true);
             if ($coAppIds && is_array($coAppIds) && count($coAppIds) > 0) {
                 $cleanIds = [];
@@ -1504,6 +1601,11 @@ class BookingApiController extends Controller
         \Illuminate\Support\Facades\DB::beginTransaction();
         try {
             $booking = Booking::with('bookingUnits.propertyUnit')->findOrFail($id);
+            $dirCtx = $this->getGlobalContext();
+            if ($dirCtx && $dirCtx->is_director && !$this->isCompanyAllowed($dirCtx, $booking->company_id)) {
+                return response()->json(['success' => false, 'message' => 'Unauthorized Company Scope!'], 403);
+            }
+
 
             // Update ke dauran Booking ka purana status hi rakhna hai
             $finalStatus = $booking->status;
@@ -1730,7 +1832,13 @@ class BookingApiController extends Controller
 
         $request->validate(['ids' => 'required|array']);
 
-        \App\Models\Booking::whereIn('id', $request->ids)->delete();
+        $delQuery = \App\Models\Booking::whereIn('id', $request->ids);
+        if ($context && $context->is_director) {
+            $allowedIds = $this->getAllowedCompanyIds($context);
+            $delQuery->whereIn('company_id', !empty($allowedIds) ? $allowedIds : [0]);
+        }
+        $delQuery->delete();
+
 
         return response()->json(['success' => true, 'message' => count($request->ids) . ' Bookings deleted.']);
     }
@@ -1789,6 +1897,12 @@ class BookingApiController extends Controller
         try {
             $booking = Booking::with('bookingUnits.propertyUnit')->findOrFail($id);
 
+            $dirCtx = $this->getGlobalContext();
+            if ($dirCtx && $dirCtx->is_director && !$this->isCompanyAllowed($dirCtx, $booking->company_id)) {
+                return response()->json(['success' => false, 'message' => 'Unauthorized Company Scope!'], 403);
+            }
+
+
             if ($request->action === 'approve') {
                 $booking->update(['status' => 'confirmed']);
 
@@ -1833,14 +1947,7 @@ class BookingApiController extends Controller
         }
     }
 
-    /**
-     * Har booking_unit ka Final Rate (EMI per-SqFt + Standard + Cadre discounts ke baad)
-     * calculate karke booking_units.final_rate me store/update karta hai.
-     */
-    /**
-     * Har booking_unit ka Final Rate, Additional Charges, aur Final Total Amount
-     * (EMI per-SqFt + Charges + Standard + Cadre discounts ke baad) store/update karta hai.
-     */
+
     private function syncBookingUnitsFinalRates(Booking $booking): void
     {
         $booking->load(['bookingUnits.propertyUnit', 'emiPlan', 'cadreDiscounts']);

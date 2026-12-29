@@ -22,27 +22,34 @@ use App\Http\Controllers\Api\V1\Employee\TelecallingController;
 // ==========================================
 // 1. PUBLIC ROUTES & REDIRECTS
 // ==========================================
+Route::middleware([\App\Http\Middleware\RedirectInPublicPagesToCom::class])->group(function () {
+    Route::get('/', [\App\Http\Controllers\FrontendProjectController::class, 'welcome'])->name('frontend.home');
 
-Route::get('/', function () {
-    return view('welcome');
+    Route::get('/about-company', function () {
+        return view('about-company');
+    })->name('about.company');
+
+    Route::get('/about-director', function () {
+        return view('about-director');
+    })->name('about.director');
+
+    // 🔥 NAYE PUBLIC ROUTES FOR PRIVACY & TERMS 🔥
+    Route::get('/privacy-policy', function () {
+        return view('privacy');
+    })->name('privacy.policy');
+
+    Route::get('/refund-policy', fn() => view('refund'))->name('refund.policy');
+    Route::redirect('/return', '/refund-policy', 301);
+    Route::get('/sitemap.xml', [\App\Http\Controllers\FrontendSeoController::class, 'sitemap'])->name('frontend.sitemap');
+
+    Route::get('/plots-in-{slug}', [\App\Http\Controllers\FrontendSeoController::class, 'locationPage'])
+        ->where('slug', '[a-z0-9\-]+')
+        ->name('frontend.location.page');
+
+    Route::get('/terms', function () {
+        return view('terms');
+    })->name('terms.conditions');
 });
-
-Route::get('/about-company', function () {
-    return view('about-company');
-})->name('about.company');
-
-Route::get('/about-director', function () {
-    return view('about-director');
-})->name('about.director');
-
-// 🔥 NAYE PUBLIC ROUTES FOR PRIVACY & TERMS 🔥
-Route::get('/privacy-policy', function () {
-    return view('privacy');
-})->name('privacy.policy');
-
-Route::get('/terms', function () {
-    return view('terms');
-})->name('terms.conditions');
 Route::get('/employee-print', [\App\Http\Controllers\Api\V1\Admin\EmployeeController::class, 'printPage'])->name('employee.print');
 
 Route::get('/adm', function () {
@@ -66,7 +73,44 @@ Route::get('/ceo', function () {
 Route::get('/dir', function () {
     return redirect('/director/login');
 });
+Route::middleware([\App\Http\Middleware\RedirectInPublicPagesToCom::class])->group(function () {
+    // Public Website Blog Pages
+    Route::get('/blogs', function () {
+        $posts = \App\Models\SocialPost::where('status', 'approved')->latest('approved_at')->paginate(12);
+        return view('blogs.index', compact('posts'));
+    })->name('blogs.index');
 
+    Route::get('/blogs/{slug}', function ($slug) {
+        $post = \App\Models\SocialPost::where('slug', $slug)->where('status', 'approved')->first();
+
+        if (!$post) {
+            $oldRow = \Illuminate\Support\Facades\DB::table('social_post_slug_redirects')
+                ->where('old_slug', $slug)
+                ->first();
+
+            if ($oldRow) {
+                $target = \App\Models\SocialPost::where('status', 'approved')->find($oldRow->social_post_id);
+                if ($target && $target->slug !== $slug) {
+                    return redirect()->route('blogs.show', $target->slug, 301);
+                }
+            }
+
+            abort(404);
+        }
+
+        $recentPosts = \App\Models\SocialPost::where('status', 'approved')
+            ->where('id', '!=', $post->id)
+            ->latest('approved_at')
+            ->take(5)
+            ->get();
+
+        return view('blogs.show', compact('post', 'recentPosts'));
+    })->name('blogs.show');
+
+    // Public Dynamic Project & Phase Map Routes
+    Route::get('/projects/phase/{id}/map', [\App\Http\Controllers\FrontendProjectController::class, 'phaseMap'])->name('frontend.phase.map');
+    Route::get('/projects/{id}/coming-soon', [\App\Http\Controllers\FrontendProjectController::class, 'projectComingSoon'])->name('frontend.project.coming_soon');
+});
 $sharedWebRoutes = function () {
 
     // 1. Master Grade Setup (Yahan extra duplication hata diya hai)
@@ -676,6 +720,8 @@ $sharedWebRoutes = function () {
     Route::get('/payments/print/{id}', [\App\Http\Controllers\Api\V1\Admin\PaymentApiController::class, 'printPreview'])->name('payments.print');
     Route::get('/payments/export-excel', [\App\Http\Controllers\Api\V1\Admin\PaymentApiController::class, 'exportExcel']);
     Route::get('/payments/print-list', [\App\Http\Controllers\Api\V1\Admin\PaymentApiController::class, 'printList']);
+    Route::get('/payments/passbook-ledger/export-excel', [\App\Http\Controllers\Api\V1\Admin\PassbookLedgerApiController::class, 'exportExcel']);
+    Route::get('/payments/passbook-ledger/print', [\App\Http\Controllers\Api\V1\Admin\PassbookLedgerApiController::class, 'printReport']);
 
     Route::get('/customer-passbook', function () {
         return view('admin.payments.passbook');
@@ -847,6 +893,32 @@ $sharedWebRoutes = function () {
         Route::get('/print-bulk', [\App\Http\Controllers\Api\V1\Admin\CustomerPaymentApiController::class, 'printBulkPdf'])->name('cust_pay.print_bulk');
         Route::get('/print/{id}', [\App\Http\Controllers\Api\V1\Admin\CustomerPaymentApiController::class, 'printPdf'])->name('cust_pay.print');
     });
+
+    Route::get('/dashboard/export-csv', [\App\Http\Controllers\Api\V1\Admin\DashboardAnalyticsController::class, 'exportCsv'])
+        ->name('dashboard.export_csv');
+
+
+    // Social Posts (Personal & Approver)
+    Route::get('/my-posts', function () {
+        return view('shared.social_posts.my_posts');
+    })->name('social_posts.my_posts');
+
+    Route::get('/social-approvals', function () {
+        return view('shared.social_posts.approvals');
+    })->name('social_posts.approvals');
+
+    // ==========================================
+    // AUTHORIZATION LETTERS MODULE UI & PRINT ROUTES
+    // ==========================================
+    Route::prefix('authorization-letters')->group(function () {
+        Route::get('/', fn() => view('admin.authorization_letters.index'))->name('authorization_letters.index');
+        Route::get('/print/{id}', [\App\Http\Controllers\Api\V1\Admin\AuthorizationLetterController::class, 'printView'])->name('authorization_letters.print');
+    });
+
+    // ==========================================
+    // DYNAMIC SEO MANAGER UI ROUTE
+    // ==========================================
+    Route::get('/seo-manager', fn() => view('admin.seo_manager.index'))->name('seo_manager.index');
 };
 
 

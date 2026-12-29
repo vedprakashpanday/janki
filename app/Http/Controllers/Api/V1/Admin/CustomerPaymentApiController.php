@@ -130,6 +130,7 @@ class CustomerPaymentApiController extends Controller
 
         $tables = [
             ['table' => 'adm_regist',   'id' => 'member_id',   'name' => 'full_name'],
+            ['table' => 'employees',    'id' => 'member_id',   'name' => 'full_name'],
             ['table' => 'super_admins', 'id' => 'ceo_id',      'name' => 'full_name'],
             ['table' => 'directors',    'id' => 'director_id', 'name' => 'full_name'],
         ];
@@ -171,8 +172,9 @@ class CustomerPaymentApiController extends Controller
             foreach ($rows as $row) {
                 $key = (string) $row->uid;
                 if (!isset($result[$key])) {
+                    $fullName = trim((string) ($row->uname ?? ''));
                     $result[$key] = [
-                        'name'    => trim((string) ($row->uname ?? '')) ?: $key,
+                        'name'    => $fullName !== '' ? "{$fullName} ({$key})" : $key,
                         'sig_url' => $sigCol ? $resolveImg($row->usig ?? null) : null,
                     ];
                 }
@@ -181,19 +183,28 @@ class CustomerPaymentApiController extends Controller
 
         $numericIds = array_values(array_filter($cleanIds, fn($v) => ctype_digit($v)));
         if (!empty($numericIds)) {
+            if (Schema::hasTable('adm_regist')) {
+                foreach (DB::table('adm_regist')->whereIn('id', $numericIds)->get(['id', 'member_id', 'full_name']) as $row) {
+                    $key = (string) $row->id;
+                    if (!isset($result[$key])) {
+                        $fullName = trim((string) ($row->full_name ?? ''));
+                        $dispId   = trim((string) ($row->member_id ?: $key));
+                        $result[$key] = [
+                            'name'    => $fullName !== '' ? "{$fullName} ({$dispId})" : $dispId,
+                            'sig_url' => null,
+                        ];
+                    }
+                }
+            }
             if (Schema::hasTable('users')) {
                 foreach (DB::table('users')->whereIn('id', $numericIds)->pluck('name', 'id') as $k => $v) {
                     $key = (string) $k;
                     if (!isset($result[$key])) {
-                        $result[$key] = ['name' => trim((string) $v) ?: $key, 'sig_url' => null];
-                    }
-                }
-            }
-            if (Schema::hasTable('adm_regist')) {
-                foreach (DB::table('adm_regist')->whereIn('id', $numericIds)->pluck('full_name', 'id') as $k => $v) {
-                    $key = (string) $k;
-                    if (!isset($result[$key])) {
-                        $result[$key] = ['name' => trim((string) $v) ?: $key, 'sig_url' => null];
+                        $fullName = trim((string) $v);
+                        $result[$key] = [
+                            'name'    => $fullName !== '' ? "{$fullName} ({$key})" : $key,
+                            'sig_url' => null,
+                        ];
                     }
                 }
             }
@@ -694,12 +705,14 @@ class CustomerPaymentApiController extends Controller
         ])));
 
         if (!empty($paidToMatches)) {
-            $debit = (float) DB::table('debit_vouchers')
+            $dvQ = DB::table('debit_vouchers')
                 ->where('company_id', $companyId)
                 ->whereNull('deleted_at')
                 ->whereIn('status', ['active', 'approved'])
-                ->whereIn('paid_to', $paidToMatches)
-                ->sum('amount');
+                ->whereIn('paid_to', $paidToMatches);
+
+            $this->applyRefundOnlyDebitFilter($dvQ);
+            $debit = (float) $dvQ->sum('amount');
         }
 
         return [
@@ -707,6 +720,51 @@ class CustomerPaymentApiController extends Controller
             'debit'   => $debit,
             'balance' => $credit - $debit,
         ];
+    }
+
+
+    /**
+     * Strictly filter debit_vouchers to ONLY Refund entries by matching
+     * head_of_account -> ledgers AND tbl_ledger_id -> tbl_ledgers for "refund".
+     */
+    private function applyRefundOnlyDebitFilter($query): void
+    {
+        $refundChildIds = Schema::hasTable('tbl_ledgers')
+            ? DB::table('tbl_ledgers')
+            ->whereRaw("LOWER(ledger_name) LIKE '%refund%'")
+            ->pluck('id')
+            ->map(fn($id) => (int) $id)
+            ->values()
+            ->toArray()
+            : [];
+
+        $refundHoaValues = [];
+        if (Schema::hasTable('ledgers')) {
+            $parentRows = DB::table('ledgers')
+                ->whereRaw("LOWER(ledger_name) LIKE '%refund%'")
+                ->get(['ledger_code', 'ledger_name']);
+
+            foreach ($parentRows as $row) {
+                if (!empty($row->ledger_code)) {
+                    $refundHoaValues[] = trim((string) $row->ledger_code);
+                }
+                if (!empty($row->ledger_name)) {
+                    $refundHoaValues[] = trim((string) $row->ledger_name);
+                }
+            }
+            $refundHoaValues = array_values(array_unique(array_filter($refundHoaValues)));
+        }
+
+        $query->where(function ($q) use ($refundChildIds, $refundHoaValues) {
+            if (!empty($refundChildIds)) {
+                $q->orWhereIn('tbl_ledger_id', $refundChildIds);
+            }
+            if (!empty($refundHoaValues)) {
+                $q->orWhereIn('head_of_account', $refundHoaValues);
+            }
+            // Fallback agar head_of_account varchar me directly 'refund' saved ho
+            $q->orWhereRaw("LOWER(COALESCE(head_of_account, '')) LIKE '%refund%'");
+        });
     }
 
     // ========================================================
@@ -1856,7 +1914,7 @@ class CustomerPaymentApiController extends Controller
                 $txNo = '-';
             }
 
-            $approverId = trim((string) ($rv->auth_signatory_id ?: ($rv->approved_by ?? '')));
+            $approverId = trim((string) ($rv->created_by ?? ''));
             if ($approverId !== '') {
                 $approverIds[] = $approverId;
             }
@@ -1884,10 +1942,14 @@ class CustomerPaymentApiController extends Controller
         ])));
 
         if (!empty($paidToMatches)) {
-            $debits = DebitVoucher::where('company_id', $companyId)
+            $dvQuery = DebitVoucher::where('company_id', $companyId)
                 ->whereNull('deleted_at')
                 ->whereIn('status', ['active', 'approved'])
-                ->whereIn('paid_to', $paidToMatches)
+                ->whereIn('paid_to', $paidToMatches);
+
+            $this->applyRefundOnlyDebitFilter($dvQuery);
+
+            $debits = $dvQuery
                 ->orderBy('voucher_date', 'asc')
                 ->orderBy('id', 'asc')
                 ->get();

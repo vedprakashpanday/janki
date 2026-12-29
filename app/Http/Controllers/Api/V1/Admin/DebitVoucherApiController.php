@@ -485,9 +485,10 @@ class DebitVoucherApiController extends Controller
             if ($this->isExecutiveAccess($user) || in_array('dv_add_direct', $permissions) || in_array('dv_dir_add_direct', $permissions)) {
                 $status = 'approved';
                 if (!$approved_by) {
-                    $approved_by = $user->member_id ?? (string)$user->id;
+                    $approved_by = $user->member_id ?? $user->ceo_id ?? $user->director_id ?? (string)$user->id;
                 }
             }
+
 
             $data['status'] = $status;
             $data['approved_by'] = $approved_by;
@@ -511,7 +512,8 @@ class DebitVoucherApiController extends Controller
             if ($voucher->is_employee_loan == 1 && $voucher->amount > 0) {
                 $memberId = $voucher->paid_to;
 
-                $lastLoan = \App\Models\EmployeeLoan::orderBy('id', 'desc')->first();
+                $lastLoan = \App\Models\EmployeeLoan::withoutGlobalScope('tenant_company_scope')->orderBy('id', 'desc')->first();
+
                 $nextLoanNum = 1;
                 if ($lastLoan && preg_match('/ABDPL-Adv\/(\d+)/', $lastLoan->loan_code, $matches)) {
                     $nextLoanNum = intval($matches[1]) + 1;
@@ -1183,7 +1185,8 @@ class DebitVoucherApiController extends Controller
                         $empLoan->status           = ($empLoan->remaining_amount <= 0) ? 'settled' : 'active';
                         $empLoan->save();
                     } else {
-                        $lastLoan = \App\Models\EmployeeLoan::orderBy('id', 'desc')->first();
+                        $lastLoan = \App\Models\EmployeeLoan::withoutGlobalScope('tenant_company_scope')->orderBy('id', 'desc')->first();
+
                         $nextLoanNum = 1;
                         if ($lastLoan && preg_match('/ABDPL-Adv\/(\d+)/', $lastLoan->loan_code, $matches)) {
                             $nextLoanNum = intval($matches[1]) + 1;
@@ -1951,8 +1954,10 @@ class DebitVoucherApiController extends Controller
         $query = \App\Models\Company::where('company_name', 'LIKE', "%{$request->q}%");
 
         if (!$context || !$context->can_select_all_companies) {
-            $query->where('id', $context->company_id ?? auth()->user()->company_id ?? 0);
+            $allowedIds = $this->getAllowedCompanyIds($context);
+            $query->whereIn('id', !empty($allowedIds) ? $allowedIds : [0]);
         }
+
 
         $companies = $query->limit(15)->get(['id', 'company_name']);
         return response()->json(['data' => $companies]);

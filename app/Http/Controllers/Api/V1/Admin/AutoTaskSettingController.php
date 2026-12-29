@@ -9,16 +9,26 @@ use Illuminate\Http\Request;
 class AutoTaskSettingController extends Controller
 {
     // 1. Data load karna (Table & Cards ke liye)
-    public function index()
+    public function index(Request $request)
     {
         $context = $this->getGlobalContext();
 
         $query = AutoTaskSetting::with(['assignee', 'phase']);
 
-        // Scope check
         if (!$context->is_god) {
-            $query->where('company_id', $context->company_id);
+            if ($context->is_director) {
+                $allowedIds = $this->getAllowedCompanyIds($context);
+                $query->whereIn('company_id', !empty($allowedIds) ? $allowedIds : [0]);
+                if ($request->filled('company_id')) {
+                    $query->where('company_id', $request->company_id);
+                }
+            } else {
+                $query->where('company_id', $context->company_id);
+            }
+        } elseif ($request->filled('company_id')) {
+            $query->where('company_id', $request->company_id);
         }
+
 
         $settings = $query->latest()->get();
         return response()->json(['success' => true, 'data' => $settings]);
@@ -38,12 +48,18 @@ class AutoTaskSettingController extends Controller
             'priority' => 'required|in:Low,Medium,High,Urgent',
         ]);
 
+        $targetCompanyId = $request->filled('company_id') ? (int) $request->company_id : $context->company_id;
+        if ($context->is_director && !$this->isCompanyAllowed($context, $targetCompanyId)) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized Company Scope!'], 403);
+        }
+
+
         $createdCount = 0;
 
         // Har selected employee ke liye alag rule banega
         foreach ($request->assignee_ids as $empId) {
             $data = [
-                'company_id' => $context->company_id,
+                'company_id' => $targetCompanyId,
                 'branch_id' => $context->branch_id,
                 'assignee_type' => $request->assignee_type,
                 'assignee_id' => $empId,
@@ -58,20 +74,20 @@ class AutoTaskSettingController extends Controller
                 'is_strict_my_data' => $request->has('is_strict_my_data') ? 1 : 0, // 🔥 NAYA ADD KIYA
             ];
 
-          if ($request->task_type === 'target') {
-            $data['phase_id'] = $request->phase_id;
-            $data['tracking_module_id'] = $request->tracking_module_id;
-            $data['daily_target_count'] = $request->daily_target_count;
-            $data['provider_id'] = $request->provider_id ?? null;
-            $data['provider_percent'] = $request->provider_percent ?? 50; // 🔥 YAHAN ADD KAREIN
-        } else {
-            $data['phase_id'] = null;
-            $data['tracking_module_id'] = null;
-            $data['daily_target_count'] = 0;
-            $data['carry_forward_pending'] = false;
-            $data['provider_id'] = null; 
-            $data['provider_percent'] = 50; // 🔥 YAHAN BHI ADD KAREIN
-        }
+            if ($request->task_type === 'target') {
+                $data['phase_id'] = $request->phase_id;
+                $data['tracking_module_id'] = $request->tracking_module_id;
+                $data['daily_target_count'] = $request->daily_target_count;
+                $data['provider_id'] = $request->provider_id ?? null;
+                $data['provider_percent'] = $request->provider_percent ?? 50; // 🔥 YAHAN ADD KAREIN
+            } else {
+                $data['phase_id'] = null;
+                $data['tracking_module_id'] = null;
+                $data['daily_target_count'] = 0;
+                $data['carry_forward_pending'] = false;
+                $data['provider_id'] = null;
+                $data['provider_percent'] = 50; // 🔥 YAHAN BHI ADD KAREIN
+            }
 
             AutoTaskSetting::create($data);
             $createdCount++;
@@ -84,6 +100,11 @@ class AutoTaskSettingController extends Controller
     public function show($id)
     {
         $setting = AutoTaskSetting::with('assignee')->findOrFail($id);
+        $context = $this->getGlobalContext();
+        if ($context && $context->is_director && !$this->isCompanyAllowed($context, $setting->company_id)) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized Company Scope!'], 403);
+        }
+
         return response()->json(['success' => true, 'data' => $setting]);
     }
 
@@ -91,13 +112,18 @@ class AutoTaskSettingController extends Controller
     public function update(Request $request, $id)
     {
         $setting = AutoTaskSetting::findOrFail($id);
+        $context = $this->getGlobalContext();
+        if ($context && $context->is_director && !$this->isCompanyAllowed($context, $setting->company_id)) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized Company Scope!'], 403);
+        }
+
 
         $request->validate([
             'title_template' => 'required|string|max:255',
             'task_type' => 'required|in:manual,target',
             'run_time' => 'required',
             'priority' => 'required|in:Low,Medium,High,Urgent',
-            
+
         ]);
 
         $data = [
@@ -109,19 +135,19 @@ class AutoTaskSettingController extends Controller
             'allocation_mode' => $request->allocation_mode ?? 'mixed',
         ];
 
-       if ($request->task_type === 'target') {
+        if ($request->task_type === 'target') {
             $data['phase_id'] = $request->phase_id;
             $data['tracking_module_id'] = $request->tracking_module_id;
             $data['daily_target_count'] = $request->daily_target_count;
             $data['provider_id'] = $request->provider_id ?? null;
             $data['provider_percent'] = $request->provider_percent ?? 50; // 🔥 YAHAN ADD KAREIN
-            
+
         } else {
             $data['phase_id'] = null;
             $data['tracking_module_id'] = null;
             $data['daily_target_count'] = 0;
             $data['carry_forward_pending'] = false;
-            $data['provider_id'] = null; 
+            $data['provider_id'] = null;
             $data['provider_percent'] = 50; // 🔥 YAHAN BHI ADD KAREIN
         }
 
@@ -134,6 +160,11 @@ class AutoTaskSettingController extends Controller
     public function updateStatus(Request $request, $id)
     {
         $setting = AutoTaskSetting::findOrFail($id);
+        $context = $this->getGlobalContext();
+        if ($context && $context->is_director && !$this->isCompanyAllowed($context, $setting->company_id)) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized Company Scope!'], 403);
+        }
+
         $setting->update(['is_active' => $request->is_active]);
         return response()->json(['success' => true, 'message' => 'Status updated!']);
     }
@@ -141,7 +172,12 @@ class AutoTaskSettingController extends Controller
     // 6. Delete karna (Single)
     public function destroy($id)
     {
-        AutoTaskSetting::findOrFail($id)->delete();
+        $setting = AutoTaskSetting::findOrFail($id);
+        $context = $this->getGlobalContext();
+        if ($context && $context->is_director && !$this->isCompanyAllowed($context, $setting->company_id)) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized Company Scope!'], 403);
+        }
+
         return response()->json(['success' => true, 'message' => 'Rule deleted!']);
     }
 }

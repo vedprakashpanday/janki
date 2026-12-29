@@ -35,4 +35,22 @@ return [
         ],
     ],
 
+    'meta_social' => [
+        'version' => env('META_GRAPH_VERSION', 'v21.0'),
+        'pages' => [
+            'janki_villa' => [
+                'name'          => 'Janki Villa Darbhanga',
+                'fb_page_id'    => env('META_JV_FB_PAGE_ID'),
+                'ig_account_id' => env('META_JV_IG_ACCOUNT_ID'),
+                'access_token'  => env('META_JV_ACCESS_TOKEN'),
+            ],
+            'amitabh_builders' => [
+                'name'          => 'Amitabh Builders & Developers Pvt Ltd',
+                'fb_page_id'    => env('META_AB_FB_PAGE_ID'),
+                'ig_account_id' => env('META_AB_IG_ACCOUNT_ID'),
+                'access_token'  => env('META_AB_ACCESS_TOKEN'),
+            ],
+        ],
+    ],
+
 ];

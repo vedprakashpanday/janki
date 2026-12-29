@@ -16,6 +16,42 @@ class Controller extends BaseController
     // Request-level memoization (agar ek hi request mein 2 baar call ho)
     protected static array $requestContextCache = [];
 
+    // Exact permission action suffixes (Directory / Sub-module prefix collision rokne ke liye)
+    public static array $validActionSuffixes = [
+        'view',
+        'add',
+        'add_direct',
+        'add_request',
+        'edit',
+        'delete',
+        'print',
+        'export',
+        'restore',
+        'appr',
+        'approve',
+        'rej',
+        'reject',
+        'remark',
+        'acpt',
+        'alt',
+        'appr_by',
+        'auth_sign',
+        'penalty_view'
+    ];
+
+    public static function permissionBelongsToModule(string $perm, string $moduleSlug): bool
+    {
+        $p = strtolower(trim($perm));
+        $slug = strtolower(trim($moduleSlug));
+        if ($slug === '') return false;
+        if ($p === $slug) return true;
+        if (!str_starts_with($p, $slug . '_')) return false;
+
+        $suffix = substr($p, strlen($slug) + 1);
+        return in_array($suffix, self::$validActionSuffixes, true);
+    }
+
+
     // ========================================================
     // MASTER GLOBAL CONTEXT FUNCTION (ROUTE-AWARE + HO DROPDOWNS)
     // ========================================================
@@ -36,7 +72,10 @@ class Controller extends BaseController
             'is_master_admin'          => false,
             'is_god'                   => false,
             'is_ceo'                   => false,
+            'is_company_admin'         => false, // Director + is_head=0 Privileged (on privileged modules)
             'can_select_all_companies' => false,
+            'company_scope'            => 'self', // 'all' | 'assigned' | 'self'
+            'allowed_company_ids'      => [],
 
             'is_privileged'            => false,
             'privileged_modules'       => [],
@@ -49,7 +88,7 @@ class Controller extends BaseController
             'branch_id'                => $user->branch_id ?? null,
             'department_id'            => $user->department_id ?? null,
             'role_level'               => 'unknown',
-            'profile_id'               => $user->id,
+            'profile_id'               => $user->member_id ?? $user->ceo_id ?? $user->director_id ?? $user->id,
             'name'                     => $user->member_name ?? $user->employee_name ?? $user->full_name ?? $user->name ?? 'User',
             'permissions'              => self::getLiveActivePermissions($user)
         ];
@@ -69,10 +108,9 @@ class Controller extends BaseController
             }
         });
 
-        // Single cached check for Head Company HO (pehle ye query 2 baar chalti thi)
-        $isHeadOfficeUser = empty($user->branch_id) || $user->branch_id == '0' || strtolower((string)$user->branch_id) === 'ho';
+        // Company is_head = 1 check (Cached 5 min)
         $isHeadCompanyUser = false;
-        if ($isHeadOfficeUser && !empty($user->company_id)) {
+        if (!empty($user->company_id)) {
             $isHeadCompanyUser = Cache::remember("company_is_head_{$user->company_id}", 300, function () use ($user) {
                 return DB::table('companies')
                     ->where('id', $user->company_id)
@@ -81,8 +119,8 @@ class Controller extends BaseController
             });
         }
 
-        $hasFullGodPrivilege = false;
-        $grantScopedRouteGod = false;
+        $hasFullPrivilege = false;
+        $isPrivilegedOnCurrentRoute = false;
 
         if ($privilegedRecord) {
             $context->is_privileged = true;
@@ -90,25 +128,52 @@ class Controller extends BaseController
                 ? json_decode($privilegedRecord->allowed_modules, true)
                 : null;
 
-            if (empty($allowedModules) || in_array('*', $allowedModules)) {
-                $hasFullGodPrivilege = true;
+            if (empty($allowedModules) || in_array('*', $allowedModules, true)) {
+                $hasFullPrivilege = true;
+                $isPrivilegedOnCurrentRoute = true;
                 $context->privileged_modules = ['*'];
             } else {
                 $context->privileged_modules = $allowedModules;
+                $refererPath = strtolower(trim((string) parse_url((string) request()->headers->get('referer', ''), PHP_URL_PATH), '/'));
 
-                // A1. Privileged Employee ke liye CEO & Director dropdowns hamesha unlock rahein
-                if (request()->isMethod('get')) {
-                    $boardDropdowns = ['directors/active', 'super-admins'];
-                    foreach ($boardDropdowns as $kw) {
-                        if (str_contains($currentPath, $kw)) {
-                            $grantScopedRouteGod = true;
-                            break;
+                $modCacheKey = 'module_routes_' . md5(implode(',', $allowedModules));
+                $moduleRoutes = Cache::remember($modCacheKey, 300, function () use ($allowedModules) {
+                    try {
+                        return DB::table('modules')
+                            ->whereIn('permission_base', $allowedModules)
+                            ->whereNotNull('route')
+                            ->pluck('route')
+                            ->toArray();
+                    } catch (\Exception $e) {
+                        return [];
+                    }
+                });
+
+                $matchesAllowedModule = function (string $pathToCheck) use ($allowedModules, $moduleRoutes): bool {
+                    if ($pathToCheck === '') return false;
+                    foreach ($allowedModules as $slug) {
+                        $slugClean = strtolower(trim((string) $slug));
+                        $slugHyphen = str_replace('_', '-', $slugClean);
+                        if ($slugClean !== '' && (str_contains($pathToCheck, $slugClean) || str_contains($pathToCheck, $slugHyphen))) {
+                            return true;
                         }
                     }
+                    foreach ($moduleRoutes as $mRoute) {
+                        $cleanRoute = strtolower(trim(preg_replace('/^(admin|employee|member|customer|ceo|director)\//i', '', trim((string) $mRoute, '/')), '/'));
+                        if ($cleanRoute !== '' && $cleanRoute !== '#' && str_contains($pathToCheck, $cleanRoute)) {
+                            return true;
+                        }
+                    }
+                    return false;
+                };
+
+                // A. Current API/Web path direct match
+                if ($matchesAllowedModule($currentPath)) {
+                    $isPrivilegedOnCurrentRoute = true;
                 }
 
-                // A2. Head Operational Company (is_head = 1) ke Privileged HO User -> Unlock All Dropdowns
-                if (!$grantScopedRouteGod && $isHeadCompanyUser && request()->isMethod('get')) {
+                // B. Shared Dropdown GET APIs -> Sirf tabhi bypass jab Referer page allowed module ka ho
+                if (!$isPrivilegedOnCurrentRoute && request()->isMethod('get')) {
                     $dropdownKeywords = [
                         'get-active-companies',
                         'search-companies',
@@ -128,72 +193,8 @@ class Controller extends BaseController
                         'filters/'
                     ];
                     foreach ($dropdownKeywords as $kw) {
-                        if (str_contains($currentPath, $kw)) {
-                            $grantScopedRouteGod = true;
-                            break;
-                        }
-                    }
-                }
-
-
-                // A. Head Operational Company (is_head = 1) ke Privileged HO User -> Unlock All Dropdowns
-                if ($isHeadCompanyUser && request()->isMethod('get')) {
-                    $dropdownKeywords = [
-                        'get-active-companies',
-                        'search-companies',
-                        'companies/search-dynamic',
-                        'get-branches',
-                        'search-branches',
-                        'branches/search-dynamic',
-                        'branches',
-                        'get-departments',
-                        'search-departments',
-                        'departments/search-dynamic',
-                        'get-designations',
-                        'designations/search-dynamic',
-                        'dropdown/',
-                        'filters/'
-                    ];
-                    foreach ($dropdownKeywords as $kw) {
-                        if (str_contains($currentPath, $kw)) {
-                            $grantScopedRouteGod = true;
-                            break;
-                        }
-                    }
-                }
-
-                // B. Check if current API route belongs to any of the user's allowed_modules
-                if (!$grantScopedRouteGod) {
-                    foreach ($allowedModules as $slug) {
-                        $slugClean = strtolower(trim($slug));
-                        $slugHyphen = str_replace('_', '-', $slugClean);
-
-                        if (str_contains($currentPath, $slugClean) || str_contains($currentPath, $slugHyphen)) {
-                            $grantScopedRouteGod = true;
-                            break;
-                        }
-                    }
-                }
-
-                // C. Fallback: Match against `modules` table route column for allowed_modules (Cached 5 min)
-                if (!$grantScopedRouteGod) {
-                    $modCacheKey = 'module_routes_' . md5(implode(',', $allowedModules));
-                    $moduleRoutes = Cache::remember($modCacheKey, 300, function () use ($allowedModules) {
-                        try {
-                            return DB::table('modules')
-                                ->whereIn('permission_base', $allowedModules)
-                                ->whereNotNull('route')
-                                ->pluck('route')
-                                ->toArray();
-                        } catch (\Exception $e) {
-                            return [];
-                        }
-                    });
-
-                    foreach ($moduleRoutes as $mRoute) {
-                        $cleanRoute = strtolower(trim(preg_replace('/^(admin|employee|member|customer)\//i', '', trim($mRoute, '/')), '/'));
-                        if ($cleanRoute && $cleanRoute !== '#' && str_contains($currentPath, $cleanRoute)) {
-                            $grantScopedRouteGod = true;
+                        if (str_contains($currentPath, $kw) && $matchesAllowedModule($refererPath)) {
+                            $isPrivilegedOnCurrentRoute = true;
                             break;
                         }
                     }
@@ -202,91 +203,94 @@ class Controller extends BaseController
         }
 
         $developerEmails = ['admin@jankivilla.com', 'superadmin@example.com', 'vedprakash@infoera.in'];
+        $isDeveloper = in_array(strtolower((string) ($user->email ?? '')), $developerEmails, true);
 
-        $isRealAdminOrCeo = in_array($user->email ?? '', $developerEmails)
-            || $table === 'super_admins'
-            || ($table === 'users' && in_array(strtolower($user->role ?? ''), ['admin', 'superadmin', 'ceo', 'super_admin']));
-
-        $context->can_select_all_companies = $isRealAdminOrCeo || ($context->is_privileged && $isHeadCompanyUser);
-
-        // 2. DEVELOPER / FULL GOD MODE / SCOPED ROUTE GOD MODE
-        if (in_array($user->email ?? '', $developerEmails) || $hasFullGodPrivilege || $grantScopedRouteGod) {
-            $context->is_master_admin = in_array($user->email ?? '', $developerEmails) || $hasFullGodPrivilege;
-            $context->is_god          = true;
-            $context->role_level      = $hasFullGodPrivilege ? 'delegated_admin' : ($grantScopedRouteGod ? 'scoped_admin' : 'developer');
+        // RULE 1: DEVELOPER / MASTER ADMIN
+        if ($isDeveloper || ($table === 'users' && in_array(strtolower((string) ($user->role ?? '')), ['admin', 'superadmin', 'ceo', 'super_admin'], true))) {
+            $context->is_master_admin          = true;
+            $context->is_god                   = true;
+            $context->can_select_all_companies = true;
+            $context->company_scope            = 'all';
+            $context->role_level               = $isDeveloper ? 'developer' : 'admin';
+            $context->profile_id               = $user->id;
         }
-
-        // 3. users TABLE
-        elseif ($table === 'users') {
-            $role = strtolower($user->role ?? 'customer');
-            if (in_array($role, ['admin', 'superadmin', 'ceo', 'super_admin'])) {
-                $context->is_master_admin = true;
-                $context->is_god          = true;
-                $context->role_level      = 'admin';
-                $context->profile_id      = $user->id;
-            } elseif ($role === 'director') {
-                $context->is_director = true;
-                $context->role_level  = 'director';
-                $context->profile_id  = $user->id;
-            } elseif (in_array($role, ['employee', 'staff', 'telecaller'])) {
-                $context->is_employee = true;
-                $context->role_level  = 'employee';
-                $context->profile_id  = $user->id;
-            } else {
-                $context->is_customer = true;
-                $context->role_level  = $role;
-                $context->profile_id  = $user->id;
-            }
-        }
-        // 4. super_admins TABLE (CEO: Strict Page Permissions + All Companies Data Scope)
+        // RULE 2: CEO (super_admins -> Sirf assigned modules + ALL companies & branches)
         elseif ($table === 'super_admins' || (method_exists($user, 'hasRole') && $user->hasRole(['CEO', 'Super Admin']))) {
-            $context->is_master_admin          = false; // 🛡️ Sidebar/UI sirf assigned permissions dikhayega
-            $context->is_god                   = true;  // 🌐 Saare controllers me ALL companies & branches ka data dikhega
+            $context->is_master_admin          = false;
+            $context->is_god                   = true;
             $context->is_ceo                   = true;
             $context->can_select_all_companies = true;
+            $context->company_scope            = 'all';
             $context->role_level               = 'ceo';
             $context->profile_id               = $user->ceo_id ?? $user->id;
         }
-
-
-        // 5. directors TABLE
-        elseif ($table === 'directors' || (method_exists($user, 'hasRole') && $user->hasRole('Director'))) {
-            $context->is_director = true;
-            $context->role_level  = 'director';
-            $context->company_id  = $user->company_id ?? null;
-            $context->profile_id  = $user->director_id ?? $user->id;
+        // RULE 3: DIRECTOR (Sirf assigned modules + apni sabhi assigned companies & unke branches)
+        elseif ($table === 'directors' || ($table === 'users' && strtolower((string) ($user->role ?? '')) === 'director') || (method_exists($user, 'hasRole') && $user->hasRole('Director'))) {
+            $context->is_director              = true;
+            $context->is_company_admin         = true;
+            $context->is_god                   = false;
+            $context->can_select_all_companies = false;
+            $context->company_scope            = 'assigned';
+            $context->role_level               = 'director';
+            $context->company_id               = $user->company_id ?? null;
+            $context->profile_id               = $user->director_id ?? $user->id;
+            $context->allowed_company_ids      = $this->getAllowedCompanyIds($context);
         }
-        // 6. adm_regist / employees TABLE
-        elseif ($table === 'adm_regist' || $table === 'employees') {
-            $context->is_employee = true;
-            $context->role_level  = 'employee';
-            $context->company_id  = $user->company_id ?? null;
-            $context->branch_id   = $user->branch_id ?? null;
-            $context->profile_id  = $user->member_id ?? $user->id;
+        // RULE 4: PRIVILEGED EMPLOYEE (is_head = 1 -> CEO jaisa All Companies, full ya module-based)
+        elseif ($context->is_privileged && $isHeadCompanyUser && $isPrivilegedOnCurrentRoute) {
+            $context->is_master_admin          = $hasFullPrivilege;
+            $context->is_god                   = true;
+            $context->can_select_all_companies = true;
+            $context->company_scope            = 'all';
+            $context->role_level               = $hasFullPrivilege ? 'delegated_admin' : 'scoped_admin';
+            $context->profile_id               = $user->member_id ?? $user->id;
         }
-        // 7. members TABLE
-        elseif ($table === 'members') {
-            $context->is_member  = true;
-            $context->role_level = 'member';
-            $context->company_id = $user->company_id ?? null;
-            $context->branch_id  = $user->branch_id ?? null;
-            $context->profile_id = $user->member_id ?? $user->id;
+        // RULE 5: PRIVILEGED EMPLOYEE (is_head = 0 -> Director jaisa sirf apni company, full ya module-based)
+        elseif ($context->is_privileged && !$isHeadCompanyUser && $isPrivilegedOnCurrentRoute) {
+            $context->is_master_admin          = false;
+            $context->is_god                   = false;
+            $context->is_company_admin         = true;
+            $context->can_select_all_companies = false;
+            $context->company_scope            = 'assigned';
+            $context->role_level               = $hasFullPrivilege ? 'delegated_admin' : 'scoped_admin';
+            $context->company_id               = $user->company_id ?? null;
+            $context->branch_id                = $user->branch_id ?? null;
+            $context->profile_id               = $user->member_id ?? $user->id;
+            $context->allowed_company_ids      = !empty($user->company_id) ? [(int) $user->company_id] : [];
         }
-        // 8. vendors TABLE
-        elseif ($table === 'vendors') {
-            $context->is_vendor  = true;
-            $context->role_level = 'vendor';
-            $context->company_id = $user->company_id ?? null;
-            $context->branch_id   = $user->branch_id ?? null;
-            $context->profile_id = $user->vendor_id ?? $user->id;
-        }
-        // 9. customers TABLE
-        elseif ($table === 'customers') {
-            $context->is_customer = true;
-            $context->role_level  = 'customer';
-            $context->company_id  = $user->company_id ?? null;
-            $context->branch_id   = $user->branch_id ?? null;
-            $context->profile_id  = $user->customer_id ?? $user->id;
+        // RULE 6: NORMAL EMPLOYEE / MEMBER / VENDOR / CUSTOMER (aur non-privileged modules)
+        elseif ($table === 'adm_regist' || $table === 'employees' || ($table === 'users' && in_array(strtolower((string) ($user->role ?? '')), ['employee', 'staff', 'telecaller'], true))) {
+            $context->is_employee         = true;
+            $context->company_scope       = 'self';
+            $context->role_level          = 'employee';
+            $context->company_id          = $user->company_id ?? null;
+            $context->branch_id           = $user->branch_id ?? null;
+            $context->profile_id          = $user->member_id ?? $user->id;
+            $context->allowed_company_ids = !empty($user->company_id) ? [(int) $user->company_id] : [];
+        } elseif ($table === 'members') {
+            $context->is_member           = true;
+            $context->company_scope       = 'self';
+            $context->role_level          = 'member';
+            $context->company_id          = $user->company_id ?? null;
+            $context->branch_id           = $user->branch_id ?? null;
+            $context->profile_id          = $user->member_id ?? $user->id;
+            $context->allowed_company_ids = !empty($user->company_id) ? [(int) $user->company_id] : [];
+        } elseif ($table === 'vendors') {
+            $context->is_vendor           = true;
+            $context->company_scope       = 'self';
+            $context->role_level          = 'vendor';
+            $context->company_id          = $user->company_id ?? null;
+            $context->branch_id           = $user->branch_id ?? null;
+            $context->profile_id          = $user->vendor_id ?? $user->id;
+            $context->allowed_company_ids = !empty($user->company_id) ? [(int) $user->company_id] : [];
+        } else {
+            $context->is_customer         = true;
+            $context->company_scope       = 'self';
+            $context->role_level          = ($table === 'users') ? strtolower((string) ($user->role ?? 'customer')) : 'customer';
+            $context->company_id          = $user->company_id ?? null;
+            $context->branch_id           = $user->branch_id ?? null;
+            $context->profile_id          = $user->customer_id ?? $user->id;
+            $context->allowed_company_ids = !empty($user->company_id) ? [(int) $user->company_id] : [];
         }
 
         self::$requestContextCache[$memoKey] = clone $context;
@@ -294,33 +298,28 @@ class Controller extends BaseController
     }
 
     /**
-     * Reusable Helper: Check if user has Admin/God power for a specific module slug
+     * Reusable Helper: Check if user has Admin power for a specific module slug
      */
     public function hasModuleAdminPower($context, string $moduleSlug): bool
     {
         if (!$context) return false;
         if ($context->is_god) return true;
         if ($context->is_privileged && !empty($context->privileged_modules)) {
-            return in_array('*', $context->privileged_modules) || in_array($moduleSlug, $context->privileged_modules);
+            return in_array('*', $context->privileged_modules, true) || in_array($moduleSlug, $context->privileged_modules, true);
         }
         if ($context->is_director) {
-            $slug = strtolower(trim($moduleSlug));
             foreach (($context->permissions ?? []) as $perm) {
-                $p = strtolower((string) $perm);
-                if ($p === $slug || str_starts_with($p, $slug . '_')) {
-                    if ($slug === 'task' && str_starts_with($p, 'task_mem')) {
-                        continue;
-                    }
+                if (self::permissionBelongsToModule((string) $perm, $moduleSlug)) {
                     return true;
                 }
             }
         }
+
         return false;
     }
 
-
     /**
-     * Reusable Company/Branch Scope Helper (CEO = All, Director = Own Company All Branches, Staff = Own Company + Branch)
+     * Reusable Company/Branch Scope Helper
      */
     protected function applyContextScope($query, $context, string $companyCol = 'company_id', ?string $branchCol = 'branch_id')
     {
@@ -328,12 +327,13 @@ class Controller extends BaseController
             return $query;
         }
 
-        if ($context->is_director) {
-            return $query->where($companyCol, $context->company_id);
+        $allowedIds = $this->getAllowedCompanyIds($context);
+        if ($context->is_director || !empty($context->is_company_admin)) {
+            return $query->whereIn($companyCol, !empty($allowedIds) ? $allowedIds : [0]);
         }
 
-        if (!empty($context->company_id)) {
-            $query->where($companyCol, $context->company_id);
+        if (!empty($allowedIds)) {
+            $query->whereIn($companyCol, $allowedIds);
         }
 
         if ($branchCol && !empty($context->branch_id)) {
@@ -430,13 +430,20 @@ class Controller extends BaseController
                 if ($priv && !empty($priv->allowed_modules)) {
                     $allowedModules = json_decode($priv->allowed_modules, true);
                     if (is_array($allowedModules) && !in_array('*', $allowedModules)) {
-                        $privilegedPerms = DB::table('permissions')
-                            ->where(function ($q) use ($allowedModules) {
-                                foreach ($allowedModules as $modSlug) {
-                                    $q->orWhere('name', 'LIKE', $modSlug . '_%');
-                                }
-                            })
-                            ->pluck('name')->toArray();
+                        $exactNames = [];
+                        foreach ($allowedModules as $modSlug) {
+                            $slug = trim((string) $modSlug);
+                            if ($slug === '') continue;
+                            $exactNames[] = $slug;
+                            foreach (self::$validActionSuffixes as $act) {
+                                $exactNames[] = $slug . '_' . $act;
+                            }
+                        }
+                        if (!empty($exactNames)) {
+                            $privilegedPerms = DB::table('permissions')
+                                ->whereIn('name', array_values(array_unique($exactNames)))
+                                ->pluck('name')->toArray();
+                        }
                     }
                 }
             } catch (\Exception $e) {
@@ -498,5 +505,50 @@ class Controller extends BaseController
         }
 
         return $rules;
+    }
+
+    public function getAllowedCompanyIds($context = null): array
+    {
+        $context = $context ?? $this->getGlobalContext();
+        if (!$context || $context->is_god) return [];
+
+        if (!empty($context->allowed_company_ids) && is_array($context->allowed_company_ids)) {
+            return $context->allowed_company_ids;
+        }
+
+
+        $ids = [];
+        if (!empty($context->company_id)) {
+            $ids[] = (int)$context->company_id;
+        }
+
+        if (!empty($context->is_director)) {
+            $user = auth('sanctum')->user() ?? auth()->user() ?? request()->user();
+            $dirDbId = ($user && method_exists($user, 'getTable') && $user->getTable() === 'directors')
+                ? $user->id
+                : \Illuminate\Support\Facades\DB::table('directors')
+                ->where('director_id', $context->profile_id ?? '')
+                ->value('id');
+
+            if ($dirDbId) {
+                $pivotIds = \Illuminate\Support\Facades\DB::table('company_director')
+                    ->where('director_id', $dirDbId)
+                    ->pluck('company_id')
+                    ->map(fn($v) => (int)$v)
+                    ->toArray();
+                $ids = array_merge($ids, $pivotIds);
+            }
+        }
+
+        $ids = array_values(array_unique(array_filter($ids)));
+        $context->allowed_company_ids = $ids;
+        return $ids;
+    }
+
+    public function isCompanyAllowed($context, $companyId): bool
+    {
+        if (!$context) return false;
+        if ($context->is_god) return true;
+        return in_array((int) $companyId, $this->getAllowedCompanyIds($context), true);
     }
 }

@@ -119,7 +119,10 @@ class SecondaryDeviceGuard
                         'check-early-off-status',
                         'notifications/unread',
                         'my-alerts',
-                        'my-notices'
+                        'my-notices',
+                        'leave-applications',
+                        'short-leave-status'
+
                     ];
 
                     $isSafe = false;

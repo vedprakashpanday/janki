@@ -21,6 +21,28 @@ class IdCardController extends Controller
         return null;
     }
 
+    private function formatCamelText(?string $value): string
+    {
+        $val = trim((string) $value);
+        if ($val === '' || in_array(strtolower($val), ['n/a', 'na', 'null', '-'])) {
+            return 'N/A';
+        }
+        return mb_convert_case(mb_strtolower($val, 'UTF-8'), MB_CASE_TITLE, 'UTF-8');
+    }
+
+    private function formatBloodGroup(?string $value): string
+    {
+        $val = trim((string) $value);
+        if ($val === '' || in_array(strtolower($val), ['n/a', 'na', 'null', '-'])) {
+            return 'N/A';
+        }
+        if (preg_match('/^(a|b|ab|o)\s*[+-]$/i', $val)) {
+            return strtoupper(preg_replace('/\s+/', '', $val));
+        }
+        return mb_convert_case(mb_strtolower($val, 'UTF-8'), MB_CASE_TITLE, 'UTF-8');
+    }
+
+
     // ==========================================
     // 1. FILTERED STAFF LIST API (CEO, Director, Employee, Member, Vendor)
     // ==========================================
@@ -266,7 +288,7 @@ class IdCardController extends Controller
             $designationName = $userArr['designation'];
         }
 
-        // RELATION LABEL (Father's Name / Spouse's Name)
+        // RELATION LABEL (Sirf Female + Married par Spouse's Name, baaki sab me Father's Name)
         $gender = strtolower(trim((string) ($userArr['gender'] ?? '')));
         $maritalStatus = strtolower(trim((string) ($userArr['marital_status'] ?? '')));
 
@@ -276,12 +298,13 @@ class IdCardController extends Controller
             ?? $userArr['so_do_name']
             ?? '';
 
-        if (($gender === 'female' || !empty($userArr['spouse_name'])) && $maritalStatus === 'married') {
+        if (in_array($gender, ['female', 'f']) && $maritalStatus === 'married') {
             $relationLabel = "Spouse's Name";
-            if (!empty($userArr['spouse_name'])) {
-                $relationName = $userArr['spouse_name'];
-            }
+            $relationName = !empty($userArr['spouse_name'])
+                ? $userArr['spouse_name']
+                : ($userArr['father_spouse_name'] ?? '');
         }
+
 
         $photoPath = $userArr['passport_photo']
             ?? $userArr['photo']
@@ -305,22 +328,51 @@ class IdCardController extends Controller
         }
 
 
+        // H.O. & B.O. ADDRESS LOGIC (companies.is_head ke hisaab se)
+        $hasIsHeadCol = Schema::hasColumn('companies', 'is_head');
+        $isSelectedHead = $company && $hasIsHeadCol && ((int) ($company->is_head ?? 0) === 1);
+        $headCompany = $isSelectedHead
+            ? $company
+            : ($hasIsHeadCol ? Company::where('is_head', 1)->first() : null);
+
+        $selectedAddrRaw = trim((string) ($company->address ?? ''));
+        $headAddrRaw = trim((string) ($headCompany->address ?? ''));
+
+        if ($isSelectedHead || !$headCompany) {
+            // Selected company is_head = 1 hai -> sirf H.O. me uska address
+            $hoAddress = $selectedAddrRaw !== '' ? $this->formatCamelText($selectedAddrRaw) : '';
+            $boAddress = '';
+        } else {
+            // Selected company is_head = 0 hai -> H.O. me is_head=1 ka, B.O. me selected company ka address
+            $hoAddress = $headAddrRaw !== '' ? $this->formatCamelText($headAddrRaw) : '';
+            $boAddress = $selectedAddrRaw !== '' ? $this->formatCamelText($selectedAddrRaw) : '';
+        }
+
+        // CONDITIONAL ISO & CIN (Blank / N/A hone par empty bhejenge)
+        $rawIso = trim((string) ($company->iso_no ?? ''));
+        $isoNo = ($rawIso === '' || in_array(strtolower($rawIso), ['n/a', 'na', 'null', 'iso_no', '-'])) ? '' : $rawIso;
+
+        $rawCin = trim((string) ($company->cin_no ?? ''));
+        $cinNo = ($rawCin === '' || in_array(strtolower($rawCin), ['n/a', 'na', 'null', '-'])) ? '' : strtoupper($rawCin);
+
+        $rawName = $userArr['full_name'] ?? $userArr['member_name'] ?? $userArr['vendor_name'] ?? $userArr['director_name'] ?? $userArr['name'] ?? '';
+
         $data = [
-            'id'              => $id,
-            'name'            => $userArr['full_name'] ?? $userArr['member_name'] ?? $userArr['vendor_name'] ?? $userArr['director_name'] ?? $userArr['name'] ?? '',
-            'relation_label'  => $relationLabel,
-            'father_name'     => $relationName ?: 'N/A',
-            'designation'     => $designationName,
-            'dob'             => ($rawDob && $rawDob != '0000-00-00') ? date('d-m-Y', strtotime($rawDob)) : '-',
-            'aadhar'          => $userArr['aadhar_no'] ?? $userArr['aadhar_number'] ?? $userArr['aadhar'] ?? 'N/A',
-            'blood_group'     => $userArr['blood_group'] ?? 'N/A',
-            'photo'           => $photoPath,
-            'photo_url'       => !empty($photoPath) ? asset($photoPath) : asset('image/default-user.png'),
-            'mobile'          => $userArr['contact_no'] ?? $userArr['mobile'] ?? $userArr['m_num'] ?? $userArr['phone'] ?? '',
-            'email'           => $userArr['email'] ?? $userArr['m_email'] ?? '',
-            'type_text'       => $typeText,
-            'code_label'      => $codeLabel,
-            'company_name'    => $company ? $company->company_name : 'N/A',
+            'id'                    => $id,
+            'name'                  => $this->formatCamelText($rawName),
+            'relation_label'        => $this->formatCamelText($relationLabel),
+            'father_name'           => $this->formatCamelText($relationName),
+            'designation'           => $this->formatCamelText($designationName),
+            'dob'                   => ($rawDob && $rawDob != '0000-00-00') ? date('d-m-Y', strtotime($rawDob)) : '-',
+            'aadhar'                => $userArr['aadhar_no'] ?? $userArr['aadhar_number'] ?? $userArr['aadhar'] ?? 'N/A',
+            'blood_group'           => $this->formatBloodGroup($userArr['blood_group'] ?? ''),
+            'photo'                 => $photoPath,
+            'photo_url'             => !empty($photoPath) ? asset($photoPath) : asset('image/default-user.png'),
+            'mobile'                => $userArr['contact_no'] ?? $userArr['mobile'] ?? $userArr['m_num'] ?? $userArr['phone'] ?? '',
+            'email'                 => $userArr['email'] ?? $userArr['m_email'] ?? '',
+            'type_text'             => $typeText,
+            'code_label'            => $codeLabel,
+            'company_name'          => $company ? $company->company_name : 'N/A',
             'company_id'            => $companyId,
             'company_logo'          => $effectiveCompanyLogo,
             'original_company_logo' => $originalCompanyLogo,
@@ -335,16 +387,19 @@ class IdCardController extends Controller
                 'text_case'      => $savedSettings->text_case ?? 'default',
                 'text_scale'     => (int) ($savedSettings->text_scale ?? 100),
             ],
-
-            'cin_no'          => $company ? $company->cin_no : 'N/A',
-            'iso_no'          => $company ? $company->iso_no : 'N/A',
-            'company_address' => $company ? $company->address : 'N/A',
-            'company_phone'   => $company ? $company->phone : '',
-            'company_email'   => $company ? $company->email : 'N/A',
-            'is_ho'           => true,
-            'branch_address'  => $company ? $company->address : 'N/A',
-            'signature'       => $ceoSignature ? asset($ceoSignature) : null,
+            'cin_no'                => $cinNo,
+            'iso_no'                => $isoNo,
+            'company_address'       => $hoAddress ?: ($selectedAddrRaw !== '' ? $this->formatCamelText($selectedAddrRaw) : ''),
+            'ho_address'            => $hoAddress,
+            'bo_address'            => $boAddress,
+            'is_head_company'       => $isSelectedHead,
+            'company_phone'         => $company ? $company->phone : '',
+            'company_email'         => $company ? $company->email : 'N/A',
+            'is_ho'                 => $isSelectedHead,
+            'branch_address'        => $boAddress ?: ($selectedAddrRaw !== '' ? $this->formatCamelText($selectedAddrRaw) : ''),
+            'signature'             => $ceoSignature ? asset($ceoSignature) : null,
         ];
+
 
         $data['first_letter'] = !empty($data['name']) ? strtoupper(substr(trim($data['name']), 0, 1)) : 'A';
 

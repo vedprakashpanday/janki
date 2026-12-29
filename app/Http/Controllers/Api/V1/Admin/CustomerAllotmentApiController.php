@@ -19,6 +19,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Schema;
 use Spatie\Browsershot\Browsershot;
+use Illuminate\Validation\Rule;
 
 class CustomerAllotmentApiController extends Controller
 {
@@ -176,7 +177,8 @@ class CustomerAllotmentApiController extends Controller
 
         $year = Carbon::parse($allotmentDate)->format('Y');
 
-        $maxSeries = (int) (CustomerAllotment::withTrashed()->max('series_no') ?? 0);
+        $maxSeries = (int) (CustomerAllotment::withoutGlobalScope('tenant_company_scope')->max('series_no') ?? 0);
+
         $nextSeries = $maxSeries + 1;
 
         $refNo = "{$compCode}/{$projCode}/{$nextSeries}/P-{$phaseDigit}/{$year}";
@@ -215,6 +217,12 @@ class CustomerAllotmentApiController extends Controller
             'booking:id,booking_number,passbook_no,temp_plot,total_area,net_payable',
             'booking.bookingUnits.propertyUnit:id,unit_number',
         ]);
+
+        if ($context->is_director) {
+            $allowedIds = $this->getAllowedCompanyIds($context);
+            $query->whereIn('company_id', !empty($allowedIds) ? $allowedIds : [0]);
+        }
+
 
         if (!$isAdminPower) {
             $query->whereRaw("JSON_UNQUOTE(JSON_EXTRACT(created_by, '$.member_id')) = ?", [$actorId]);
@@ -321,6 +329,11 @@ class CustomerAllotmentApiController extends Controller
 
         // 1. Agreements Query
         $agQuery = CustomerAgreement::with($relations);
+        if ($context->is_director) {
+            $allowedIds = $this->getAllowedCompanyIds($context);
+            $agQuery->whereIn('company_id', !empty($allowedIds) ? $allowedIds : [0]);
+        }
+
         if (!$isAdminPower) {
             $agQuery->whereRaw("JSON_UNQUOTE(JSON_EXTRACT(created_by, '$.member_id')) = ?", [$actorId]);
         }
@@ -354,6 +367,11 @@ class CustomerAllotmentApiController extends Controller
 
         // 2. Allotments Query
         $alQuery = CustomerAllotment::with($relations);
+        if ($context->is_director) {
+            $allowedIds = $this->getAllowedCompanyIds($context);
+            $alQuery->whereIn('company_id', !empty($allowedIds) ? $allowedIds : [0]);
+        }
+
         if (!$isAdminPower) {
             $alQuery->whereRaw("JSON_UNQUOTE(JSON_EXTRACT(created_by, '$.member_id')) = ?", [$actorId]);
         }
@@ -379,10 +397,10 @@ class CustomerAllotmentApiController extends Controller
                     ->orWhereHas('booking', function ($bq) use ($search) {
                         $bq->where('booking_number', 'LIKE', "%{$search}%");
                     });
+                if (stripos('allotment', $search) !== false) {
+                    $q->orWhereNotNull('id');
+                }
             });
-            if (stripos('allotment', $search) !== false) {
-                $alQuery->orWhereNotNull('id');
-            }
         }
 
         $agRows = $this->transformRows($agQuery->get(), 'agreement');
@@ -527,6 +545,11 @@ class CustomerAllotmentApiController extends Controller
             'khesra_no'      => 'required|string|max:150',
         ]);
 
+        if ($context->is_director && !$this->isCompanyAllowed($context, $request->company_id)) {
+            return response()->json(['status' => 'error', 'message' => 'Unauthorized Company Scope!'], 403);
+        }
+
+
         $docData     = $this->buildAllotmentDocumentData($validated, false);
         $rendered    = $this->renderAllotmentHtml($docData, (int) $validated['company_id'], false);
         $defaultHtml = $rendered['html'];
@@ -598,6 +621,10 @@ class CustomerAllotmentApiController extends Controller
         }
 
         $allotment = CustomerAllotment::findOrFail($id);
+        if ($context->is_director && !$this->isCompanyAllowed($context, $allotment->company_id)) {
+            return response()->json(['status' => 'error', 'message' => 'Unauthorized Company Scope!'], 403);
+        }
+
         $isAdminPower = $this->hasAgreementAdminPower($context);
         $actorId = $this->resolveCurrentActorId();
 
@@ -654,7 +681,12 @@ class CustomerAllotmentApiController extends Controller
         }
 
         $request->validate([
-            'ref_no'         => 'required|string|max:150|unique:customer_allotments,ref_no',
+            'ref_no'         => [
+                'required',
+                'string',
+                'max:150',
+                Rule::unique('customer_allotments', 'ref_no')->whereNull('deleted_at'),
+            ],
             'allotment_date' => 'required|date',
             'company_id'     => 'required|exists:companies,id',
             'branch_id'      => 'nullable',
@@ -727,6 +759,10 @@ class CustomerAllotmentApiController extends Controller
         }
 
         $allotment = CustomerAllotment::findOrFail($id);
+        if ($context->is_director && !$this->isCompanyAllowed($context, $allotment->company_id)) {
+            return response()->json(['status' => 'error', 'message' => 'Unauthorized Company Scope!'], 403);
+        }
+
         $isAdminPower = $this->hasAgreementAdminPower($context);
         $actorId = $this->resolveCurrentActorId();
 
@@ -735,7 +771,12 @@ class CustomerAllotmentApiController extends Controller
         }
 
         $request->validate([
-            'ref_no'         => 'required|string|max:150|unique:customer_allotments,ref_no,' . $id,
+            'ref_no'         => [
+                'required',
+                'string',
+                'max:150',
+                Rule::unique('customer_allotments', 'ref_no')->whereNull('deleted_at')->ignore($id),
+            ],
             'allotment_date' => 'required|date',
             'company_id'     => 'required|exists:companies,id',
             'branch_id'      => 'nullable',
@@ -793,6 +834,10 @@ class CustomerAllotmentApiController extends Controller
         }
 
         $allotment = CustomerAllotment::findOrFail($id);
+        if ($context->is_director && !$this->isCompanyAllowed($context, $allotment->company_id)) {
+            return response()->json(['status' => 'error', 'message' => 'Unauthorized Company Scope!'], 403);
+        }
+
         $allotment->update([
             'status'      => 'active',
             'approved_by' => $this->resolveCurrentActorId(),
@@ -809,6 +854,10 @@ class CustomerAllotmentApiController extends Controller
         }
 
         $allotment = CustomerAllotment::findOrFail($id);
+        if ($context->is_director && !$this->isCompanyAllowed($context, $allotment->company_id)) {
+            return response()->json(['status' => 'error', 'message' => 'Unauthorized Company Scope!'], 403);
+        }
+
         $allotment->update(['status' => 'inactive']);
 
         return response()->json(['status' => 'success', 'message' => 'Allotment Letter Rejected!']);
@@ -822,6 +871,10 @@ class CustomerAllotmentApiController extends Controller
         }
 
         $allotment = CustomerAllotment::findOrFail($id);
+        if ($context->is_director && !$this->isCompanyAllowed($context, $allotment->company_id)) {
+            return response()->json(['status' => 'error', 'message' => 'Unauthorized Company Scope!'], 403);
+        }
+
         $actorId = $this->resolveCurrentActorId();
 
         if (!$this->hasAgreementAdminPower($context) && (($allotment->created_by['member_id'] ?? '') !== $actorId)) {
@@ -846,6 +899,11 @@ class CustomerAllotmentApiController extends Controller
         $actorId = $this->resolveCurrentActorId();
 
         $query = CustomerAllotment::whereIn('id', $request->ids);
+        if ($context->is_director) {
+            $allowedIds = $this->getAllowedCompanyIds($context);
+            $query->whereIn('company_id', !empty($allowedIds) ? $allowedIds : [0]);
+        }
+
         if (!$this->hasAgreementAdminPower($context)) {
             $query->whereRaw("JSON_UNQUOTE(JSON_EXTRACT(created_by, '$.member_id')) = ?", [$actorId]);
         }
@@ -868,7 +926,13 @@ class CustomerAllotmentApiController extends Controller
         }
 
         $request->validate(['ids' => 'required|array|min:1']);
-        $count = CustomerAllotment::withTrashed()->whereIn('id', $request->ids)->forceDelete();
+        $delQuery = CustomerAllotment::withTrashed()->whereIn('id', $request->ids);
+        if ($context->is_director) {
+            $allowedIds = $this->getAllowedCompanyIds($context);
+            $delQuery->whereIn('company_id', !empty($allowedIds) ? $allowedIds : [0]);
+        }
+        $count = $delQuery->forceDelete();
+
 
         return response()->json(['status' => 'success', 'message' => "{$count} Allotment Letter(s) Permanently Deleted!"]);
     }
@@ -898,6 +962,12 @@ class CustomerAllotmentApiController extends Controller
         $targetCompanyId = ($request->input('scope') === 'company' && $request->filled('company_id'))
             ? (int) $request->input('company_id')
             : null;
+
+        if ($context->is_director && ($targetCompanyId === null || !$this->isCompanyAllowed($context, $targetCompanyId))) {
+            return response()->json(['status' => 'error', 'message' => 'Directors can only finalize templates for their assigned companies.'], 403);
+        }
+
+
 
         DB::beginTransaction();
         try {
@@ -971,6 +1041,10 @@ class CustomerAllotmentApiController extends Controller
         }
 
         $allotment = CustomerAllotment::findOrFail($id);
+        if ($context->is_director && !$this->isCompanyAllowed($context, $allotment->company_id)) {
+            abort(403, 'Unauthorized Company Scope.');
+        }
+
         $actorId = $this->resolveCurrentActorId();
 
         if (!$this->hasAgreementAdminPower($context) && (($allotment->created_by['member_id'] ?? '') !== $actorId)) {
@@ -1017,6 +1091,12 @@ class CustomerAllotmentApiController extends Controller
 
         $actorId = $this->resolveCurrentActorId();
         $query = CustomerAllotment::whereIn('id', $ids);
+        if ($context->is_director) {
+            $allowedIds = $this->getAllowedCompanyIds($context);
+            $query->whereIn('company_id', !empty($allowedIds) ? $allowedIds : [0]);
+        }
+
+
         if (!$this->hasAgreementAdminPower($context)) {
             $query->whereRaw("JSON_UNQUOTE(JSON_EXTRACT(created_by, '$.member_id')) = ?", [$actorId]);
         }
@@ -1357,14 +1437,7 @@ class CustomerAllotmentApiController extends Controller
         }
 
         // Render PrintHeader Component HTML
-        $headerHtml = view('components.print-header', [
-            'company' => $company,
-            'branch'  => $branchModel,
-        ])->render();
-
-        if ($forPdf) {
-            $headerHtml = $this->inlineCompanyLogoForPdf($headerHtml, $company, $logoUrl);
-        }
+        $headerHtml = '';
 
         return [
             'ref_no'         => trim((string) $input['ref_no']),
@@ -1637,7 +1710,7 @@ class CustomerAllotmentApiController extends Controller
         if ($fallback > 0) {
             return $fallback;
         }
-        return (int) (CustomerAllotment::withTrashed()->max('series_no') ?? 0) + 1;
+        return (int) (CustomerAllotment::withoutGlobalScope('tenant_company_scope')->max('series_no') ?? 0) + 1;
     }
 
     private function formatCleanArea(float $area): string

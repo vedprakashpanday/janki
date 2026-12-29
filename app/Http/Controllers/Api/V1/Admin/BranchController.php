@@ -53,17 +53,23 @@ class BranchController extends Controller
         return "{$compCode}/{$stateCode}/{$distCode}/{$series}/{$year}";
     }
 
-   public function index(Request $request)
+    public function index(Request $request)
     {
         $context = $this->getGlobalContext();
-        
+
         // DataTables ko company ka naam chahiye, isliye 'with' lagana zaroori hai
         $query = Branch::with('company')->latest();
 
         // 🛡️ ZERO-TRUST SCOPING
         if (!$context->is_god) {
-            $query->where('company_id', $context->company_id);
+            if ($context->is_director) {
+                $allowedIds = $this->getAllowedCompanyIds($context);
+                $query->whereIn('company_id', !empty($allowedIds) ? $allowedIds : [0]);
+            } else {
+                $query->where('company_id', $context->company_id);
+            }
         }
+
 
         $totalData = Branch::count();
 
@@ -72,7 +78,7 @@ class BranchController extends Controller
             $search = $request->input('search.value');
             $query->where(function ($q) use ($search) {
                 $q->where('branch_name', 'LIKE', "%{$search}%")
-                  ->orWhere('branch_id', 'LIKE', "%{$search}%");
+                    ->orWhere('branch_id', 'LIKE', "%{$search}%");
             });
         }
 
@@ -120,6 +126,12 @@ class BranchController extends Controller
         try {
             $finalCompanyId = $request->company_id ?: $context->company_id;
 
+            if ($context->is_director && !$this->isCompanyAllowed($context, $finalCompanyId)) {
+                DB::rollBack();
+                return response()->json(['status' => 'error', 'message' => 'Unauthorized Company Scope!'], 403);
+            }
+
+
             // Generate Dynamic Smart Branch ID
             $smartBranchId = $this->generateSmartBranchId(
                 $finalCompanyId,
@@ -142,9 +154,9 @@ class BranchController extends Controller
                 'branch_location' => $request->branch_location,
                 'branch_map'      => $request->branch_map,
                 // 🔥 NAYA: Database me fields save karein
-            'map_url'       => $request->map_url,
-            'latitude'      => $mapData['latitude'],
-            'longitude'     => $mapData['longitude']
+                'map_url'       => $request->map_url,
+                'latitude'      => $mapData['latitude'],
+                'longitude'     => $mapData['longitude']
             ]);
 
             DB::commit();
@@ -163,7 +175,8 @@ class BranchController extends Controller
         $context = $this->getGlobalContext();
         $branch = Branch::with('company')->findOrFail($id);
 
-        if (!$context->is_god && $branch->company_id != $context->company_id) {
+        if (!$context->is_god && !$this->isCompanyAllowed($context, $branch->company_id)) {
+
             return response()->json(['status' => 'error', 'message' => 'Unauthorized Scope!'], 403);
         }
 
@@ -176,14 +189,15 @@ class BranchController extends Controller
         $request->validate([
             'branch_name' => 'required|string|max:255',
             'branch_code' => 'nullable|string|max:50',
-            
-            ]);
+
+        ]);
 
         DB::beginTransaction();
         try {
             $branch = Branch::findOrFail($id);
 
-            if (!$context->is_god && $branch->company_id != $context->company_id) {
+            if (!$context->is_god && !$this->isCompanyAllowed($context, $branch->company_id)) {
+
                 return response()->json(['status' => 'error', 'message' => 'Unauthorized Scope!'], 403);
             }
 
@@ -194,8 +208,12 @@ class BranchController extends Controller
             }
 
             $finalCompanyId = $request->company_id ?: $context->company_id;
+            if (!$context->is_god && !$this->isCompanyAllowed($context, $finalCompanyId)) {
+                DB::rollBack();
+                return response()->json(['status' => 'error', 'message' => 'Unauthorized Company Scope!'], 403);
+            }
             // 🔥 NAYA: Extract Location for Update
-        $mapData = $this->extractLatLng($request->map_url);
+            $mapData = $this->extractLatLng($request->map_url);
 
             $branch->update([
                 'branch_name'     => $request->branch_name,
@@ -208,9 +226,9 @@ class BranchController extends Controller
                 'branch_location' => $request->branch_location,
                 'branch_map'      => $request->branch_map,
                 // 🔥 NAYA: Database me fields save karein
-            'map_url'       => $request->map_url,
-            'latitude'      => $mapData['latitude'],
-            'longitude'     => $mapData['longitude']
+                'map_url'       => $request->map_url,
+                'latitude'      => $mapData['latitude'],
+                'longitude'     => $mapData['longitude']
             ]);
 
             DB::commit();
@@ -225,6 +243,11 @@ class BranchController extends Controller
     public function approve($id)
     {
         $branch = Branch::findOrFail($id);
+        $context = $this->getGlobalContext();
+        if ($context && $context->is_director && !$this->isCompanyAllowed($context, $branch->company_id)) {
+            return response()->json(['status' => 'error', 'message' => 'Unauthorized Scope!'], 403);
+        }
+
         $branch->update(['branch_status' => 'active']);
         return response()->json(['status' => 'success', 'message' => 'Branch Request Approved Successfully!']);
     }
@@ -233,6 +256,11 @@ class BranchController extends Controller
     public function reject($id)
     {
         $branch = Branch::findOrFail($id);
+        $context = $this->getGlobalContext();
+        if ($context && $context->is_director && !$this->isCompanyAllowed($context, $branch->company_id)) {
+            return response()->json(['status' => 'error', 'message' => 'Unauthorized Scope!'], 403);
+        }
+
         $branch->update(['branch_status' => 'inactive']);
         return response()->json(['status' => 'success', 'message' => 'Branch Request Rejected!']);
     }
@@ -240,6 +268,11 @@ class BranchController extends Controller
     public function destroy($id)
     {
         $branch = Branch::findOrFail($id);
+        $context = $this->getGlobalContext();
+        if ($context && $context->is_director && !$this->isCompanyAllowed($context, $branch->company_id)) {
+            return response()->json(['status' => 'error', 'message' => 'Unauthorized Scope!'], 403);
+        }
+
         $branch->delete();
         return response()->json(['status' => 'success', 'message' => 'Branch Deleted!']);
     }
@@ -254,7 +287,11 @@ class BranchController extends Controller
         DB::beginTransaction();
         try {
             $query = Branch::whereIn('id', $ids);
-            if (!$context->is_god) $query->where('company_id', $context->company_id);
+            if (!$context->is_god) {
+                $allowedIds = $this->getAllowedCompanyIds($context);
+                $query->whereIn('company_id', !empty($allowedIds) ? $allowedIds : [0]);
+            }
+
 
             $query->delete();
             DB::commit();
@@ -269,15 +306,25 @@ class BranchController extends Controller
     {
         $context = $this->getGlobalContext();
         $permissions = \App\Http\Controllers\Controller::getLiveActivePermissions(auth()->user());
-        $companyData = $context->company_id ? \App\Models\Company::find($context->company_id) : null;
+        $allowedIds = $this->getAllowedCompanyIds($context);
+        $companiesData = $context->is_god
+            ? \App\Models\Company::where('status', 'active')->get(['id', 'company_name', 'company_code'])
+            : \App\Models\Company::whereIn('id', !empty($allowedIds) ? $allowedIds : [0])->get(['id', 'company_name', 'company_code']);
+        $companyData = $companiesData->count() === 1
+            ? $companiesData->first()
+            : ($context->company_id ? \App\Models\Company::find($context->company_id) : null);
 
         return response()->json([
-            'is_god' => $context->is_god,
-            'is_director' => $context->is_director,
-            'company' => $companyData,
-            'permissions' => $permissions
+            'is_god'              => $context->is_god,
+            'is_director'         => $context->is_director,
+            'is_multi_company'    => $context->is_director && $companiesData->count() > 1,
+            'allowed_company_ids' => $allowedIds,
+            'company'             => $companyData,
+            'companies'           => $companiesData,
+            'permissions'         => $permissions
         ]);
     }
+
 
 
     // 🔥 NAYA: Google Map Link/Iframe se Lat-Lng extract karne ka function
@@ -289,7 +336,7 @@ class BranchController extends Controller
 
         if (strpos($mapString, '<iframe') !== false || strpos($mapString, 'pb=') !== false) {
             preg_match('/!3d([-0-9.]+)/', $mapString, $latMatch);
-            preg_match('/![24]d([-0-9.]+)/', $mapString, $lngMatch); 
+            preg_match('/![24]d([-0-9.]+)/', $mapString, $lngMatch);
 
             if (isset($latMatch[1]) && isset($lngMatch[1])) {
                 return ['latitude' => $latMatch[1], 'longitude' => $lngMatch[1]];
@@ -307,11 +354,11 @@ class BranchController extends Controller
         return ['latitude' => null, 'longitude' => null];
     }
 
-  public function searchDynamic(Request $request)
+    public function searchDynamic(Request $request)
     {
         $q = $request->q;
         $companyId = $request->company_id;
-        
+
         // 3 letter check hata diya, sirf company_id zaruri hai
         if (empty($companyId)) return response()->json(['status' => 'success', 'data' => []]);
 
@@ -331,12 +378,15 @@ class BranchController extends Controller
             if ($comp && empty($comp->parent_id)) $isMasterHO = true;
         }
 
-        if (!$context->is_god && !$context->is_director && !$isMasterHO && $context->company_id) {
+        if ($context->is_director) {
+            $allowedIds = $this->getAllowedCompanyIds($context);
+            $query->whereIn('company_id', !empty($allowedIds) ? $allowedIds : [0]);
+        } elseif (!$context->is_god && !$isMasterHO && $context->company_id) {
             $query->where('company_id', $context->company_id);
         }
+
 
         $branches = $query->limit(20)->get(['id', 'branch_name', 'branch_id']);
         return response()->json(['status' => 'success', 'data' => $branches]);
     }
-
 }

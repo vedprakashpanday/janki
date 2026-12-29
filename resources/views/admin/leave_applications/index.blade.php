@@ -45,14 +45,14 @@
             <h4 class="mb-0 text-dark fw-bold"><i class="fas fa-calendar-alt text-primary me-2"></i>Leave & Applications</h4>
 
             <!-- 🔥 Short Leave Off Toggle (Admin / Approver Only) -->
-    <div class="col-md-3 admin-only-toggle" style="display: none;">
-        <div class="border rounded px-3 py-2 bg-white d-flex align-items-center justify-content-between shadow-sm">
-            <span class="fw-bold text-danger" style="font-size: 13px;">Short Leave Off (Temp)</span>
-            <div class="form-check form-switch mb-0 fs-5">
-                <input class="form-check-input" type="checkbox" id="shortLeaveOffToggle" style="cursor: pointer;">
+            <div class="col-md-3 admin-only-toggle" style="display: none;">
+                <div class="border rounded px-3 py-2 bg-white d-flex align-items-center justify-content-between shadow-sm">
+                    <span class="fw-bold text-danger" style="font-size: 13px;">Short Leave Off (Temp)</span>
+                    <div class="form-check form-switch mb-0 fs-5">
+                        <input class="form-check-input" type="checkbox" id="shortLeaveOffToggle" style="cursor: pointer;">
+                    </div>
+                </div>
             </div>
-        </div>
-    </div>
             <button class="btn btn-primary secured-item" data-permission="public" onclick="openLeaveModal()">
                 <i class="fas fa-plus me-1"></i> New Request
             </button>
@@ -60,11 +60,12 @@
 
         <div id="table-container">
             <!-- 🔥 NAYA: Advanced Cascading Filters (JS se visible hoga) 🔥 -->
-           <!-- 🔥 NAYA: Application Filters (Month sabke liye, baaki Admin ke liye) 🔥 -->
-            <div class="card shadow-sm border-0 mb-3 bg-light d-none" id="advancedFiltersBlock" style="border-left: 4px solid #0d6efd !important;">
+            <!-- 🔥 NAYA: Application Filters (Month sabke liye, baaki Admin ke liye) 🔥 -->
+            <div class="card shadow-sm border-0 mb-3 bg-light d-none" id="advancedFiltersBlock"
+                style="border-left: 4px solid #0d6efd !important;">
                 <div class="card-body p-3">
                     <h6 class="fw-bold text-primary mb-3"><i class="fas fa-filter me-1"></i> Application Filters</h6>
-                    
+
                     <!-- Admin Only Filters Dropdowns -->
                     <div class="row g-2 admin-only-filters d-none">
                         <div class="col-md-2">
@@ -114,15 +115,18 @@
                             </div>
                         </div>
                         <div class="col-md-2">
-                            <button class="btn btn-sm btn-primary w-100 fw-bold shadow-sm" onclick="loadLeaveData(1)"><i class="fas fa-search me-1"></i> Apply Filters</button>
+                            <button class="btn btn-sm btn-primary w-100 fw-bold shadow-sm" onclick="loadLeaveData(1)"><i
+                                    class="fas fa-search me-1"></i> Apply Filters</button>
                         </div>
                         <div class="col-md-2">
-                            <button class="btn btn-sm btn-outline-secondary w-100 fw-bold" onclick="resetAdvancedFilters()"><i class="fas fa-sync-alt me-1"></i> Reset</button>
+                            <button class="btn btn-sm btn-outline-secondary w-100 fw-bold"
+                                onclick="resetAdvancedFilters()"><i class="fas fa-sync-alt me-1"></i> Reset</button>
                         </div>
-                        
+
                         <!-- Report Button -->
                         <div class="col-md-2" id="reportBtnContainer" style="display:none;">
-                            <button class="btn btn-sm btn-info text-white w-100 fw-bold shadow-sm" onclick="viewReport()"><i class="fas fa-file-alt me-1"></i> View Report</button>
+                            <button class="btn btn-sm btn-info text-white w-100 fw-bold shadow-sm" onclick="viewReport()"><i
+                                    class="fas fa-file-alt me-1"></i> View Report</button>
                         </div>
                     </div>
                 </div>
@@ -154,7 +158,8 @@
                 <table class="table table-hover align-middle mb-0" id="leaveTable">
                     <thead class="bg-light">
                         <tr>
-                            <th style="width: 40px;"><input type="checkbox" class="form-check-input" id="checkAllDesktop"></th>
+                            <th style="width: 40px;"><input type="checkbox" class="form-check-input"
+                                    id="checkAllDesktop"></th>
                             <th>Employee Name & Code</th>
                             <th>Leave Type</th> <!-- 🔥 NAYA -->
                             <th>Leave Duration</th> <!-- 🔥 NAYA -->
@@ -540,19 +545,20 @@
 
 @push('scripts')
     <script>
-        const currentUserCtx = @json($userContext);
+        var currentUserCtx = @json($userContext);
 
-        let currentPage = 1;
-        let selectedIds = [];
-        let globalProfile = null;
+        var currentPage = 1;
+        var selectedIds = [];
+        var globalProfile = null;
 
         // 🔥 Custom Dates Global Variable
-        let customDatesArr = [];
+        var customDatesArr = [];
 
         // 🔥 Panel ke hisaab se exact token nikalna
-        let authApiUrl = '/api/v1/admin/auth/me';
-        let apiToken = localStorage.getItem('admin_token');
-        let panelType = 'admin';
+        var authApiUrl = '/api/v1/admin/auth/me';
+        var apiToken = localStorage.getItem('admin_token');
+        var panelType = 'admin';
+
 
         if (window.location.pathname.startsWith('/employee')) {
             authApiUrl = '/api/v1/employee/auth/me';
@@ -585,59 +591,59 @@
             }
         }
 
-    //   // Admin / Approver Toggle Handler
-    //     let uPerms = window.userPerms || [];
-    //     let isGod = globalProfile ? globalProfile.is_god : (window.userGodMode || false);
-    //     if (isGod || uPerms.includes('leave_appr') || uPerms.includes('leave_rej')) {
-    //         $('.admin-only-toggle').show();
-            
-    //         // Get initial state
-    //         $.get('/api/v1/short-leave-status', function(res) {
-    //             if(res.success) {
-    //                 $('#shortLeaveOffToggle').prop('checked', res.short_leave_off);
-    //             }
-    //         });
+        //   // Admin / Approver Toggle Handler
+        //     let uPerms = window.userPerms || [];
+        //     let isGod = globalProfile ? globalProfile.is_god : (window.userGodMode || false);
+        //     if (isGod || uPerms.includes('leave_appr') || uPerms.includes('leave_rej')) {
+        //         $('.admin-only-toggle').show();
 
-    //         // Toggle change event
-    //         $('#shortLeaveOffToggle').change(function() {
-    //             let isChecked = $(this).is(':checked');
-    //             $.post('/api/v1/toggle-short-leave', { short_leave_off: isChecked }, function(res) {
-    //                 if(res.success) {
-    //                     toastr.success(res.message);
-    //                 }
-    //             });
-    //         });
-    //     }
+        //         // Get initial state
+        //         $.get('/api/v1/short-leave-status', function(res) {
+        //             if(res.success) {
+        //                 $('#shortLeaveOffToggle').prop('checked', res.short_leave_off);
+        //             }
+        //         });
 
-    // // Form submit error handler me:
-    // if(!res.success) {
-    //     Swal.fire({
-    //         icon: 'warning',
-    //         title: 'Short Leave Unavailable',
-    //         text: res.message, // Yeh wahi message dikhayega jo backend se aaya hai
-    //         confirmButtonColor: '#3085d6'
-    //     });
-    // }
+        //         // Toggle change event
+        //         $('#shortLeaveOffToggle').change(function() {
+        //             let isChecked = $(this).is(':checked');
+        //             $.post('/api/v1/toggle-short-leave', { short_leave_off: isChecked }, function(res) {
+        //                 if(res.success) {
+        //                     toastr.success(res.message);
+        //                 }
+        //             });
+        //         });
+        //     }
 
-  $('#application_type').on('change', function() {
-    let selectedType = $(this).val();
-    let compId = $('#company_id').val() || '';
-    
-    if (selectedType === 'Short Leave') {
-        $.get(`/api/v1/short-leave-status?company_id=${compId}`, function(res) {
-            if (res.success && res.short_leave_off) {
-                $('#application_type').val('');
-                Swal.fire({
-                    icon: 'warning',
-                    title: 'Short Leave Unavailable',
-                    text: 'Admin has temporarily disabled short leave applications for a few days. Please apply for a full-day leave instead.',
-                    confirmButtonColor: '#3085d6',
-                    confirmButtonText: 'OK'
+        // // Form submit error handler me:
+        // if(!res.success) {
+        //     Swal.fire({
+        //         icon: 'warning',
+        //         title: 'Short Leave Unavailable',
+        //         text: res.message, // Yeh wahi message dikhayega jo backend se aaya hai
+        //         confirmButtonColor: '#3085d6'
+        //     });
+        // }
+
+        $('#application_type').on('change', function() {
+            let selectedType = $(this).val();
+            let compId = $('#company_id').val() || '';
+
+            if (selectedType === 'Short Leave') {
+                $.get(`/api/v1/short-leave-status?company_id=${compId}`, function(res) {
+                    if (res.success && res.short_leave_off) {
+                        $('#application_type').val('');
+                        Swal.fire({
+                            icon: 'warning',
+                            title: 'Short Leave Unavailable',
+                            text: 'Admin has temporarily disabled short leave applications for a few days. Please apply for a full-day leave instead.',
+                            confirmButtonColor: '#3085d6',
+                            confirmButtonText: 'OK'
+                        });
+                    }
                 });
             }
         });
-    }
-});
 
         function getLocalInputFormat(dateStr, isDateTime = false) {
             if (!dateStr) return '';
@@ -817,7 +823,8 @@
             }
         }
 
-        async function openLeaveModal() {
+        window.openLeaveModal = async function openLeaveModal() {
+
             $('#leaveApplicationForm')[0].reset();
             $('#attachment_previews').empty();
             leaveAttachmentsDt = new DataTransfer();
@@ -830,7 +837,8 @@
 
             handleAppTypeChange();
 
-            $('#btnSaveLeave').prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i> Loading Data...');
+            $('#btnSaveLeave').prop('disabled', true).html(
+            '<i class="fas fa-spinner fa-spin"></i> Loading Data...');
             $('#leaveApplicationModal').modal('show');
 
             setupDropdowns(false);
@@ -1000,7 +1008,7 @@
             loadApplyToAsync($('#company_id').val(), $('#branch_id').val());
         }
 
-       
+
 
         function calculateDuration() {
             let type = $('#application_type').val();
@@ -1040,7 +1048,7 @@
             }
         }
 
-     // 🔥 FIX 4: iPhone Auto-Select Bug
+        // 🔥 FIX 4: iPhone Auto-Select Bug
         $('#start_datetime').on('change', function() {
             $('#end_datetime').val('');
             calculateDuration();
@@ -1049,17 +1057,17 @@
         // 🔥 FIX 5: Reason Trimmer
         $('#reason').on('input', function() {
             // Remove spaces and dots for strict character count
-            let text = $(this).val().replace(/[\s\.]/g, ''); 
+            let text = $(this).val().replace(/[\s\.]/g, '');
             let len = text.length;
-            
+
             $('#charCount').text(len + ' / 300 Letters (excluding spaces/dots)');
-            
+
             if (len < 300) {
                 $('#charCount').addClass('text-danger').removeClass('text-success');
                 this.setCustomValidity('Minimum 300 letters required (excluding spaces and dots).');
             } else {
                 $('#charCount').removeClass('text-danger').addClass('text-success fw-bold');
-                this.setCustomValidity(''); 
+                this.setCustomValidity('');
             }
         });
         $('#is_custom_date').change(function() {
@@ -1138,7 +1146,7 @@
         function loadLeaveData(page = 1) {
             let search = $('#searchBox').val();
             let url = `/api/v1/leave-applications?page=${page}&search=${search}&req_user_type=employee`;
-            
+
             // 🔥 NAYA: Date Filters ab sabke liye URL me jayenge
             if ($('#filter_month').val()) url += `&filter_month=${$('#filter_month').val()}`;
             if ($('#filter_start_date').val()) url += `&filter_start_date=${$('#filter_start_date').val()}`;
@@ -1153,9 +1161,14 @@
 
             $.get(url, function(res) {
                 currentPage = page;
-                renderDesktopTable(res.data.data);
-                renderMobileCards(res.data.data);
-                renderPagination(res.data);
+                let pageObj = (res && res.data && !Array.isArray(res.data)) ? res.data : {
+                    data: Array.isArray(res?.data) ? res.data : []
+                };
+                let rows = Array.isArray(pageObj.data) ? pageObj.data : [];
+                renderDesktopTable(rows);
+                renderMobileCards(rows);
+                renderPagination(pageObj);
+
                 selectedIds = [];
                 toggleBulkActions();
                 $('#checkAllDesktop').prop('checked', false);
@@ -1989,9 +2002,9 @@
         // 🔥 ADVANCED FILTER CASCADING LOGIC 🔥
         // ==========================================
 
-       function initAdvancedFilters() {
+        function initAdvancedFilters() {
             // Sabko box dikhao
-            $('#advancedFiltersBlock').removeClass('d-none'); 
+            $('#advancedFiltersBlock').removeClass('d-none');
 
             let uPerms = window.userPerms || [];
             let isGod = globalProfile && globalProfile.is_god;
@@ -1999,26 +2012,32 @@
 
             // Agar admin/approver hai toh hi saare company/branch wale dropdown load karo
             if (isGod || isApprover) {
-                $('.admin-only-filters').removeClass('d-none');$('#reportBtnContainer').show(); // Report button show
+                $('.admin-only-filters').removeClass('d-none');
+                $('#reportBtnContainer').show(); // Report button show
 
                 $.post('/api/v1/filters/companies', function(res) {
                     let opts = '<option value="">All Companies</option>';
                     res.data.forEach(c => opts += `<option value="${c.id}">${c.company_name}</option>`);
                     $('#filter_company').html(opts);
-                    loadFilterEmployees(); 
+                    loadFilterEmployees();
                 });
 
                 $('#filter_company').change(function() {
-                    let compId = $(this).val();$('#filter_branch').html('<option value="">All Branches</option>');
+                    let compId = $(this).val();
+                    $('#filter_branch').html('<option value="">All Branches</option>');
                     $('#filter_department').html('<option value="">All Departments</option>');
                     $('#filter_designation').html('<option value="">All Designations</option>');
-                    
+
                     if (compId) {
-                        $.post('/api/v1/filters/branches', { company_id: compId }, function(res) {
+                        $.post('/api/v1/filters/branches', {
+                            company_id: compId
+                        }, function(res) {
                             let compName = $("#filter_company option:selected").text();
                             let opts = '<option value="">All Branches</option>';
-                            opts += `<option value="HO" class="fw-bold text-primary">${compName} (Head Office)</option>`;
-                            res.data.forEach(b => opts += `<option value="${b.id}">${b.branch_name}</option>`);
+                            opts +=
+                                `<option value="HO" class="fw-bold text-primary">${compName} (Head Office)</option>`;
+                            res.data.forEach(b => opts +=
+                                `<option value="${b.id}">${b.branch_name}</option>`);
                             $('#filter_branch').html(opts);
                         });
                     }
@@ -2026,19 +2045,28 @@
                     loadFilterEmployees();
                 });
 
-                $('#filter_branch').change(function() { loadFilterDepartments(); loadFilterEmployees(); });
+                $('#filter_branch').change(function() {
+                    loadFilterDepartments();
+                    loadFilterEmployees();
+                });
                 $('#filter_department').change(function() {
-                    let deptId = $(this).val();$('#filter_designation').html('<option value="">All Designations</option>');
+                    let deptId = $(this).val();
+                    $('#filter_designation').html('<option value="">All Designations</option>');
                     if (deptId) {
-                        $.post('/api/v1/filters/designations', { department_id: deptId }, function(res) {
+                        $.post('/api/v1/filters/designations', {
+                            department_id: deptId
+                        }, function(res) {
                             let opts = '<option value="">All Designations</option>';
-                            res.data.forEach(d => opts += `<option value="${d.id}">${d.designation_name}</option>`);
+                            res.data.forEach(d => opts +=
+                                `<option value="${d.id}">${d.designation_name}</option>`);
                             $('#filter_designation').html(opts);
                         });
                     }
                     loadFilterEmployees();
                 });
-                $('#filter_designation').change(function() { loadFilterEmployees(); });
+                $('#filter_designation').change(function() {
+                    loadFilterEmployees();
+                });
             }
         }
 
@@ -2080,11 +2108,13 @@
         }
 
 
-      // 🔥 View Report Function (Updated with all filters)
+        // 🔥 View Report Function (Updated with all filters)
         function viewReport() {
-            $('#reportModalContent').html('<div class="text-center py-5"><i class="fas fa-spinner fa-spin fa-2x text-primary"></i><br><span class="fw-bold mt-2">Generating Report...</span></div>');
+            $('#reportModalContent').html(
+                '<div class="text-center py-5"><i class="fas fa-spinner fa-spin fa-2x text-primary"></i><br><span class="fw-bold mt-2">Generating Report...</span></div>'
+                );
             $('#reportModal').modal('show');
-            
+
             // Saare filters utha liye
             let payload = {
                 filter_company: $('#filter_company').val(),
@@ -2096,34 +2126,38 @@
             };
 
             $.post('/api/v1/filters/leave-report', payload, function(res) {
-                if(res.success) {
+                if (res.success) {
                     $('#reportModalContent').html(res.html);
                 } else {
-                    $('#reportModalContent').html('<div class="text-danger text-center py-4 fw-bold">'+(res.message || 'Failed to generate report.')+'</div>');
+                    $('#reportModalContent').html('<div class="text-danger text-center py-4 fw-bold">' + (res
+                        .message || 'Failed to generate report.') + '</div>');
                 }
             }).fail(function() {
-                $('#reportModalContent').html('<div class="text-danger text-center py-4 fw-bold"><i class="fas fa-exclamation-triangle fa-2x mb-2"></i><br>Error loading report from server.</div>');
+                $('#reportModalContent').html(
+                    '<div class="text-danger text-center py-4 fw-bold"><i class="fas fa-exclamation-triangle fa-2x mb-2"></i><br>Error loading report from server.</div>'
+                    );
             });
         }
 
 
-      // Call init in document.ready
+        // Call init in document.ready
         $(document).ready(async function() {
             let profile = await fetchProfile();
-            initAdvancedFilters(); 
+            initAdvancedFilters();
             loadLeaveData(1);
 
             // 🔥 Profile load hone ke baad permissions check
             let uPerms = window.userPerms || [];
             let isGod = profile ? profile.is_god : false;
-            
+
             // Agar Admin, CEO, Director ya Approver hai toh toggle dikhega
-            if (isGod || (profile && profile.is_director) || uPerms.includes('leave_appr') || uPerms.includes('leave_rej')) {
+            if (isGod || (profile && profile.is_director) || uPerms.includes('leave_appr') || uPerms.includes(
+                    'leave_rej')) {
                 $('.admin-only-toggle').show();
-                
+
                 // Get initial state
                 $.get('/api/v1/short-leave-status', function(res) {
-                    if(res.success) {
+                    if (res.success) {
                         $('#shortLeaveOffToggle').prop('checked', res.short_leave_off);
                     }
                 });
@@ -2131,16 +2165,15 @@
                 // Toggle change event
                 $('#shortLeaveOffToggle').off('change').on('change', function() {
                     let isChecked = $(this).is(':checked');
-                    $.post('/api/v1/toggle-short-leave', { short_leave_off: isChecked }, function(res) {
-                        if(res.success) {
+                    $.post('/api/v1/toggle-short-leave', {
+                        short_leave_off: isChecked
+                    }, function(res) {
+                        if (res.success) {
                             toastr.success(res.message);
                         }
                     });
                 });
             }
         });
-
-
-
     </script>
 @endpush
