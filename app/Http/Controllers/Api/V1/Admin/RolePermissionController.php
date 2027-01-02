@@ -190,6 +190,24 @@ class RolePermissionController extends Controller
             return response()->json(['results' => $users]);
         }
 
+                if ($request->type === 'delegated_admin') {
+            $developerEmails = ['admin@jankivilla.com', 'superadmin@example.com', 'vedprakash@infoera.in'];
+            $query = \App\Models\User::where('role', 'admin')
+                ->whereNotIn('email', $developerEmails);
+
+            if ($request->has('q')) {
+                $search = $request->q;
+                $query->where(fn($q) => $q->where('name', 'LIKE', "%{$search}%")->orWhere('email', 'LIKE', "%{$search}%"));
+            }
+
+            $users = $query->limit(50)->get()->map(fn($u) => [
+                'id'   => $u->id,
+                'text' => $u->name . ' (' . $u->email . ')'
+            ]);
+            return response()->json(['results' => $users]);
+        }
+
+
 
         if (!$this->isMasterAdmin($user)) {
             if ($user->hasRole(['CEO', 'Company Director'])) {
@@ -603,12 +621,14 @@ class RolePermissionController extends Controller
             if (!is_array($targetIds)) $targetIds = [$targetIds];
 
             $matrix = $this->buildStructuredMatrixData();
-            $modelClass = match ($type) {
-                'member'   => \App\Models\Member::class,
-                'ceo'      => \App\Models\SuperAdmin::class,
-                'director' => \App\Models\Director::class,
-                default    => \App\Models\Employee::class,
+                       $modelClass = match ($type) {
+                'member'          => \App\Models\Member::class,
+                'ceo'             => \App\Models\SuperAdmin::class,
+                'director'        => \App\Models\Director::class,
+                'delegated_admin' => \App\Models\User::class,
+                default           => \App\Models\Employee::class,
             };
+
 
 
             $selectedPerms = [];
@@ -656,12 +676,14 @@ class RolePermissionController extends Controller
                 $saveMode = count($targetIds) > 1 ? 'append' : 'replace';
             }
 
-            $modelClass = match ($type) {
-                'member'   => \App\Models\Member::class,
-                'ceo'      => \App\Models\SuperAdmin::class,
-                'director' => \App\Models\Director::class,
-                default    => \App\Models\Employee::class,
+                        $modelClass = match ($type) {
+                'member'          => \App\Models\Member::class,
+                'ceo'             => \App\Models\SuperAdmin::class,
+                'director'        => \App\Models\Director::class,
+                'delegated_admin' => \App\Models\User::class,
+                default           => \App\Models\Employee::class,
             };
+
 
 
             DB::beginTransaction();
@@ -672,19 +694,32 @@ class RolePermissionController extends Controller
                 $breakdown = $this->getUserPermissionBreakdown($user, $modelClass);
                 $inherited = array_unique(array_merge($breakdown['grade'], $breakdown['designation']));
 
-                if ($saveMode === 'append') {
+                                if ($saveMode === 'append') {
                     // BULK APPEND: Nayi checked permissions add karo & agar pehle revoked thin toh un-revoke karo
                     if (!empty($permissions)) {
-                        $validPerms = Permission::whereIn('name', $permissions)->pluck('name')->toArray();
-                        $user->givePermissionTo($validPerms);
+                        $permRows = Permission::where('guard_name', 'web')
+                            ->whereIn('name', $permissions)
+                            ->get(['id', 'name']);
 
-                        DB::table('model_revoked_permissions')
-                            ->where('model_id', $user->id)
-                            ->where('model_type', $modelClass)
-                            ->whereIn('permission_name', $validPerms)
-                            ->delete();
+                        foreach ($permRows as $pRow) {
+                            DB::table('model_has_permissions')->updateOrInsert([
+                                'permission_id' => $pRow->id,
+                                'model_type'    => $modelClass,
+                                'model_id'      => $user->id,
+                            ]);
+                        }
+
+                        $validNames = $permRows->pluck('name')->toArray();
+                        if (!empty($validNames)) {
+                            DB::table('model_revoked_permissions')
+                                ->where('model_id', $user->id)
+                                ->where('model_type', $modelClass)
+                                ->whereIn('permission_name', $validNames)
+                                ->delete();
+                        }
                     }
-                } else {
+                }
+                    else {
                     // EXACT SYNC / REPLACE (With Deny Override Support)
                     // 1. Jo permissions inherited (Grade/Designation) me hain par user ne UNCHECK kar di -> Revoked table me daalo
                     $toRevoke = array_values(array_diff($inherited, $permissions));
@@ -731,6 +766,7 @@ class RolePermissionController extends Controller
                         }
                     }
                 }
+                 \Illuminate\Support\Facades\Cache::forget("live_perms_{$user->getTable()}_{$user->id}_" . date('YmdHi'));
             }
 
             app()[\Spatie\Permission\PermissionRegistrar::class]->forgetCachedPermissions();

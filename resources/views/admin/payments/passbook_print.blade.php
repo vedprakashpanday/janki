@@ -6,6 +6,59 @@
             ($filterMeta['printed_at'] ?? now()->format('d/m/Y, h:i A')),
         "\"\\",
     );
+
+    $colMeta = [
+        'sl_no'            => ['label' => 'Sl No',            'w' => 2.4],
+        'passbook_no'      => ['label' => 'PB No',            'w' => 4.0],
+        'customer_name'    => ['label' => 'Customer Name',    'w' => 8.4],
+        'date_of_booking'  => ['label' => 'Date of Booking',  'w' => 5.0],
+        'plot_no'          => ['label' => 'Plot No',          'w' => 4.2],
+        'extent'           => ['label' => 'Extent',           'w' => 3.8],
+        'booking_status'   => ['label' => 'Booking Status',   'w' => 4.8],
+        'allotment_status' => ['label' => 'Allotment',        'w' => 4.4],
+        'agreement_status' => ['label' => 'Agreement',        'w' => 4.4],
+        'registry_status'  => ['label' => 'Registry',         'w' => 4.4],
+        'total_unit_cost'  => ['label' => 'Total Unit Cost',  'w' => 6.2],
+        'deposit_amount'   => ['label' => 'Deposit Amount',   'w' => 6.2],
+        'remaining_amount' => ['label' => 'Remaining Amount', 'w' => 6.2],
+        'total_discount'   => ['label' => 'Total Discount',   'w' => 5.4],
+        'payment_term'     => ['label' => 'Payment Term',     'w' => 4.8],
+        'phase'            => ['label' => 'Phase',            'w' => 5.8],
+        'property_type'    => ['label' => 'Property Type',    'w' => 4.8],
+        'md_name'          => ['label' => 'MD',               'w' => 7.4],
+        'associate_member' => ['label' => 'Associate Member', 'w' => 7.4],
+    ];
+
+    $activeCols = !empty($visibleCols) && is_array($visibleCols)
+        ? array_values(array_filter($visibleCols, fn($k) => isset($colMeta[$k])))
+        : array_keys($colMeta);
+
+    if (empty($activeCols)) {
+        $activeCols = array_keys($colMeta);
+    }
+
+    $totalBaseWidth = 0;
+    foreach ($activeCols as $ck) {
+        $totalBaseWidth += $colMeta[$ck]['w'];
+    }
+    $colWidths = [];
+    foreach ($activeCols as $ck) {
+        $colWidths[$ck] = $totalBaseWidth > 0 ? round(($colMeta[$ck]['w'] / $totalBaseWidth) * 100, 2) : round(100 / count($activeCols), 2);
+    }
+
+    $colCount      = count($activeCols);
+    $dynBodyFont   = $colCount <= 10 ? '8.6px' : ($colCount <= 14 ? '7.7px' : '6.9px');
+    $dynHeadFont   = $colCount <= 10 ? '8.4px' : ($colCount <= 14 ? '7.5px' : '6.8px');
+    $dynFootFont   = $colCount <= 10 ? '8.8px' : ($colCount <= 14 ? '8.0px' : '7.2px');
+
+    $amountColKeys = ['total_unit_cost', 'deposit_amount', 'remaining_amount', 'total_discount'];
+    $firstAmtIdx   = null;
+    foreach ($activeCols as $idx => $ck) {
+        if (in_array($ck, $amountColKeys, true)) {
+            $firstAmtIdx = $idx;
+            break;
+        }
+    }
 @endphp
 <!DOCTYPE html>
 <html lang="en">
@@ -300,12 +353,11 @@
             color: #0369a1;
         }
 
-        /* Exact 19-Column Landscape Table */
         .ledger-table {
             width: 100%;
             border-collapse: collapse;
             table-layout: fixed;
-            font-size: 6.9px;
+            font-size: {{ $dynBodyFont }};
             background: transparent;
         }
 
@@ -325,7 +377,7 @@
         .ledger-table thead th {
             background: #1A365D;
             color: #ffffff;
-            font-size: 6.8px;
+            font-size: {{ $dynHeadFont }};
             font-weight: 700;
             padding: 4px 2px;
             border: 1px solid #334155;
@@ -354,7 +406,7 @@
             background: rgba(226, 232, 240, 0.9);
             border: 1.2px solid #475569;
             padding: 4px 2px;
-            font-size: 7.2px;
+            font-size: {{ $dynFootFont }};
             font-weight: 800;
             color: #0f172a;
         }
@@ -558,29 +610,13 @@
             </div>
         @endif
 
-        {{-- 4. EXACT 19-COLUMN LEDGER TABLE --}}
+       {{-- 4. DYNAMIC COLUMN LEDGER TABLE --}}
         <table class="ledger-table">
             <thead>
                 <tr>
-                    <th style="width: 2.4%;">Sl No</th>
-                    <th style="width: 4.0%;">PB No</th>
-                    <th style="width: 8.4%;">Customer Name</th>
-                    <th style="width: 5.0%;">Date of Booking</th>
-                    <th style="width: 4.2%;">Plot No</th>
-                    <th style="width: 3.8%;">Extent</th>
-                    <th style="width: 4.8%;">Booking Status</th>
-                    <th style="width: 4.4%;">Allotment</th>
-                    <th style="width: 4.4%;">Agreement</th>
-                    <th style="width: 4.4%;">Registry</th>
-                    <th style="width: 6.2%;">Total Unit Cost</th>
-                    <th style="width: 6.2%;">Deposit Amount</th>
-                    <th style="width: 6.2%;">Remaining Amount</th>
-                    <th style="width: 5.4%;">Total Discount</th>
-                    <th style="width: 4.8%;">Payment Term</th>
-                    <th style="width: 5.8%;">Phase</th>
-                    <th style="width: 4.8%;">Property Type</th>
-                    <th style="width: 7.4%;">MD</th>
-                    <th style="width: 7.4%;">Associate Member</th>
+                    @foreach ($activeCols as $colKey)
+                        <th style="width: {{ $colWidths[$colKey] }}%;">{{ $colMeta[$colKey]['label'] }}</th>
+                    @endforeach
                 </tr>
             </thead>
             <tbody>
@@ -589,68 +625,90 @@
                         $bkgSt = strtolower((string) ($r['booking_status'] ?? ''));
                     @endphp
                     <tr>
-                        <td class="tc fw-bold">{{ $r['sl_no'] }}</td>
-                        <td class="tc c-pb">
-                            {{ $r['passbook_no'] }}
-                            @if (!empty($showCompTag) && !empty($r['company_code']) && $r['company_code'] !== '-')
-                                <br><span class="comp-tag">{{ $r['company_code'] }}</span>
+                        @foreach ($activeCols as $colKey)
+                            @if ($colKey === 'sl_no')
+                                <td class="tc fw-bold">{{ $r['sl_no'] }}</td>
+                            @elseif ($colKey === 'passbook_no')
+                                <td class="tc c-pb">
+                                    {{ $r['passbook_no'] }}
+                                    @if (!empty($showCompTag) && !empty($r['company_code']) && $r['company_code'] !== '-')
+                                        <br><span class="comp-tag">{{ $r['company_code'] }}</span>
+                                    @endif
+                                </td>
+                            @elseif ($colKey === 'customer_name')
+                                <td class="tl fw-bold">{{ $r['customer_name'] }}</td>
+                            @elseif ($colKey === 'date_of_booking')
+                                <td class="tc">{{ $r['date_of_booking'] }}</td>
+                            @elseif ($colKey === 'plot_no')
+                                <td class="tc fw-bold">{{ $r['plot_no'] }}</td>
+                            @elseif ($colKey === 'extent')
+                                <td class="tr">{{ $r['extent'] }}</td>
+                            @elseif ($colKey === 'booking_status')
+                                <td class="tc">
+                                    @if ($bkgSt === 'confirmed')
+                                        <span class="badge-done">Confirmed</span>
+                                    @elseif ($bkgSt === 'pending')
+                                        <span class="badge-pending">Pending</span>
+                                    @elseif ($bkgSt === 'cancelled')
+                                        <span class="badge-not-done">Cancelled</span>
+                                    @else
+                                        <span class="c-muted">-</span>
+                                    @endif
+                                </td>
+                            @elseif ($colKey === 'allotment_status')
+                                <td class="tc">
+                                    @if ($r['allotment_status'] === 'Done')
+                                        <span class="badge-done">Done</span>
+                                    @elseif ($r['allotment_status'] === '-')
+                                        <span class="c-muted">-</span>
+                                    @else
+                                        <span class="badge-not-done">Not Done</span>
+                                    @endif
+                                </td>
+                            @elseif ($colKey === 'agreement_status')
+                                <td class="tc">
+                                    @if ($r['agreement_status'] === 'Done')
+                                        <span class="badge-done">Done</span>
+                                    @elseif ($r['agreement_status'] === '-')
+                                        <span class="c-muted">-</span>
+                                    @else
+                                        <span class="badge-not-done">Not Done</span>
+                                    @endif
+                                </td>
+                            @elseif ($colKey === 'registry_status')
+                                <td class="tc">
+                                    @if ($r['registry_status'] === 'Done')
+                                        <span class="badge-done">Done</span>
+                                    @elseif ($r['registry_status'] === '-')
+                                        <span class="c-muted">-</span>
+                                    @else
+                                        <span class="badge-not-done">Not Done</span>
+                                    @endif
+                                </td>
+                            @elseif ($colKey === 'total_unit_cost')
+                                <td class="tr fw-bold">₹{{ $r['total_unit_cost'] }}</td>
+                            @elseif ($colKey === 'deposit_amount')
+                                <td class="tr c-green">₹{{ $r['deposit_amount'] }}</td>
+                            @elseif ($colKey === 'remaining_amount')
+                                <td class="tr c-red">₹{{ $r['remaining_amount'] }}</td>
+                            @elseif ($colKey === 'total_discount')
+                                <td class="tr c-cyan">₹{{ $r['total_discount'] }}</td>
+                            @elseif ($colKey === 'payment_term')
+                                <td class="tc">{{ $r['payment_term'] }}</td>
+                            @elseif ($colKey === 'phase')
+                                <td class="tl">{{ $r['phase'] }}</td>
+                            @elseif ($colKey === 'property_type')
+                                <td class="tc">{{ $r['property_type'] }}</td>
+                            @elseif ($colKey === 'md_name')
+                                <td class="tl">{{ $r['md_name'] }}</td>
+                            @elseif ($colKey === 'associate_member')
+                                <td class="tl">{{ $r['associate_member'] }}</td>
                             @endif
-                        </td>
-                        <td class="tl fw-bold">{{ $r['customer_name'] }}</td>
-                        <td class="tc">{{ $r['date_of_booking'] }}</td>
-                        <td class="tc fw-bold">{{ $r['plot_no'] }}</td>
-                        <td class="tr">{{ $r['extent'] }}</td>
-                        <td class="tc">
-                            @if ($bkgSt === 'confirmed')
-                                <span class="badge-done">Confirmed</span>
-                            @elseif ($bkgSt === 'pending')
-                                <span class="badge-pending">Pending</span>
-                            @elseif ($bkgSt === 'cancelled')
-                                <span class="badge-not-done">Cancelled</span>
-                            @else
-                                <span class="c-muted">-</span>
-                            @endif
-                        </td>
-                        <td class="tc">
-                            @if ($r['allotment_status'] === 'Done')
-                                <span class="badge-done">Done</span>
-                            @elseif ($r['allotment_status'] === '-')
-                                <span class="c-muted">-</span>
-                            @else
-                                <span class="badge-not-done">Not Done</span>
-                            @endif
-                        </td>
-                        <td class="tc">
-                            @if ($r['agreement_status'] === 'Done')
-                                <span class="badge-done">Done</span>
-                            @elseif ($r['agreement_status'] === '-')
-                                <span class="c-muted">-</span>
-                            @else
-                                <span class="badge-not-done">Not Done</span>
-                            @endif
-                        </td>
-                        <td class="tc">
-                            @if ($r['registry_status'] === 'Done')
-                                <span class="badge-done">Done</span>
-                            @elseif ($r['registry_status'] === '-')
-                                <span class="c-muted">-</span>
-                            @else
-                                <span class="badge-not-done">Not Done</span>
-                            @endif
-                        </td>
-                        <td class="tr fw-bold">₹{{ $r['total_unit_cost'] }}</td>
-                        <td class="tr c-green">₹{{ $r['deposit_amount'] }}</td>
-                        <td class="tr c-red">₹{{ $r['remaining_amount'] }}</td>
-                        <td class="tr c-cyan">₹{{ $r['total_discount'] }}</td>
-                        <td class="tc">{{ $r['payment_term'] }}</td>
-                        <td class="tl">{{ $r['phase'] }}</td>
-                        <td class="tc">{{ $r['property_type'] }}</td>
-                        <td class="tl">{{ $r['md_name'] }}</td>
-                        <td class="tl">{{ $r['associate_member'] }}</td>
+                        @endforeach
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="19" class="tc" style="padding: 16px; color: #64748b; font-size: 10px;">
+                        <td colspan="{{ $colCount }}" class="tc" style="padding: 16px; color: #64748b; font-size: 10px;">
                             No passbook records found for the selected filters.
                         </td>
                     </tr>
@@ -659,13 +717,31 @@
             @if (!empty($canViewSummary) && !empty($summary) && count($rows) > 0)
                 <tfoot>
                     <tr>
-                        <td colspan="10" class="tr">GRAND TOTAL ({{ $summary['total_passbooks'] ?? 0 }}
-                            Passbooks)</td>
-                        <td class="tr">₹{{ $summary['total_unit_cost'] ?? '0' }}</td>
-                        <td class="tr c-green">₹{{ $summary['total_deposit'] ?? '0' }}</td>
-                        <td class="tr c-red">₹{{ $summary['total_remaining'] ?? '0' }}</td>
-                        <td class="tr c-cyan">₹{{ $summary['total_discount'] ?? '0' }}</td>
-                        <td colspan="5"></td>
+                        @if ($firstAmtIdx === null)
+                            <td colspan="{{ $colCount }}" class="tc">
+                                GRAND TOTAL ({{ $summary['total_passbooks'] ?? 0 }} Passbooks)
+                            </td>
+                        @else
+                            @if ($firstAmtIdx > 0)
+                                <td colspan="{{ $firstAmtIdx }}" class="tr">
+                                    GRAND TOTAL ({{ $summary['total_passbooks'] ?? 0 }} Passbooks)
+                                </td>
+                            @endif
+                            @for ($i = $firstAmtIdx; $i < $colCount; $i++)
+                                @php $fCol = $activeCols[$i]; @endphp
+                                @if ($fCol === 'total_unit_cost')
+                                    <td class="tr">₹{{ $summary['total_unit_cost'] ?? '0' }}</td>
+                                @elseif ($fCol === 'deposit_amount')
+                                    <td class="tr c-green">₹{{ $summary['total_deposit'] ?? '0' }}</td>
+                                @elseif ($fCol === 'remaining_amount')
+                                    <td class="tr c-red">₹{{ $summary['total_remaining'] ?? '0' }}</td>
+                                @elseif ($fCol === 'total_discount')
+                                    <td class="tr c-cyan">₹{{ $summary['total_discount'] ?? '0' }}</td>
+                                @else
+                                    <td></td>
+                                @endif
+                            @endfor
+                        @endif
                     </tr>
                 </tfoot>
             @endif

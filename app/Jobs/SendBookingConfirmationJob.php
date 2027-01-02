@@ -40,7 +40,7 @@ use Barryvdh\DomPDF\Facade\Pdf;
         ])->find($this->bookingId);
         if (!$booking) return;
 
-        $adminEmail = 'ved526543@gmail.com'; // Admin/CEO email
+       $adminEmail = 'abdplgrpbackup@gmail.com'; // Office backup email
 
         // 🔥 NAYA FIX: Saare Customers (Primary + Co-Applicants) ki list banana 🔥
         $allCustomerIds = [$booking->customer_id];
@@ -62,7 +62,8 @@ use Barryvdh\DomPDF\Facade\Pdf;
 
         $sentToAtLeastOne = false;
 
-        // 🔥 Saare customers ko alag-alag loop me bhejenge aur admin ko har baar CC jayega 🔥
+        // TEMPORARILY PAUSED: Customer booking confirmation mail (Uncomment to resume)
+        /*
         foreach ($allCustomers as $cust) {
             $customerEmail = $cust->customer_email;
             if (!empty($customerEmail)) {
@@ -70,6 +71,7 @@ use Barryvdh\DomPDF\Facade\Pdf;
                 $sentToAtLeastOne = true;
             }
         }
+        */
 
         // Agar kisi bhi customer ka email id nahi hai, toh kam se kam ek baar admin ko bhej do
         if (!$sentToAtLeastOne) {

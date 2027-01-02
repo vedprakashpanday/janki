@@ -11,6 +11,11 @@ class ReceiptVoucher extends Model
     use HasFactory, SoftDeletes;
     protected $guarded = []; 
 
+    protected $casts = [
+        'updated_by' => 'array',
+        'printed_by' => 'array',
+    ];
+
     public function company() {
         return $this->belongsTo(Company::class);
     }

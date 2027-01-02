@@ -1417,10 +1417,10 @@ class CustomerController extends Controller
 
     public function saveDeclarationForm(Request $request)
     {
-        $context = $this->getGlobalContext();
-        $token = 'DELF-' . rand(1000, 9999);
+        $context     = $this->getGlobalContext();
+        $syncService = app(\App\Services\BookingCadreSyncService::class);
 
-        $primaryCustId = null;
+        $primaryCustId   = null;
         $allCustIdsArray = [];
 
         if ($request->has('customer_ids') && $request->customer_ids !== '') {
@@ -1435,88 +1435,272 @@ class CustomerController extends Controller
             $primaryCustId = trim((string) $allCustIdsArray[0]);
         }
 
-        if ($primaryCustId === '0') {
+        $isPreCustomerFlow = ($primaryCustId === '0');
+        if ($isPreCustomerFlow) {
             $primaryCustId = (\App\Models\Customer::max('id') ?? 0) + 1;
         } elseif ($primaryCustId === null || $primaryCustId === '') {
-            return response()->json(['status' => 'error', 'message' => 'No customer selected.']);
+            return response()->json(['status' => 'error', 'message' => 'No customer selected.'], 422);
         }
 
-        // Raw rows parse karo
         $rawRows = is_string($request->rows) ? json_decode($request->rows, true) : ($request->rows ?? []);
-        $rawRows = is_array($rawRows) ? $rawRows : [];
+        if (!is_array($rawRows) || empty($rawRows)) {
+            return response()->json(['status' => 'error', 'message' => 'At least one declaration row is required.'], 422);
+        }
 
-        // Designations table se active records fetch karke position-wise map banao
-        $allDesigs = \App\Models\Designation::where('status', 'active')->get()->keyBy('id');
-        $uniqueByPos = $allDesigs->unique('position')->values();
+        $allDesigs   = \App\Models\Designation::where('status', 'active')->get()->keyBy('id');
+        $desigPosMap = $allDesigs->pluck('position', 'id')->toArray();
+
+        // Member strict validation: apne position se upar aur cross-chain block
+        if ($context && !$context->is_god && $context->is_member && !empty($context->profile_id)) {
+            $myId  = (string) $context->profile_id;
+            $myMem = \App\Models\Member::where('member_id', $myId)->first();
+            $myPos = ($myMem && !empty($myMem->designation_id) && isset($desigPosMap[$myMem->designation_id]))
+                ? min(12, (int) $desigPosMap[$myMem->designation_id])
+                : 12;
+
+            $downlineIds = [];
+            $this->getAllDownlineIds($myId, $downlineIds);
+            $allowedMembers = array_unique(array_merge([$myId], $downlineIds));
+
+            foreach ($rawRows as $idx => $r) {
+                $rowNum   = $idx + 1;
+                $mId      = trim((string) ($r['member_id'] ?? ''));
+                $isDirect = ($mId === '' || strtoupper($mId) === 'DIRECT');
+                $fPos     = (int) ($desigPosMap[$r['designation_from'] ?? 0] ?? 0);
+                $tPos     = (int) ($desigPosMap[$r['designation_to'] ?? 0] ?? 0);
+
+                if (!$isDirect && !in_array($mId, $allowedMembers, true)) {
+                    return response()->json([
+                        'status'  => 'error',
+                        'message' => "Row #{$rowNum}: Aap cross-chain ya apne upline member ({$mId}) ko add nahi kar sakte!",
+                    ], 422);
+                }
+                if ($fPos > $myPos || $tPos > $myPos) {
+                    return response()->json([
+                        'status'  => 'error',
+                        'message' => "Row #{$rowNum}: Aap apne designation (Pos {$myPos}) se upar ka designation nahi bhar sakte!",
+                    ], 422);
+                }
+            }
+        }
 
         $formattedCommissions = [];
-        foreach ($rawRows as $row) {
+        $cadreDiscountEntries = [];
+        $totalFlatAmount      = 0.0;
+
+        foreach ($rawRows as $idx => $row) {
+            $rawMemId = trim((string) ($row['member_id'] ?? ''));
+            $isDirect = ($rawMemId === '' || strtoupper($rawMemId) === 'DIRECT');
+            $memberId = $isDirect ? '' : $rawMemId;
+
             $fromId = $row['designation_from'] ?? null;
             $toId   = $row['designation_to'] ?? null;
-            $type   = strtolower($row['discount_type'] ?? 'both');
-
-            $fromObj = $fromId ? $allDesigs->get($fromId) : null;
-            $toObj   = $toId ? $allDesigs->get($toId) : null;
-
-            $plotSum = 0;
-            $constSum = 0;
-
-            if ($fromObj && $toObj) {
-                $minPos = min((int) $fromObj->position, (int) $toObj->position);
-                $maxPos = max((int) $fromObj->position, (int) $toObj->position);
-
-                $rangeDesigs = $uniqueByPos->filter(function ($d) use ($minPos, $maxPos) {
-                    $p = (int) $d->position;
-                    return $p >= $minPos && $p <= $maxPos;
-                });
-
-                if (in_array($type, ['plot', 'both'])) {
-                    $plotSum = round((float) $rangeDesigs->sum('plot_commission'), 2);
-                }
-                if (in_array($type, ['construction', 'both'])) {
-                    $constSum = round((float) $rangeDesigs->sum('construction_commission'), 2);
-                }
+            $type   = strtolower(trim((string) ($row['discount_type'] ?? 'both')));
+            if (!in_array($type, ['plot', 'construction', 'both'], true)) {
+                $type = 'both';
             }
+
+            $hasSacrifice = $isDirect || filter_var($row['cadre_sacrifice'] ?? false, FILTER_VALIDATE_BOOLEAN);
+            $sacFromId    = $hasSacrifice ? (($row['sacrifice_from'] ?? null) ?: ($isDirect ? $fromId : null)) : null;
+            $sacToId      = $hasSacrifice ? (($row['sacrifice_to'] ?? null) ?: ($isDirect ? ($toId ?: $sacFromId) : $sacFromId)) : null;
+            $sacAmt       = ($hasSacrifice && isset($row['cadre_discount_amount']) && $row['cadre_discount_amount'] !== '')
+                ? round((float) $row['cadre_discount_amount'], 2)
+                : 0.0;
+
+            if ($sacAmt < 0) {
+                return response()->json(['status' => 'error', 'message' => 'Row #' . ($idx + 1) . ': Cadre Discount Amount negative nahi ho sakta.'], 422);
+            }
+
+            if ($hasSacrifice && (empty($sacFromId) || empty($sacToId))) {
+                $hasSacrifice = false;
+                $sacFromId    = null;
+                $sacToId      = null;
+                $sacAmt       = 0.0;
+            }
+
+            $commCalc = $isDirect
+                ? ['plot' => 0, 'construction' => 0]
+                : $syncService->calculateRangePercentages($fromId, $toId, $type, $allDesigs);
 
             $formattedCommissions[] = [
-                'member_id'        => $row['member_id'] ?? '',
-                'designation_from' => $fromId,
-                'designation_to'   => $toId,
-                'discount_type'    => $type,
-                'commission'       => [
-                    'plot'         => $plotSum,
-                    'construction' => $constSum,
+                'member_id'             => $memberId,
+                'is_direct_sacrifice'   => $isDirect,
+                'designation_from'      => $fromId,
+                'designation_to'        => $toId,
+                'discount_type'         => $type,
+                'commission'            => [
+                    'plot'         => $commCalc['plot'],
+                    'construction' => $commCalc['construction'],
                 ],
+                'cadre_sacrifice'       => $hasSacrifice,
+                'sacrifice_from'        => $sacFromId,
+                'sacrifice_to'          => $sacToId,
+                'cadre_discount_amount' => $sacAmt,
             ];
-        }
 
-        // Unified JSON Structure (Booking me isi token par cadre_discount & site_visit append hoga)
-        $declarationPayload = [
-            'commissions'    => $formattedCommissions,
-            'cadre_discount' => null,
-            'site_visit'     => null,
-        ];
+            if ($hasSacrifice && !empty($sacFromId) && !empty($sacToId)) {
+                $discCalc = $syncService->calculateRangePercentages($sacFromId, $sacToId, $type, $allDesigs);
+                $totalFlatAmount += $sacAmt;
 
-        \App\Models\DeclarationForm::create([
-            'customer_id'      => $primaryCustId,
-            'pb_no'            => null,
-            'declaration_form' => json_encode($declarationPayload),
-            'token_no'         => $token,
-            'created_by'       => $context->profile_id ?? 'SYS',
-        ]);
-
-        $teamHeadId = $request->team_head_id ?? null;
-        $cleanIds = array_filter(array_map('intval', $allCustIdsArray), fn($id) => $id > 0);
-
-        if (count($cleanIds) > 0) {
-            $updateFields = ['declaration_token' => $token];
-            if (!empty($teamHeadId)) {
-                $updateFields['team_head'] = $teamHeadId;
+                $cadreDiscountEntries[] = [
+                    'member_id'           => $memberId,
+                    'from_designation_id' => $sacFromId,
+                    'to_designation_id'   => $sacToId,
+                    'discount_type'       => $type,
+                    'discount_amount'     => $sacAmt,
+                    'discount'            => [
+                        'plot'         => $discCalc['plot'],
+                        'construction' => $discCalc['construction'],
+                    ],
+                ];
             }
-            \App\Models\Customer::whereIn('id', $cleanIds)->update($updateFields);
         }
 
-        return response()->json(['status' => 'success', 'token_no' => $token]);
+        $totalFlatAmount = round($totalFlatAmount, 2);
+        $cleanIds        = array_filter(array_map('intval', $allCustIdsArray), fn($id) => $id > 0);
+        $customerObj     = (!$isPreCustomerFlow && !empty($cleanIds)) ? Customer::find(reset($cleanIds)) : null;
+
+        $companyId = $request->filled('company_id')
+            ? (int) $request->company_id
+            : ($customerObj->company_id ?? ($context->company_id ?? null));
+
+        $rawBranch = $request->input('branch_id', '');
+        $branchId  = ($rawBranch === '' || $rawBranch === 'null' || $rawBranch === 'HO')
+            ? ($customerObj->branch_id ?? null)
+            : (int) $rawBranch;
+
+        $teamHeadId = trim((string) ($request->input('team_head_id') ?: $request->input('team_head') ?: ($customerObj->team_head ?? '')));
+        $teamHeadId = $teamHeadId !== '' ? $teamHeadId : null;
+
+        $targetBookingId = (int) $request->input('booking_id', 0);
+
+        $existingForm = null;
+        if ($request->filled('declaration_id')) {
+            $existingForm = \App\Models\DeclarationForm::find((int) $request->declaration_id);
+        } elseif ($targetBookingId > 0) {
+            $linkedDeclId = \App\Models\Booking::where('id', $targetBookingId)->value('declaration_form_id');
+            if ($linkedDeclId) {
+                $existingForm = \App\Models\DeclarationForm::find((int) $linkedDeclId);
+            }
+        }
+        if (!$existingForm && $request->filled('token_no')) {
+            $existingForm = \App\Models\DeclarationForm::where('token_no', $request->token_no)->latest('id')->first();
+        }
+
+        DB::beginTransaction();
+        try {
+            if ($existingForm) {
+                $existingPayload                   = $existingForm->structured_payload;
+                $existingPayload['commissions']    = $formattedCommissions;
+                $existingPayload['cadre_discount'] = $cadreDiscountEntries;
+
+                $existingForm->update([
+                    'company_id'            => $companyId ?: $existingForm->company_id,
+                    'branch_id'             => $branchId,
+                    'team_head'             => $teamHeadId ?: $existingForm->team_head,
+                    'cadre_discount_amount' => $totalFlatAmount,
+                    'declaration_form'      => $existingPayload,
+                ]);
+                $form  = $existingForm;
+                $token = $existingForm->token_no;
+            } else {
+                $token = 'DELF-' . rand(1000, 9999);
+                $rawPb = trim((string) $request->input('pb_no', ''));
+                $pbNo  = $rawPb !== '' ? $rawPb : null;
+
+                $form = \App\Models\DeclarationForm::create([
+                    'company_id'            => $companyId,
+                    'branch_id'             => $branchId,
+                    'customer_id'           => $primaryCustId,
+                    'team_head'             => $teamHeadId,
+                    'pb_no'                 => $pbNo ?: null,
+                    'cadre_discount_amount' => $totalFlatAmount,
+                    'declaration_form'      => [
+                        'commissions'    => $formattedCommissions,
+                        'cadre_discount' => $cadreDiscountEntries,
+                        'site_visit'     => null,
+                    ],
+                    'token_no'              => $token,
+                    'status'                => ($context && $context->is_member && !$context->is_god) ? 'pending' : 'active',
+                    'created_by'            => (string) ($context->profile_id ?? auth()->id() ?? 'SYS'),
+                ]);
+            }
+
+            if (count($cleanIds) > 0) {
+                $updateFields = ['declaration_token' => $token];
+                if (!empty($teamHeadId)) {
+                    $updateFields['team_head'] = $teamHeadId;
+                }
+                Customer::whereIn('id', $cleanIds)->update($updateFields);
+            }
+
+          // 1-to-1 Booking Link & Atomic Sync
+            $bookingSync   = null;
+            $activeBooking = null;
+
+            if (!$isPreCustomerFlow) {
+                if ($targetBookingId > 0) {
+                    $activeBooking = \App\Models\Booking::where('id', $targetBookingId)
+                        ->where('status', '!=', 'cancelled')
+                        ->first();
+                } elseif (!empty($cleanIds)) {
+                    $bkgQuery = \App\Models\Booking::whereIn('customer_id', $cleanIds)
+                        ->where('status', '!=', 'cancelled');
+
+                    // Priority 1: Already 1-to-1 linked booking
+                    $activeBooking = (clone $bkgQuery)->where('declaration_form_id', $form->id)->latest('id')->first();
+
+                    // Priority 2: Same passbook_no booking
+                    if (!$activeBooking && !empty($form->pb_no)) {
+                        $activeBooking = (clone $bkgQuery)->where('passbook_no', $form->pb_no)->latest('id')->first();
+                    }
+
+                    // Priority 3: Unlinked & unallotted booking (bina passbook aur bina declaration_form_id)
+                    if (!$activeBooking && empty($form->pb_no)) {
+                        $activeBooking = (clone $bkgQuery)
+                            ->whereNull('declaration_form_id')
+                            ->where(function ($q) {
+                                $q->whereNull('passbook_no')->orWhere('passbook_no', '');
+                            })
+                            ->latest('id')
+                            ->first();
+                    }
+                }
+
+                if ($activeBooking) {
+                    $activeBooking->update([
+                        'declaration_form_id' => $form->id,
+                        'declaration_token'   => $token,
+                    ]);
+
+                    // Agar booking par passbook already allotted hai aur form par pb_no blank hai to sync karein
+                    if (empty($form->pb_no) && !empty($activeBooking->passbook_no)) {
+                        $form->update(['pb_no' => $activeBooking->passbook_no]);
+                    }
+
+                    if ($request->boolean('sync_existing_booking', true)) {
+                        $bookingSync = $syncService->syncBookingFromDeclaration($activeBooking, $form, $cadreDiscountEntries);
+                    }
+                }
+            }
+
+            DB::commit();
+
+            return response()->json([
+                'status'                => 'success',
+                'token_no'              => $token,
+                'declaration_id'        => $form->id,
+                'cadre_discount_amount' => $totalFlatAmount,
+                'cadre_discounts'       => $cadreDiscountEntries,
+                'booking_sync'          => $bookingSync,
+            ]);
+        } catch (\InvalidArgumentException $e) {
+            DB::rollBack();
+            return response()->json(['status' => 'error', 'message' => $e->getMessage()], 422);
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return response()->json(['status' => 'error', 'message' => $e->getMessage()], 500);
+        }
     }
 
     // ==========================================

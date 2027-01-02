@@ -457,7 +457,40 @@ class PassbookLedgerApiController extends Controller
             'printed_at'    => now()->format('d/m/Y, h:i A'),
         ];
 
-        $printedByLabel = $this->resolvePrintedByLabel();
+      $printedByLabel = $this->resolvePrintedByLabel();
+
+        $allColumns = [
+            'sl_no',
+            'passbook_no',
+            'customer_name',
+            'date_of_booking',
+            'plot_no',
+            'extent',
+            'booking_status',
+            'allotment_status',
+            'agreement_status',
+            'registry_status',
+            'total_unit_cost',
+            'deposit_amount',
+            'remaining_amount',
+            'total_discount',
+            'payment_term',
+            'phase',
+            'property_type',
+            'md_name',
+            'associate_member',
+        ];
+
+        $rawCols = trim((string) $request->input('cols', ''));
+        if ($rawCols !== '') {
+            $requestedCols = array_map('trim', explode(',', $rawCols));
+            $visibleCols   = array_values(array_intersect($allColumns, $requestedCols));
+        } else {
+            $visibleCols = $allColumns;
+        }
+        if (empty($visibleCols)) {
+            $visibleCols = $allColumns;
+        }
 
         $viewData = [
             'rows'           => $rows,
@@ -468,6 +501,7 @@ class PassbookLedgerApiController extends Controller
             'filterMeta'     => $filterMeta,
             'printedByLabel' => $printedByLabel,
             'showCompTag'    => ($scopedCompanyIds === null || count($scopedCompanyIds) > 1),
+            'visibleCols'    => $visibleCols,
         ];
 
         return view('admin.payments.passbook_print', array_merge($viewData, [

@@ -9,6 +9,7 @@ use App\Models\Branch;
 use App\Models\Company;
 use App\Models\Designation;
 use App\Models\ServiceRecord;
+use App\Models\HealthInsurance;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use App\Services\MediaConverterService;
@@ -174,6 +175,8 @@ class EmployeeController extends Controller
             $tmp = $up['temp_member_id'];
 
             EmployeeBankDetail::where('member_id', $old)->update(['member_id' => $tmp]);
+                        HealthInsurance::where('entity_type', 'employee')->where('member_id', $old)->update(['member_id' => $tmp]);
+
             ServiceRecord::where('member_id', $old)->update(['member_id' => $tmp]);
             \App\Models\EmployeeLogin::where('user_id', $old)->update(['user_id' => $tmp]);
             DB::table('adm_regist')->where('id', $up['id'])->update(['member_id' => $tmp]);
@@ -185,6 +188,8 @@ class EmployeeController extends Controller
             $newSvc = $up['new_service_id'];
 
             EmployeeBankDetail::where('member_id', $tmp)->update(['member_id' => $newMem]);
+                        HealthInsurance::where('entity_type', 'employee')->where('member_id', $tmp)->update(['member_id' => $newMem]);
+
             ServiceRecord::where('member_id', $tmp)->update([
                 'member_id' => $newMem,
                 'service_id' => $newSvc
@@ -363,6 +368,176 @@ class EmployeeController extends Controller
         $dept = \App\Models\Department::find($departmentId);
         return $dept && stripos($dept->department_name ?? '', 'driver') !== false;
     }
+
+        private function healthInsuranceFields(): array
+    {
+        return [
+            'insurance_company',
+            'insurance_date',
+            'policy_no',
+            'policy_type',
+            'sum_insured',
+            'premium_amount',
+            'premium_term',
+            'premium_due_date',
+            'renewal_date',
+            'health_card_no',
+            'tpa_name',
+            'policy_status',
+            'has_tpa_claim',
+            'claim_no',
+            'hospital_name',
+            'admission_date',
+            'discharge_date',
+            'claim_amount',
+            'approved_amount',
+            'settlement_amount',
+        ];
+    }
+
+        private function saveEmployeeHealthInsurance(Employee $employee, Request $request, $context = null): void
+    {
+        $scalarFields = [
+            'insurance_company',
+            'insurance_date',
+            'policy_no',
+            'policy_type',
+            'sum_insured',
+            'premium_amount',
+            'premium_term',
+            'premium_due_date',
+            'renewal_date',
+            'health_card_no',
+            'tpa_name',
+            'policy_status',
+        ];
+
+        $hasAnyInput = false;
+        foreach ($scalarFields as $f) {
+            if (trim((string) $request->input($f, '')) !== '') {
+                $hasAnyInput = true;
+                break;
+            }
+        }
+
+        // Multiple TPA Claims array build karein
+        $hasClaimFlag = $request->boolean('has_tpa_claim');
+        $claimsList = [];
+
+        if ($hasClaimFlag) {
+            $claimNos   = (array) $request->input('claim_no', []);
+            $hospitals  = (array) $request->input('hospital_name', []);
+            $admDates   = (array) $request->input('admission_date', []);
+            $disDates   = (array) $request->input('discharge_date', []);
+            $claimAmts  = (array) $request->input('claim_amount', []);
+            $apprAmts   = (array) $request->input('approved_amount', []);
+            $settleAmts = (array) $request->input('settlement_amount', []);
+
+            $maxRows = max(
+                count($claimNos),
+                count($hospitals),
+                count($admDates),
+                count($disDates),
+                count($claimAmts),
+                count($apprAmts),
+                count($settleAmts)
+            );
+
+            for ($i = 0; $i < $maxRows; $i++) {
+                $row = [
+                    'claim_no'          => trim((string) ($claimNos[$i] ?? '')) ?: null,
+                    'hospital_name'     => trim((string) ($hospitals[$i] ?? '')) ?: null,
+                    'admission_date'    => !empty($admDates[$i]) ? $admDates[$i] : null,
+                    'discharge_date'    => !empty($disDates[$i]) ? $disDates[$i] : null,
+                    'claim_amount'      => (isset($claimAmts[$i]) && $claimAmts[$i] !== '') ? (float) $claimAmts[$i] : null,
+                    'approved_amount'   => (isset($apprAmts[$i]) && $apprAmts[$i] !== '') ? (float) $apprAmts[$i] : null,
+                    'settlement_amount' => (isset($settleAmts[$i]) && $settleAmts[$i] !== '') ? (float) $settleAmts[$i] : null,
+                ];
+
+                // Sirf non-empty claim rows save hongi
+                $hasRowValue = collect($row)->contains(fn($v) => $v !== null && $v !== '');
+                if ($hasRowValue) {
+                    $claimsList[] = $row;
+                }
+            }
+
+            if (count($claimsList) > 0) {
+                $hasAnyInput = true;
+            }
+        }
+
+        $existing = HealthInsurance::where('entity_type', 'employee')
+            ->where('entity_id', $employee->id)
+            ->first();
+
+        if (!$hasAnyInput && !$existing) {
+            return;
+        }
+
+        $hasClaim = $hasClaimFlag && count($claimsList) > 0;
+        $firstClaim = $claimsList[0] ?? null;
+
+        $payload = [
+            'member_id'         => $employee->member_id,
+            'company_id'        => $employee->company_id,
+            'insurance_company' => trim((string) $request->input('insurance_company', '')) ?: null,
+            'insurance_date'    => $request->input('insurance_date') ?: null,
+            'policy_no'         => trim((string) $request->input('policy_no', '')) ?: null,
+            'policy_type'       => trim((string) $request->input('policy_type', '')) ?: null,
+            'sum_insured'       => $request->filled('sum_insured') ? $request->input('sum_insured') : null,
+            'premium_amount'    => $request->filled('premium_amount') ? $request->input('premium_amount') : null,
+            'premium_term'      => trim((string) $request->input('premium_term', '')) ?: null,
+            'premium_due_date'  => $request->input('premium_due_date') ?: null,
+            'renewal_date'      => $request->input('renewal_date') ?: null,
+            'health_card_no'    => trim((string) $request->input('health_card_no', '')) ?: null,
+            'tpa_name'          => trim((string) $request->input('tpa_name', '')) ?: null,
+            'policy_status'     => trim((string) $request->input('policy_status', '')) ?: null,
+            'has_tpa_claim'     => $hasClaim,
+            'tpa_claims'        => $hasClaim ? $claimsList : [],
+            // Backward compatibility: pehla claim legacy columns me bhi sync rahega
+            'claim_no'          => $hasClaim ? ($firstClaim['claim_no'] ?? null) : null,
+            'hospital_name'     => $hasClaim ? ($firstClaim['hospital_name'] ?? null) : null,
+            'admission_date'    => $hasClaim ? ($firstClaim['admission_date'] ?? null) : null,
+            'discharge_date'    => $hasClaim ? ($firstClaim['discharge_date'] ?? null) : null,
+            'claim_amount'      => $hasClaim ? ($firstClaim['claim_amount'] ?? null) : null,
+            'approved_amount'   => $hasClaim ? ($firstClaim['approved_amount'] ?? null) : null,
+            'settlement_amount' => $hasClaim ? ($firstClaim['settlement_amount'] ?? null) : null,
+        ];
+
+        if ($existing) {
+            $existing->update($payload);
+        } else {
+            $payload['entity_type'] = 'employee';
+            $payload['entity_id']   = $employee->id;
+            $payload['created_by']  = $this->getPrimaryCreatorIdentifier($context);
+            HealthInsurance::create($payload);
+        }
+    }
+
+
+    // Select2 Insurance Company Grouped Suggestion API (Blank query par koi suggestion nahi aayega)
+    public function searchInsuranceCompanies(Request $request)
+    {
+        $q = trim((string) $request->query('q', ''));
+        if ($q === '') {
+            return response()->json(['status' => 'success', 'data' => []]);
+        }
+
+        $companies = HealthInsurance::whereNotNull('insurance_company')
+            ->where('insurance_company', '!=', '')
+            ->where('insurance_company', 'LIKE', "%{$q}%")
+            ->select('insurance_company')
+            ->groupBy('insurance_company')
+            ->orderBy('insurance_company')
+            ->limit(20)
+            ->pluck('insurance_company');
+
+        return response()->json([
+            'status' => 'success',
+            'data'   => $companies,
+        ]);
+    }
+
 
     private function uploadFile($file, $prefix)
     {
@@ -591,7 +766,11 @@ class EmployeeController extends Controller
             $aadharPart = substr(preg_replace('/\D/', '', $request->aadhar_no ?? '0000'), -4);
             $password = $namePart . '@' . $aadharPart;
 
-            $employeeData = $request->except(['quick_add', 'account_name', 'account_no', 'account_type', 'bank_name', 'bank_branch', 'branch', 'ifsc_code', 'is_transfer', 'transfer_old_id']);
+                        $employeeData = $request->except(array_merge(
+                ['quick_add', 'account_name', 'account_no', 'account_type', 'bank_name', 'bank_branch', 'branch', 'ifsc_code', 'is_transfer', 'transfer_old_id'],
+                $this->healthInsuranceFields()
+            ));
+
             unset($employeeData['bank_branch']);
             unset($employeeData['branch']);
 
@@ -758,6 +937,9 @@ class EmployeeController extends Controller
                 }
             }
 
+                        $this->saveEmployeeHealthInsurance($employee, $request, $context);
+
+
             // Employee creation ke theek baad wala hissa (Lagbhag line 250 ke aaspaas)
             ServiceRecord::create([
                 'user_id' => $employee->id,
@@ -803,9 +985,11 @@ class EmployeeController extends Controller
             'department' => function ($q) {
                 $q->where('status', 'active');
             },
-            'bankDetails',
-            'designation'
+                       'bankDetails',
+            'designation',
+            'healthInsurance'
         ])->find($id);
+
 
 
 
@@ -921,8 +1105,11 @@ class EmployeeController extends Controller
                 }
             }
 
-            // Yahan hum 'branch' aur 'bank_branch' dono ko filter kar rahe hain
-            $updateData = $request->except(['account_name', 'account_no', 'account_type', 'bank_name', 'bank_branch', 'branch', 'ifsc_code', '_method', 'is_transfer', 'transfer_old_id']);
+                        $updateData = $request->except(array_merge(
+                ['account_name', 'account_no', 'account_type', 'bank_name', 'bank_branch', 'branch', 'ifsc_code', '_method', 'is_transfer', 'transfer_old_id'],
+                $this->healthInsuranceFields()
+            ));
+
 
             // 🔥 EXTRA SAFETY: Array se forcefully remove kar rahe hain
             unset($updateData['bank_branch']);
@@ -1075,6 +1262,8 @@ class EmployeeController extends Controller
                     }
                 }
             }
+                        $this->saveEmployeeHealthInsurance($employee, $request, $context);
+
 
             // 🔥 NAYA LOGIC: Strict matching hata di, sirf user ki absolute latest record nikalenge
             $latestRecord = ServiceRecord::where('user_id', $employee->id)
@@ -1132,6 +1321,8 @@ class EmployeeController extends Controller
 
 
             EmployeeBankDetail::where('member_id', $memberId)->delete();
+                        HealthInsurance::where('entity_type', 'employee')->where('entity_id', $employee->id)->delete();
+
             ServiceRecord::where('member_id', $memberId)->delete();
             \App\Models\EmployeeLogin::where('user_id', $memberId)->delete();
             // In destroy() method
@@ -1170,9 +1361,11 @@ class EmployeeController extends Controller
             'department' => function ($q) {
                 $q->where('status', 'active');
             },
-            'designation',
-            'bankDetails'
+                       'designation',
+            'bankDetails',
+            'healthInsurance'
         ])
+
             // 🔥 FIX: Ab ye emp_status ke sath employment_stage bhi check karega
             ->where(function ($q) {
                 $q->where('emp_status', 'transferred')
@@ -1336,6 +1529,8 @@ class EmployeeController extends Controller
 
                 // Related data hard delete
                 \App\Models\EmployeeBankDetail::where('member_id', $memberId)->delete();
+                                HealthInsurance::where('entity_type', 'employee')->where('entity_id', $employee->id)->delete();
+
                 \App\Models\ServiceRecord::where('member_id', $memberId)->delete();
                 \App\Models\EmployeeLogin::where('user_id', $memberId)->delete();
 
@@ -1437,7 +1632,8 @@ class EmployeeController extends Controller
         ]);
 
         // Sabse latest record uthayein taaki latest address, bank details aur service_id mile
-        $employee = \App\Models\Employee::with(['company', 'branch', 'department', 'designation', 'bankDetails'])
+               $employee = \App\Models\Employee::with(['company', 'branch', 'department', 'designation', 'bankDetails', 'healthInsurance'])
+
             ->where('aadhar_no', $request->aadhar_no)
             ->orderBy('id', 'desc')
             ->first();
@@ -1523,8 +1719,9 @@ class EmployeeController extends Controller
             'company',
             'branch',
             'department',
-            'designation',
-            'bankDetails'
+                        'designation',
+            'bankDetails',
+            'healthInsurance'
         ])->findOrFail($id);
 
         if ($context->is_director && !$this->isCompanyAllowed($context, $employee->company_id)) {

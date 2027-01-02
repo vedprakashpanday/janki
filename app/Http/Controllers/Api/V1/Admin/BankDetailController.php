@@ -374,17 +374,23 @@ class BankDetailController extends Controller
         return response()->json($branches);
     }
 
-    // CEO-01 ke saare banks suggest karne ke liye naya method
+   // Selected Company ke saare banks suggest karne ke liye (fallback: CEO-01)
     public function getCeoBanks(Request $request)
     {
         try {
-            $memberId = $request->input('member_id', 'CEO-01'); // Default 'CEO-01', but form se aa sakta hai
+            $query = BankDetail::where('status', 'active');
 
-            // Agar directly sirf bank_name chahiye list me
-            $banks = BankDetail::where('member_id', $memberId)
-                ->where('status', 'active') // Agar sirf active chahiye to, warna hata dena
-                ->select('bank_name', 'account_no', 'account_name', 'ifsc_code') // Saath me IFSC/Account No bhi de raha hu form autofill ke liye
-                ->distinct('bank_name')
+            if ($request->filled('company_id')) {
+                $companyId = (string) $request->input('company_id');
+                $query->where('member_id', $companyId);
+            } else {
+                $memberId = $request->input('member_id', 'CEO-01');
+                $query->where('member_id', $memberId);
+            }
+
+            $banks = $query
+                ->select('id', 'bank_name', 'account_no', 'account_name', 'ifsc_code')
+                ->orderBy('id', 'asc')
                 ->get();
 
             return response()->json([

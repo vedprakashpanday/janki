@@ -39,10 +39,12 @@
                 <div class="row g-2 align-items-end">
                     <div class="col-12 col-md-3">
                         <label class="filter-label">1. Select Board Role</label>
-                        <select id="board_type" class="form-select form-select-sm fw-bold">
+                       <select id="board_type" class="form-select form-select-sm fw-bold">
                             <option value="ceo">CEO (Super Admin)</option>
                             <option value="director">Company Director</option>
+                            <option value="delegated_admin">Special Admin (Delegated Staff)</option>
                         </select>
+
                     </div>
 
                     <div class="col-12 col-md-3" id="company_filter_wrap" style="display: none;">
@@ -108,7 +110,10 @@
                     const type = $('#board_type').val();
                     $('#filter_board_users').empty().select2({
                         width: '100%',
-                        placeholder: type === 'ceo' ? 'Select CEO(s)...' : 'Select Director(s)...',
+                        placeholder: type === 'ceo'
+                            ? 'Select CEO(s)...'
+                            : (type === 'director' ? 'Select Director(s)...' : 'Select Special Admin User(s)...'),
+
                         ajax: {
                             url: API_BASE + '/targets',
                             dataType: 'json',
@@ -134,14 +139,19 @@
                     $('#permission_matrix_area').hide();
                     $('#load_permissions_btn').prop('disabled', true);
 
-                    if (type === 'director') {
+                  if (type === 'director') {
                         $('#company_filter_wrap').show();
                         $('#target_label').text('3. Select Director(s)');
+                    } else if (type === 'delegated_admin') {
+                        $('#company_filter_wrap').hide();
+                        $('#filter_company').val(null).trigger('change');
+                        $('#target_label').text('2. Select Special Admin User(s)');
                     } else {
                         $('#company_filter_wrap').hide();
                         $('#filter_company').val(null).trigger('change');
                         $('#target_label').text('2. Select CEO(s)');
                     }
+
                     initBoardUsersSelect();
                 });
 

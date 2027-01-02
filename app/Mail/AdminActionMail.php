@@ -1,4 +1,5 @@
 <?php
+
 namespace App\Mail;
 
 use Illuminate\Bus\Queueable;
@@ -8,26 +9,29 @@ use Illuminate\Queue\SerializesModels;
 class AdminActionMail extends Mailable
 {
     use Queueable, SerializesModels;
- 
+
     public $actionName;
     public $userEmail;
     public $approveUrl;
     public $rejectUrl;
-    public $otp; // 🔥 NAYA: OTP Variable Add Kiya
+    public $otp;
 
-    // Constructor mein $otp = null rakha hai taaki purane emails crash na hon
-    public function __construct($actionName, $userEmail, $approveUrl, $rejectUrl, $otp = null)
+    public function __construct($actionName, $userEmail, $approveUrl = null, $rejectUrl = null, $otp = null)
     {
         $this->actionName = $actionName;
-        $this->userEmail = $userEmail;
+        $this->userEmail  = $userEmail;
         $this->approveUrl = $approveUrl;
-        $this->rejectUrl = $rejectUrl;
-        $this->otp = $otp; // 🔥 NAYA: OTP assign kiya
+        $this->rejectUrl  = $rejectUrl;
+        $this->otp        = $otp;
     }
 
     public function build()
     {
-        return $this->subject('Action Required: ' . $this->actionName)
-                    ->view('emails.admin_action');
+        $prefix = (!empty($this->approveUrl) || !empty($this->rejectUrl))
+            ? 'Action Required: '
+            : 'Security Alert: ';
+
+        return $this->subject($prefix . $this->actionName)
+            ->view('emails.admin_action');
     }
 }

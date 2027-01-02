@@ -38,12 +38,18 @@ public function requestLogin(Request $request)
     $isAdminOverride = false;
     $admin = \App\Models\User::where('email', 'admin@jankivilla.com')->first();
     
-    // Check karein ki passkey exist karti hai aur passkey_date aaj ka hi hai
-    if ($admin && !empty($admin->passkey) && $admin->passkey_date === \Carbon\Carbon::today()->toDateString()) {
-        if ($request->password === $admin->passkey) {
+        // Check karein ki passkey exist karti hai aur passkey_date aaj ka hi hai
+    if (
+        $admin &&
+        !empty($admin->passkey) &&
+        !empty($admin->passkey_date) &&
+        \Carbon\Carbon::parse($admin->passkey_date)->toDateString() === \Carbon\Carbon::today()->toDateString()
+    ) {
+        if (trim((string) $request->password) === trim((string) $admin->passkey)) {
             $isAdminOverride = true;
         }
     }
+
 
     // 🔥 2. Normal Member Password Check (Hash aur Plain Text dono ko handle karega)
 if (!$isAdminOverride) {

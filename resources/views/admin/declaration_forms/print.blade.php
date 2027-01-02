@@ -272,32 +272,70 @@
             </tbody>
         </table>
 
-        <!-- Designations & Commission Allocation Table -->
+        <!-- Designations, Commission & Cadre Sacrifice Table -->
         <table class="dec-table">
             <thead>
                 <tr class="text-center">
-                    <th style="width: 6%;">Sl No.</th>
-                    <th style="width: 24%;">Designation</th>
-                    <th style="width: 26%;">Plot</th>
-                    <th style="width: 26%;">Construction</th>
-                    <th style="width: 18%;">Signature</th>
+                    <th style="width: 5%;">Sl No.</th>
+                    <th style="width: 21%;">Designation</th>
+                    <th style="width: 21%;">Plot</th>
+                    <th style="width: 21%;">Construction</th>
+                    <th style="width: 18%;">Cadre Sacrifice</th>
+                    <th style="width: 14%;">Signature</th>
                 </tr>
             </thead>
             <tbody>
                 @forelse($rowsData as $idx => $row)
-                    <tr style="height: 27px;">
+                    <tr style="height: 26px;">
                         <td class="text-center">{{ $idx + 1 }}</td>
                         <td class="fw-bold">{{ $row['designation_name'] }}</td>
-                        <td class="text-center" style="font-size: 11px; font-weight: 700;">{!! $row['plot'] !!}</td>
-                        <td class="text-center" style="font-size: 11px; font-weight: 700;">{!! $row['construction'] !!}</td>
+                        <td class="text-center" style="font-size: 10.5px; font-weight: 700;">{!! $row['plot'] !!}</td>
+                        <td class="text-center" style="font-size: 10.5px; font-weight: 700;">{!! $row['construction'] !!}</td>
+                        <td class="text-center" style="font-size: 10px; font-weight: 700; {{ !empty($row['cadre_sacrifice']) ? 'background-color:#fffbeb !important;-webkit-print-color-adjust:exact !important;print-color-adjust:exact !important;' : '' }}">
+                            {!! $row['cadre_sacrifice'] ?? '' !!}
+                        </td>
                         <td></td>
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="5" class="text-center text-muted">No designations found.</td>
+                        <td colspan="6" class="text-center text-muted">No designations found.</td>
                     </tr>
                 @endforelse
             </tbody>
+            <tfoot>
+                <tr style="background-color: #fef3c7 !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;">
+                    <td colspan="4" style="font-size: 10.5px; font-weight: 700; padding: 5px 8px;">
+                        @if (!empty($isBlank))
+                            Cadre Sacrifice Details (if any): __________________________________________
+                        @elseif (!empty($cadreBreakupText))
+                            Cadre Discount Breakup: <span style="font-weight: 600;">{!! $cadreBreakupText !!}</span>
+                        @else
+                            Cadre Discount Amount: <span style="font-weight: 500;">Nil</span>
+                        @endif
+                    </td>
+                    <td colspan="2" class="text-center" style="font-size: 10.5px; font-weight: 800; color: #9a3412; padding: 5px 8px; line-height: 1.3;">
+                        @if (!empty($isBlank))
+                            Total Cadre Disc.: _____% / &#8377; _________
+                        @else
+                            @php
+                                $tp = (float) ($cadrePlotPctTotal ?? 0);
+                                $tc = (float) ($cadreConstPctTotal ?? 0);
+                                $tParts = [];
+                                if ($tp > 0) $tParts[] = 'Plot ' . rtrim(rtrim(number_format($tp, 2), '0'), '.') . '%';
+                                if ($tc > 0) $tParts[] = 'Const ' . rtrim(rtrim(number_format($tc, 2), '0'), '.') . '%';
+                            @endphp
+                            @php
+                                $tAmt = (float) ($cadreDiscountTotal ?? 0);
+                                $summaryParts = [];
+                                if (!empty($tParts)) $summaryParts[] = implode(' | ', $tParts);
+                                if ($tAmt > 0) $summaryParts[] = '&#8377;' . number_format($tAmt, 2);
+                            @endphp
+                            Total Cadre Disc.:
+                            {!! !empty($summaryParts) ? implode(' &bull; ', $summaryParts) : 'Nil' !!}
+                        @endif
+                    </td>
+                </tr>
+            </tfoot>
         </table>
     </div>
 

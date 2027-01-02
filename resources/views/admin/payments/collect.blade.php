@@ -34,6 +34,118 @@
         justify-content: center;
         max-width: 95vw;
     }
+/* 🔥 CLEAN SELECT2 BOOTSTRAP-5 UI FIX 🔥 */
+    .select2-container {
+        width: 100% !important;
+    }
+    .select2-container .select2-selection--single {
+        height: 38px !important;
+        border: 1px solid #ced4da !important;
+        border-radius: 0.375rem !important;
+        padding: 4px 10px !important;
+        background-color: #fff !important;
+        display: flex !important;
+        align-items: center !important;
+    }
+    .select2-container .select2-selection--single .select2-selection__rendered {
+        color: #212529 !important;
+        line-height: 28px !important;
+        padding-left: 0 !important;
+    }
+    .select2-container .select2-selection--single .select2-selection__arrow {
+        height: 36px !important;
+        right: 8px !important;
+    }
+    .select2-container .select2-selection--multiple {
+        min-height: 42px !important;
+        border: 1px solid #f0ad4e !important;
+        border-radius: 0.375rem !important;
+        padding: 4px 8px !important;
+        background-color: #fff !important;
+        display: flex !important;
+        flex-wrap: wrap !important;
+        align-items: center !important;
+        gap: 6px !important;
+    }
+    .select2-container .select2-selection--multiple .select2-selection__rendered {
+        display: flex !important;
+        flex-wrap: wrap !important;
+        gap: 6px !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        list-style: none !important;
+    }
+    .select2-container .select2-selection--multiple .select2-selection__choice {
+        background-color: #0d6efd !important;
+        color: #fff !important;
+        border: none !important;
+        border-radius: 20px !important;
+        padding: 3px 10px 3px 24px !important;
+        font-size: 12px !important;
+        font-weight: 600 !important;
+        margin: 0 !important;
+        position: relative !important;
+        display: inline-flex !important;
+        align-items: center !important;
+    }
+    .select2-container .select2-selection--multiple .select2-selection__choice__remove {
+        position: absolute !important;
+        left: 7px !important;
+        top: 50% !important;
+        transform: translateY(-50%) !important;
+        background: transparent !important;
+        border: none !important;
+        color: #fff !important;
+        font-size: 14px !important;
+        font-weight: bold !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        cursor: pointer !important;
+        line-height: 1 !important;
+    }
+    .select2-container .select2-selection--multiple .select2-selection__choice__remove:hover {
+        color: #ffc107 !important;
+    }
+    .select2-container .select2-search--inline .select2-search__field {
+        margin: 2px 0 !important;
+        height: 26px !important;
+        min-width: 180px !important;
+        border: none !important;
+        outline: none !important;
+        box-shadow: none !important;
+        font-size: 13px !important;
+    }
+    .select2-dropdown {
+        border: 1px solid #ced4da !important;
+        border-radius: 0.375rem !important;
+        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12) !important;
+        z-index: 1065 !important;
+        background: #fff !important;
+        overflow: hidden !important;
+    }
+    .select2-search--dropdown {
+        padding: 8px !important;
+        background: #f8f9fa !important;
+        border-bottom: 1px solid #e9ecef !important;
+    }
+    .select2-search--dropdown .select2-search__field {
+        border: 1px solid #ced4da !important;
+        border-radius: 0.375rem !important;
+        padding: 6px 10px !important;
+        width: 100% !important;
+        outline: none !important;
+    }
+    .select2-results__option {
+        padding: 8px 12px !important;
+        font-size: 13px !important;
+        cursor: pointer !important;
+    }
+    .select2-results__option--highlighted,
+    .select2-results__option:hover {
+        background-color: #e7f1ff !important;
+        color: #0d6efd !important;
+    }
+
 </style>
 
     <div class="container-fluid">
@@ -155,6 +267,25 @@
 
                         <!-- STEP 3: Payment Details -->
                         <div class="row g-3 mt-3">
+                            <!-- 🔥 MULTIPLE PASSBOOK TOGGLE & DYNAMIC ROWS (ADD FORM) 🔥 -->
+                            <div class="col-12" id="multiPassbookToggleWrap" style="display: none;">
+                                <div class="d-flex align-items-center justify-content-between p-2 bg-warning bg-opacity-10 border border-warning rounded">
+                                    <div class="form-check form-switch mb-0">
+                                        <input class="form-check-input" type="checkbox" id="multiPassbookToggle">
+                                        <label class="form-check-label fw-bold text-dark" for="multiPassbookToggle">
+                                            <i class="fas fa-layer-group text-warning me-1"></i> Multiple Passbook Payment
+                                        </label>
+                                    </div>
+                                    <small class="text-muted">Ek hi Receipt No. par multiple passbooks ki entry ke liye ON karein</small>
+                                </div>
+                                <input type="hidden" id="is_multi_passbook" name="is_multi_passbook" value="0">
+
+                                <div id="multiPassbookWrapper" class="mt-2 p-3 bg-light border border-warning rounded" style="display: none;">
+                                    <label class="form-label small fw-bold text-dark">Select Passbooks <span class="text-danger">*</span></label>
+                                    <select id="multi_passbook_select" class="form-select" multiple="multiple"></select>
+                                    <div id="multiPassbookRows" class="mt-3"></div>
+                                </div>
+                            </div>
                            <div class="col-md-3" id="admission_no_container" style="display: none;">
                                 <label class="form-label small fw-bold text-info">Adm No.</label>
                                 <input type="number" id="manual_admission_no" name="manual_admission_no" class="form-control fw-bold border-info" placeholder="Auto-generated if empty">
@@ -176,17 +307,17 @@
                             </div>
                            
 
-                           <div class="col-md-3">
+                          <div class="col-md-3" id="single_amount_container">
     <label class="form-label small fw-bold">Amount Received (₹) <span class="text-danger">*</span></label>
-    <!-- 🔥 FIX: step="0.01" aur min="0" lagaya floating aur badi values ke liye 🔥 -->
-    <input type="number" id="amount_received"
-        class="form-control fs-5 fw-bold override-calc" step="0.01" min="0" required>
-    
-    <!-- 🔥 DOWNPAYMENT WARNING SPAN 🔥 -->
-    <span id="dp_warning" class="text-danger small fw-bold mt-1" style="display: none;">
-        Amount should be >= <span id="dp_min_val">0</span>
-    </span>
-</div>
+                            <!-- 🔥 FIX: step="0.01" aur min="0" lagaya floating aur badi values ke liye 🔥 -->
+                            <input type="number" id="amount_received"
+                                class="form-control fs-5 fw-bold override-calc" step="0.01" min="0" required>
+                            
+                            <!-- 🔥 DOWNPAYMENT WARNING SPAN 🔥 -->
+                            <span id="dp_warning" class="text-danger small fw-bold mt-1" style="display: none;">
+                                Amount should be >= <span id="dp_min_val">0</span>
+                            </span>
+                        </div>
 
                             <div class="col-md-3">
                                 <label class="form-label small fw-bold text-primary">Effective Receipt Amount (₹)</label>
@@ -332,7 +463,7 @@
                             <th>Passbook No.</th>
                             <th>Customer Name<br><small class="text-muted">Customer Code</small></th>
                             <th>Amount (₹)</th>
-                            <th>Created By</th>
+                          <th>Created By /<br><small class="text-muted">Updated By / Printed By</small></th>
                             <th>Status</th>
                             <th>Booking Status</th>
                             <th width="15%">Actions</th>
@@ -478,7 +609,104 @@
     </div>
 </div>
 
+<!-- 🔥 ACTIVITY LOG MODAL (Created / Updated / Printed By) 🔥 -->
+<div class="modal fade" id="activityLogModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content border-dark border-2">
+            <div class="modal-header bg-dark text-white">
+                <h5 class="modal-title fw-bold">
+                    <i class="fas fa-history me-2"></i> Activity History: <span id="act_modal_title"></span>
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body bg-light">
+                <!-- TOP: CREATED BY (Single Entry) -->
+                <div class="card border-primary mb-3 shadow-sm">
+                    <div class="card-body py-2 px-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                        <div>
+                            <span class="badge bg-primary me-2">CREATED BY</span>
+                            <strong id="act_created_name" class="text-dark">-</strong>
+                        </div>
+                        <small class="text-muted fw-bold">
+                            <i class="far fa-clock me-1"></i> <span id="act_created_at">-</span>
+                        </small>
+                    </div>
+                </div>
 
+                <!-- FILTER BAR (Type Dropdown + Date Selector) -->
+                <div class="row g-2 mb-3 align-items-end bg-white p-2 rounded border">
+                    <div class="col-md-5">
+                        <label class="form-label small fw-bold mb-1">Show Activity</label>
+                        <select id="act_filter_type" class="form-select form-select-sm fw-bold">
+                            <option value="both">Both (Updated By & Printed By)</option>
+                            <option value="updated_by">Updated By Only</option>
+                            <option value="printed_by">Printed By Only</option>
+                        </select>
+                    </div>
+                    <div class="col-md-5">
+                        <label class="form-label small fw-bold mb-1">Filter by Date</label>
+                        <input type="date" id="act_filter_date" class="form-control form-control-sm">
+                    </div>
+                    <div class="col-md-2">
+                        <button type="button" class="btn btn-sm btn-outline-secondary w-100" id="btnActClearDate">
+                            All Dates
+                        </button>
+                    </div>
+                </div>
+
+                <!-- BOTTOM: UPDATED BY & PRINTED BY (Alag-Alag Sections) -->
+                <div class="row g-3">
+                    <div class="col-md-6" id="act_updated_col">
+                        <div class="card border-warning h-100 shadow-sm">
+                            <div class="card-header bg-warning bg-opacity-25 fw-bold text-dark py-2">
+                                <i class="fas fa-edit me-1"></i> Updated By (<span id="act_updated_count">0</span>)
+                            </div>
+                            <div class="card-body p-0">
+                                <div class="table-responsive" style="max-height: 260px; overflow-y: auto;">
+                                    <table class="table table-sm table-striped mb-0 text-center align-middle">
+                                        <thead class="table-light">
+                                            <tr>
+                                                <th>#</th>
+                                                <th>Name (ID)</th>
+                                                <th>Date & Time</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="act_updated_tbody"></tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="col-md-6" id="act_printed_col">
+                        <div class="card border-info h-100 shadow-sm">
+                            <div class="card-header bg-info bg-opacity-25 fw-bold text-dark py-2">
+                                <i class="fas fa-print me-1"></i> Printed By (<span id="act_printed_count">0</span>)
+                            </div>
+                            <div class="card-body p-0">
+                                <div class="table-responsive" style="max-height: 260px; overflow-y: auto;">
+                                    <table class="table table-sm table-striped mb-0 text-center align-middle">
+                                        <thead class="table-light">
+                                            <tr>
+                                                <th>#</th>
+                                                <th>Name (ID)</th>
+                                                <th>Date & Time</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="act_printed_tbody"></tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer bg-white">
+                <button type="button" class="btn btn-secondary fw-bold" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
 
 <!-- 🔥 ADVANCED EDIT RECEIPT MODAL 🔥 -->
 <div class="modal fade" id="editReceiptModal" tabindex="-1" aria-hidden="true">
@@ -491,6 +719,9 @@
                 </div>
                 <div class="modal-body bg-light">
                     <input type="hidden" id="edit_receipt_id" name="receipt_id">
+                    <input type="hidden" id="edit_customer_id_hidden">
+                    <input type="hidden" id="edit_company_id_hidden">
+                    <input type="hidden" id="edit_is_multi_passbook" name="is_multi_passbook" value="0">
                     
                     <!-- Read-Only Info -->
                     <div class="row g-3 mb-3 pb-3 border-bottom">
@@ -512,9 +743,28 @@
                         </div>
                     </div>
 
+                    <!-- 🔥 MULTIPLE PASSBOOK TOGGLE (EDIT MODAL) 🔥 -->
+                    <div class="mb-3" id="editMultiPassbookToggleWrap">
+                        <div class="d-flex align-items-center justify-content-between p-2 bg-warning bg-opacity-10 border border-warning rounded">
+                            <div class="form-check form-switch mb-0">
+                                <input class="form-check-input" type="checkbox" id="editMultiPassbookToggle">
+                                <label class="form-check-label fw-bold text-dark" for="editMultiPassbookToggle">
+                                    <i class="fas fa-layer-group text-warning me-1"></i> Multiple Passbook Mode
+                                </label>
+                            </div>
+                            <span class="badge bg-success fs-6" id="edit_multi_total_badge" style="display:none;">Total: ₹0.00</span>
+                        </div>
+
+                        <div id="editMultiPassbookWrapper" class="mt-2 p-3 bg-white border border-warning rounded" style="display: none;">
+                            <label class="form-label small fw-bold text-dark">Select Passbooks <span class="text-danger">*</span></label>
+                            <select id="edit_multi_passbook_select" class="form-select" multiple="multiple"></select>
+                            <div id="editMultiPassbookRows" class="mt-3"></div>
+                        </div>
+                    </div>
+
                     <!-- Editable Fields -->
                     <div class="row g-3">
-                        <div class="col-md-3">
+                        <div class="col-md-3" id="edit_single_amount_container">
                             <label class="form-label small fw-bold text-success">Amount Received (₹) <span class="text-danger">*</span></label>
                             <input type="number" id="edit_amount" name="amount" class="form-control fs-5 fw-bold border-success text-success" step="0.01" required>
                         </div>
@@ -699,7 +949,13 @@
                     order: [ [1, 'desc'] ],
                     columns: [
                         { data: 'id', orderable: false, render: data => `<input type="checkbox" class="row-checkbox" value="${data}">` },
-                        { data: 'created_at', render: data => new Date(data).toLocaleDateString('en-IN') },
+                       {
+                            data: 'receipt_date',
+                            render: (data, type, row) => {
+                                let d = data || row.created_at;
+                                return d ? new Date(d).toLocaleDateString('en-IN') : '-';
+                            }
+                        },
                         { 
                             // 🔥 NAYA: Receipt Type Formatting (Print jaisa) 🔥
                             data: 'receipt_type',
@@ -739,12 +995,15 @@
                        { 
                             data: 'passbook_no', 
                             render: (data, type, row) => {
-                                let pb = data || row.booking?.passbook_no || '';
-                                if (!pb) return '<span class="text-muted">-</span>';
-                                if (window.userGodMode || window.isReceiptPrivileged || hasPerm('appr')) {
-                                    return `<a href="javascript:void(0)" class="fw-bold text-primary text-decoration-none" onclick="openPassbookModal('${pb}')" title="View Passbook Ledger">${pb}</a>`;
-                                }
-                                return `<span class="fw-bold text-dark">${pb}</span>`;
+                                let pbList = (Array.isArray(row.passbook_list) && row.passbook_list.length > 0)
+                                    ? row.passbook_list
+                                    : (data ? String(data).split('&').map(s => s.trim()).filter(Boolean) : (row.booking?.passbook_no ? [String(row.booking.passbook_no)] : []));
+                                if (pbList.length === 0) return '<span class="text-muted">-</span>';
+                                let canOpen = (window.userGodMode || window.isReceiptPrivileged || hasPerm('appr'));
+                                return pbList.map(pb => canOpen
+                                    ? `<a href="javascript:void(0)" class="fw-bold text-primary text-decoration-none" onclick="openPassbookModal('${pb}')" title="View Passbook ${pb} Ledger">${pb}</a>`
+                                    : `<span class="fw-bold text-dark">${pb}</span>`
+                                ).join(' <span class="text-muted fw-bold">&amp;</span> ');
                             }
                         },
                         { 
@@ -756,11 +1015,31 @@
                                 return `<div class="fw-bold text-dark">${cName}</div><small class="badge bg-light text-secondary border">${uCode}</small>`;
                             }
                         },
-                        { data: 'amount', render: data => `<span class="fw-bold text-success">₹${data}</span>` },
-                        {
-                            data: 'created_by_display',
+                      {
+                            data: 'amount',
+                            render: (data, type, row) => {
+                                let html = `<span class="fw-bold text-success">₹${data}</span>`;
+                                if (row.is_multi_passbook && Array.isArray(row.passbook_items) && row.passbook_items.length > 1) {
+                                    let parts = row.passbook_items.map(it => `PB ${it.passbook_no}: ₹${parseFloat(it.amount || 0).toFixed(0)}`).join(' | ');
+                                    html += `<br><small class="text-muted" style="font-size:10px;">${parts}</small>`;
+                                }
+                                return html;
+                            }
+                        },
+                       {
+                            data: 'latest_activity_display',
                             orderable: false,
-                            render: data => `<span class="small fw-semibold text-secondary">${data || '-'}</span>`
+                            render: (data, type, row) => {
+                                let actType = row.latest_activity_type || 'Created';
+                                let disp = data || row.created_by_display || '-';
+                                let badgeCls = actType === 'Updated'
+                                    ? 'bg-warning text-dark'
+                                    : (actType === 'Printed' ? 'bg-info text-dark' : 'bg-secondary text-white');
+                                return `<a href="javascript:void(0)" class="text-decoration-none d-inline-block" onclick="openActivityModal(${row.id})" title="Click to view full activity log">
+                                    <span class="badge ${badgeCls} mb-1" style="font-size: 9px;">${actType.toUpperCase()}</span><br>
+                                    <span class="small fw-semibold text-primary">${disp}</span>
+                                </a>`;
+                            }
                         },
                        {
                             data: 'status',
@@ -820,6 +1099,7 @@
                 $('#branch_id').html('<option value="">Loading...</option>');
                 $('#booking_id').html('<option value="">Select Branch First</option>').prop('disabled', true);
                 if (!companyId) return;
+                loadCompanyBanks(companyId);
                 $.post('/api/v1/get-branches-by-companies', { company_ids: [companyId] }, function(res) {
                     let opts = '<option value="">Head Office (No Branch)</option>';
                     if (res.data) res.data.forEach(b => opts += `<option value="${b.id}">${b.branch_name}</option>`);
@@ -977,6 +1257,11 @@
                         // Amount reset
                         $('#amount_received').val('').trigger('input');
                         $('#apply_offer').prop('checked', false);
+
+                        resetAddMultiPassbookUI();
+                        if (d.customer_id) {
+                            $('#multiPassbookToggleWrap').show();
+                        }
 
                         // Trigger Payment Mode
                         $('#payment_mode').val('Cash').trigger('change');
@@ -1140,13 +1425,41 @@
 
             $('#paymentForm').on('submit', function(e) {
                 e.preventDefault();
-                let paymentMode = $('#payment_mode').val();
+               let paymentMode = $('#payment_mode').val();
                 let isVerified = $('#is_cash_verified').val();
-                let amount = parseFloat($('#amount_received').val()) || 0;
+                let isMulti = $('#is_multi_passbook').val() === '1';
+                let amount = isMulti
+                    ? (parseFloat($('#effective_amount').val()) || 0)
+                    : (parseFloat($('#amount_received').val()) || 0);
 
-                if (window.duplicateFlags.admission_no || window.duplicateFlags.receipt_no || window.duplicateFlags.passbook_no) {
-                    Swal.fire('Duplicate Entry!', 'Please fix duplicate Admission No., Receipt No., or Passbook No. before submitting.', 'error');
-                    return false;
+                if (isMulti) {
+                    let rowCount = $('#multiPassbookRows .multi-pb-amount').length;
+                    if (rowCount === 0) {
+                        Swal.fire('Select Passbooks', 'Please select at least one passbook.', 'warning');
+                        return false;
+                    }
+                    let hasInvalidAmt = false;
+                    $('#multiPassbookRows .multi-pb-amount').each(function() {
+                        if ((parseFloat($(this).val()) || 0) <= 0) hasInvalidAmt = true;
+                    });
+                    if (hasInvalidAmt || amount <= 0) {
+                        Swal.fire('Invalid Amount', 'Please enter a valid amount (> 0) for every selected passbook.', 'warning');
+                        return false;
+                    }
+                    if (window.duplicateFlags.receipt_no) {
+                        Swal.fire('Duplicate Entry!', 'This Receipt No. already exists for this company.', 'error');
+                        return false;
+                    }
+                } else {
+                    if (window.duplicateFlags.admission_no || window.duplicateFlags.receipt_no || window.duplicateFlags.passbook_no) {
+                        Swal.fire('Duplicate Entry!', 'Please fix duplicate Admission No., Receipt No., or Passbook No. before submitting.', 'error');
+                        return false;
+                    }
+                    // 🔥 Downpayment Backend Block (Strict Check) 🔥
+                    if (window.bookingIsFirstPayment && window.bookingDownpaymentAmount > 0 && amount < window.bookingDownpaymentAmount) {
+                        Swal.fire('Wait!', `First payment amount must be at least ₹${window.bookingDownpaymentAmount} (Downpayment Amount).`, 'warning');
+                        return false;
+                    }
                 }
 
                 // 🔥 Downpayment Backend Block (Strict Check) 🔥
@@ -1170,6 +1483,8 @@
                             Swal.fire('Success', res.message, 'success');
                             $('#paymentForm')[0].reset(); resetCashOtpUI();  $('#bookingSummaryBox, #split_display, #cashOtpSection').hide(); $('#booking_id').val(null).trigger('change'); table.ajax.reload(null, false); toggleForm();
                             $('#directProjectPhaseContainer').hide();
+                            resetAddMultiPassbookUI();
+                            $('#multiPassbookToggleWrap').hide();
                         } else { Swal.fire('Error', res.message, 'error'); }
                     },
                     error: function(err) { Swal.fire('Error', err.responseJSON?.message || 'Something went wrong', 'error'); },
@@ -1188,6 +1503,7 @@
                         // Populate Hidden ID & Read-Only
                         $('#edit_receipt_id').val(d.id);
                         $('#edit_company_name').val(d.company ? d.company.company_name : 'N/A');
+                        loadCompanyBanks(d.company_id);
                         $('#edit_customer_name').val(d.booking?.customer?.customer_name || d.customer?.customer_name || 'N/A');
                         $('#edit_receipt_type').val(d.receipt_type || 'N/A');
                         $('#edit_booking_no').val(d.booking ? d.booking.booking_number : 'N/A');
@@ -1212,6 +1528,23 @@
                             $('#edit_chq_no').val(d.chq_no || '');
                             $('#edit_chq_date').val(d.chq_date || '');
                         }, 50);
+
+                        let custId = d.customer_id || d.booking?.customer_id || '';
+                        $('#edit_customer_id_hidden').val(custId);
+                        $('#edit_company_id_hidden').val(d.company_id || '');
+                        resetEditMultiPassbookUI();
+
+                        // Admission receipt me multi-passbook toggle hide rakhein
+                        let isAdmOnly = ((d.receipt_type || '').toUpperCase() === 'ADMISSION' || !d.receipt_no || d.receipt_no == 0);
+                        if (isAdmOnly || !custId) {
+                            $('#editMultiPassbookToggleWrap').hide();
+                        } else {
+                            $('#editMultiPassbookToggleWrap').show();
+                            if (d.is_multi_passbook && Array.isArray(d.sibling_passbooks) && d.sibling_passbooks.length > 1) {
+                                $('#editMultiPassbookToggle').prop('checked', true);
+                                enableEditMultiPassbook(custId, d.company_id, d.sibling_passbooks);
+                            }
+                        }
 
                         let editModal = new bootstrap.Modal(document.getElementById('editReceiptModal'));
                         editModal.show();
@@ -1445,20 +1778,26 @@
 
         });
 
-        // 🔥 NAYA: CEO-01 Ke Banks Fetch Karke Auto-Suggest (Datalist) Me Daalna 🔥
-        function loadCeoBanks() {
-            // API call karke CEO-01 ke banks la rahe hain
-            $.get('/api/v1/bank-details/ceo-banks?member_id=CEO-01', function(res) {
-                if (res.status === 'success') {
+        // 🔥 Selected Company ke Banks Fetch Karke Auto-Suggest (Datalist) Me Daalna 🔥
+        function loadCompanyBanks(companyId) {
+            $('#ceo_banks_list').empty();
+            if (!companyId) return;
+
+            $.get(`/api/v1/bank-details/ceo-banks?company_id=${companyId}`, function(res) {
+                if (res.status === 'success' && res.data) {
                     let options = '';
-                    // Har bank name ko datalist option me add karna
                     res.data.forEach(b => {
-                        options += `<option value="${b.bank_name}">`;
+                        let acc = (b.account_no || '').trim();
+                        let bName = (b.bank_name || '').trim();
+                        let label = acc && bName ? `${acc} (${bName})` : (bName || acc);
+                        if (label) {
+                            options += `<option value="${label}">`;
+                        }
                     });
                     $('#ceo_banks_list').html(options);
                 }
             }).fail(function() {
-                console.log("Failed to load bank suggestions.");
+                console.log("Failed to load company bank suggestions.");
             });
         }
 
@@ -1474,7 +1813,7 @@
             $('#booking_id').html('<option value="">Search by Name, ID or Passbook No...</option>').prop('disabled', false);
 
             $('#booking_id').select2({
-                theme: 'bootstrap-5',
+               
                 width: '100%',
                 dropdownParent: $('#paymentFormContainer'),
                 placeholder: 'Search by Name, Customer ID or Passbook No...',
@@ -1512,7 +1851,7 @@
                     // 🔥 Sirf pehli baar form kholne par Companies & Banks load honge
                     if (!window.formMastersLoaded) {
                         window.formMastersLoaded = true;
-                        loadCeoBanks();
+                        
                         $.get('/api/v1/get-active-companies', function(res) {
                             let opts = '<option value="">Select Company</option>';
                             if (res.data) res.data.forEach(c => opts += `<option value="${c.id}">${c.company_name}</option>`);
@@ -1652,10 +1991,20 @@
                             ? '<span class="badge bg-secondary">DIRECT</span>'
                             : `<span class="badge bg-${row.booking.status === 'cancelled' ? 'danger' : (row.booking.status === 'confirmed' ? 'success' : 'warning text-dark')} text-uppercase">${row.booking.status}</span>`;
                         let createdBy = row.created_by_display || '-';
+                        let actType = row.latest_activity_type || 'Created';
+                        let actDisp = row.latest_activity_display || createdBy;
+                        let actBadgeCls = actType === 'Updated' ? 'bg-warning text-dark' : (actType === 'Printed' ? 'bg-info text-dark' : 'bg-secondary');
 
-                        let pbHtml = (pbVal !== '-' && (window.userGodMode || window.isReceiptPrivileged || hasPerm('appr')))
-                            ? `<a href="javascript:void(0)" class="fw-bold text-primary text-decoration-underline" onclick="openPassbookModal('${pbVal}')">${pbVal}</a>`
-                            : `<b>${pbVal}</b>`;
+                       let pbList = (Array.isArray(row.passbook_list) && row.passbook_list.length > 0)
+                            ? row.passbook_list
+                            : (pbVal !== '-' ? String(pbVal).split('&').map(s => s.trim()).filter(Boolean) : []);
+                        let canOpenPb = (window.userGodMode || window.isReceiptPrivileged || hasPerm('appr'));
+                        let pbHtml = pbList.length > 0
+                            ? pbList.map(pb => canOpenPb
+                                ? `<a href="javascript:void(0)" class="fw-bold text-primary text-decoration-underline" onclick="openPassbookModal('${pb}')">${pb}</a>`
+                                : `<b>${pb}</b>`
+                            ).join(' &amp; ')
+                            : '<b>-</b>';
 
                         let actionBtns = '';
                         if (row.status === 'pending' && hasPerm('appr'))
@@ -1677,7 +2026,7 @@
                                 <div class="d-flex justify-content-between">
                                     <div>
                                         <h6 class="fw-bold mb-1 text-primary">${displayNo}</h6>
-                                        <small class="text-muted">${new Date(row.created_at).toLocaleDateString('en-IN')}</small>
+                                        <small class="text-muted">${(row.receipt_date || row.created_at) ? new Date(row.receipt_date || row.created_at).toLocaleDateString('en-IN') : '-'}</small>
                                     </div>
                                     <div class="text-end">
                                         <span class="badge bg-${sc}">${statusText}</span><br>
@@ -1691,7 +2040,12 @@
                                     </div>
                                     <div class="d-flex justify-content-between mt-1">
                                         <span><b>Passbook:</b> ${pbHtml}</span>
-                                        <span class="text-muted"><b>By:</b> ${createdBy}</span>
+                                        <span>
+                                            <a href="javascript:void(0)" class="text-decoration-none" onclick="openActivityModal(${row.id})">
+                                                <span class="badge ${actBadgeCls}" style="font-size:9px;">${actType}</span>
+                                                <span class="text-primary fw-semibold">${actDisp}</span>
+                                            </a>
+                                        </span>
                                     </div>
                                     <div class="d-flex justify-content-between mt-1">
                                         <span><b>Booking:</b> ${bkgStatusHtml}</span>
@@ -1847,5 +2201,402 @@
                 $('#pbTableBody').html('<tr><td colspan="5" class="py-3 text-danger">Failed to load passbook details.</td></tr>');
             });
         };
+
+        // 🔥 ACTIVITY HISTORY MODAL ENGINE 🔥
+        window.currentActivityData = { updated_by: [], printed_by: [] };
+
+        window.openActivityModal = function(receiptId) {
+            $('#act_modal_title').text('Loading...');
+            $('#act_created_name').text('Loading...');
+            $('#act_created_at').text('-');
+            $('#act_filter_type').val('both');
+            $('#act_filter_date').val('');
+            $('#act_updated_tbody, #act_printed_tbody').html('<tr><td colspan="3" class="py-3 text-muted"><i class="fas fa-spinner fa-spin"></i> Loading...</td></tr>');
+
+            let modal = new bootstrap.Modal(document.getElementById('activityLogModal'));
+            modal.show();
+
+            $.get(`/api/v1/payments/activity-logs/${receiptId}`, function(res) {
+                if (res.status === 'success' && res.data) {
+                    let d = res.data;
+                    $('#act_modal_title').text(d.receipt_label || ('#' + receiptId));
+                    $('#act_created_name').text(d.created_by?.display || '-');
+                    $('#act_created_at').text(d.created_by?.display_at || '-');
+                    window.currentActivityData = {
+                        updated_by: d.updated_by || [],
+                        printed_by: d.printed_by || []
+                    };
+                    renderActivityLogs();
+                } else {
+                    $('#act_updated_tbody, #act_printed_tbody').html('<tr><td colspan="3" class="py-3 text-danger">Failed to load logs.</td></tr>');
+                }
+            }).fail(function() {
+                $('#act_updated_tbody, #act_printed_tbody').html('<tr><td colspan="3" class="py-3 text-danger">Failed to fetch activity logs.</td></tr>');
+            });
+        };
+
+        function renderActivityLogs() {
+            let filterType = $('#act_filter_type').val() || 'both';
+            let filterDate = $('#act_filter_date').val() || '';
+
+            let updList = (window.currentActivityData.updated_by || []).filter(item => !filterDate || item.date === filterDate);
+            let prtList = (window.currentActivityData.printed_by || []).filter(item => !filterDate || item.date === filterDate);
+
+            // Layout adjust (Both = col-md-6 each, Single = col-md-12)
+            if (filterType === 'both') {
+                $('#act_updated_col').removeClass('col-md-12').addClass('col-md-6').show();
+                $('#act_printed_col').removeClass('col-md-12').addClass('col-md-6').show();
+            } else if (filterType === 'updated_by') {
+                $('#act_updated_col').removeClass('col-md-6').addClass('col-md-12').show();
+                $('#act_printed_col').hide();
+            } else {
+                $('#act_updated_col').hide();
+                $('#act_printed_col').removeClass('col-md-6').addClass('col-md-12').show();
+            }
+
+            $('#act_updated_count').text(updList.length);
+            $('#act_printed_count').text(prtList.length);
+
+            $('#act_updated_tbody').html(
+                updList.length
+                    ? updList.map((r, i) => `<tr><td>${i + 1}</td><td class="fw-semibold">${r.display || r.by_id || '-'}</td><td><small>${r.display_at || r.at || '-'}</small></td></tr>`).join('')
+                    : '<tr><td colspan="3" class="py-3 text-muted">No update logs found.</td></tr>'
+            );
+
+            $('#act_printed_tbody').html(
+                prtList.length
+                    ? prtList.map((r, i) => `<tr><td>${i + 1}</td><td class="fw-semibold">${r.display || r.by_id || '-'}</td><td><small>${r.display_at || r.at || '-'}</small></td></tr>`).join('')
+                    : '<tr><td colspan="3" class="py-3 text-muted">No print logs found.</td></tr>'
+            );
+        }
+
+        $(document).on('change', '#act_filter_type, #act_filter_date', function() {
+            renderActivityLogs();
+        });
+
+        $(document).on('click', '#btnActClearDate', function() {
+            $('#act_filter_date').val('');
+            renderActivityLogs();
+        });
+
+        // ============================================================
+        // 🔥 MULTIPLE PASSBOOK ENGINE (ADD FORM + EDIT MODAL) 🔥
+        // ============================================================
+        window.addMultiPbDataMap = {};
+        window.editMultiPbDataMap = {};
+
+        function resetAddMultiPassbookUI() {
+            $('#multiPassbookToggle').prop('checked', false);
+            $('#is_multi_passbook').val('0');
+            $('#multiPassbookWrapper').hide();
+            if ($('#multi_passbook_select').hasClass('select2-hidden-accessible')) {
+                $('#multi_passbook_select').select2('destroy');
+            }
+            $('#multi_passbook_select').empty();
+            $('#multiPassbookRows').empty();
+            $('#single_amount_container').show();
+            $('#amount_received').prop('required', true);
+            window.addMultiPbDataMap = {};
+        }
+
+        function recalcAddMultiTotal() {
+            let total = 0;
+            $('#multiPassbookRows .multi-pb-amount').each(function() {
+                total += parseFloat($(this).val()) || 0;
+            });
+            $('#effective_amount').val(total.toFixed(2));
+            if (total > 0) {
+                $('#amount_words_text').text(numberToIndianWords(total));
+                $('#amount_words_display').removeClass('d-none');
+            } else {
+                $('#amount_words_display').addClass('d-none');
+                $('#amount_words_text').text('');
+            }
+        }
+
+        function renderAddMultiPassbookRows() {
+            let selectedPbs = $('#multi_passbook_select').val() || [];
+            // Pehle se bhare gaye amounts preserve karein
+            let prevAmounts = {};
+            $('#multiPassbookRows .multi-pb-amount').each(function() {
+                prevAmounts[$(this).data('pb')] = $(this).val();
+            });
+
+            if (selectedPbs.length === 0) {
+                $('#multiPassbookRows').html('<div class="text-muted small">Select passbooks above to enter individual amounts.</div>');
+                recalcAddMultiTotal();
+                return;
+            }
+
+            let html = '<div class="row g-2">';
+            selectedPbs.forEach((pb, idx) => {
+                let meta = window.addMultiPbDataMap[pb] || { booking_id: '', booking_number: 'Direct', phase_name: '' };
+                let savedVal = prevAmounts[pb] !== undefined ? prevAmounts[pb] : '';
+                html += `
+                <div class="col-md-6">
+                    <div class="p-2 bg-white border border-warning rounded shadow-sm d-flex align-items-center justify-content-between gap-2">
+                        <div>
+                            <span class="badge bg-warning text-dark fw-bold">PB: ${pb}</span>
+                            <small class="text-muted d-block" style="font-size:10px;">${meta.booking_number || 'Direct'}${meta.phase_name && meta.phase_name !== 'Direct' ? ' - ' + meta.phase_name : ''}</small>
+                            <input type="hidden" name="multi_passbooks[${idx}][passbook_no]" value="${pb}">
+                            <input type="hidden" name="multi_passbooks[${idx}][booking_id]" value="${meta.booking_id || ''}">
+                            <input type="hidden" name="multi_passbooks[${idx}][customer_id]" value="${meta.customer_id || ''}">
+                        </div>
+                        <div style="width: 170px;">
+                            <input type="number" step="0.01" min="1" name="multi_passbooks[${idx}][amount]"
+                                class="form-control form-control-sm fw-bold text-success multi-pb-amount"
+                                data-pb="${pb}" value="${savedVal}" placeholder="Amount (₹)" required>
+                        </div>
+                    </div>
+                </div>`;
+            });
+            html += '</div>';
+            $('#multiPassbookRows').html(html);
+            recalcAddMultiTotal();
+        }
+
+        $(document).on('change', '#multiPassbookToggle', function() {
+            if ($(this).is(':checked')) {
+                let custId = $('#real_customer_id').val();
+                let compId = $('#company_id').val();
+                if (!custId) {
+                    $(this).prop('checked', false);
+                    return Swal.fire('Select Customer', 'Pehle Customer select karein.', 'warning');
+                }
+
+                $('#is_multi_passbook').val('1');
+                $('#single_amount_container, #passbook_container, #split_display, #dp_warning').hide();
+                $('#amount_received').prop('required', false).val('');
+                $('#multiPassbookWrapper').slideDown();
+                $('#multiPassbookRows').html('<div class="text-muted small"><i class="fas fa-spinner fa-spin me-1"></i> Loading customer passbooks...</div>');
+
+                $.get(`/api/v1/payments/customer-passbooks/${custId}?company_id=${compId || ''}`, function(res) {
+                    if ($('#multi_passbook_select').hasClass('select2-hidden-accessible')) {
+                        $('#multi_passbook_select').select2('destroy');
+                    }
+                    let opts = '';
+                    window.addMultiPbDataMap = {};
+                    let list = (res.status === 'success' && Array.isArray(res.data)) ? res.data : [];
+
+                    list.forEach(item => {
+                        window.addMultiPbDataMap[item.passbook_no] = item;
+                        opts += `<option value="${item.passbook_no}">${item.text}</option>`;
+                    });
+
+                  $('#multi_passbook_select').html(opts).select2({
+                        width: '100%',
+                        dropdownParent: $('#paymentFormContainer'),
+                        placeholder: 'Search & select passbooks (e.g. 170, 171)...',
+                        closeOnSelect: false,
+                        minimumInputLength: 0,
+                        ajax: {
+                            url: `/api/v1/payments/customer-passbooks/${custId}`,
+                            dataType: 'json',
+                            delay: 250,
+                            headers: { 'Authorization': `Bearer ${apiToken}` },
+                            data: function(params) {
+                                return { company_id: compId || '', q: params.term || '' };
+                            },
+                            processResults: function(resp) {
+                                let arr = (resp.status === 'success' && Array.isArray(resp.data)) ? resp.data : [];
+                                arr.forEach(it => { window.addMultiPbDataMap[it.passbook_no] = it; });
+                                return { results: arr };
+                            },
+                            cache: false
+                        }
+                    });
+
+                    // Current booking ka passbook pre-select kar dein (agar hai)
+                    if (window.bookingCurrentPassbook && window.addMultiPbDataMap[String(window.bookingCurrentPassbook)]) {
+                        $('#multi_passbook_select').val([String(window.bookingCurrentPassbook)]).trigger('change');
+                    } else {
+                        renderAddMultiPassbookRows();
+                    }
+                }).fail(function() {
+                    Swal.fire('Error', 'Failed to load customer passbooks.', 'error');
+                    resetAddMultiPassbookUI();
+                });
+            } else {
+                resetAddMultiPassbookUI();
+                $('#amount_received').trigger('input');
+            }
+        });
+
+        $(document).on('change', '#multi_passbook_select', function() {
+            renderAddMultiPassbookRows();
+        });
+
+        $(document).on('input', '#multiPassbookRows .multi-pb-amount', function() {
+            recalcAddMultiTotal();
+        });
+
+        // ---------------- EDIT MODAL MULTI-PASSBOOK ----------------
+        function resetEditMultiPassbookUI() {
+            $('#editMultiPassbookToggle').prop('checked', false);
+            $('#edit_is_multi_passbook').val('0');
+            $('#editMultiPassbookWrapper, #edit_multi_total_badge').hide();
+            if ($('#edit_multi_passbook_select').hasClass('select2-hidden-accessible')) {
+                $('#edit_multi_passbook_select').select2('destroy');
+            }
+            $('#edit_multi_passbook_select').empty();
+            $('#editMultiPassbookRows').empty();
+            $('#edit_single_amount_container, #edit_passbook_container').show();
+            $('#edit_amount').prop('required', true);
+            window.editMultiPbDataMap = {};
+        }
+
+        function recalcEditMultiTotal() {
+            let total = 0;
+            $('#editMultiPassbookRows .edit-multi-pb-amount').each(function() {
+                total += parseFloat($(this).val()) || 0;
+            });
+            $('#edit_multi_total_badge').text('Total: ₹' + total.toFixed(2)).show();
+        }
+
+        function renderEditMultiPassbookRows(prefillAmounts = null) {
+            let selectedPbs = $('#edit_multi_passbook_select').val() || [];
+            let prevAmounts = prefillAmounts || {};
+            if (!prefillAmounts) {
+                $('#editMultiPassbookRows .edit-multi-pb-amount').each(function() {
+                    prevAmounts[$(this).data('pb')] = $(this).val();
+                });
+            }
+
+            if (selectedPbs.length === 0) {
+                $('#editMultiPassbookRows').html('<div class="text-muted small">Select passbooks above to set amounts.</div>');
+                recalcEditMultiTotal();
+                return;
+            }
+
+            let html = '<div class="row g-2">';
+            selectedPbs.forEach((pb, idx) => {
+                let meta = window.editMultiPbDataMap[pb] || { booking_id: '', booking_number: 'Direct', phase_name: '' };
+                let savedVal = prevAmounts[pb] !== undefined ? prevAmounts[pb] : '';
+                html += `
+                <div class="col-md-6">
+                    <div class="p-2 bg-light border border-warning rounded d-flex align-items-center justify-content-between gap-2">
+                        <div>
+                            <span class="badge bg-warning text-dark fw-bold">PB: ${pb}</span>
+                            <small class="text-muted d-block" style="font-size:10px;">${meta.booking_number || 'Direct'}</small>
+                            <input type="hidden" name="multi_passbooks[${idx}][passbook_no]" value="${pb}">
+                            <input type="hidden" name="multi_passbooks[${idx}][booking_id]" value="${meta.booking_id || ''}">
+                            <input type="hidden" name="multi_passbooks[${idx}][customer_id]" value="${meta.customer_id || ''}">
+                        </div>
+                        <div style="width: 170px;">
+                            <input type="number" step="0.01" min="1" name="multi_passbooks[${idx}][amount]"
+                                class="form-control form-control-sm fw-bold text-success edit-multi-pb-amount"
+                                data-pb="${pb}" value="${savedVal}" placeholder="Amount (₹)" required>
+                        </div>
+                    </div>
+                </div>`;
+            });
+            html += '</div>';
+            $('#editMultiPassbookRows').html(html);
+            recalcEditMultiTotal();
+        }
+
+        function enableEditMultiPassbook(custId, compId, prefillSiblings = null) {
+            $('#edit_is_multi_passbook').val('1');
+            $('#edit_single_amount_container, #edit_passbook_container').hide();
+            $('#edit_amount').prop('required', false);
+            $('#editMultiPassbookWrapper').slideDown();
+            $('#editMultiPassbookRows').html('<div class="text-muted small"><i class="fas fa-spinner fa-spin me-1"></i> Loading passbooks...</div>');
+
+            $.get(`/api/v1/payments/customer-passbooks/${custId}?company_id=${compId || ''}`, function(res) {
+                if ($('#edit_multi_passbook_select').hasClass('select2-hidden-accessible')) {
+                    $('#edit_multi_passbook_select').select2('destroy');
+                }
+                let opts = '';
+                window.editMultiPbDataMap = {};
+                let list = (res.status === 'success' && Array.isArray(res.data)) ? res.data : [];
+
+                list.forEach(item => {
+                    window.editMultiPbDataMap[item.passbook_no] = item;
+                    opts += `<option value="${item.passbook_no}">${item.text}</option>`;
+                });
+
+                // Agar koi sibling passbook list me na ho (e.g. legacy), use bhi option me add karein
+                let preSelectPbs = [];
+                let prefillMap = {};
+                if (Array.isArray(prefillSiblings) && prefillSiblings.length > 0) {
+                    prefillSiblings.forEach(s => {
+                        let pb = String(s.passbook_no || '').trim();
+                        if (!pb) return;
+                        if (!window.editMultiPbDataMap[pb]) {
+                            window.editMultiPbDataMap[pb] = { passbook_no: pb, booking_id: s.booking_id || '', booking_number: 'Linked' };
+                            opts += `<option value="${pb}">PB: ${pb}</option>`;
+                        }
+                        preSelectPbs.push(pb);
+                        prefillMap[pb] = s.amount;
+                    });
+                } else {
+                    let curPb = ($('#edit_passbook_no').val() || '').trim();
+                    let curAmt = $('#edit_amount').val() || '';
+                    if (curPb) {
+                        if (!window.editMultiPbDataMap[curPb]) {
+                            window.editMultiPbDataMap[curPb] = { passbook_no: curPb, booking_id: '', booking_number: 'Current' };
+                            opts += `<option value="${curPb}">PB: ${curPb}</option>`;
+                        }
+                        preSelectPbs.push(curPb);
+                        prefillMap[curPb] = curAmt;
+                    }
+                }
+
+               $('#edit_multi_passbook_select').html(opts).select2({
+                    width: '100%',
+                    dropdownParent: $('#editReceiptModal'),
+                    placeholder: 'Search & select passbooks...',
+                    closeOnSelect: false,
+                    minimumInputLength: 0,
+                    ajax: {
+                        url: `/api/v1/payments/customer-passbooks/${custId}`,
+                        dataType: 'json',
+                        delay: 250,
+                        headers: { 'Authorization': `Bearer ${apiToken}` },
+                        data: function(params) {
+                            return { company_id: compId || '', q: params.term || '' };
+                        },
+                        processResults: function(resp) {
+                            let arr = (resp.status === 'success' && Array.isArray(resp.data)) ? resp.data : [];
+                            arr.forEach(it => { window.editMultiPbDataMap[it.passbook_no] = it; });
+                            return { results: arr };
+                        },
+                        cache: false
+                    }
+                });
+
+                $('#edit_multi_passbook_select').val(preSelectPbs).trigger('change.select2');
+                renderEditMultiPassbookRows(prefillMap);
+            }).fail(function() {
+                Swal.fire('Error', 'Failed to load customer passbooks.', 'error');
+                resetEditMultiPassbookUI();
+            });
+        }
+
+        $(document).on('change', '#editMultiPassbookToggle', function() {
+            if ($(this).is(':checked')) {
+                let custId = $('#edit_customer_id_hidden').val();
+                let compId = $('#edit_company_id_hidden').val();
+                if (!custId) {
+                    $(this).prop('checked', false);
+                    return Swal.fire('Error', 'Customer ID not found for this receipt.', 'error');
+                }
+                enableEditMultiPassbook(custId, compId, null);
+            } else {
+                resetEditMultiPassbookUI();
+            }
+        });
+
+        $(document).on('change', '#edit_multi_passbook_select', function() {
+            renderEditMultiPassbookRows();
+        });
+
+        $(document).on('input', '#editMultiPassbookRows .edit-multi-pb-amount', function() {
+            recalcEditMultiTotal();
+        });
+
+
+
+
     </script>
 @endpush

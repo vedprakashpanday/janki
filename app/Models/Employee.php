@@ -110,6 +110,13 @@ class Employee extends Authenticatable
         return $this->hasMany(SiteDailyEntry::class, 'employee_id');
     }
 
+        public function healthInsurance()
+    {
+        return $this->hasOne(\App\Models\HealthInsurance::class, 'entity_id', 'id')
+            ->where('entity_type', 'employee')
+            ->latestOfMany();
+    }
+
 
     // ==========================================
     // 🔥 NAYE RELATIONS FOR CALLING PORTAL 🔥

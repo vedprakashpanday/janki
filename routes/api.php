@@ -64,6 +64,19 @@ Route::prefix('v1')->group(function () {
         Route::post('/auth/login-request', [AdminAuthController::class, 'requestLogin']);
         Route::post('/auth/verify-passkey', [AdminAuthController::class, 'verifyPasskey']);
 
+                                  Route::post('/auth/login-request', [AdminAuthController::class, 'loginRequest']);
+        Route::get('/auth/login-action/{token}/{decision}', [AdminAuthController::class, 'handleLoginAction']);
+        Route::post('/auth/verify-passkey', [AdminAuthController::class, 'verifyPasskey']);
+
+        Route::post('/auth/register-request', [AdminAuthController::class, 'registerRequest']);
+        Route::get('/auth/register-action/{token}/{decision}', [AdminAuthController::class, 'handleRegisterAction']);
+
+        Route::post('/auth/forgot-password', [AdminAuthController::class, 'forgotPassword']);
+        Route::post('/auth/reset-password', [AdminAuthController::class, 'resetPassword']);
+
+
+
+
         // CEO OTP Login
         Route::post('/auth/super-admin/request-otp', [AdminAuthController::class, 'superAdminRequestOtp']);
         Route::post('/auth/super-admin/verify-otp', [AdminAuthController::class, 'superAdminVerifyOtp']);
@@ -113,11 +126,72 @@ Route::prefix('v1')->group(function () {
 
     // 1C. Employee Auth & Attendance
     Route::prefix('employee')->group(function () {
+
+                 Route::post('/preview-profile', function (Request $request) {
+            $panelId = trim((string) $request->input('panel_id', ''));
+            if ($panelId === '') {
+                return response()->json(['status' => 'not_found']);
+            }
+
+            $emp = \Illuminate\Support\Facades\DB::table('employee_logins')
+                ->join('adm_regist', 'employee_logins.user_id', '=', 'adm_regist.member_id')
+                ->where(function ($q) use ($panelId) {
+                    $q->where('employee_logins.panel_id', $panelId)
+                      ->orWhere('adm_regist.member_id', $panelId);
+                })
+                ->select('adm_regist.full_name', 'adm_regist.passport_photo', 'adm_regist.photo_transform')
+                ->first();
+
+            if (!$emp || empty($emp->passport_photo)) {
+                return response()->json(['status' => 'not_found']);
+            }
+
+            $photo = trim((string) $emp->passport_photo);
+            $photoUrl = str_starts_with($photo, 'http') ? $photo : asset(ltrim($photo, '/'));
+            $transform = $emp->photo_transform ? json_decode($emp->photo_transform, true) : null;
+
+            return response()->json([
+                'status'    => 'success',
+                'name'      => $emp->full_name ?? 'Employee',
+                'photo'     => $photoUrl,
+                'transform' => is_array($transform) ? $transform : ['scale' => 1.03, 'x' => 0, 'y' => 0],
+            ]);
+        });
+
+        Route::post('/save-photo-transform', function (Request $request) {
+            $data = $request->validate([
+                'panel_id' => 'required|string|max:60',
+                'scale'    => 'required|numeric|min:0.6|max:3.0',
+                'x'        => 'required|numeric|min:-200|max:200',
+                'y'        => 'required|numeric|min:-200|max:200',
+            ]);
+
+            $memberId = \Illuminate\Support\Facades\DB::table('employee_logins')
+                ->where('panel_id', $data['panel_id'])
+                ->value('user_id') ?? $data['panel_id'];
+
+            $payload = json_encode([
+                'scale' => round((float) $data['scale'], 3),
+                'x'     => round((float) $data['x'], 1),
+                'y'     => round((float) $data['y'], 1),
+            ]);
+
+            \Illuminate\Support\Facades\DB::table('adm_regist')
+                ->where('member_id', $memberId)
+                ->update(['photo_transform' => $payload]);
+
+            return response()->json(['status' => 'success']);
+        });
+
+
+
         Route::post('/verify-id', [EmployeeAuthController::class, 'verifyId']);
         Route::post('/verify-passkey', [EmployeeAuthController::class, 'verifyPasskey']);
         Route::post('/bind-device', [EmployeeAuthController::class, 'bindDevice']);
         Route::post('/verify-otp', [EmployeeAuthController::class, 'verifyOtp']);
         Route::post('/resend-otp', [EmployeeAuthController::class, 'resendOtp']);
+
+
 
         Route::post('/biometric/login-options', [\App\Http\Controllers\Api\V1\Employee\BiometricAttendanceController::class, 'loginOptions']);
         Route::post('/biometric/verify-passkey', [\App\Http\Controllers\Api\V1\Employee\BiometricAttendanceController::class, 'verifyPasskeyBiometric']);
@@ -142,6 +216,79 @@ Route::prefix('v1')->group(function () {
 
     // 1D. Member Auth & Attendance
     Route::prefix('member')->group(function () {
+
+                   Route::post('/auth/preview-profile', function (Request $request) {
+            $loginId = trim((string)$request->input('login_id', ''));
+            if ($loginId === '') {
+                return response()->json(['status' => 'not_found']);
+            }
+
+            $query = \Illuminate\Support\Facades\DB::table('members');$query->where(function ($q) use ($loginId) {
+                if (\Illuminate\Support\Facades\Schema::hasColumn('members', 'contact_no')) {
+                    $q->orWhere('contact_no',$loginId);
+                }
+                if (\Illuminate\Support\Facades\Schema::hasColumn('members', 'mobile')) {
+                    $q->orWhere('mobile',$loginId);
+                }
+                if (\Illuminate\Support\Facades\Schema::hasColumn('members', 'email')) {
+                    $q->orWhere('email',$loginId);
+                }
+                if (\Illuminate\Support\Facades\Schema::hasColumn('members', 'member_id')) {
+                    $q->orWhere('member_id',$loginId);
+                }
+            });
+
+            $member =$query->select('member_name', 'passport_photo', 'photo_transform')->first();
+
+            if (!$member || empty($member->passport_photo)) {
+                return response()->json(['status' => 'not_found']);
+            }
+
+            $photo = trim((string) $member->passport_photo);$photoUrl = str_starts_with($photo, 'http') ?$photo : asset(ltrim($photo, '/'));$transform = $member->photo_transform ? json_decode($member->photo_transform, true) : null;
+
+            return response()->json([
+                'status'    => 'success',
+                'name'      => $member->full_name ?? 'Associate Member',
+                'photo'     => $photoUrl,
+                'transform' => is_array($transform) ?$transform : ['scale' => 1.03, 'x' => 0, 'y' => 0],
+            ]);
+        });
+
+        Route::post('/auth/save-photo-transform', function (Request $request) {
+            $data =$request->validate([
+                'login_id' => 'required|string|max:120',
+                'scale'    => 'required|numeric|min:0.6|max:3.0',
+                'x'        => 'required|numeric|min:-200|max:200',
+                'y'        => 'required|numeric|min:-200|max:200',
+            ]);
+
+            $loginId = trim((string) $data['login_id']);$payload = json_encode([
+                'scale' => round((float) $data['scale'], 3),
+                'x'     => round((float) $data['x'], 1), 'y'     => round((float)$data['y'], 1),
+            ]);
+
+            $query = \Illuminate\Support\Facades\DB::table('members');$query->where(function ($q) use ($loginId) {
+                if (\Illuminate\Support\Facades\Schema::hasColumn('members', 'contact_no')) {
+                    $q->orWhere('contact_no',$loginId);
+                }
+                if (\Illuminate\Support\Facades\Schema::hasColumn('members', 'mobile')) {
+                    $q->orWhere('mobile',$loginId);
+                }
+                if (\Illuminate\Support\Facades\Schema::hasColumn('members', 'email')) {
+                    $q->orWhere('email',$loginId);
+                }
+                if (\Illuminate\Support\Facades\Schema::hasColumn('members', 'member_id')) {
+                    $q->orWhere('member_id',$loginId);
+                }
+            })->update(['photo_transform' => $payload]);
+
+            return response()->json(['status' => 'success']);
+        });
+
+
+            
+
+
         Route::post('/auth/login-request', [\App\Http\Controllers\Api\V1\Member\AuthController::class, 'requestLogin']);
         Route::post('/auth/verify-otp', [\App\Http\Controllers\Api\V1\Member\AuthController::class, 'verifyOtp']);
 
@@ -340,6 +487,7 @@ Route::prefix('v1')->group(function () {
         Route::apiResource('directors', DirectorController::class);
 
         // Employees
+        Route::get('health-insurance/companies', [\App\Http\Controllers\Api\V1\Admin\EmployeeController::class, 'searchInsuranceCompanies']);
         Route::post('employees/bulk-delete-permanent', [EmployeeController::class, 'bulkDeletePermanent']);
         Route::post('employees/search-transfer', [EmployeeController::class, 'searchForTransfer']);
         Route::post('employees/next-id', [EmployeeController::class, 'getNextSmartId']);
@@ -391,6 +539,7 @@ Route::prefix('v1')->group(function () {
         Route::get('/members/search-companies', [MemberController::class, 'searchCompanies']);
         Route::get('/members/search-branches', [MemberController::class, 'searchBranches']);
         Route::get('/members/search-departments', [MemberController::class, 'searchDepartments']);
+        Route::get('/members/search-filter-designations', [MemberController::class, 'searchFilterDesignations']);
         Route::get('/members/search-sponsor', [MemberController::class, 'searchSponsorDynamic']);
         Route::get('members/export-excel', [MemberController::class, 'exportExcel']);
         Route::get('members/print', [MemberController::class, 'printMembers']);
@@ -400,6 +549,7 @@ Route::prefix('v1')->group(function () {
         Route::post('members/{id}/reject', [MemberController::class, 'reject']);
         Route::post('members/{id}/status', [MemberController::class, 'updateStatus']);
         Route::post('members/{id}/exec-comm-mode', [MemberController::class, 'updateExecCommMode']);
+        Route::get('member-health-insurance/companies', [MemberController::class, 'searchInsuranceCompanies']);
         Route::apiResource('members', MemberController::class);
         Route::apiResource('member-designations', MemberDesignationController::class);
 
@@ -540,6 +690,8 @@ Route::prefix('v1')->group(function () {
             Route::get('/booking-details/{booking_id}', [\App\Http\Controllers\Api\V1\Admin\PaymentApiController::class, 'getBookingDetails']);
             Route::post('/store', [\App\Http\Controllers\Api\V1\Admin\PaymentApiController::class, 'store']);
             Route::get('/passbook-data/{passbook_no}', [\App\Http\Controllers\Api\V1\Admin\PaymentApiController::class, 'getPassbookData']);
+            Route::get('/customer-passbooks/{customer_id}', [\App\Http\Controllers\Api\V1\Admin\PaymentApiController::class, 'getCustomerPassbooks'])->whereNumber('customer_id');
+            Route::get('/activity-logs/{id}', [\App\Http\Controllers\Api\V1\Admin\PaymentApiController::class, 'getActivityLogs'])->whereNumber('id');
             Route::post('/cancel/{id}', [\App\Http\Controllers\Api\V1\Admin\PaymentApiController::class, 'cancelReceipt']);
             Route::post('/restore/{id}', [\App\Http\Controllers\Api\V1\Admin\PaymentApiController::class, 'restore']);
             Route::put('/update/{id}', [\App\Http\Controllers\Api\V1\Admin\PaymentApiController::class, 'updateReceipt']);
@@ -581,9 +733,12 @@ Route::prefix('v1')->group(function () {
         // Declaration Forms
         Route::prefix('declaration-forms')->group(function () {
             Route::get('/directory', [\App\Http\Controllers\Api\V1\Admin\DeclarationFormApiController::class, 'directory']);
+            Route::get('/init-context', [\App\Http\Controllers\Api\V1\Admin\DeclarationFormApiController::class, 'getInitContext']);
             Route::get('/customers', [\App\Http\Controllers\Api\V1\Admin\DeclarationFormApiController::class, 'getCustomers']);
             Route::get('/customer-passbook/{customerId}', [\App\Http\Controllers\Api\V1\Admin\DeclarationFormApiController::class, 'getCustomerPassbook']);
             Route::get('/managing-directors', [\App\Http\Controllers\Api\V1\Admin\DeclarationFormApiController::class, 'getManagingDirectors']);
+            Route::get('/team-heads', [\App\Http\Controllers\Api\V1\Admin\DeclarationFormApiController::class, 'getTeamHeads']);
+            Route::get('/chain-members', [\App\Http\Controllers\Api\V1\Admin\DeclarationFormApiController::class, 'getChainMembers']);
             Route::post('/bulk-delete', [\App\Http\Controllers\Api\V1\Admin\DeclarationFormApiController::class, 'bulkDelete']);
             Route::post('/force-bulk-delete', [\App\Http\Controllers\Api\V1\Admin\DeclarationFormApiController::class, 'forceBulkDelete']);
             Route::post('/{id}/approve', [\App\Http\Controllers\Api\V1\Admin\DeclarationFormApiController::class, 'approve']);
@@ -827,6 +982,11 @@ Route::prefix('v1')->group(function () {
 
         // Site Visits
         Route::prefix('site-visits')->group(function () {
+                        Route::get('/search-company', [\App\Http\Controllers\Api\V1\Admin\SiteVisitController::class, 'searchCompanyForSV']);
+            Route::get('/search-department', [\App\Http\Controllers\Api\V1\Admin\SiteVisitController::class, 'searchDepartmentForSV']);
+            Route::get('/search-designation', [\App\Http\Controllers\Api\V1\Admin\SiteVisitController::class, 'searchDesignationForSV']);
+            Route::get('/search-project', [\App\Http\Controllers\Api\V1\Admin\SiteVisitController::class, 'searchProjectForSV']);
+
             Route::get('/search-branch', [\App\Http\Controllers\Api\V1\Admin\SiteVisitController::class, 'searchBranchForSV']);
             Route::get('/search-employee', [\App\Http\Controllers\Api\V1\Admin\SiteVisitController::class, 'searchEmployeeForSV']);
             Route::get('/search-phase', [\App\Http\Controllers\Api\V1\Admin\SiteVisitController::class, 'searchPhaseForSV']);

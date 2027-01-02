@@ -573,6 +573,16 @@
             background: rgba(254, 242, 242, 0.88);
         }
 
+        .cp-ledger-table tbody tr.cp-row-penalty {
+            background: #fee2e2 !important;
+        }
+
+        .cp-ledger-table tbody tr.cp-row-penalty td.cp-penalty-val {
+            color: #dc2626 !important;
+            font-weight: 800 !important;
+            border-color: #ef4444 !important;
+        }
+
         .cp-tc {
             text-align: center;
         }

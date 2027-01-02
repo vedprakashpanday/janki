@@ -79,4 +79,10 @@ class DeclarationForm extends Model
     {
         return $this->belongsTo(SuperAdmin::class, 'managing_director_id');
     }
+
+    public function teamHeadMember()
+    {
+        return $this->belongsTo(Member::class, 'team_head', 'member_id')
+            ->select(['id', 'member_id', 'member_name']);
+    }
 }

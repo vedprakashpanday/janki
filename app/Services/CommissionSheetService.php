@@ -461,6 +461,20 @@ class CommissionSheetService
                     $matchedSacrifices[] = $row;
                 }
             }
+            // Fallback: agar cadre_discount empty ho aur row-level cadre_sacrifice flags maujood hon
+            if (empty($matchedSacrifices)) {
+                foreach ($matchedCommissions as $cRow) {
+                    if (!empty($cRow['cadre_sacrifice']) && !empty($cRow['sacrifice_from']) && !empty($cRow['sacrifice_to'])) {
+                        $matchedSacrifices[] = [
+                            'member_id'           => $cRow['member_id'] ?? '',
+                            'from_designation_id' => $cRow['sacrifice_from'],
+                            'to_designation_id'   => $cRow['sacrifice_to'],
+                            'discount_type'       => $cRow['discount_type'] ?? 'both',
+                            'discount_amount'     => round((float) ($cRow['cadre_discount_amount'] ?? 0), 2),
+                        ];
+                    }
+                }
+            }
 
             if (!empty($matchedCommissions)) {
                 $commissionDeclarations[] = [
@@ -668,32 +682,74 @@ class CommissionSheetService
                 continue;
             }
 
-            krsort($plotCadres);
-            krsort($constCadres);
-            $plotCadresList  = array_values($plotCadres);
-            $constCadresList = array_values($constCadres);
+          $bMeta = $bookingsMetaByPb[$pbNo] ?? [
+                'booking_id'     => null,
+                'booking_number' => null,
+                'plot_no'        => '-',
+                'area_sqft'      => 0.00,
+                'net_payable'    => 0.00,
+                'is_cancelled'   => false,
+            ];
 
-            $plotCommTotal  = round(array_sum(array_column($plotCadresList, 'amount')), 2);
-            $constCommTotal = round(array_sum(array_column($constCadresList, 'amount')), 2);
-
-            // Cadre Sacrifice
-            $plotSacrificePct  = 0.0;
-            $constSacrificePct = 0.0;
-
-            foreach ($entry['sacrifices'] as $sacRow) {
-                $disc = is_array($sacRow['discount'] ?? null) ? $sacRow['discount'] : [];
-                $plotSacrificePct  += (float) ($disc['plot'] ?? 0);
-                $constSacrificePct += (float) ($disc['construction'] ?? 0);
+            // Active Booking ka final net_payable resolve karein (Flat ₹ FIFO % ke liye)
+            $bookingNetPayable = round((float) ($bMeta['net_payable'] ?? 0), 2);
+            if ($bookingNetPayable <= 0 && !empty($entry['sacrifices']) && !empty($decl->customer_id)) {
+                $fallbackNet = DB::table('bookings')
+                    ->where('company_id', $companyId)
+                    ->where('customer_id', $decl->customer_id)
+                    ->whereNull('deleted_at')
+                    ->where('status', '!=', 'cancelled')
+                    ->orderByDesc('id')
+                    ->value('net_payable');
+                $bookingNetPayable = round((float) ($fallbackNet ?? 0), 2);
             }
 
-            $plotSacrificeAmt    = round($commissionableInPeriod * ($plotSacrificePct / 100), 2);
-            $constSacrificeAmt   = round($commissionableInPeriod * ($constSacrificePct / 100), 2);
+            // Gross (Pre-Sacrifice) totals for Combined Sheet breakdown
+            krsort($plotCadres);
+            krsort($constCadres);
+            $grossPlotCadresList  = array_values($plotCadres);
+            $grossConstCadresList = array_values($constCadres);
+
+            $plotCommTotal  = round(array_sum(array_column($grossPlotCadresList, 'amount')), 2);
+            $constCommTotal = round(array_sum(array_column($grossConstCadresList, 'amount')), 2);
+
+            // Ascending FIFO Cadre Sacrifice Engine (Amount = 0 -> 0%, Amount > 0 -> (Amt/NetPayable)*100 ASC FIFO)
+            $cadreSyncService = app(BookingCadreSyncService::class);
+            $plotFifo = $cadreSyncService->applyAscendingFifoSacrifices(
+                $plotCadres,
+                $entry['sacrifices'],
+                $bookingNetPayable,
+                'plot',
+                $designationsById,
+                $designationsByDept
+            );
+            $constFifo = $cadreSyncService->applyAscendingFifoSacrifices(
+                $constCadres,
+                $entry['sacrifices'],
+                $bookingNetPayable,
+                'construction',
+                $designationsById,
+                $designationsByDept
+            );
+
+            $effectivePlotCadres  = $plotFifo['cadres_by_pos'];
+            $effectiveConstCadres = $constFifo['cadres_by_pos'];
+            krsort($effectivePlotCadres);
+            krsort($effectiveConstCadres);
+
+            $plotCadresList  = ($sheetType === 'combined') ? $grossPlotCadresList : array_values($effectivePlotCadres);
+            $constCadresList = ($sheetType === 'combined') ? $grossConstCadresList : array_values($effectiveConstCadres);
+
+            $plotSacrificePct    = $plotFifo['total_sacrificed_pct'];
+            $constSacrificePct   = $constFifo['total_sacrificed_pct'];
+            $plotSacrificeAmt    = $plotFifo['total_sacrificed_amt'];
+            $constSacrificeAmt   = $constFifo['total_sacrificed_amt'];
             $cadreSacrificeTotal = round($plotSacrificeAmt + $constSacrificeAmt, 2);
 
-            $netPayablePassbook = round($plotCommTotal + $constCommTotal - $cadreSacrificeTotal, 2);
+            $netPayablePassbook = round($plotFifo['total_effective_amt'] + $constFifo['total_effective_amt'], 2);
 
-            // Matrix-specific fields (for Plot / Construction tab)
-            $activeCadresMap   = ($sheetType === 'construction') ? $constCadres : $plotCadres;
+            // Matrix-specific fields: Har cadre column me post-FIFO bacha hua exact amount dikhega
+            $activeCadresMap   = ($sheetType === 'construction') ? $effectiveConstCadres : $effectivePlotCadres;
             $cadreAmountsByPos = [];
             foreach ($sheetMatrixCadres as $mc) {
                 $pos = $mc['position'];
@@ -711,22 +767,14 @@ class CommissionSheetService
             }
 
             $matrixRowTotalComm = ($sheetType === 'construction')
-                ? round($constCommTotal - $constSacrificeAmt, 2)
-                : round($plotCommTotal - $plotSacrificeAmt, 2);
+                ? $constFifo['total_effective_amt']
+                : $plotFifo['total_effective_amt'];
 
             $cadreRangeLabel = $isAssociateMember
                 ? $amCode
                 : (($sheetType === 'construction')
                     ? implode(', ', array_unique($constRangeLabels))
                     : implode(', ', array_unique($plotRangeLabels)));
-
-            $bMeta = $bookingsMetaByPb[$pbNo] ?? [
-                'booking_id'     => null,
-                'booking_number' => null,
-                'plot_no'        => '-',
-                'area_sqft'      => 0.00,
-                'is_cancelled'   => false,
-            ];
 
             $passbookRows[] = [
                 'declaration_id'                => (int) $decl->id,
@@ -1114,7 +1162,7 @@ class CommissionSheetService
             ->whereNull('deleted_at')
             ->orderByRaw("CASE WHEN status != 'cancelled' THEN 0 ELSE 1 END ASC")
             ->orderByDesc('id')
-            ->get(['id', 'passbook_no', 'booking_number', 'booking_type', 'temp_plot', 'total_area', 'status']);
+            ->get(['id', 'passbook_no', 'booking_number', 'booking_type', 'temp_plot', 'total_area', 'net_payable', 'status']);
 
         $bookingIds = $bookings->pluck('id')->all();
 
@@ -1154,11 +1202,12 @@ class CommissionSheetService
                     : (trim((string) ($b->temp_plot ?? '')) ?: '-');
             }
 
-            $map[$pb] = [
+           $map[$pb] = [
                 'booking_id'     => (int) $b->id,
                 'booking_number' => $b->booking_number,
                 'plot_no'        => $plotNo,
                 'area_sqft'      => (float) ($b->total_area ?? 0),
+                'net_payable'    => round((float) ($b->net_payable ?? 0), 2),
                 'is_cancelled'   => $isCancelled,
                 'is_active'      => !$isCancelled,
             ];
@@ -1379,6 +1428,19 @@ class CommissionSheetService
                     $matchedSacrifices[] = $row;
                 }
             }
+            if (empty($matchedSacrifices)) {
+                foreach ($matchedCommissions as $cRow) {
+                    if (!empty($cRow['cadre_sacrifice']) && !empty($cRow['sacrifice_from']) && !empty($cRow['sacrifice_to'])) {
+                        $matchedSacrifices[] = [
+                            'member_id'           => $cRow['member_id'] ?? '',
+                            'from_designation_id' => $cRow['sacrifice_from'],
+                            'to_designation_id'   => $cRow['sacrifice_to'],
+                            'discount_type'       => $cRow['discount_type'] ?? 'both',
+                            'discount_amount'     => round((float) ($cRow['cadre_discount_amount'] ?? 0), 2),
+                        ];
+                    }
+                }
+            }
 
             $commissionDeclarations[] = [
                 'declaration' => $form,
@@ -1486,27 +1548,54 @@ class CommissionSheetService
                 foreach ($cadreList as $desig) {
                     $posKey = (int) $desig->position;
                     if ($allowPlot && !isset($plotCadres[$posKey])) {
-                        $plotCadres[$posKey] = round($commissionable * ((float) $desig->plot_commission / 100), 2);
+                        $pct = (float) $desig->plot_commission;
+                        $plotCadres[$posKey] = [
+                            'percent'    => $pct,
+                            'collection' => $commissionable,
+                            'amount'     => round($commissionable * ($pct / 100), 2),
+                        ];
                     }
                     if ($allowConst && !isset($constCadres[$posKey])) {
-                        $constCadres[$posKey] = round($commissionable * ((float) $desig->construction_commission / 100), 2);
+                        $pct = (float) $desig->construction_commission;
+                        $constCadres[$posKey] = [
+                            'percent'    => $pct,
+                            'collection' => $commissionable,
+                            'amount'     => round($commissionable * ($pct / 100), 2),
+                        ];
                     }
                 }
             }
 
-            $plotTotal  = round(array_sum($plotCadres), 2);
-            $constTotal = round(array_sum($constCadres), 2);
-
-            $sacPlotPct  = 0.0;
-            $sacConstPct = 0.0;
-            foreach ($entry['sacrifices'] as $sacRow) {
-                $disc = is_array($sacRow['discount'] ?? null) ? $sacRow['discount'] : [];
-                $sacPlotPct  += (float) ($disc['plot'] ?? 0);
-                $sacConstPct += (float) ($disc['construction'] ?? 0);
+            $bkgNetPayable = round((float) ($bookingsMetaByPb[$pbNo]['net_payable'] ?? 0), 2);
+            if ($bkgNetPayable <= 0 && !empty($entry['sacrifices']) && !empty($entry['declaration']->customer_id)) {
+                $bkgNetPayable = round((float) (DB::table('bookings')
+                    ->where('company_id', $companyId)
+                    ->where('customer_id', $entry['declaration']->customer_id)
+                    ->whereNull('deleted_at')
+                    ->where('status', '!=', 'cancelled')
+                    ->orderByDesc('id')
+                    ->value('net_payable') ?? 0), 2);
             }
 
-            $sacTotal   = round($commissionable * (($sacPlotPct + $sacConstPct) / 100), 2);
-            $grandTotal = round($grandTotal + $plotTotal + $constTotal - $sacTotal, 2);
+            $cadreSyncService = app(BookingCadreSyncService::class);
+            $plotFifo = $cadreSyncService->applyAscendingFifoSacrifices(
+                $plotCadres,
+                $entry['sacrifices'],
+                $bkgNetPayable,
+                'plot',
+                $designationsById,
+                $designationsByDept
+            );
+            $constFifo = $cadreSyncService->applyAscendingFifoSacrifices(
+                $constCadres,
+                $entry['sacrifices'],
+                $bkgNetPayable,
+                'construction',
+                $designationsById,
+                $designationsByDept
+            );
+
+            $grandTotal = round($grandTotal + $plotFifo['total_effective_amt'] + $constFifo['total_effective_amt'], 2);
         }
 
         return round(max(0.0, $grandTotal), 2);

@@ -65,4 +65,9 @@ public function offers() {
         return $this->morphTo('creator', 'created_by_type', 'created_by');
     }
 
+    public function declarationForm()
+    {
+        return $this->belongsTo(\App\Models\DeclarationForm::class, 'declaration_form_id');
+    }
+
 }

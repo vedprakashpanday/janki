@@ -46,4 +46,9 @@ class SiteVisit extends Model
     {
         return $this->hasMany(SiteVisitImage::class, 'site_visit_id');
     }
+    public function project()
+{
+    return $this->belongsTo(\App\Models\Project::class, 'project_id');
+}
+
 }

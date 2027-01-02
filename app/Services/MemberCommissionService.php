@@ -37,6 +37,14 @@ class MemberCommissionService
             ->where('declaration_form', 'LIKE', '%' . $wildcardId . '%')
             ->get();
 
+        $allActiveDesignations = DB::table('designations')
+            ->where('status', 'active')
+            ->orderByDesc('position')
+            ->get();
+        $designationsById   = $allActiveDesignations->keyBy('id');
+        $designationsByDept = $allActiveDesignations->groupBy('department_id');
+        $cadreSyncService   = app(BookingCadreSyncService::class);
+
         $totalCommissionEarned = 0.0;
         $eligibleSiteVisitPbs  = [];
         $totalSiteVisitAmount  = 0.0;
@@ -66,43 +74,59 @@ class MemberCommissionService
 
             $pbKey = ($effectiveCompanyId ?: '0') . '_' . $pbNo;
 
-            // Active Booking ID nikaalein
-            $activeBookingId = DB::table('bookings')
+          // Active Booking ID & Net Payable nikaalein
+            $activeBooking = DB::table('bookings')
                 ->where('passbook_no', $pbNo)
                 ->when(!empty($effectiveCompanyId), fn($q) => $q->where('company_id', $effectiveCompanyId))
                 ->whereNull('deleted_at')
                 ->where('status', '!=', 'cancelled')
-                ->value('id');
+                ->orderByDesc('id')
+                ->first(['id', 'net_payable']);
 
-            // A. COMMISSION CALCULATION (Strict ₹16,100 ke baad, As-Of $asOfDate)
+            if (!$activeBooking && !empty($form->customer_id)) {
+                $activeBooking = DB::table('bookings')
+                    ->where('customer_id', $form->customer_id)
+                    ->when(!empty($effectiveCompanyId), fn($q) => $q->where('company_id', $effectiveCompanyId))
+                    ->whereNull('deleted_at')
+                    ->where('status', '!=', 'cancelled')
+                    ->orderByDesc('id')
+                    ->first(['id', 'net_payable']);
+            }
+
+            $activeBookingId   = $activeBooking ? (int) $activeBooking->id : null;
+            $bookingNetPayable = $activeBooking ? round((float) ($activeBooking->net_payable ?? 0), 2) : 0.0;
+
+            // A. COMMISSION CALCULATION (Strict ₹16,100 ke baad + Ascending FIFO Cadre Sacrifice)
             $commRows       = $payload['commissions'] ?? [];
-            $cadreDiscounts = $payload['cadre_discount'] ?? [];
+            $cadreDiscounts = is_array($payload['cadre_discount'] ?? null) ? $payload['cadre_discount'] : [];
 
-            $memberPlotPct  = 0.0;
-            $memberConstPct = 0.0;
-            $hasMemberComm  = false;
+            $matchedCommRows  = [];
+            $matchedSacRows   = [];
 
             foreach ($commRows as $row) {
                 if (strcasecmp(trim((string) ($row['member_id'] ?? '')), $memberId) !== 0) continue;
-                $hasMemberComm = true;
+                $matchedCommRows[] = $row;
+            }
 
-                if (isset($row['commission']) && is_array($row['commission'])) {
-                    $memberPlotPct  += (float) ($row['commission']['plot'] ?? 0);
-                    $memberConstPct += (float) ($row['commission']['construction'] ?? 0);
+            foreach ($cadreDiscounts as $cd) {
+                if (strcasecmp(trim((string) ($cd['member_id'] ?? '')), $memberId) !== 0) continue;
+                $matchedSacRows[] = $cd;
+            }
+            if (empty($matchedSacRows)) {
+                foreach ($matchedCommRows as $cRow) {
+                    if (!empty($cRow['cadre_sacrifice']) && !empty($cRow['sacrifice_from']) && !empty($cRow['sacrifice_to'])) {
+                        $matchedSacRows[] = [
+                            'member_id'           => $cRow['member_id'] ?? '',
+                            'from_designation_id' => $cRow['sacrifice_from'],
+                            'to_designation_id'   => $cRow['sacrifice_to'],
+                            'discount_type'       => $cRow['discount_type'] ?? 'both',
+                            'discount_amount'     => round((float) ($cRow['cadre_discount_amount'] ?? 0), 2),
+                        ];
+                    }
                 }
             }
 
-            if ($hasMemberComm && is_array($cadreDiscounts)) {
-                foreach ($cadreDiscounts as $cd) {
-                    if (strcasecmp(trim((string) ($cd['member_id'] ?? '')), $memberId) !== 0) continue;
-                    $memberPlotPct  -= (float) ($cd['discount']['plot'] ?? 0);
-                    $memberConstPct -= (float) ($cd['discount']['construction'] ?? 0);
-                }
-            }
-
-            $effectivePct = max(0, $memberPlotPct) + max(0, $memberConstPct);
-
-            if ($hasMemberComm && $effectivePct > 0 && !isset($processedCommPbs[$pbKey])) {
+            if (!empty($matchedCommRows) && !isset($processedCommPbs[$pbKey])) {
                 $processedCommPbs[$pbKey] = true;
 
                 // Active receipts <= $asOfDate (₹1,100 Admission, Penalty, Offer exclude)
@@ -125,7 +149,80 @@ class MemberCommissionService
                 $commissionableCollection = max(0, round($principalCollection - 15000, 2));
 
                 if ($commissionableCollection > 0) {
-                    $totalCommissionEarned += round(($commissionableCollection * $effectivePct) / 100, 2);
+                    $plotCadres       = [];
+                    $constCadres      = [];
+                    $legacyPlotPct    = 0.0;
+                    $legacyConstPct   = 0.0;
+
+                    foreach ($matchedCommRows as $row) {
+                        $dType   = strtolower(trim((string) ($row['discount_type'] ?? 'both')));
+                        $commObj = is_array($row['commission'] ?? null) ? $row['commission'] : [];
+
+                        $allowPlot  = in_array($dType, ['plot', 'both'], true) || ($dType === '' && ((float) ($commObj['plot'] ?? 0) > 0));
+                        $allowConst = in_array($dType, ['construction', 'both'], true) || ($dType === '' && ((float) ($commObj['construction'] ?? 0) > 0));
+
+                        $rangeDesigs = $cadreSyncService->resolveRangeDesignations(
+                            $row['designation_from'] ?? null,
+                            $row['designation_to'] ?? null,
+                            $designationsById
+                        );
+
+                        if ($rangeDesigs->isNotEmpty()) {
+                            foreach ($rangeDesigs as $desig) {
+                                $posKey = (int) $desig->position;
+                                if ($allowPlot && !isset($plotCadres[$posKey])) {
+                                    $pct = (float) $desig->plot_commission;
+                                    $plotCadres[$posKey] = [
+                                        'percent'    => $pct,
+                                        'collection' => $commissionableCollection,
+                                        'amount'     => round($commissionableCollection * ($pct / 100), 2),
+                                    ];
+                                }
+                                if ($allowConst && !isset($constCadres[$posKey])) {
+                                    $pct = (float) $desig->construction_commission;
+                                    $constCadres[$posKey] = [
+                                        'percent'    => $pct,
+                                        'collection' => $commissionableCollection,
+                                        'amount'     => round($commissionableCollection * ($pct / 100), 2),
+                                    ];
+                                }
+                            }
+                        } elseif (isset($row['commission']) && is_array($row['commission'])) {
+                            $legacyPlotPct  += (float) ($row['commission']['plot'] ?? 0);
+                            $legacyConstPct += (float) ($row['commission']['construction'] ?? 0);
+                        }
+                    }
+
+                    if (!empty($plotCadres) || !empty($constCadres)) {
+                        $plotFifo = $cadreSyncService->applyAscendingFifoSacrifices(
+                            $plotCadres,
+                            $matchedSacRows,
+                            $bookingNetPayable,
+                            'plot',
+                            $designationsById,
+                            $designationsByDept
+                        );
+                        $constFifo = $cadreSyncService->applyAscendingFifoSacrifices(
+                            $constCadres,
+                            $matchedSacRows,
+                            $bookingNetPayable,
+                            'construction',
+                            $designationsById,
+                            $designationsByDept
+                        );
+
+                        $totalCommissionEarned += round($plotFifo['total_effective_amt'] + $constFifo['total_effective_amt'], 2);
+                    } else {
+                        // Legacy fallback (agar purane record me designation_from/to null ho)
+                        foreach ($matchedSacRows as $cd) {
+                            $legacyPlotPct  -= (float) ($cd['discount']['plot'] ?? 0);
+                            $legacyConstPct -= (float) ($cd['discount']['construction'] ?? 0);
+                        }
+                        $effLegacyPct = max(0, $legacyPlotPct) + max(0, $legacyConstPct);
+                        if ($effLegacyPct > 0) {
+                            $totalCommissionEarned += round(($commissionableCollection * $effLegacyPct) / 100, 2);
+                        }
+                    }
                 }
             }
 

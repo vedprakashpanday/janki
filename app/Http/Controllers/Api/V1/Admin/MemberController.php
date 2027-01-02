@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Member;
 use App\Models\Branch;
 use App\Models\MemberServiceRecord;
+use App\Models\MemberHealthInsurance;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Carbon\Carbon;
@@ -162,6 +163,170 @@ class MemberController extends Controller
         return false;
     }
 
+        private function healthInsuranceFields(): array
+    {
+        return [
+            'insurance_company',
+            'insurance_date',
+            'policy_no',
+            'policy_type',
+            'sum_insured',
+            'premium_amount',
+            'premium_term',
+            'premium_due_date',
+            'renewal_date',
+            'health_card_no',
+            'tpa_name',
+            'policy_status',
+            'has_tpa_claim',
+            'claim_no',
+            'hospital_name',
+            'admission_date',
+            'discharge_date',
+            'claim_amount',
+            'approved_amount',
+            'settlement_amount',
+        ];
+    }
+
+    private function saveMemberHealthInsurance(Member $member, Request $request): void
+    {
+        $scalarFields = [
+            'insurance_company',
+            'insurance_date',
+            'policy_no',
+            'policy_type',
+            'sum_insured',
+            'premium_amount',
+            'premium_term',
+            'premium_due_date',
+            'renewal_date',
+            'health_card_no',
+            'tpa_name',
+            'policy_status',
+        ];
+
+        $hasAnyInput = false;
+        foreach ($scalarFields as $f) {
+            if (trim((string) $request->input($f, '')) !== '') {
+                $hasAnyInput = true;
+                break;
+            }
+        }
+
+        // Multiple TPA Claims array build karein
+        $hasClaimFlag = $request->boolean('has_tpa_claim');
+        $claimsList = [];
+
+        if ($hasClaimFlag) {
+            $claimNos   = (array) $request->input('claim_no', []);
+            $hospitals  = (array) $request->input('hospital_name', []);
+            $admDates   = (array) $request->input('admission_date', []);
+            $disDates   = (array) $request->input('discharge_date', []);
+            $claimAmts  = (array) $request->input('claim_amount', []);
+            $apprAmts   = (array) $request->input('approved_amount', []);
+            $settleAmts = (array) $request->input('settlement_amount', []);
+
+            $maxRows = max(
+                count($claimNos),
+                count($hospitals),
+                count($admDates),
+                count($disDates),
+                count($claimAmts),
+                count($apprAmts),
+                count($settleAmts)
+            );
+
+            for ($i = 0; $i < $maxRows; $i++) {
+                $row = [
+                    'claim_no'          => trim((string) ($claimNos[$i] ?? '')) ?: null,
+                    'hospital_name'     => trim((string) ($hospitals[$i] ?? '')) ?: null,
+                    'admission_date'    => !empty($admDates[$i]) ? $admDates[$i] : null,
+                    'discharge_date'    => !empty($disDates[$i]) ? $disDates[$i] : null,
+                    'claim_amount'      => (isset($claimAmts[$i]) && $claimAmts[$i] !== '') ? (float) $claimAmts[$i] : null,
+                    'approved_amount'   => (isset($apprAmts[$i]) && $apprAmts[$i] !== '') ? (float) $apprAmts[$i] : null,
+                    'settlement_amount' => (isset($settleAmts[$i]) && $settleAmts[$i] !== '') ? (float) $settleAmts[$i] : null,
+                ];
+
+                $hasRowValue = collect($row)->contains(fn($v) => $v !== null && $v !== '');
+                if ($hasRowValue) {
+                    $claimsList[] = $row;
+                }
+            }
+
+            if (count($claimsList) > 0) {
+                $hasAnyInput = true;
+            }
+        }
+
+        $existing = MemberHealthInsurance::where('member_id_ref', $member->id)->first();
+
+        if (!$hasAnyInput && !$existing) {
+            return;
+        }
+
+        $hasClaim = $hasClaimFlag && count($claimsList) > 0;
+        $firstClaim = $claimsList[0] ?? null;
+
+        $payload = [
+            'member_id'         => $member->member_id,
+            'company_id'        => $member->company_id,
+            'insurance_company' => trim((string) $request->input('insurance_company', '')) ?: null,
+            'insurance_date'    => $request->input('insurance_date') ?: null,
+            'policy_no'         => trim((string) $request->input('policy_no', '')) ?: null,
+            'policy_type'       => trim((string) $request->input('policy_type', '')) ?: null,
+            'sum_insured'       => $request->filled('sum_insured') ? $request->input('sum_insured') : null,
+            'premium_amount'    => $request->filled('premium_amount') ? $request->input('premium_amount') : null,
+            'premium_term'      => trim((string) $request->input('premium_term', '')) ?: null,
+            'premium_due_date'  => $request->input('premium_due_date') ?: null,
+            'renewal_date'      => $request->input('renewal_date') ?: null,
+            'health_card_no'    => trim((string) $request->input('health_card_no', '')) ?: null,
+            'tpa_name'          => trim((string) $request->input('tpa_name', '')) ?: null,
+            'policy_status'     => trim((string) $request->input('policy_status', '')) ?: null,
+            'has_tpa_claim'     => $hasClaim,
+            'tpa_claims'        => $hasClaim ? $claimsList : [],
+            'claim_no'          => $hasClaim ? ($firstClaim['claim_no'] ?? null) : null,
+            'hospital_name'     => $hasClaim ? ($firstClaim['hospital_name'] ?? null) : null,
+            'admission_date'    => $hasClaim ? ($firstClaim['admission_date'] ?? null) : null,
+            'discharge_date'    => $hasClaim ? ($firstClaim['discharge_date'] ?? null) : null,
+            'claim_amount'      => $hasClaim ? ($firstClaim['claim_amount'] ?? null) : null,
+            'approved_amount'   => $hasClaim ? ($firstClaim['approved_amount'] ?? null) : null,
+            'settlement_amount' => $hasClaim ? ($firstClaim['settlement_amount'] ?? null) : null,
+        ];
+
+        if ($existing) {
+            $existing->update($payload);
+        } else {
+            $payload['member_id_ref'] = $member->id;
+            $payload['created_by']    = $this->getPrimaryCreatorIdentifier();
+            MemberHealthInsurance::create($payload);
+        }
+    }
+
+    // Select2 Insurance Company Grouped Suggestion API (Blank par koi suggestion nahi dikhega)
+    public function searchInsuranceCompanies(Request $request)
+    {
+        $q = trim((string) $request->query('q', ''));
+        if ($q === '') {
+            return response()->json(['status' => 'success', 'data' => []]);
+        }
+
+        $companies = MemberHealthInsurance::whereNotNull('insurance_company')
+            ->where('insurance_company', '!=', '')
+            ->where('insurance_company', 'LIKE', "%{$q}%")
+            ->select('insurance_company')
+            ->groupBy('insurance_company')
+            ->orderBy('insurance_company')
+            ->limit(20)
+            ->pluck('insurance_company');
+
+        return response()->json([
+            'status' => 'success',
+            'data'   => $companies,
+        ]);
+    }
+
+
     public function getTransferredMembers(Request $request)
     {
         $companyId = $request->company_id;
@@ -290,6 +455,11 @@ class MemberController extends Controller
         if ($request->filled('department_id')) {
             $query->where('department_id', $request->department_id);
         }
+
+                if ($request->filled('designation')) {
+            $query->where('designation', $request->designation);
+        }
+
 
         if ($request->has('search') && $request->input('search.value')) {
             $search = $request->input('search.value');
@@ -427,7 +597,7 @@ class MemberController extends Controller
         $request->validate($rules);
 
         // 1. service_code को except में डाल दें ताकि 1054 Error न आए
-        $data = $request->except([
+        $data = $request->except(array_merge([
             '_token',
             '_method',
             'manual_series',
@@ -480,8 +650,9 @@ class MemberController extends Controller
             'nom_corr_state',
             'nom_corr_pincode',
             'nom_corr_landmark',
-        ]);
+        ], $this->healthInsuranceFields()));
         $user = auth()->user();
+
 
         // 🔥 NAYA: created_by को लॉगिन करने वाले की ID से सेव करें
         $data['created_by'] = $user->id;
@@ -821,6 +992,9 @@ class MemberController extends Controller
                 }
             }
 
+            $this->saveMemberHealthInsurance($member, $request);
+
+
             // Transaction Commit (Lock Release ho jayega)
             DB::commit();
             return response()->json(['status' => 'success', 'id' => $member->id, 'member_id' => $finalMemberId, 'message' => "Member saved! ID: {$finalMemberId}"]);
@@ -911,7 +1085,8 @@ class MemberController extends Controller
         }
 
         $query = $isAdminPower ? Member::withTrashed() : Member::query();
-        $member = $query->with(['company', 'branch.company', 'department'])->findOrFail($id);
+        $member = $query->with(['company', 'branch.company', 'department', 'healthInsurance'])->findOrFail($id);
+
         $user = auth()->user();
 
         if (!$isAdminPower && $user) {
@@ -993,7 +1168,7 @@ class MemberController extends Controller
         // 1. service_code को except में डाल दें
         $isDraft = filter_var($request->input('is_draft', false), FILTER_VALIDATE_BOOLEAN);
 
-        $data = $request->except([
+        $data = $request->except(array_merge([
             '_token',
             '_method',
             'manual_series',
@@ -1045,7 +1220,7 @@ class MemberController extends Controller
             'nom_corr_state',
             'nom_corr_pincode',
             'nom_corr_landmark',
-        ]);
+        ], $this->healthInsuranceFields()));
 
         if (!$isDraft) {
             $updateRules = [
@@ -1418,6 +1593,9 @@ class MemberController extends Controller
                 }
             }
 
+                        $this->saveMemberHealthInsurance($member, $request);
+
+
             // Transaction Commit (Lock Release ho jayega)
             DB::commit();
             return response()->json(['status' => 'success', 'message' => 'Member updated successfully.']);
@@ -1529,12 +1707,14 @@ class MemberController extends Controller
 
         DB::beginTransaction();
         try {
-            $members = Member::withTrashed()->whereIn('id', $ids)->get();
+                        $members = Member::withTrashed()->whereIn('id', $ids)->get();
             foreach ($members as $m) {
                 DB::table('tbl_bank_details')->where('member_id', $m->member_id)->delete();
                 MemberServiceRecord::where('member_id_ref', $m->id)->delete();
+                MemberHealthInsurance::where('member_id_ref', $m->id)->delete();
                 $m->forceDelete();
             }
+
 
             DB::commit();
             return response()->json(['status' => 'success', 'message' => 'Selected members permanently deleted!']);
@@ -1692,6 +1872,10 @@ class MemberController extends Controller
             if ($request->filled('status')) {
                 $query->where('status', $request->status);
             }
+                        if ($request->filled('designation')) {
+                $query->where('designation', $request->designation);
+            }
+
         }
 
         $members = $query->orderByRaw("CAST(SUBSTRING_INDEX(member_id, '/', -1) AS UNSIGNED) DESC")->get();
@@ -1782,6 +1966,11 @@ class MemberController extends Controller
                     $query->where('branch_id', $bVal);
                 }
             }
+
+                        if ($request->filled('designation')) {
+                $query->where('designation', $request->designation);
+            }
+
         }
 
         $members = $query->orderByRaw("CAST(SUBSTRING_INDEX(member_id, '/', -1) AS UNSIGNED) DESC")->get();
@@ -1941,6 +2130,11 @@ class MemberController extends Controller
             }
         }
 
+                if ($request->filled('designation')) {
+            $query->where('designation', $request->designation);
+        }
+
+
         // 🔥 FIX 1: SEARCH LOGIC YAHAN ADD KIYA GAYA HAI 🔥
         if ($request->has('search') && $request->input('search.value')) {
             $search = $request->input('search.value');
@@ -2039,6 +2233,40 @@ class MemberController extends Controller
         return response()->json(['status' => 'success', 'data' => $query->limit(20)->get(['id', 'department_name'])]);
     }
 
+           public function searchFilterDesignations(Request $request)
+    {
+        $query = Member::query()
+            ->leftJoin('designations as d', 'members.designation_id', '=', 'd.id')
+            ->whereNotNull('members.designation')
+            ->where('members.designation', '!=', '');
+
+        if ($request->filled('company_id')) {
+            $query->where('members.company_id', $request->company_id);
+        }
+
+        if ($request->filled('branch_id')) {
+            $bVal = (string) $request->branch_id;
+            if ($bVal === 'HO' || str_starts_with($bVal, 'HO_')) {
+                $query->whereNull('members.branch_id');
+            } else {
+                $query->where('members.branch_id', $bVal);
+            }
+        }
+
+        $designations = $query->select('members.designation')
+            ->groupBy('members.designation')
+            ->orderByRaw('MIN(COALESCE(d.position, 9999)) ASC')
+            ->orderBy('members.designation', 'asc')
+            ->pluck('members.designation');
+
+        return response()->json([
+            'status' => 'success',
+            'data'   => $designations,
+        ]);
+    }
+
+
+
     // ==========================================
     // DOWNLINE TREE API
     // ==========================================
@@ -2099,9 +2327,10 @@ class MemberController extends Controller
             return response()->json(['status' => 'error', 'message' => 'Invalid Aadhar'], 400);
         }
 
-        $member = \App\Models\Member::with('serviceRecords')
+                $member = \App\Models\Member::with(['serviceRecords', 'healthInsurance'])
             ->where('aadhar_number', $aadhar)
             ->first();
+
 
         if ($member) {
             $latestRecord = $member->serviceRecords()->orderBy('id', 'desc')->first();
@@ -2148,7 +2377,8 @@ class MemberController extends Controller
             return response("Unauthorized Access! Only Admins can view/download Member Registration Form.", 401);
         }
 
-        $member = Member::with(['company', 'branch', 'department', 'designation'])->findOrFail($id);
+                $member = Member::with(['company', 'branch', 'department', 'designation', 'healthInsurance'])->findOrFail($id);
+
 
         // Bank details tbl_bank_details se fetch karein
         $member->banks = DB::table('tbl_bank_details')

@@ -906,6 +906,41 @@
                                     </div>
                                 </div>
 
+                                <!-- CUSTOMER PAYMENT REFUND PENALTY / FINE SECTION -->
+                                <input type="hidden" name="refund_penalty_submitted" value="1">
+                                <div id="customerRefundPenaltySection"
+                                    class="col-12 mb-1 bg-light p-3 rounded-3 border border-danger"
+                                    style="display: none;">
+                                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                                        <h6 class="fw-bold text-danger mb-0">
+                                            <i class="fas fa-exclamation-triangle me-1"></i> Customer Refund Penalty / Fine
+                                        </h6>
+                                        <div class="form-check form-switch mb-0">
+                                            <input class="form-check-input" type="checkbox" id="toggle_refund_penalty"
+                                                name="has_refund_penalty" value="1">
+                                            <label class="form-check-label small fw-bold text-dark"
+                                                for="toggle_refund_penalty">Any Penalty / Fine?</label>
+                                        </div>
+                                    </div>
+
+                                    <div id="refundPenaltyFields" class="row g-2 mt-2" style="display: none;">
+                                        <div class="col-6">
+                                            <label class="small fw-bold text-secondary mb-1">Penalty (%)</label>
+                                            <input type="number" step="0.01" min="0" max="100"
+                                                class="form-control form-control-sm border-danger"
+                                                id="m_penalty_percent" name="penalty_percent"
+                                                placeholder="Enter Penalty %">
+                                        </div>
+                                        <div class="col-6">
+                                            <label class="small fw-bold text-secondary mb-1">Penalty Amount (₹)</label>
+                                            <input type="number" step="0.01" min="0"
+                                                class="form-control form-control-sm border-danger fw-bold text-danger"
+                                                id="m_penalty_amount" name="penalty_amount"
+                                                placeholder="Enter Penalty Amount">
+                                        </div>
+                                    </div>
+                                </div>
+
                                 <div class="col-12 col-md-4">
                                     <label class="small fw-bold text-secondary mb-1">Amount</label>
                                     <input type="number" step="0.01" class="form-control fw-bold" id="m_amount"
@@ -3054,9 +3089,33 @@
                } else {
                    $('#paid_tds_member_submitted').val('0').prop('disabled', true);
                }
-               if (typeof window.clearTdsMemberRows === 'function') {
+              if (typeof window.clearTdsMemberRows === 'function') {
                    window.clearTdsMemberRows();
                }
+           }
+
+           // 8. CUSTOMER PAYMENT REFUND PENALTY / FINE SECTION
+           let isRefundLedger = combinedLedger.includes('refund');
+           let hasSavedPenalty = Boolean(
+               window.dvEditPreselect &&
+               window.dvEditPreselect.is_edit &&
+               ((window.dvEditPreselect.penalty_percent !== null && window.dvEditPreselect.penalty_percent !== '') ||
+                   (window.dvEditPreselect.penalty_amount !== null && window.dvEditPreselect.penalty_amount !== ''))
+           );
+           let showRefundPenalty = Boolean(
+               (isRefundLedger && (!paidTo || treatedAs === 'customer')) ||
+               (hasSavedPenalty && (!paidTo || treatedAs === 'customer'))
+           );
+
+           if (showRefundPenalty) {
+               if (!$('#customerRefundPenaltySection').is(':visible')) {
+                   $('#customerRefundPenaltySection').fadeIn(150);
+               }
+           } else {
+               $('#customerRefundPenaltySection').hide();
+               $('#toggle_refund_penalty').prop('checked', false);
+               $('#refundPenaltyFields').hide();
+               $('#m_penalty_percent, #m_penalty_amount').val('');
            }
        };
 
@@ -3179,6 +3238,15 @@
                     window.fetchLoanStatsForUI(true);
                 } else {
                     $('#employeeLoanSection .loanStatsBox').slideUp();
+                }
+            });
+
+            $('#toggle_refund_penalty').on('change', function() {
+                if ($(this).is(':checked')) {
+                    $('#refundPenaltyFields').slideDown(150);
+                } else {
+                    $('#refundPenaltyFields').slideUp(150);
+                    $('#m_penalty_percent, #m_penalty_amount').val('');
                 }
             });
 
@@ -3723,6 +3791,9 @@
             $('#tdsMemberSplitSection').hide();
             $('#paid_tds_member_submitted').val('0').prop('disabled', true);
             if (typeof window.clearTdsMemberRows === 'function') window.clearTdsMemberRows();
+            $('#customerRefundPenaltySection, #refundPenaltyFields').hide();
+            $('#toggle_refund_penalty').prop('checked', false);
+            $('#m_penalty_percent, #m_penalty_amount').val('');
             $('#treatedAsSection').hide().data('last-paid-to', '');
             $('input[name="treated_as"]').prop('checked', false);
             $('#m_vendor_new_bill').val('');
@@ -3841,6 +3912,9 @@
             $('#tdsMemberSplitSection').hide();
 $('#paid_tds_member_submitted').val('0').prop('disabled', true);
 if (typeof window.clearTdsMemberRows === 'function') window.clearTdsMemberRows();
+$('#customerRefundPenaltySection, #refundPenaltyFields').hide();
+            $('#toggle_refund_penalty').prop('checked', false);
+            $('#m_penalty_percent, #m_penalty_amount').val('');
             window.selectedProofFiles = [];
             $('#proofPreviewContainer').empty();
             clearBankDetails();
@@ -3977,7 +4051,9 @@ if (typeof window.clearTdsMemberRows === 'function') window.clearTdsMemberRows()
                    land_owner_id: data.land_owner_id || '',
                    land_owner_name: data.land_owner_name || '',
                    member_payment_mode: data.member_payment_mode || '',
-                   paid_tds_member_rows: Array.isArray(data.paid_tds_member_rows) ? data.paid_tds_member_rows : []
+                   paid_tds_member_rows: Array.isArray(data.paid_tds_member_rows) ? data.paid_tds_member_rows : [],
+                   penalty_percent: data.penalty_percent ?? '',
+                   penalty_amount: data.penalty_amount ?? ''
                };
 
                     // 8. Trigger Treated-As Tabs + Summary Box (Employee / Member / Vendor / Landowner)
@@ -3985,6 +4061,15 @@ if (typeof window.clearTdsMemberRows === 'function') window.clearTdsMemberRows()
                         window.checkSalaryAndKhesra();
                     }
 
+                    // Customer Refund Penalty Saved Values Pre-fill
+                    if ((data.penalty_percent !== null && data.penalty_percent !== undefined && data.penalty_percent !== '') ||
+                        (data.penalty_amount !== null && data.penalty_amount !== undefined && data.penalty_amount !== '')) {
+                        $('#customerRefundPenaltySection').show();
+                        $('#toggle_refund_penalty').prop('checked', true);
+                        $('#refundPenaltyFields').show();
+                        $('#m_penalty_percent').val(data.penalty_percent ?? '');
+                        $('#m_penalty_amount').val(data.penalty_amount ?? '');
+                    }
                     // Employee Saved Fields Pre-fill
                     if ((data.treated_as || '').toLowerCase() === 'employee') {
                         let eMode = (data.is_employee_loan == 1) ? 'advance' : 'salary';

@@ -1217,8 +1217,11 @@ class AuthController extends Controller
                 'address'             => $user->address ?? $user->permanent_address ?? '',
                 'name'                => $user->full_name ?? $user->employee_name ?? 'User',
                 'email'               => $user->email,
+                                'department_id'       => $empRecord->department_id ?? $user->department_id ?? null,
+                'designation_id'      => $empRecord->designation_id ?? $user->designation_id ?? null,
                 'designation_name'    => $designationName,
                 'department_name'     => $departmentName,
+
                 'passport_photo'      => $passportPhoto ? asset($passportPhoto) : null,
                 'company_logo'        => $logoUrl,
                 'company_id'          => $user->company_id ?? '',

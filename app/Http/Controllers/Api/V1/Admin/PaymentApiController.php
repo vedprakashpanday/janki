@@ -66,11 +66,19 @@ class PaymentApiController extends Controller
             }
         }
 
+// Helper: Multi-passbook rows (same company + customer + receipt_no > 0 + status + deleted state) ko ek group me count karna
+        $groupExpr = "CASE 
+            WHEN receipt_no IS NOT NULL AND CAST(receipt_no AS UNSIGNED) > 0
+            THEN CONCAT(company_id, '_', COALESCE(branch_id, 0), '_', receipt_no, '_', IF(deleted_at IS NULL, '0', '1'), '_', status)
+            ELSE CONCAT('SINGLE_', id)
+        END";
 
-        // Total count sirf ek baar
-        $totalData = (clone $query)->count();
+        $totalData = DB::query()->fromSub(
+            (clone $query)->selectRaw('MIN(id) as rep_id')->groupByRaw($groupExpr),
+            'grp_total'
+        )->count();
 
-        // 🔥 FIX 2: Desktop (search.value) aur Mobile (mobile_search) dono ke liye unified search
+        // 🔥 Desktop (search.value) aur Mobile (mobile_search) dono ke liye unified search
         $rawSearch = is_array($request->input('search'))
             ? $request->input('search.value')
             : $request->input('mobile_search');
@@ -79,9 +87,6 @@ class PaymentApiController extends Controller
         $hasSearch = $search !== '';
 
         if ($hasSearch) {
-            // Agar user "Adm: 12" ya "Adm 12" type kare to numeric part bhi match ho
-            $admSearch = trim(preg_replace('/^adm\s*:?\s*/i', '', $search));
-
             $query->where(function ($q) use ($search) {
                 $q->where('receipt_no', 'LIKE', "%{$search}%")
                     ->orWhere('admission_no', 'LIKE', "%{$search}%")
@@ -97,20 +102,29 @@ class PaymentApiController extends Controller
                             ->orWhere('customer_code', 'LIKE', "%{$search}%");
                     });
             });
-            $totalFiltered = (clone $query)->count();
+            $repIdsSub = (clone $query)->selectRaw('MIN(id) as rep_id')->groupByRaw($groupExpr);
+            $totalFiltered = DB::query()->fromSub($repIdsSub, 'grp_filtered')->count();
         } else {
+            $repIdsSub = (clone $query)->selectRaw('MIN(id) as rep_id')->groupByRaw($groupExpr);
             $totalFiltered = $totalData;
         }
 
-        // 🔥 Receipt No. (agar > 0) warna Admission No. (agar > 0) wise DESC, phir Created_at DESC 🔥
-        $query->orderByRaw("
-            CASE 
-                WHEN receipt_no IS NOT NULL AND CAST(receipt_no AS UNSIGNED) > 0 THEN CAST(receipt_no AS UNSIGNED)
-                WHEN admission_no IS NOT NULL AND CAST(admission_no AS UNSIGNED) > 0 THEN CAST(admission_no AS UNSIGNED)
-                ELSE 0
-            END DESC
-        ")
-            ->orderBy('created_at', 'desc')
+        // Sirf grouped representative IDs par final query (ORDER BY & LIMIT safe rahega)
+        $finalQuery = ($canRestore ? \App\Models\ReceiptVoucher::withTrashed() : \App\Models\ReceiptVoucher::query())
+            ->with([
+                'booking:id,passbook_no,customer_id,status',
+                'booking.customer:id,customer_name,customer_code',
+                'customer:id,customer_name,customer_code',
+            ])
+            ->whereIn('id', $repIdsSub)
+            ->orderByRaw("
+                CASE 
+                    WHEN receipt_no IS NOT NULL AND CAST(receipt_no AS UNSIGNED) > 0 THEN CAST(receipt_no AS UNSIGNED)
+                    WHEN admission_no IS NOT NULL AND CAST(admission_no AS UNSIGNED) > 0 THEN CAST(admission_no AS UNSIGNED)
+                    ELSE 0
+                END DESC
+            ")
+            ->orderBy('receipt_date', 'desc')
             ->orderBy('id', 'desc');
 
         // Mobile Load More
@@ -118,22 +132,24 @@ class PaymentApiController extends Controller
             $page = $request->input('page', 1);
             $limit = 10;
             $offset = ($page - 1) * $limit;
-            $data = $query->offset($offset)->limit($limit + 1)->get();
+            $data = $finalQuery->offset($offset)->limit($limit + 1)->get();
 
             $hasMore = $data->count() > $limit;
             if ($hasMore) {
                 $data->pop();
             }
             $this->attachCreatedByNames($data);
+            $this->attachMultiPassbookData($data);
             return response()->json(['status' => 'success', 'data' => $data, 'has_more' => $hasMore]);
         }
 
         // Desktop DataTables
         if ($request->has('length') && $request->input('length') != -1) {
-            $query->offset($request->input('start', 0))->limit($request->input('length', 10));
+            $finalQuery->offset($request->input('start', 0))->limit($request->input('length', 10));
         }
-        $data = $query->get();
+        $data = $finalQuery->get();
         $this->attachCreatedByNames($data);
+        $this->attachMultiPassbookData($data);
 
         return response()->json([
             "draw"            => intval($request->input('draw')),
@@ -143,30 +159,152 @@ class PaymentApiController extends Controller
         ]);
     }
 
+    
+
+    private function buildAuditEntry($context): array
+    {
+        $actorId = (string) ($context->profile_id ?? auth()->id() ?? 'SYSTEM');
+        $actorName = $this->getPersonName($actorId);
+        $nowIst = Carbon::now('Asia/Kolkata');
+
+        return [
+            'by_id'      => $actorId,
+            'by_name'    => $actorName,
+            'display'    => ($actorName && $actorName !== $actorId) ? "{$actorName} ({$actorId})" : $actorId,
+            'date'       => $nowIst->format('Y-m-d'),
+            'at'         => $nowIst->format('Y-m-d H:i:s'),
+            'display_at' => $nowIst->format('d/m/Y h:i A'),
+        ];
+    }
+
     private function attachCreatedByNames($collection)
     {
         $ids = $collection->pluck('created_by')->filter()->unique()->values()->toArray();
-        if (empty($ids)) return;
-
         $names = [];
-        foreach (DB::table('adm_regist')->whereIn('member_id', $ids)->pluck('full_name', 'member_id') as $k => $v) {
-            $names[$k] = $v;
-        }
-        foreach (DB::table('directors')->whereIn('director_id', $ids)->pluck('full_name', 'director_id') as $k => $v) {
-            $names[$k] = $names[$k] ?? $v;
-        }
-        foreach (DB::table('super_admins')->whereIn('ceo_id', $ids)->pluck('full_name', 'ceo_id') as $k => $v) {
-            $names[$k] = $names[$k] ?? $v;
+
+        if (!empty($ids)) {
+            foreach (DB::table('adm_regist')->whereIn('member_id', $ids)->pluck('full_name', 'member_id') as $k => $v) {
+                $names[$k] = $v;
+            }
+            foreach (DB::table('directors')->whereIn('director_id', $ids)->pluck('full_name', 'director_id') as $k => $v) {
+                $names[$k] = $names[$k] ?? $v;
+            }
+            foreach (DB::table('super_admins')->whereIn('ceo_id', $ids)->pluck('full_name', 'ceo_id') as $k => $v) {
+                $names[$k] = $names[$k] ?? $v;
+            }
         }
 
         foreach ($collection as $row) {
             $id = $row->created_by;
-            $row->created_by_display = !empty($id)
+            $createdDisplay = !empty($id)
                 ? (isset($names[$id]) ? "{$names[$id]} ({$id})" : $id)
                 : '-';
+            $row->created_by_display = $createdDisplay;
+
+            // Sabse recent activity (Created vs Updated vs Printed) nikaalna
+            $latestType    = 'Created';
+            $latestDisplay = $createdDisplay;
+            $latestTs      = $row->created_at
+                ? Carbon::parse($row->created_at)->timezone('Asia/Kolkata')->timestamp
+                : 0;
+
+            $updatedLogs = is_array($row->updated_by) ? $row->updated_by : (json_decode((string) $row->updated_by, true) ?: []);
+            if (!empty($updatedLogs)) {
+                $lastUpd = end($updatedLogs);
+                $updTs = !empty($lastUpd['at']) ? Carbon::parse($lastUpd['at'], 'Asia/Kolkata')->timestamp : 0;
+                if ($updTs >= $latestTs) {
+                    $latestTs      = $updTs;
+                    $latestType    = 'Updated';
+                    $latestDisplay = $lastUpd['display'] ?? (($lastUpd['by_name'] ?? '') . ' (' . ($lastUpd['by_id'] ?? '') . ')');
+                }
+            }
+
+            $printedLogs = is_array($row->printed_by) ? $row->printed_by : (json_decode((string) $row->printed_by, true) ?: []);
+            if (!empty($printedLogs)) {
+                $lastPrt = end($printedLogs);
+                $prtTs = !empty($lastPrt['at']) ? Carbon::parse($lastPrt['at'], 'Asia/Kolkata')->timestamp : 0;
+                if ($prtTs >= $latestTs) {
+                    $latestTs      = $prtTs;
+                    $latestType    = 'Printed';
+                    $latestDisplay = $lastPrt['display'] ?? (($lastPrt['by_name'] ?? '') . ' (' . ($lastPrt['by_id'] ?? '') . ')');
+                }
+            }
+
+            $row->latest_activity_type    = $latestType;
+            $row->latest_activity_display = $latestDisplay ?: '-';
         }
     }
 
+    // Multi-passbook sibling rows ka data (1 & 2, total sum, breakdown) har page row par attach karna
+    private function attachMultiPassbookData($collection)
+    {
+        $receiptNos = $collection
+            ->filter(fn($r) => !empty($r->receipt_no) && (int) $r->receipt_no > 0 && !empty($r->customer_id))
+            ->pluck('receipt_no')
+            ->unique()
+            ->values()
+            ->all();
+
+        $groupedMap = [];
+        if (!empty($receiptNos)) {
+            $siblings = ReceiptVoucher::withTrashed()
+                ->whereIn('receipt_no', $receiptNos)
+                ->orderBy('id', 'asc')
+                ->get(['id', 'company_id', 'customer_id', 'booking_id', 'receipt_no', 'passbook_no', 'amount', 'receipt_type', 'status','branch_id', 'deleted_at']);
+
+            foreach ($siblings as $s) {
+               $key = $s->company_id . '_' . ($s->branch_id ?? 0) . '_' . $s->receipt_no . '_' . ($s->deleted_at ? '1' : '0') . '_' . $s->status;
+                $groupedMap[$key][] = $s;
+            }
+        }
+
+        foreach ($collection as $row) {
+            $key = (!empty($row->receipt_no) && (int) $row->receipt_no > 0)
+                ? ($row->company_id . '_' . ($row->branch_id ?? 0) . '_' . $row->receipt_no . '_' . ($row->deleted_at ? '1' : '0') . '_' . $row->status)
+                : null;
+
+            $sibs = ($key && isset($groupedMap[$key]) && count($groupedMap[$key]) > 1) ? $groupedMap[$key] : null;
+
+            if ($sibs) {
+                $pbList = [];
+                $items  = [];
+                $types  = [];
+                $sumAmt = 0;
+
+                foreach ($sibs as $s) {
+                    $pb = trim((string) ($s->passbook_no ?? ''));
+                    if ($pb !== '' && !in_array($pb, $pbList, true)) {
+                        $pbList[] = $pb;
+                    }
+                    $sumAmt += (float) $s->amount;
+                    foreach (array_map('trim', explode('+', (string) $s->receipt_type)) as $t) {
+                        if ($t !== '' && !in_array($t, $types, true)) $types[] = $t;
+                    }
+                    $items[] = [
+                        'id'           => $s->id,
+                        'passbook_no'  => $pb,
+                        'booking_id'   => $s->booking_id,
+                        'amount'       => number_format((float) $s->amount, 2, '.', ''),
+                        'receipt_type' => $s->receipt_type,
+                    ];
+                }
+
+                $row->is_multi_passbook  = true;
+                $row->passbook_list      = $pbList;
+                $row->passbook_items     = $items;
+                $row->passbook_no        = implode(' & ', $pbList);
+                $row->amount             = number_format($sumAmt, 2, '.', '');
+                $row->receipt_type       = implode(' + ', $types);
+                $row->grouped_ids        = collect($sibs)->pluck('id')->all();
+            } else {
+                $pb = trim((string) ($row->passbook_no ?: ($row->booking->passbook_no ?? '')));
+                $row->is_multi_passbook  = false;
+                $row->passbook_list      = $pb !== '' ? [$pb] : [];
+                $row->passbook_items     = [];
+                $row->grouped_ids        = [$row->id];
+            }
+        }
+    }
 
     // ==========================================
     // 2. MAKER-CHECKER & ACTIONS
@@ -372,7 +510,14 @@ class PaymentApiController extends Controller
                     $voucher->customer_id,
                     $voucher->booking_id
                 );
+                $this->syncDeclarationFormPassbook(
+                    $voucher->customer_id,
+                    $voucher->booking_id,
+                    $voucher->passbook_no,
+                    null
+                );
             }
+            
 
             // 4. Booking status check (agar pending thi aur ab total >= 1100 ho gaya)
             if ($voucher->booking_id) {
@@ -438,6 +583,67 @@ class PaymentApiController extends Controller
         }
     }
 
+    /**
+     * Exact EMI Rebuild Engine:
+     * Booking ki sabhi EMIs ko live active principal receipts ke hisaab se installment #1 se fresh sync karta hai.
+     */
+    private function rebuildBookingEmis(?int $bookingId): void
+    {
+        if (!$bookingId) {
+            return;
+        }
+
+        $emis = \App\Models\BookingEmi::where('booking_id', $bookingId)
+            ->orderBy('installment_no', 'asc')
+            ->get();
+
+        if ($emis->isEmpty()) {
+            return;
+        }
+
+        $totalScheduleAmt = round((float) $emis->sum('emi_amount'), 2);
+
+        $totalPaidPrincipal = (float) DB::table('receipt_vouchers')
+            ->where('booking_id', $bookingId)
+            ->whereNull('deleted_at')
+            ->where('status', '!=', 'cancelled')
+            ->whereNotIn('receipt_type', ['Admission', 'Penalty', 'Offer'])
+            ->sum('amount');
+
+        $remainingToApply = round(max(0.0, $totalPaidPrincipal), 2);
+        $runningPaid      = 0.0;
+
+        foreach ($emis as $emi) {
+            $emiAmt = round((float) $emi->emi_amount, 2);
+
+            if ($emiAmt > 0 && $remainingToApply >= $emiAmt) {
+                $paidThis         = $emiAmt;
+                $leftThis         = 0.0;
+                $rowStatus        = 'paid';
+                $remainingToApply = round($remainingToApply - $emiAmt, 2);
+            } elseif ($remainingToApply > 0) {
+                $paidThis         = round($remainingToApply, 2);
+                $leftThis         = round(max(0.0, $emiAmt - $paidThis), 2);
+                $rowStatus        = 'partial';
+                $remainingToApply = 0.0;
+            } else {
+                $paidThis  = 0.0;
+                $leftThis  = $emiAmt;
+                $rowStatus = 'pending';
+            }
+
+            $runningPaid = round($runningPaid + $paidThis, 2);
+
+            $emi->update([
+                'amount_paid'       => $paidThis,
+                'amount_left'       => $leftThis,
+                'status'            => $rowStatus,
+                'total_amount_paid' => $runningPaid,
+                'total_amount_left' => round(max(0.0, $totalScheduleAmt - $runningPaid), 2),
+            ]);
+        }
+    }
+
     // Helper: Export aur Print List dono ke liye common scoped query
     private function getExportPrintQuery(Request $request)
     {
@@ -493,8 +699,36 @@ class PaymentApiController extends Controller
             ->orderBy('created_at', 'desc')
             ->orderBy('id', 'desc');
 
-        $rows = $query->get();
-        $this->attachCreatedByNames($rows);
+       $rawRows = $query->get();
+        $this->attachCreatedByNames($rawRows);
+
+        // Multi-passbook rows (same company + customer + receipt_no > 0) ko 1 row me merge karein
+        $merged = [];
+        foreach ($rawRows as $r) {
+           $key = (!empty($r->receipt_no) && (int) $r->receipt_no > 0)
+                ? ($r->company_id . '_' . ($r->branch_id ?? 0) . '_' . $r->receipt_no . '_' . $r->status)
+                : ('SINGLE_' . $r->id);
+
+            if (!isset($merged[$key])) {
+                $r->_pb_list   = !empty($r->passbook_no) ? [trim((string) $r->passbook_no)] : [];
+                $r->_type_list = array_filter(array_map('trim', explode('+', (string) $r->receipt_type)));
+                $merged[$key]  = $r;
+            } else {
+                $merged[$key]->amount = (float) $merged[$key]->amount + (float) $r->amount;
+                $pb = trim((string) ($r->passbook_no ?? ''));
+                if ($pb !== '' && !in_array($pb, $merged[$key]->_pb_list, true)) {
+                    $merged[$key]->_pb_list[] = $pb;
+                }
+                foreach (array_filter(array_map('trim', explode('+', (string) $r->receipt_type))) as $t) {
+                    if (!in_array($t, $merged[$key]->_type_list, true)) {
+                        $merged[$key]->_type_list[] = $t;
+                    }
+                }
+                $merged[$key]->passbook_no  = implode(' & ', $merged[$key]->_pb_list);
+                $merged[$key]->receipt_type = implode(' + ', $merged[$key]->_type_list);
+            }
+        }
+        $rows = collect(array_values($merged));
 
         return [$rows, $context];
     }
@@ -542,7 +776,7 @@ class PaymentApiController extends Controller
                 fputcsv($file, [
                     $compName,
                     $branchName,
-                    $r->created_at ? Carbon::parse($r->created_at)->format('d/m/Y') : '-',
+                    ($r->receipt_date ?: $r->created_at) ? Carbon::parse($r->receipt_date ?: $r->created_at)->format('d/m/Y') : '-',
                     $recNo,
                     strtoupper((string) ($r->receipt_type ?? '-')),
                     $pb,
@@ -576,19 +810,24 @@ class PaymentApiController extends Controller
     public function store(Request $request)
     {
         $context = $this->getGlobalContext();
+       $isMultiPassbook = $request->input('is_multi_passbook') == '1' && is_array($request->input('multi_passbooks'));
+
         $request->validate([
-            'company_id'          => 'required',
-            'customer_id'         => 'required', // 🔥 Ab customer_id required hai
-            'booking_id'          => 'nullable', // 🔥 booking_id optional hai
-            'amount'              => 'required|numeric|min:1',
-            'receipt_date'        => 'required|date',
-            'payment_mode'        => 'required|string',
-            'auth_signatory_id'   => 'required',
-            'project_id'          => 'nullable|integer',
-            'phase_id'            => 'nullable|integer',
-            'manual_receipt_no'   => 'nullable|integer',
-            'manual_admission_no' => 'nullable|integer',
-            'sender_bank'         => 'nullable|string'
+            'company_id'                   => 'required',
+            'customer_id'                  => 'required',
+            'booking_id'                   => 'nullable',
+            'amount'                       => $isMultiPassbook ? 'nullable|numeric' : 'required|numeric|min:1',
+            'multi_passbooks'              => $isMultiPassbook ? 'required|array|min:1' : 'nullable|array',
+            'multi_passbooks.*.passbook_no'=> $isMultiPassbook ? 'required|string' : 'nullable',
+            'multi_passbooks.*.amount'     => $isMultiPassbook ? 'required|numeric|min:1' : 'nullable',
+            'receipt_date'                 => 'required|date',
+            'payment_mode'                 => 'required|string',
+            'auth_signatory_id'            => 'required',
+            'project_id'                   => 'nullable|integer',
+            'phase_id'                     => 'nullable|integer',
+            'manual_receipt_no'            => 'nullable|integer',
+            'manual_admission_no'          => 'nullable|integer',
+            'sender_bank'                  => 'nullable|string'
         ]);
 
         $userPerms = $context->permissions ?? [];
@@ -598,6 +837,13 @@ class PaymentApiController extends Controller
             || in_array('recp_dir_add_direct', $userPerms);
 
         $status = $hasDirect ? 'active' : 'pending';
+
+        // ============================================================
+        // 🔥 MULTIPLE PASSBOOK ENTRY FLOW (Same Receipt No., Separate Rows)
+        // ============================================================
+        if ($isMultiPassbook) {
+            return $this->storeMultiPassbookReceipts($request, $context, $status);
+        }
 
         DB::beginTransaction();
         try {
@@ -661,10 +907,20 @@ class PaymentApiController extends Controller
                         ->update(['passbook_no' => $passbookNo]);
                 }
 
-                // 🔥 Passbook hai toh customer_id hamesha CompCode-Passbook par sync hoga 🔥
+               // 🔥 Passbook hai toh customer_id hamesha CompCode-Passbook par sync hoga 🔥
                 if (!empty($passbookNo)) {
                     $this->syncCustomerIdWithPassbook($companyId, $passbookNo, $customer->id, $booking ? $booking->id : null);
                 }
+            }
+
+            // Declaration Form me passbook_no (declaration_token ke through) auto-update karein
+            if (!empty($passbookNo)) {
+                $this->syncDeclarationFormPassbook(
+                    $customer->id,
+                    $booking ? $booking->id : null,
+                    $passbookNo,
+                    $existingPassbook ?: null
+                );
             }
 
             $dbNextReceiptNo   = $this->generateNextNumber($companyId, $branchId, 'receipt_no');
@@ -841,6 +1097,173 @@ class PaymentApiController extends Controller
         }
     }
 
+    private function storeMultiPassbookReceipts(Request $request, $context, string $status)
+    {
+        DB::beginTransaction();
+        try {
+            $customer  = \App\Models\Customer::findOrFail($request->customer_id);
+            $relatedCustomerIds = $this->getRelatedCustomerIdsByCode($customer->id, $companyId);
+            $companyId = (int) ($request->company_id ?: $customer->company_id);
+            $branchId  = $request->filled('branch_id') ? (int) $request->branch_id : $customer->branch_id;
+
+            $dbNextReceiptNo   = $this->generateNextNumber($companyId, $branchId, 'receipt_no');
+            $dbNextAdmissionNo = $this->generateNextNumber($companyId, $branchId, 'admission_no');
+
+            $sharedReceiptNo   = $request->manual_receipt_no ?: $dbNextReceiptNo;
+            $nextAdmissionNo   = $request->manual_admission_no ?: $dbNextAdmissionNo;
+            $createdBy         = $request->has('created_by') && $request->created_by ? $request->created_by : $context->profile_id;
+
+            $items = $request->input('multi_passbooks', []);
+            $generatedReceiptIds = [];
+            $firstBookingId = null;
+
+            foreach ($items as $item) {
+                $pbNo = trim((string) ($item['passbook_no'] ?? ''));
+                $itemAmt = (float) ($item['amount'] ?? 0);
+                if ($pbNo === '' || $itemAmt <= 0) continue;
+
+                // Matching booking find karein (item booking_id ya customer + passbook_no se)
+                $booking = null;
+                if (!empty($item['booking_id'])) {
+                    $booking = \App\Models\Booking::with('bookingUnits.propertyUnit')->find($item['booking_id']);
+                }
+                if (!$booking) {
+                    $booking = \App\Models\Booking::with('bookingUnits.propertyUnit')
+                        ->where('company_id', $companyId)
+                        ->whereIn('customer_id', $relatedCustomerIds)
+                        ->where('passbook_no', $pbNo)
+                        ->whereNull('deleted_at')
+                        ->where('status', '!=', 'cancelled')
+                        ->first();
+                }
+
+                if ($booking && !$firstBookingId) {
+                    $firstBookingId = $booking->id;
+                }
+
+                $baseRow = [
+                    'company_id'           => $companyId,
+                    'branch_id'            => $booking ? $booking->branch_id : $branchId,
+                    'booking_id'           => $booking ? $booking->id : null,
+                    'customer_id'          => $booking ? $booking->customer_id : (!empty($item['customer_id']) ? (int) $item['customer_id'] : $customer->id),
+                    'receipt_date'         => $request->receipt_date,
+                    'passbook_no'          => $pbNo,
+                    'payment_mode'         => $request->payment_mode,
+                    'sender_bank'          => $request->sender_bank,
+                    'chq_no'               => $request->chq_no,
+                    'chq_date'             => $request->chq_date,
+                    'project_id'           => $booking ? ($booking->project_id ?? null) : $request->project_id,
+                    'phase_id'             => $booking ? ($booking->phase_id ?? null) : $request->phase_id,
+                    'is_direct'            => $booking ? 0 : 1,
+                    'bank_name'            => $request->bank_name,
+                    'auth_signatory_id'    => $request->auth_signatory_id,
+                    'managing_director_id' => null,
+                    'status'               => $status,
+                    'created_by'           => $createdBy,
+                    'created_at'           => now(),
+                    'updated_at'           => now(),
+                ];
+
+                $paidQuery = DB::table('receipt_vouchers')->whereNull('deleted_at')->where('status', '!=', 'cancelled');
+                if ($booking) {
+                    $paidQuery->where('booking_id', $booking->id);
+                } else {
+                    $paidQuery->where('customer_id', $customer->id)->where('passbook_no', $pbNo);
+                }
+
+                $totalPaidPrincipal = (clone $paidQuery)->whereNotIn('receipt_type', ['Admission', 'Penalty', 'Offer'])->sum('amount');
+                $hasAdmission       = (clone $paidQuery)->where('receipt_type', 'Admission')->exists();
+
+                $remainingAmt = $itemAmt;
+                $emiAmt       = $itemAmt;
+
+                // A. Agar is passbook par Admission nahi kata tha
+                if (!$hasAdmission && $remainingAmt > 0) {
+                    $admFill = min($remainingAmt, 1100);
+                    $generatedReceiptIds[] = DB::table('receipt_vouchers')->insertGetId(array_merge($baseRow, [
+                        'receipt_no'   => 0,
+                        'admission_no' => $nextAdmissionNo,
+                        'receipt_type' => 'Admission',
+                        'amount'       => $admFill,
+                    ]));
+                    $nextAdmissionNo++;
+                    $remainingAmt -= $admFill;
+                    $emiAmt       -= $admFill;
+                }
+
+                // B. Main Payment Row (SAME sharedReceiptNo for all selected passbooks)
+                if ($remainingAmt > 0) {
+                    $currentPaid = $totalPaidPrincipal;
+                    $filledTypes = [];
+                    $tempAmount  = $remainingAmt;
+
+                    $buckets = $booking
+                        ? [
+                            ['type' => 'Enrollment', 'cap' => 15000],
+                            ['type' => 'Allotment', 'cap' => max(0, ($booking->net_payable * 0.25) - 16100)],
+                        ]
+                        : [
+                            ['type' => 'Enrollment', 'cap' => 15000],
+                        ];
+
+                    foreach ($buckets as $bucket) {
+                        if ($tempAmount <= 0) break;
+                        $alreadyFilled = min($currentPaid, $bucket['cap']);
+                        $spaceLeft     = $bucket['cap'] - $alreadyFilled;
+                        $currentPaid  -= $alreadyFilled;
+
+                        if ($spaceLeft > 0) {
+                            $fillAmount    = min($tempAmount, $spaceLeft);
+                            $filledTypes[] = $bucket['type'];
+                            $tempAmount   -= $fillAmount;
+                        }
+                    }
+
+                    if ($tempAmount > 0) {
+                        $filledTypes[] = $booking ? 'Premium' : 'Allotment';
+                    }
+
+                    $generatedReceiptIds[] = DB::table('receipt_vouchers')->insertGetId(array_merge($baseRow, [
+                        'receipt_no'   => $sharedReceiptNo,
+                        'admission_no' => null,
+                        'receipt_type' => implode(' + ', $filledTypes),
+                        'amount'       => $remainingAmt,
+                    ]));
+                }
+
+                // C. EMI & Booking Confirm Sync
+                if ($booking) {
+                    if ($emiAmt > 0) {
+                        $this->applyEmiAmount($booking->id, $emiAmt);
+                    }
+                    $totalPaidNow = DB::table('receipt_vouchers')
+                        ->where('booking_id', $booking->id)
+                        ->whereNull('deleted_at')
+                        ->where('status', '!=', 'cancelled')
+                        ->sum('amount');
+
+                    if ($booking->status === 'pending' && $totalPaidNow >= 1100) {
+                        $booking->update(['status' => 'confirmed']);
+                        foreach ($booking->bookingUnits as $bu) {
+                            if ($bu->propertyUnit) $bu->propertyUnit->update(['availability_status' => 'booked']);
+                        }
+                    }
+                }
+            }
+
+            DB::commit();
+
+            if (!empty($generatedReceiptIds)) {
+                \App\Jobs\SendReceiptNotificationJob::dispatch($firstBookingId, $generatedReceiptIds);
+            }
+
+            return response()->json(['status' => 'success', 'message' => 'Multiple Passbook Payment Collected Successfully!']);
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            return response()->json(['status' => 'error', 'message' => $e->getMessage()], 500);
+        }
+    }
+
     private function generateNextNumber($companyId, $branchId, $column)
     {
         $query = \Illuminate\Support\Facades\DB::table('receipt_vouchers')
@@ -944,7 +1367,9 @@ class PaymentApiController extends Controller
                 $currentPassbook = DB::table('receipt_vouchers')
                     ->whereNull('deleted_at')->where('status', '!=', 'cancelled')
                     ->where('customer_id', $customerId)
+                    ->whereNull('booking_id')
                     ->whereNotNull('passbook_no')->where('passbook_no', '!=', '')
+                    ->orderByDesc('id')
                     ->value('passbook_no');
 
                 $maxReceiptNo = DB::table('receipt_vouchers')
@@ -1170,9 +1595,10 @@ class PaymentApiController extends Controller
         foreach ($bookings as $b) {
             $cName = $b->customer->customer_name ?? 'Unknown Customer';
             $cCode = $b->customer->customer_code ?? ($b->customer->customer_id ?? 'N/A');
+            $pbTag = !empty($b->passbook_no) ? " | PB: {$b->passbook_no}" : " | {$b->booking_number}";
             $list[] = [
                 'id'          => 'BKG_' . $b->id,
-                'text'        => "{$cName} ({$cCode}) [Booked]",
+                'text'        => "{$cName} ({$cCode}){$pbTag} [Booked]",
                 'booking_id'  => $b->id,
                 'customer_id' => $b->customer_id,
             ];
@@ -1255,49 +1681,208 @@ class PaymentApiController extends Controller
             return abort(403, 'Unauthorized Document Access.');
         }
 
-        // Original voucher fetch
-        $receipt = \App\Models\ReceiptVoucher::with(['company', 'branch', 'customer', 'booking.customer', 'booking.phase', 'booking.project', 'booking.bookingUnits.propertyUnit'])->findOrFail($id);
-
-        if (!$context->is_god && !($context->is_director && (int) $receipt->company_id === (int) $context->company_id) && $receipt->auth_signatory_id !== $context->profile_id) {
-
+        if (!$hasFullAccess && !($context->is_director && (int) $receipt->company_id === (int) $context->company_id) && $receipt->created_by !== $context->profile_id && $receipt->auth_signatory_id !== $context->profile_id) {
             return abort(403, 'Unauthorized Document Access.');
         }
 
-        // Grouping logic (booking_id null ho toh customer_id se group karega)
-        if ($receipt->receipt_no && $receipt->receipt_no != 0) {
-            $groupQuery = \App\Models\ReceiptVoucher::where('company_id', $receipt->company_id)
+      // 🔥 Grouping logic (Same company + customer + receipt_no > 0 -> 1 & 2 + Total Sum) 🔥
+        $groupedReceipts = collect([$receipt]);
+        if ($receipt->receipt_no && (int) $receipt->receipt_no != 0) {
+            $groupQuery = \App\Models\ReceiptVoucher::with(['booking.bookingUnits.propertyUnit'])
+                ->where('company_id', $receipt->company_id)
                 ->where('receipt_no', $receipt->receipt_no)
-                ->whereDate('created_at', \Carbon\Carbon::parse($receipt->created_at)->toDateString())
                 ->whereNull('deleted_at')
                 ->where('status', '!=', 'cancelled');
 
-            if ($receipt->booking_id) {
-                $groupQuery->where('booking_id', $receipt->booking_id);
-            } else {
-                $groupQuery->where('customer_id', $receipt->customer_id)->whereNull('booking_id');
+            $groupQuery = \App\Models\ReceiptVoucher::with(['booking.bookingUnits.propertyUnit'])
+                ->where('company_id', $receipt->company_id)
+                ->when($receipt->branch_id, fn($q) => $q->where('branch_id', $receipt->branch_id), fn($q) => $q->whereNull('branch_id'))
+                ->where('receipt_no', $receipt->receipt_no)
+                ->whereNull('deleted_at')
+                ->where('status', '!=', 'cancelled');
+
+            $fetched = $groupQuery->orderBy('id', 'asc')->get();
+            if ($fetched->isNotEmpty()) {
+                $groupedReceipts = $fetched;
+            }
+        }
+
+        // 🔥 Print Activity Log (grouped sabhi rows me printed_by append karein) 🔥
+        $printAudit = $this->buildAuditEntry($context);
+        foreach ($groupedReceipts as $gr) {
+            $printedLogs = is_array($gr->printed_by)
+                ? $gr->printed_by
+                : (json_decode((string) $gr->printed_by, true) ?: []);
+            $printedLogs[] = $printAudit;
+            DB::table('receipt_vouchers')
+                ->where('id', $gr->id)
+                ->update(['printed_by' => json_encode($printedLogs)]);
+        }
+
+        // Combined amount, passbooks ("1 & 2"), aur receipt_type set karein
+        if ($groupedReceipts->count() > 1) {
+            $receipt->amount = $groupedReceipts->sum('amount');
+
+            $uniquePassbooks = $groupedReceipts->pluck('passbook_no')
+                ->map(fn($p) => trim((string) $p))
+                ->filter(fn($p) => $p !== '')
+                ->unique()
+                ->values()
+                ->all();
+            if (!empty($uniquePassbooks)) {
+                $receipt->passbook_no = implode(' & ', $uniquePassbooks);
             }
 
-            $groupedReceipts = $groupQuery->get();
-            $receipt->amount = $groupedReceipts->sum('amount');
-            $receipt->receipt_type = implode(' + ', $groupedReceipts->pluck('receipt_type')->unique()->toArray());
+            $uniqueTypes = $groupedReceipts->pluck('receipt_type')
+                ->flatMap(fn($t) => array_map('trim', explode('+', (string) $t)))
+                ->filter()
+                ->unique()
+                ->values()
+                ->all();
+            if (!empty($uniqueTypes)) {
+                $receipt->receipt_type = implode(' + ', $uniqueTypes);
+            }
         }
-        // Show Plot sirf tab jab booking ho aur >= 10% paid ho
+
+        // Show Plot sirf tab jab booking ho aur >= 10% paid ho (multi-passbook me saare eligible plots '&' se join honge)
         $showPlotPassbook = false;
-        if ($receipt->booking_id && $receipt->booking) {
-            $totalPaidTillNow = \App\Models\ReceiptVoucher::where('booking_id', $receipt->booking_id)
-                ->where('id', '<=', $receipt->id)
-                ->whereNull('deleted_at')
-                ->where('status', '!=', 'cancelled')
-                ->sum('amount');
-            $netPayable = $receipt->booking->net_payable ?? 0;
-            $showPlotPassbook = ($netPayable > 0 && $totalPaidTillNow >= ($netPayable * 0.10));
+        $eligiblePlotNumbers = [];
+        foreach ($groupedReceipts as $gr) {
+            if ($gr->booking_id && $gr->booking) {
+                $totalPaidTillNow = \App\Models\ReceiptVoucher::where('booking_id', $gr->booking_id)
+                    ->where('id', '<=', $gr->id)
+                    ->whereNull('deleted_at')
+                    ->where('status', '!=', 'cancelled')
+                    ->sum('amount');
+                $netPayable = $gr->booking->net_payable ?? 0;
+                if ($netPayable > 0 && $totalPaidTillNow >= ($netPayable * 0.10)) {
+                    $showPlotPassbook = true;
+                    foreach ($gr->booking->bookingUnits ?? [] as $bu) {
+                        if ($bu->propertyUnit && !empty($bu->propertyUnit->unit_number)) {
+                            $eligiblePlotNumbers[] = $bu->propertyUnit->unit_number;
+                        }
+                    }
+                }
+            }
         }
+        $combinedUnitNumbers = implode(' & ', array_unique($eligiblePlotNumbers));
 
         $mdName = \Illuminate\Support\Facades\DB::table('super_admins')->where('ceo_id', $receipt->managing_director_id)->value('full_name') ?: \Illuminate\Support\Facades\DB::table('directors')->where('director_id', $receipt->managing_director_id)->value('full_name') ?: 'Managing Director';
 
         $authName = \Illuminate\Support\Facades\DB::table('adm_regist')->where('member_id', $receipt->auth_signatory_id)->value('full_name') ?: \Illuminate\Support\Facades\DB::table('super_admins')->where('ceo_id', $receipt->auth_signatory_id)->value('full_name') ?: \Illuminate\Support\Facades\DB::table('directors')->where('director_id', $receipt->auth_signatory_id)->value('full_name') ?: 'Authorised Signatory';
 
-        return view('admin.payments.print', compact('receipt', 'showPlotPassbook', 'mdName', 'authName'));
+        return view('admin.payments.print', compact('receipt', 'showPlotPassbook', 'mdName', 'authName', 'combinedUnitNumbers'));
+    }
+
+    // Helper: Selected customer_id ke customer_code se sabhi matching customers.id nikaalna
+    private function getRelatedCustomerIdsByCode($customerId, $companyId = null): array
+    {
+        $customer = DB::table('customers')->where('id', $customerId)->first(['id', 'customer_code', 'company_id']);
+        if (!$customer) {
+            return [(int) $customerId];
+        }
+
+        $code = trim((string) ($customer->customer_code ?? ''));
+        if ($code === '') {
+            return [(int) $customer->id];
+        }
+
+        $ids = DB::table('customers')
+            ->where('customer_code', $code)
+            ->when($companyId ?: $customer->company_id, fn($q, $cid) => $q->where('company_id', $cid))
+            ->whereNull('deleted_at')
+            ->pluck('id')
+            ->map(fn($v) => (int) $v)
+            ->all();
+
+        if (!in_array((int) $customer->id, $ids, true)) {
+            $ids[] = (int) $customer->id;
+        }
+
+        return array_values(array_unique($ids));
+    }
+
+    // Customer ke customer_code ke through saare active Passbooks fetch + live search
+    public function getCustomerPassbooks(Request $request, $customer_id)
+    {
+        $companyId = $request->input('company_id');
+        $search    = trim((string) $request->input('q', ''));
+        $relatedIds = $this->getRelatedCustomerIdsByCode($customer_id, $companyId);
+
+        $items  = [];
+        $seenPb = [];
+
+        // 1. Bookings table me sabhi related customer_ids ke passbooks
+        $bookingsQuery = \App\Models\Booking::with('phase:id,phase_name')
+            ->whereIn('customer_id', $relatedIds)
+            ->where('status', '!=', 'cancelled')
+            ->whereNull('deleted_at')
+            ->when($companyId, fn($q) => $q->where('company_id', $companyId))
+            ->whereNotNull('passbook_no')
+            ->where('passbook_no', '!=', '');
+
+        if ($search !== '') {
+            $bookingsQuery->where(function ($q) use ($search) {
+                $q->where('passbook_no', 'LIKE', "%{$search}%")
+                  ->orWhere('booking_number', 'LIKE', "%{$search}%")
+                  ->orWhereHas('phase', fn($pq) => $pq->where('phase_name', 'LIKE', "%{$search}%"));
+            });
+        }
+
+        $bookings = $bookingsQuery->orderBy('passbook_no', 'asc')->get();
+
+        foreach ($bookings as $b) {
+            $pb = trim((string) $b->passbook_no);
+            if ($pb === '' || isset($seenPb[$pb])) continue;
+            $seenPb[$pb] = true;
+
+            $phaseName = $b->phase ? $b->phase->phase_name : 'N/A';
+            $items[] = [
+                'id'             => $pb,
+                'text'           => "PB: {$pb} ({$b->booking_number} - {$phaseName})",
+                'passbook_no'    => $pb,
+                'booking_id'     => $b->id,
+                'customer_id'    => $b->customer_id,
+                'booking_number' => $b->booking_number,
+                'phase_name'     => $phaseName,
+            ];
+        }
+
+        // 2. Direct Receipts (bina booking wale) fallback
+        $directQuery = DB::table('receipt_vouchers')
+            ->whereIn('customer_id', $relatedIds)
+            ->when($companyId, fn($q) => $q->where('company_id', $companyId))
+            ->whereNull('deleted_at')
+            ->where('status', '!=', 'cancelled')
+            ->whereNotNull('passbook_no')
+            ->where('passbook_no', '!=', '');
+
+        if ($search !== '') {
+            $directQuery->where('passbook_no', 'LIKE', "%{$search}%");
+        }
+
+        $directPbs = $directQuery->select('passbook_no', 'booking_id', 'customer_id')->distinct()->get();
+
+        foreach ($directPbs as $dp) {
+            $pb = trim((string) $dp->passbook_no);
+            if ($pb === '' || isset($seenPb[$pb])) continue;
+            $seenPb[$pb] = true;
+
+            $items[] = [
+                'id'             => $pb,
+                'text'           => "PB: {$pb} (Direct)",
+                'passbook_no'    => $pb,
+                'booking_id'     => $dp->booking_id,
+                'customer_id'    => $dp->customer_id,
+                'booking_number' => 'Direct',
+                'phase_name'     => 'Direct',
+            ];
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'data'   => $items,
+        ]);
     }
 
     public function getPassbookData($passbook_no)
@@ -1315,9 +1900,18 @@ class PaymentApiController extends Controller
                 ->first();
 
             if ($booking) {
-                $receipts = \App\Models\ReceiptVoucher::where('booking_id', $booking->id)
+                $receipts = \App\Models\ReceiptVoucher::where('company_id', $booking->company_id)
                     ->whereNull('deleted_at')
                     ->where('status', '!=', 'cancelled')
+                    ->where(function ($q) use ($booking, $passbook_no) {
+                        $q->where('passbook_no', $passbook_no)
+                            ->orWhere(function ($sq) use ($booking) {
+                                $sq->where('booking_id', $booking->id)
+                                    ->where(function ($pbq) {
+                                        $pbq->whereNull('passbook_no')->orWhere('passbook_no', '');
+                                    });
+                            });
+                    })
                     ->orderBy('receipt_date', 'asc')
                     ->orderBy('id', 'asc')
                     ->get();
@@ -1542,101 +2136,380 @@ class PaymentApiController extends Controller
         }
     }
 
-    // 1. Fetch Single Data
+    // 1. Fetch Single / Multi-Passbook Data for Edit Modal
     public function show($id)
     {
         $voucher = \App\Models\ReceiptVoucher::with(['company', 'customer', 'booking.customer'])->findOrFail($id);
+
+       if (!empty($voucher->receipt_no) && (int) $voucher->receipt_no > 0) {
+            $siblings = \App\Models\ReceiptVoucher::where('company_id', $voucher->company_id)
+                ->when($voucher->branch_id, fn($q) => $q->where('branch_id', $voucher->branch_id), fn($q) => $q->whereNull('branch_id'))
+                ->where('receipt_no', $voucher->receipt_no)
+                ->whereNull('deleted_at')
+                ->where('status', '!=', 'cancelled')
+                ->orderBy('id', 'asc')
+                ->get();
+        }
+
+        $voucher->is_multi_passbook = $siblings->count() > 1;
+        $voucher->sibling_passbooks = $siblings->map(fn($s) => [
+            'id'           => $s->id,
+            'passbook_no'  => trim((string) $s->passbook_no),
+            'booking_id'   => $s->booking_id,
+            'amount'       => number_format((float) $s->amount, 2, '.', ''),
+            'receipt_type' => $s->receipt_type,
+        ])->values();
+
         return response()->json(['status' => 'success', 'data' => $voucher]);
     }
 
-    // 2. Update Details
+    // Activity History Modal API (Sabke liye accessible)
+    public function getActivityLogs($id)
+    {
+        $voucher = \App\Models\ReceiptVoucher::withTrashed()->findOrFail($id);
+
+        $createdById   = (string) ($voucher->created_by ?? '');
+        $createdByName = $createdById !== '' ? $this->getPersonName($createdById) : '-';
+        $createdDisp   = ($createdById !== '' && $createdByName !== $createdById)
+            ? "{$createdByName} ({$createdById})"
+            : ($createdById ?: '-');
+
+        $createdAtIst = $voucher->created_at
+            ? Carbon::parse($voucher->created_at)->timezone('Asia/Kolkata')
+            : null;
+
+        $updatedLogs = is_array($voucher->updated_by)
+            ? $voucher->updated_by
+            : (json_decode((string) $voucher->updated_by, true) ?: []);
+
+        $printedLogs = is_array($voucher->printed_by)
+            ? $voucher->printed_by
+            : (json_decode((string) $voucher->printed_by, true) ?: []);
+
+        $recLabel = ($voucher->receipt_no && $voucher->receipt_no != 0)
+            ? 'Receipt #' . $voucher->receipt_no
+            : ($voucher->admission_no ? 'Admission #' . $voucher->admission_no : 'ID #' . $voucher->id);
+
+        return response()->json([
+            'status' => 'success',
+            'data'   => [
+                'receipt_label' => $recLabel,
+                'created_by'    => [
+                    'display'    => $createdDisp,
+                    'date'       => $createdAtIst ? $createdAtIst->format('Y-m-d') : '-',
+                    'display_at' => $createdAtIst ? $createdAtIst->format('d/m/Y h:i A') : '-',
+                ],
+                'updated_by'    => array_values(array_reverse($updatedLogs)),
+                'printed_by'    => array_values(array_reverse($printedLogs)),
+            ]
+        ]);
+    }
+
+   // 2. Update Details (Single-Row + Multi-Passbook Toggle Support + Audit Log)
     public function updateReceipt(Request $request, $id)
     {
+        $isMultiPassbook = $request->input('is_multi_passbook') == '1' && is_array($request->input('multi_passbooks'));
+
         $request->validate([
-            'amount'       => 'required|numeric|min:0',
-            'receipt_date' => 'required|date',
-            'payment_mode' => 'required|string',
-            'receipt_no'   => 'nullable|integer',
-            'admission_no' => 'nullable|integer',
-            'passbook_no'  => 'nullable|string',
-            'sender_bank'  => 'nullable|string',
+            'amount'                        => $isMultiPassbook ? 'nullable|numeric' : 'required|numeric|min:0',
+            'multi_passbooks'               => $isMultiPassbook ? 'required|array|min:1' : 'nullable|array',
+            'multi_passbooks.*.passbook_no' => $isMultiPassbook ? 'required|string' : 'nullable',
+            'multi_passbooks.*.amount'      => $isMultiPassbook ? 'required|numeric|min:1' : 'nullable',
+            'receipt_date'                  => 'required|date',
+            'payment_mode'                  => 'required|string',
+            'receipt_no'                    => 'nullable|integer',
+            'admission_no'                  => 'nullable|integer',
+            'passbook_no'                   => 'nullable|string',
+            'sender_bank'                   => 'nullable|string',
         ]);
 
-        DB::beginTransaction();
+        $context    = $this->getGlobalContext();
+        $auditEntry = $this->buildAuditEntry($context);
+
+        if ($isMultiPassbook) {
+            return $this->updateMultiPassbookReceipts($request, $id, $auditEntry);
+        }
+
+     DB::beginTransaction();
         try {
-            $voucher = \App\Models\ReceiptVoucher::findOrFail($id);
-            $oldPassbook = trim((string) $voucher->passbook_no);
-            $newPassbook = trim((string) $request->passbook_no);
+            $voucher       = \App\Models\ReceiptVoucher::findOrFail($id);
+            $oldPassbook   = trim((string) $voucher->passbook_no);
+            $newPassbook   = trim((string) $request->passbook_no);
+            $finalPassbook = $newPassbook !== '' ? $newPassbook : $voucher->passbook_no;
 
-            // Agar naya passbook_no dala hai YA purana change kiya hai
+            $oldBookingId      = $voucher->booking_id;
+            $oldAmount         = (float) $voucher->amount;
+            $newAmount         = (float) $request->amount;
+
+            $updatedBookingId  = $voucher->booking_id;
+            $updatedCustomerId = $voucher->customer_id;
+            $updatedProjectId  = $voucher->project_id;
+            $updatedPhaseId    = $voucher->phase_id;
+            $updatedBranchId   = $voucher->branch_id;
+            $updatedIsDirect   = $voucher->is_direct;
+
             if ($newPassbook !== '' && $newPassbook !== $oldPassbook) {
-                $companyId = $voucher->company_id;
+                $relatedCustomerIds = $voucher->customer_id
+                    ? $this->getRelatedCustomerIdsByCode($voucher->customer_id, $voucher->company_id)
+                    : [];
 
-                // 1. Uniqueness check (current booking/customer ko chhod kar)
-                $existsBkg = DB::table('bookings')
-                    ->where('company_id', $companyId)
-                    ->where('passbook_no', $newPassbook)
-                    ->whereNull('deleted_at')
-                    ->where('status', '!=', 'cancelled')
-                    ->when($voucher->booking_id, fn($q) => $q->where('id', '!=', $voucher->booking_id))
-                    ->exists();
-
-                $existsRec = DB::table('receipt_vouchers')
-                    ->where('company_id', $companyId)
-                    ->where('passbook_no', $newPassbook)
-                    ->whereNull('deleted_at')
-                    ->where('status', '!=', 'cancelled')
-                    ->when($voucher->booking_id, fn($q) => $q->where(fn($sq) => $sq->where('booking_id', '!=', $voucher->booking_id)->orWhereNull('booking_id')))
-                    ->when(!$voucher->booking_id, fn($q) => $q->where('customer_id', '!=', $voucher->customer_id))
-                    ->exists();
-
-                if ($existsBkg || $existsRec) {
-                    DB::rollBack();
-                    return response()->json(['status' => 'error', 'message' => 'This Passbook No. already exists for this company.'], 422);
+                // 1. Pehle related customer_ids me nayi passbook ki booking dhundhein
+                $matchedBooking = null;
+                if (!empty($relatedCustomerIds)) {
+                    $matchedBooking = DB::table('bookings')
+                        ->where('company_id', $voucher->company_id)
+                        ->whereIn('customer_id', $relatedCustomerIds)
+                        ->where('passbook_no', $newPassbook)
+                        ->whereNull('deleted_at')
+                        ->where('status', '!=', 'cancelled')
+                        ->orderByDesc('id')
+                        ->first(['id', 'customer_id', 'branch_id', 'project_id', 'phase_id']);
                 }
 
-                // 2. Sirf isi booking (ya direct customer) ke saare receipts & booking sync karein
-                if ($voucher->booking_id) {
-                    DB::table('bookings')
-                        ->where('id', $voucher->booking_id)
-                        ->update(['passbook_no' => $newPassbook]);
+                // 2. Same company me kisi bhi customer ki nayi passbook booking dhundhein
+                if (!$matchedBooking) {
+                    $matchedBooking = DB::table('bookings')
+                        ->where('company_id', $voucher->company_id)
+                        ->where('passbook_no', $newPassbook)
+                        ->whereNull('deleted_at')
+                        ->where('status', '!=', 'cancelled')
+                        ->orderByDesc('id')
+                        ->first(['id', 'customer_id', 'branch_id', 'project_id', 'phase_id']);
+                }
 
-                    DB::table('receipt_vouchers')
-                        ->where('booking_id', $voucher->booking_id)
+                if ($matchedBooking) {
+                    $updatedBookingId  = (int) $matchedBooking->id;
+                    $updatedCustomerId = (int) $matchedBooking->customer_id;
+                    $updatedBranchId   = $matchedBooking->branch_id;
+                    $updatedProjectId  = $matchedBooking->project_id;
+                    $updatedPhaseId    = $matchedBooking->phase_id;
+                    $updatedIsDirect   = 0;
+                } else {
+                    // Nayi passbook par booking nahi hai -> purani booking_id se detach karein (Direct passbook)
+                    $updatedBookingId = null;
+                    $updatedIsDirect  = 1;
+
+                    $directPeer = DB::table('receipt_vouchers')
+                        ->where('company_id', $voucher->company_id)
+                        ->where('passbook_no', $newPassbook)
+                        ->where('id', '!=', $voucher->id)
                         ->whereNull('deleted_at')
-                        ->update(['passbook_no' => $newPassbook]);
-                } elseif ($voucher->customer_id) {
-                    DB::table('receipt_vouchers')
-                        ->where('customer_id', $voucher->customer_id)
-                        ->whereNull('booking_id')
-                        ->whereNull('deleted_at')
-                        ->update(['passbook_no' => $newPassbook]);
+                        ->where('status', '!=', 'cancelled')
+                        ->orderByDesc('id')
+                        ->first(['customer_id', 'branch_id', 'project_id', 'phase_id']);
+
+                    if ($directPeer) {
+                        if (!empty($directPeer->customer_id)) {
+                            $updatedCustomerId = (int) $directPeer->customer_id;
+                        }
+                        $updatedBranchId  = $directPeer->branch_id;
+                        $updatedProjectId = $directPeer->project_id;
+                        $updatedPhaseId   = $directPeer->phase_id;
+                    }
                 }
             }
 
-            $finalPassbook = $newPassbook !== '' ? $newPassbook : $oldPassbook;
+            $updatedLogs = is_array($voucher->updated_by)
+                ? $voucher->updated_by
+                : (json_decode((string) $voucher->updated_by, true) ?: []);
+            $updatedLogs[] = $auditEntry;
 
-            // 🔥 Passbook hai toh customer_id hamesha sync hoga (chahe edit me passbook change kiya ho ya nahi) 🔥
-            if ($finalPassbook !== '') {
-                $this->syncCustomerIdWithPassbook($voucher->company_id, $finalPassbook, $voucher->customer_id, $voucher->booking_id);
-            }
-
-            // 4. Current receipt update karein
             $voucher->update([
-                'amount'       => $request->amount,
+                'booking_id'   => $updatedBookingId,
+                'customer_id'  => $updatedCustomerId,
+                'branch_id'    => $updatedBranchId,
+                'project_id'   => $updatedProjectId,
+                'phase_id'     => $updatedPhaseId,
+                'is_direct'    => $updatedIsDirect,
+                'amount'       => $newAmount,
                 'receipt_no'   => $request->receipt_no,
                 'admission_no' => $request->admission_no,
-                'passbook_no'  => $newPassbook !== '' ? $newPassbook : $voucher->passbook_no,
+                'passbook_no'  => $finalPassbook,
                 'receipt_date' => $request->receipt_date,
                 'payment_mode' => $request->payment_mode,
                 'sender_bank'  => $request->sender_bank,
                 'bank_name'    => $request->bank_name,
                 'chq_no'       => $request->chq_no,
                 'chq_date'     => $request->chq_date,
+                'updated_by'   => $updatedLogs,
             ]);
+
+           // EMI Full Rebuild: Purani booking (e.g. 58) aur nayi booking (e.g. 59) dono ki EMI live receipts se sync karein
+            $bookingsToRebuild = array_values(array_unique(array_filter([
+                $oldBookingId ? (int) $oldBookingId : null,
+                $updatedBookingId ? (int) $updatedBookingId : null,
+            ])));
+
+            foreach ($bookingsToRebuild as $bId) {
+                $this->rebuildBookingEmis($bId);
+            }
+
+            // Agar nayi booking pending thi aur ab total paid >= 1100 ho gaya -> confirmed + plots booked
+            if ($updatedBookingId) {
+                $targetBooking = \App\Models\Booking::with('bookingUnits.propertyUnit')->find($updatedBookingId);
+                if ($targetBooking && $targetBooking->status === 'pending') {
+                    $totalPaidTarget = (float) DB::table('receipt_vouchers')
+                        ->where('booking_id', $targetBooking->id)
+                        ->whereNull('deleted_at')
+                        ->where('status', '!=', 'cancelled')
+                        ->sum('amount');
+
+                    if ($totalPaidTarget >= 1100) {
+                        $targetBooking->update(['status' => 'confirmed']);
+                        foreach ($targetBooking->bookingUnits as $bu) {
+                            if ($bu->propertyUnit) {
+                                $bu->propertyUnit->update(['availability_status' => 'booked']);
+                            }
+                        }
+                    }
+                }
+            }
 
             DB::commit();
             return response()->json(['status' => 'success', 'message' => 'Receipt Details Updated Successfully!']);
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            return response()->json(['status' => 'error', 'message' => $e->getMessage()], 500);
+        }
+    }
+
+    private function updateMultiPassbookReceipts(Request $request, $id, array $auditEntry)
+    {
+        DB::beginTransaction();
+        try {
+            $anchor = \App\Models\ReceiptVoucher::findOrFail($id);
+
+            // 1. Same customer_code ki sabhi customer IDs nikaalein (e.g., 164 aur 154)
+            $relatedCustomerIds = $this->getRelatedCustomerIdsByCode($anchor->customer_id, $anchor->company_id);
+
+            // 2. Same company + branch + receipt_no ki sabhi sibling rows uthayein (alag customer_id par bhi)
+            $existingSiblings = (!empty($anchor->receipt_no) && (int) $anchor->receipt_no > 0)
+                ? \App\Models\ReceiptVoucher::where('company_id', $anchor->company_id)
+                    ->when(
+                        $anchor->branch_id,
+                        fn($q) => $q->where('branch_id', $anchor->branch_id),
+                        fn($q) => $q->whereNull('branch_id')
+                    )
+                    ->where('receipt_no', $anchor->receipt_no)
+                    ->whereNull('deleted_at')
+                    ->where('status', '!=', 'cancelled')
+                    ->get()
+                : collect([$anchor]);
+
+            $existingByPb = $existingSiblings->keyBy(fn($r) => trim((string) $r->passbook_no));
+            $items        = $request->input('multi_passbooks', []);
+            $newReceiptNo = $request->filled('receipt_no') ? $request->receipt_no : $anchor->receipt_no;
+            $keptIds      = [];
+
+            foreach ($items as $item) {
+                $pbNo   = trim((string) ($item['passbook_no'] ?? ''));
+                $newAmt = (float) ($item['amount'] ?? 0);
+                if ($pbNo === '' || $newAmt <= 0) continue;
+
+                // 3. Passbook ki exact booking aur uska customer_id dhoondhein
+                $matchedBooking = null;
+                if (!empty($item['booking_id'])) {
+                    $matchedBooking = DB::table('bookings')
+                        ->where('id', (int) $item['booking_id'])
+                        ->first(['id', 'customer_id']);
+                }
+                if (!$matchedBooking && !empty($relatedCustomerIds)) {
+                    $matchedBooking = DB::table('bookings')
+                        ->where('company_id', $anchor->company_id)
+                        ->whereIn('customer_id', $relatedCustomerIds)
+                        ->where('passbook_no', $pbNo)
+                        ->whereNull('deleted_at')
+                        ->where('status', '!=', 'cancelled')
+                        ->first(['id', 'customer_id']);
+                }
+
+                $matchedBookingId  = $matchedBooking->id ?? null;
+                $matchedCustomerId = $matchedBooking->customer_id
+                    ?? (!empty($item['customer_id']) ? (int) $item['customer_id'] : $anchor->customer_id);
+
+                $existingRow = $existingByPb->get($pbNo);
+
+                if ($existingRow) {
+                    $oldAmt = (float) $existingRow->amount;
+                    $logs   = is_array($existingRow->updated_by)
+                        ? $existingRow->updated_by
+                        : (json_decode((string) $existingRow->updated_by, true) ?: []);
+                    $logs[] = $auditEntry;
+
+                    $existingRow->update([
+                        'booking_id'   => $matchedBookingId ?: $existingRow->booking_id,
+                        'customer_id'  => $matchedCustomerId ?: $existingRow->customer_id,
+                        'receipt_no'   => $newReceiptNo,
+                        'passbook_no'  => $pbNo,
+                        'amount'       => $newAmt,
+                        'receipt_date' => $request->receipt_date,
+                        'payment_mode' => $request->payment_mode,
+                        'sender_bank'  => $request->sender_bank,
+                        'bank_name'    => $request->bank_name,
+                        'chq_no'       => $request->chq_no,
+                        'chq_date'     => $request->chq_date,
+                        'updated_by'   => $logs,
+                    ]);
+
+                    // EMI amount diff sync
+                    if ($existingRow->booking_id && $oldAmt !== $newAmt && !in_array($existingRow->receipt_type, ['Admission', 'Penalty', 'Offer'])) {
+                        if ($newAmt > $oldAmt) {
+                            $this->applyEmiAmount($existingRow->booking_id, $newAmt - $oldAmt);
+                        } else {
+                            $this->revertEmiAmount($existingRow->booking_id, $oldAmt - $newAmt);
+                        }
+                    }
+
+                    $keptIds[] = $existingRow->id;
+                } else {
+                    // Naya passbook add hua edit ke waqt -> nayi row same receipt_no & exact customer_id ke sath insert karein
+                    $newRowId = DB::table('receipt_vouchers')->insertGetId([
+                        'company_id'           => $anchor->company_id,
+                        'branch_id'            => $anchor->branch_id,
+                        'booking_id'           => $matchedBookingId,
+                        'project_id'           => $anchor->project_id,
+                        'phase_id'             => $anchor->phase_id,
+                        'is_direct'            => $matchedBookingId ? 0 : 1,
+                        'customer_id'          => $matchedCustomerId,
+                        'receipt_date'         => $request->receipt_date,
+                        'passbook_no'          => $pbNo,
+                        'receipt_no'           => $newReceiptNo,
+                        'admission_no'         => null,
+                        'receipt_type'         => $anchor->receipt_type ?: 'Allotment',
+                        'amount'               => $newAmt,
+                        'payment_mode'         => $request->payment_mode,
+                        'sender_bank'          => $request->sender_bank,
+                        'chq_no'               => $request->chq_no,
+                        'chq_date'             => $request->chq_date,
+                        'bank_name'            => $request->bank_name,
+                        'managing_director_id' => $anchor->managing_director_id,
+                        'auth_signatory_id'    => $anchor->auth_signatory_id,
+                        'status'               => $anchor->status,
+                        'created_by'           => $anchor->created_by,
+                        'updated_by'           => json_encode([$auditEntry]),
+                        'created_at'           => $anchor->created_at ?: now(),
+                        'updated_at'           => now(),
+                    ]);
+
+                    if ($matchedBookingId) {
+                        $this->applyEmiAmount($matchedBookingId, $newAmt);
+                    }
+                    $keptIds[] = $newRowId;
+                }
+            }
+
+            // Jo passbooks user ne edit modal me deselect kar diye, unki rows soft-delete aur EMI revert karein
+            foreach ($existingSiblings as $sib) {
+                if (!in_array($sib->id, $keptIds, true)) {
+                    if ($sib->booking_id && !in_array($sib->receipt_type, ['Admission', 'Penalty', 'Offer'])) {
+                        $this->revertEmiAmount($sib->booking_id, (float) $sib->amount);
+                    }
+                    $sib->delete();
+                }
+            }
+
+            DB::commit();
+            return response()->json(['status' => 'success', 'message' => 'Multiple Passbook Receipt Updated Successfully!']);
         } catch (\Throwable $e) {
             DB::rollBack();
             return response()->json(['status' => 'error', 'message' => $e->getMessage()], 500);
@@ -1690,8 +2563,13 @@ class PaymentApiController extends Controller
 
     private function revertPassbookIfNoActiveReceipts($customerId, $bookingId = null)
     {
-        // 1. Agar booking_id hai aur us booking ki koi active receipt with passbook nahi bachi -> booking ka passbook_no null karein
+        // 1. Agar booking_id hai aur us booking ki koi active receipt with passbook nahi bachi -> booking & linked declaration ka passbook_no null karein
         if ($bookingId) {
+            $bkgRow = DB::table('bookings')
+                ->where('id', $bookingId)
+                ->first(['passbook_no', 'declaration_form_id']);
+            $oldBookingPb = trim((string) ($bkgRow->passbook_no ?? ''));
+
             $hasActiveBookingPassbook = DB::table('receipt_vouchers')
                 ->where('booking_id', $bookingId)
                 ->whereNull('deleted_at')
@@ -1702,6 +2580,31 @@ class PaymentApiController extends Controller
 
             if (!$hasActiveBookingPassbook) {
                 DB::table('bookings')->where('id', $bookingId)->update(['passbook_no' => null]);
+
+                if ($oldBookingPb !== '' && $customerId) {
+                    $stillUsedElsewhere = DB::table('receipt_vouchers')
+                        ->where('customer_id', $customerId)
+                        ->where('passbook_no', $oldBookingPb)
+                        ->whereNull('deleted_at')
+                        ->where('status', '!=', 'cancelled')
+                        ->exists();
+
+                    if (!$stillUsedElsewhere) {
+                        if (!empty($bkgRow->declaration_form_id)) {
+                            DB::table('declaration_forms')
+                                ->where('id', (int) $bkgRow->declaration_form_id)
+                                ->where('pb_no', $oldBookingPb)
+                                ->whereNull('deleted_at')
+                                ->update(['pb_no' => null]);
+                        } else {
+                            DB::table('declaration_forms')
+                                ->where('customer_id', $customerId)
+                                ->where('pb_no', $oldBookingPb)
+                                ->whereNull('deleted_at')
+                                ->update(['pb_no' => null]);
+                        }
+                    }
+                }
             }
         }
 
@@ -1769,6 +2672,182 @@ class PaymentApiController extends Controller
             if ($oldCustId !== '') {
                 DB::table('customer_records')->where('customer_id', $oldCustId)->update(['customer_id' => $newCustId]);
             }
+        }
+    }
+
+   /**
+     * Receipt Voucher me passbook_no allot / edit hone par matching DeclarationForm.pb_no update karna
+     * (1-to-1 bookings.declaration_form_id priority: multi-booking / parallel bookings kabhi mix nahi hongi)
+     */
+    private function syncDeclarationFormPassbook($customerId, $bookingId, string $newPassbookNo, ?string $oldPassbookNo = null): void
+    {
+        $newPassbookNo = trim($newPassbookNo);
+        $oldPassbookNo = trim((string) ($oldPassbookNo ?? ''));
+        if ($newPassbookNo === '') {
+            return;
+        }
+
+        $bookingRow = null;
+        if ($bookingId) {
+            $bookingRow = DB::table('bookings')
+                ->where('id', $bookingId)
+                ->first(['id', 'customer_id', 'declaration_form_id', 'declaration_token']);
+
+            if (!$customerId && $bookingRow) {
+                $customerId = $bookingRow->customer_id;
+            }
+        }
+        if (!$customerId) {
+            return;
+        }
+
+        // Kisi aur active booking me already linked declaration_form_ids (inhe kabhi overwrite nahi karna)
+        $otherActiveLinkedFormIds = DB::table('bookings')
+            ->where('status', '!=', 'cancelled')
+            ->whereNotNull('declaration_form_id')
+            ->when($bookingId, fn($q) => $q->where('id', '!=', $bookingId))
+            ->pluck('declaration_form_id')
+            ->map(fn($v) => (int) $v)
+            ->unique()
+            ->all();
+
+        $baseQuery = function () use ($customerId) {
+            return \App\Models\DeclarationForm::where('customer_id', $customerId)
+                ->whereNull('deleted_at')
+                ->where(function ($q) {
+                    $q->whereNull('status')->orWhere('status', '!=', 'inactive');
+                });
+        };
+
+        $linkBookingIfNeeded = function (\App\Models\DeclarationForm $form) use ($bookingId, $bookingRow): void {
+            if (
+                $bookingId && $bookingRow
+                && ((int) ($bookingRow->declaration_form_id ?? 0) !== (int) $form->id
+                    || (string) ($bookingRow->declaration_token ?? '') !== (string) $form->token_no)
+            ) {
+                DB::table('bookings')
+                    ->where('id', $bookingId)
+                    ->update([
+                        'declaration_form_id' => $form->id,
+                        'declaration_token'   => $form->token_no,
+                    ]);
+            }
+        };
+
+        // 1. PRIORITY 1 (Authoritative 1-to-1 Link): Seedha bookings.declaration_form_id / declaration_token
+        if ($bookingRow) {
+            $exactForm = null;
+            if (!empty($bookingRow->declaration_form_id)) {
+                $exactForm = \App\Models\DeclarationForm::where('id', (int) $bookingRow->declaration_form_id)
+                    ->whereNull('deleted_at')
+                    ->first();
+            }
+            if (!$exactForm && !empty($bookingRow->declaration_token)) {
+                $exactForm = \App\Models\DeclarationForm::where('token_no', $bookingRow->declaration_token)
+                    ->whereNull('deleted_at')
+                    ->latest('id')
+                    ->first();
+            }
+
+            if ($exactForm && !in_array((int) $exactForm->id, $otherActiveLinkedFormIds, true)) {
+                $currPb = trim((string) ($exactForm->pb_no ?? ''));
+                if ($currPb === $newPassbookNo) {
+                    $linkBookingIfNeeded($exactForm);
+                    return;
+                }
+
+                $pbTakenByAnotherForm = $baseQuery()
+                    ->where('pb_no', $newPassbookNo)
+                    ->where('id', '!=', $exactForm->id)
+                    ->exists();
+
+                if (!$pbTakenByAnotherForm) {
+                    $exactForm->update(['pb_no' => $newPassbookNo]);
+                    $linkBookingIfNeeded($exactForm);
+                }
+                return;
+            }
+        }
+
+        // 2. Existing passbook edit hua ho (old -> new) to usi old pb_no wale non-conflicting declaration ko update karein
+        if ($oldPassbookNo !== '' && $oldPassbookNo !== $newPassbookNo) {
+            $oldForm = $baseQuery()
+                ->where('pb_no', $oldPassbookNo)
+                ->when(!empty($otherActiveLinkedFormIds), fn($q) => $q->whereNotIn('id', $otherActiveLinkedFormIds))
+                ->latest('id')
+                ->first();
+
+            if ($oldForm) {
+                $oldForm->update(['pb_no' => $newPassbookNo]);
+                $linkBookingIfNeeded($oldForm);
+                return;
+            }
+        }
+
+        // 3. Agar is customer ke kisi active declaration par ye newPassbookNo pehle se set hai -> already synced
+        $existingSamePbForm = $baseQuery()->where('pb_no', $newPassbookNo)->latest('id')->first();
+        if ($existingSamePbForm) {
+            if (!in_array((int) $existingSamePbForm->id, $otherActiveLinkedFormIds, true)) {
+                $linkBookingIfNeeded($existingSamePbForm);
+            }
+            return;
+        }
+
+        $canSafelyAssign = function ($form) use ($oldPassbookNo, $otherActiveLinkedFormIds): bool {
+            if (!$form) return false;
+            if (in_array((int) $form->id, $otherActiveLinkedFormIds, true)) return false;
+            $curr = trim((string) ($form->pb_no ?? ''));
+            return $curr === '' || ($oldPassbookNo !== '' && $curr === $oldPassbookNo);
+        };
+
+        // 4. Priority 2: Booking ke booking_cadre_discounts se linked declaration_form_id
+        if ($bookingId) {
+            $linkedDeclId = DB::table('booking_cadre_discounts')
+                ->where('booking_id', $bookingId)
+                ->whereNotNull('declaration_form_id')
+                ->orderByDesc('id')
+                ->value('declaration_form_id');
+
+            if ($linkedDeclId) {
+                $linkedForm = \App\Models\DeclarationForm::where('id', $linkedDeclId)->whereNull('deleted_at')->first();
+                if ($canSafelyAssign($linkedForm)) {
+                    $linkedForm->update(['pb_no' => $newPassbookNo]);
+                    $linkBookingIfNeeded($linkedForm);
+                    return;
+                }
+            }
+        }
+
+        // 5. Priority 3 (Direct Receipt / Unlinked Legacy Booking): Customer declaration_token (sirf agar kisi aur active booking me linked na ho)
+        $declToken = trim((string) (DB::table('customers')->where('id', $customerId)->value('declaration_token') ?? ''));
+        if ($declToken !== '') {
+            $tokenForm = \App\Models\DeclarationForm::where('token_no', $declToken)
+                ->whereNull('deleted_at')
+                ->where(function ($q) {
+                    $q->whereNull('status')->orWhere('status', '!=', 'inactive');
+                })
+                ->latest('id')
+                ->first();
+
+            if ($canSafelyAssign($tokenForm)) {
+                $tokenForm->update(['pb_no' => $newPassbookNo]);
+                $linkBookingIfNeeded($tokenForm);
+                return;
+            }
+        }
+
+        // 6. Fallback: Is customer ka latest unused blank-pb_no declaration form
+        $blankForm = $baseQuery()
+            ->when(!empty($otherActiveLinkedFormIds), fn($q) => $q->whereNotIn('id', $otherActiveLinkedFormIds))
+            ->where(function ($q) {
+                $q->whereNull('pb_no')->orWhere('pb_no', '');
+            })
+            ->latest('id')
+            ->first();
+
+        if ($blankForm) {
+            $blankForm->update(['pb_no' => $newPassbookNo]);
+            $linkBookingIfNeeded($blankForm);
         }
     }
 }

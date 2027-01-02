@@ -156,8 +156,10 @@ class SendReceiptNotificationJob implements ShouldQueue
 
                 $officePdfData = file_get_contents($officePdfPath);
 
-                // 2. GENERATE CUSTOMER COPY (ONLY IF BELOW 25% LIMIT)
+                
+                // 2. GENERATE CUSTOMER COPY (TEMPORARILY PAUSED - Uncomment to resume customer mail)
                 $customerPdfData = null;
+                /*
                 if (!$isOverLimit) {
                     $dataForPdf['copyTypes'] = ['CUSTOMER COPY'];
                     $customerHtml = view('admin.payments.print', $dataForPdf)->render();
@@ -177,6 +179,7 @@ class SendReceiptNotificationJob implements ShouldQueue
 
                     $customerPdfData = file_get_contents($customerPdfPath);
                 }
+                */
 
                 // 3. SEND MAILS
                 $refLabel = !empty($receipt->passbook_no) ? 'Passbook No.' : ($booking ? 'Booking Number' : 'Customer ID');
@@ -196,6 +199,8 @@ class SendReceiptNotificationJob implements ShouldQueue
                 $adminMailData['customerName'] = 'Admin / Accounts Team';
                 Mail::to($adminEmail)->send(new ReceiptMail($adminMailData, $officePdfData, 'Receipt_OfficeCopy.pdf', false));
 
+                // TEMPORARILY PAUSED: Customer receipt email (Uncomment with Patch 2A to resume)
+                /*
                 if (!empty($customerEmail)) {
                     if ($isOverLimit) {
                         Mail::to($customerEmail)->send(new ReceiptMail($mailData, null, null, true));
@@ -203,6 +208,7 @@ class SendReceiptNotificationJob implements ShouldQueue
                         Mail::to($customerEmail)->send(new ReceiptMail($mailData, $customerPdfData, 'Receipt_CustomerCopy.pdf', false));
                     }
                 }
+                */
             } finally {
                 // 4. CLEANUP TEMP FILES (Error aaye tab bhi temp PDF delete hoga)
                 if ($officePdfPath && file_exists($officePdfPath)) @unlink($officePdfPath);

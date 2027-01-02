@@ -155,67 +155,142 @@
                 </div>
             </div>
 
-            <!-- STEP 3: Finance & Cadre Discount Engine -->
-            <div class="card shadow-sm border-0 mb-4 border-top border-warning border-3">
-                <div class="card-header bg-white pb-0 d-flex justify-content-between align-items-center">
-                    <h6 class="fw-bold text-warning mb-0"><i class="fas fa-rupee-sign me-2"></i> Step 3: Finance &
-                        Discounts</h6>
-                    <div class="form-check form-switch">
-                        <input class="form-check-input" type="checkbox" id="enableCadreDiscount">
-                        <label class="form-check-label small fw-bold text-danger" for="enableCadreDiscount">Enable Cadre
-                            Sacrifice</label>
+         <!-- Hidden Sync Fields for Declaration & Cadre Sacrifice -->
+            <input type="hidden" id="applied_declaration_form_id" name="declaration_form_id" value="">
+            <input type="hidden" id="applied_declaration_token" name="declaration_token" value="">
+            <input type="hidden" id="cadre_discount_amount" name="cadre_discount_amount" value="0">
+
+            <!-- STEP 3: Company Discount (Standard Discount % & ₹) -->
+            <div class="card shadow-sm border-0 mb-4 border-top border-info border-3" id="companyDiscountCard">
+                <div class="card-header bg-white pb-2 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <h6 class="fw-bold text-info mb-0">
+                        <i class="fas fa-building me-2"></i> Step 3: Company Discount
+                    </h6>
+                    <span class="badge bg-info-subtle text-dark border border-info-subtle fw-bold"
+                        id="company_discount_badge">Company Off: ₹0.00</span>
+                </div>
+                <div class="card-body">
+                    <div class="row g-3 align-items-end" id="standardDiscountBox">
+                        <div class="col-12 col-sm-6 col-md-3">
+                            <label class="form-label small fw-bold text-primary">Standard Discount (%)</label>
+                            <input type="number" step="0.01" min="0" class="form-control std-calc"
+                                id="std_discount_percent" name="std_discount_percent" value="0">
+                        </div>
+                        <div class="col-12 col-sm-6 col-md-3">
+                            <label class="form-label small fw-bold text-primary">Standard Discount (₹)</label>
+                            <input type="number" step="0.01" min="0" class="form-control std-calc"
+                                id="std_discount_amount" name="std_discount_amount" value="0">
+                        </div>
+                        <div class="col-12 col-md-6">
+                            <div class="bg-light rounded border p-2 small text-muted">
+                                <i class="fas fa-info-circle text-info me-1"></i>
+                                EMI Savings + Standard (₹) + Standard (%) pehle minus hokar <strong>Pre-Cadre Net Payable</strong> banega.
+                            </div>
+                        </div>
                     </div>
+                </div>
+            </div>
+
+            <!-- STEP 4: Member Discount (Declaration Form & Cadre Sacrifice) -->
+            <div class="card shadow-sm border-0 mb-4 border-top border-danger border-3" id="memberDiscountCard">
+                <div class="card-header bg-white pb-2 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <div class="d-flex align-items-center flex-wrap gap-2">
+                        <h6 class="fw-bold text-danger mb-0">
+                            <i class="fas fa-users me-2"></i> Step 4: Member Discount (Declaration &amp; Cadre Sacrifice)
+                        </h6>
+                        <span id="declStatusBadge" class="badge bg-secondary-subtle text-secondary border"
+                            style="display: none; font-size: 11px;"></span>
+                    </div>
+                    <div class="d-flex align-items-center gap-3 flex-wrap">
+                        <button type="button" class="btn btn-sm btn-outline-warning text-dark fw-bold"
+                            id="btnEditBookingDeclaration" style="display: none;">
+                            <i class="fas fa-sitemap me-1"></i> Open / Edit Declaration
+                        </button>
+                        <div class="form-check form-switch mb-0">
+                            <input class="form-check-input" type="checkbox" id="enableCadreDiscount">
+                            <label class="form-check-label small fw-bold text-danger" for="enableCadreDiscount">
+                                Enable Member / Cadre Discount
+                            </label>
+                        </div>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <div id="memberDiscountIdleNote" class="small text-muted">
+                        <i class="fas fa-info-circle text-danger me-1"></i>
+                        Is customer ka Declaration Form bana hone par ye toggle automatically ON ho jayega.
+                    </div>
+
+                    <!-- Live Overflow Shortfall Alert Banner -->
+                    <div id="cadreOverflowBanner"
+                        class="alert alert-danger py-2 px-3 small mb-3 align-items-center justify-content-between flex-wrap gap-2"
+                        style="display: none;">
+                        <div id="cadreOverflowBannerText"></div>
+                        <button type="button" class="btn btn-sm btn-danger fw-bold" id="btnOpenOverflowModal">
+                            <i class="fas fa-plus-circle me-1"></i> Cover Shortfall Now
+                        </button>
+                    </div>
+
+                    <!-- Cadre Discount Pool Box -->
+                    <div class="p-3 bg-light rounded border border-danger shadow-sm" id="cadreDiscountBox"
+                        style="display:none;">
+                        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 border-bottom pb-2 mb-3">
+                            <h6 class="fw-bold text-danger mb-0">
+                                <i class="fas fa-hand-holding-usd me-1"></i> Associate Cadre Sacrifice Pool
+                            </h6>
+                            <span class="badge bg-white text-dark border border-warning px-2 py-1" id="pre_cadre_net_badge">
+                                Pre-Cadre Net: ₹0.00
+                            </span>
+                        </div>
+
+                        <div class="row g-2 mb-1 d-none d-lg-flex text-muted small fw-bold">
+                            <div class="col-lg-3">Associate Member / Direct</div>
+                            <div class="col-lg-2">From Desig.</div>
+                            <div class="col-lg-2">To Desig.</div>
+                            <div class="col-lg-2">Type</div>
+                            <div class="col-lg-2">Flat Amt (₹) <span class="fw-normal">(opt.)</span></div>
+                            <div class="col-lg-1 text-center">Action</div>
+                        </div>
+
+                        <div id="sacrificeRowsContainer"></div>
+
+                        <div class="row mt-3 align-items-center g-2">
+                            <div class="col-12 col-md-5">
+                                <button type="button" class="btn btn-sm btn-outline-danger fw-bold"
+                                    onclick="addSacrificeRow()">
+                                    <i class="fas fa-plus me-1"></i> Add Cadre Sacrifice Row
+                                </button>
+                            </div>
+                            <div class="col-12 col-md-7 text-md-end d-flex flex-wrap justify-content-md-end align-items-center gap-2">
+                                <label class="form-label small fw-bold text-danger mb-0">Pooled % Mode:</label>
+                                <input type="text"
+                                    class="form-control form-control-sm bg-white text-danger fw-bold text-center"
+                                    id="cadre_discount_percentage" name="cadre_discount_percentage" readonly
+                                    value="0 %" style="width: 95px;">
+                                <span class="badge bg-warning text-dark px-2 py-2 fw-bold" id="cadre_total_rupee_badge">
+                                    Total Member Off: ₹0.00
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- STEP 5: Financial Summary & EMI -->
+            <div class="card shadow-sm border-0 mb-4 border-top border-warning border-3" id="financialSummaryCard">
+                <div class="card-header bg-white pb-2">
+                    <h6 class="fw-bold text-warning mb-0">
+                        <i class="fas fa-rupee-sign me-2"></i> Step 5: Financial Summary &amp; EMI
+                    </h6>
                 </div>
                 <div class="card-body">
                     <div id="priceBreakdownBox" class="alert alert-secondary p-2 mb-3 border-info shadow-sm"
                         style="display:none;">
-                        <h6 class="fw-bold mb-1 text-info"><i class="fas fa-info-circle"></i> Calculation Breakdown (Staff
-                            Only)</h6>
+                        <h6 class="fw-bold mb-1 text-info"><i class="fas fa-info-circle"></i> Calculation Breakdown (Staff Only)</h6>
                         <div id="priceBreakdownContent" class="small text-dark"></div>
                     </div>
 
-                    <div class="row g-3 mb-3 border-bottom pb-3" id="standardDiscountBox">
-                        <div class="col-md-3">
-                            <label class="form-label small fw-bold text-primary">Standard Discount (%)</label>
-                            <input type="number" step="0.01" class="form-control std-calc" id="std_discount_percent"
-                                name="std_discount_percent" value="0">
-                        </div>
-                        <div class="col-md-3">
-                            <label class="form-label small fw-bold text-primary">Standard Discount (₹)</label>
-                            <input type="number" step="0.01" class="form-control std-calc" id="std_discount_amount"
-                                name="std_discount_amount" value="0">
-                        </div>
-                    </div>
-
-                    <div class="mb-3 p-3 bg-light rounded border border-danger shadow-sm" id="cadreDiscountBox"
-                        style="display:none;">
-                        <h6 class="fw-bold text-danger border-bottom pb-2 mb-3"><i class="fas fa-users"></i> Associate
-                            Cadre Sacrifice Pool</h6>
-                        <div class="row g-2 mb-1 d-none d-md-flex text-muted small fw-bold">
-                            <div class="col-md-3">Associate Member</div>
-                            <div class="col-md-3">From Designation</div>
-                            <div class="col-md-3">To Designation</div>
-                            <div class="col-md-2">Sacrifice Type</div>
-                            <div class="col-md-1 text-center">Action</div>
-                        </div>
-                        <div id="sacrificeRowsContainer"></div>
-                        <div class="row mt-3 align-items-center">
-                            <div class="col-md-6">
-                                <button type="button" class="btn btn-sm btn-outline-danger fw-bold"
-                                    onclick="addSacrificeRow()"><i class="fas fa-plus"></i> Add Associate Member</button>
-                            </div>
-                            <div class="col-md-6 text-end">
-                                <label class="form-label small fw-bold text-danger mb-0">Pooled Cadre Discount:</label>
-                                <input type="text"
-                                    class="form-control bg-white text-danger fw-bold d-inline-block ms-2 text-center"
-                                    id="cadre_discount_percentage" name="cadre_discount_percentage" readonly
-                                    value="0 %" style="width: 100px;">
-                            </div>
-                        </div>
-                    </div>
-
                     <div class="row g-3">
-                        <div class="col-md-3">
+                        <div class="col-12 col-md-4 col-lg-3">
                             <div class="d-flex justify-content-between align-items-center mb-1">
                                 <label class="form-label small fw-bold mb-0">EMI Plan</label>
                                 <div class="form-check form-switch mb-0">
@@ -227,8 +302,9 @@
 
                             <div id="customEmiWrapper" style="display: none;" class="mb-2">
                                 <div class="input-group input-group-sm shadow-sm mb-2">
-                                    <span class="input-group-text bg-primary text-white border-primary"><i
-                                            class="fas fa-calendar-alt"></i></span>
+                                    <span class="input-group-text bg-primary text-white border-primary">
+                                        <i class="fas fa-calendar-alt"></i>
+                                    </span>
                                     <input type="number" class="form-control border-primary fw-bold"
                                         id="custom_emi_months" name="custom_emi_months"
                                         placeholder="Total Months (e.g. 15)">
@@ -237,7 +313,6 @@
                                     <option value="">Select Option</option>
                                 </select>
 
-                                <!-- 🔥 NAYA: Downpayment Input 🔥 -->
                                 <div class="input-group input-group-sm shadow-sm mb-2">
                                     <span class="input-group-text bg-success text-white border-success fw-bold">DP ₹</span>
                                     <input type="number" step="0.01"
@@ -251,22 +326,33 @@
                                 </button>
                             </div>
                         </div>
-                        <div class="col-md-2">
+
+                        <div class="col-6 col-md-4 col-lg-2">
                             <label class="form-label small fw-bold text-primary">Final Rate (₹/SqFt)</label>
                             <input type="text" class="form-control bg-light text-primary fw-bold" id="final_rate"
                                 name="final_rate" readonly value="0.00">
                         </div>
-                        <div class="col-md-2">
+                        <div class="col-6 col-md-4 col-lg-2">
                             <label class="form-label small fw-bold">Base Amount (₹)</label>
                             <input type="number" step="0.01" class="form-control bg-light fw-bold" id="base_amount"
                                 name="base_amount" readonly value="0.00">
                         </div>
-                        <div class="col-md-2">
+                        <div class="col-6 col-md-4 col-lg-2">
+                            <label class="form-label small fw-bold text-info">Company Off (₹)</label>
+                            <input type="text" class="form-control bg-light text-info fw-bold" id="company_discount_disp"
+                                readonly value="0.00">
+                        </div>
+                        <div class="col-6 col-md-4 col-lg-3">
+                            <label class="form-label small fw-bold text-danger">Member / Cadre Off (₹)</label>
+                            <input type="text" class="form-control bg-light text-danger fw-bold" id="member_discount_disp"
+                                readonly value="0.00">
+                        </div>
+                        <div class="col-6 col-md-4 col-lg-3 offset-lg-6">
                             <label class="form-label small fw-bold text-danger">Total Discount (₹)</label>
                             <input type="text" class="form-control bg-light text-danger fw-bold" id="discount_amount"
                                 name="discount_amount" readonly value="0.00">
                         </div>
-                        <div class="col-md-3">
+                        <div class="col-6 col-md-4 col-lg-3">
                             <label class="form-label small fw-bold text-success">Net Payable (₹)</label>
                             <input type="text" class="form-control bg-light text-success fw-bold fs-5"
                                 id="net_payable" name="net_payable" readonly value="0.00">
@@ -274,7 +360,6 @@
                     </div>
                 </div>
             </div>
-
             <div class="text-end mb-5">
                 <button type="button" id="btnResetForm" class="btn btn-secondary px-4 me-2">Reset</button>
                 <!-- 🔥 NAYA: type="button" kiya aur id="btnPreviewBooking" lagaya 🔥 -->
@@ -353,54 +438,65 @@
         </div>
     </div>
 
-    <!-- 🟢 IMPORTED DECLARATION FORM MODAL 🟢 -->
-    <div class="modal fade" id="declarationModal" tabindex="-1" style="z-index: 1060;" data-bs-backdrop="static">
-        <div class="modal-dialog modal-xl modal-dialog-centered">
-            <div class="modal-content border-0 shadow-lg">
-                <div class="modal-header bg-warning text-dark border-0">
-                    <h5 class="modal-title fw-bold"><i class="fas fa-sitemap me-2"></i> Unified Commission Declaration
-                        Form</h5>
-                    <button type="button" class="btn-close shadow-none" data-bs-dismiss="modal"></button>
-                </div>
-                <div class="modal-body bg-light">
-                    <div class="row mb-3 bg-white p-3 rounded shadow-sm border border-warning" id="unified_th_row"
-                        style="display: none;">
-                        <div class="col-md-6">
-                            <label class="form-label fw-bold text-dark mb-1"><i
-                                    class="fas fa-crown text-warning me-1"></i> Select Unified Team Head for this Group
-                                Booking</label>
-                            <input type="text" id="unified_team_head_search"
-                                class="form-control border-warning fw-bold" list="unifiedTeamHeadList"
-                                placeholder="Search Team Head..." autocomplete="off">
-                            <datalist id="unifiedTeamHeadList"></datalist>
-                            <input type="hidden" id="unified_team_head_id">
-                        </div>
-                        <div class="col-md-6 d-flex align-items-end">
-                            <small class="text-muted fw-bold"><i class="fas fa-info-circle text-primary"></i> Team head
-                                select karne ke baad niche hierarchy khud ban jayegi.</small>
-                        </div>
-                    </div>
+    @include('admin.bookings.partials._unified_declaration_modal')
 
-                    <div class="table-responsive">
-                        <table class="table table-bordered bg-white shadow-sm" id="declarationTable">
-                            <thead class="bg-dark text-white">
-                                <tr>
-                                    <th style="width: 25%;">Select Downline Member</th>
-                                    <th style="width: 20%;">Designation From</th>
-                                    <th style="width: 20%;">Designation To</th>
-                                    <th style="width: 20%;">Commission Type</th>
-                                    <th style="width: 15%; text-align: center;">Action</th>
-                                </tr>
-                            </thead>
-                            <tbody id="declarationBody"></tbody>
-                        </table>
+    <!-- 🟢 CADRE OVERFLOW SHORTFALL COVER POPUP MODAL 🟢 -->
+    <div class="modal fade" id="cadreOverflowModal" tabindex="-1" style="z-index: 1068;" data-bs-backdrop="static">
+        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content border-0 shadow-lg border-top border-danger border-4">
+                <div class="modal-header bg-danger text-white py-3">
+                    <h5 class="modal-title fw-bold">
+                        <i class="fas fa-exclamation-triangle me-2"></i> Cadre Percentage Shortfall — Cover Additional Cadre
+                    </h5>
+                    <button type="button" class="btn-close btn-close-white shadow-none" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body bg-light p-3 p-md-4">
+                    <div id="ovfSummaryBox" class="alert alert-warning border-warning small mb-3"></div>
+
+                    <div class="bg-white rounded-3 border p-3 shadow-sm">
+                        <h6 class="fw-bold text-primary mb-3">
+                            <i class="fas fa-user-plus me-1"></i> Select Member &amp; Additional Cadre to Cover Shortfall
+                        </h6>
+                        <div class="row g-3">
+                            <div class="col-12 col-md-6">
+                                <label class="form-label small fw-bold">Shortfall Source Row</label>
+                                <select id="ovf_source_row" class="form-select form-select-sm border-danger"></select>
+                            </div>
+                            <div class="col-12 col-md-6">
+                                <label class="form-label small fw-bold">Sacrifice Type</label>
+                                <select id="ovf_type" class="form-select form-select-sm">
+                                    <option value="plot">Plot Only</option>
+                                    <option value="construction">Const. Only</option>
+                                    <option value="both">Both (Plot + Const)</option>
+                                </select>
+                            </div>
+                            <div class="col-12 col-md-6">
+                                <label class="form-label small fw-bold">Member / Direct Sacrifice</label>
+                                <select id="ovf_member" class="form-select form-select-sm border-primary fw-bold"></select>
+                            </div>
+                            <div class="col-6 col-md-3">
+                                <label class="form-label small fw-bold">From Designation</label>
+                                <select id="ovf_from" class="form-select form-select-sm"></select>
+                            </div>
+                            <div class="col-6 col-md-3">
+                                <label class="form-label small fw-bold">To Designation</label>
+                                <select id="ovf_to" class="form-select form-select-sm"></select>
+                            </div>
+                            <div class="col-12">
+                                <div class="p-2 rounded bg-info-subtle border border-info-subtle small fw-semibold text-dark"
+                                    id="ovf_cover_preview">
+                                    Select Member &amp; Cadre range to preview coverage.
+                                </div>
+                            </div>
+                        </div>
                     </div>
                 </div>
-                <div class="modal-footer border-top-0 d-flex justify-content-end">
-                    <button type="button" class="btn btn-secondary px-4 fw-bold rounded-pill"
-                        data-bs-dismiss="modal">Cancel</button>
-                    <button type="button" class="btn btn-success px-5 fw-bold shadow-sm rounded-pill"
-                        id="saveQuickDeclarationBtn">Save & Attach Declaration</button>
+                <div class="modal-footer bg-white d-flex justify-content-between flex-wrap gap-2">
+                    <button type="button" class="btn btn-outline-secondary rounded-pill px-4"
+                        data-bs-dismiss="modal">Go Back &amp; Adjust</button>
+                    <button type="button" class="btn btn-danger rounded-pill px-4 fw-bold" id="btnApplyOverflowCover">
+                        <i class="fas fa-check-circle me-1"></i> Add to Sacrifice Pool &amp; Recalculate
+                    </button>
                 </div>
             </div>
         </div>
@@ -458,12 +554,12 @@
                                 id="conf_base_amount" class="text-dark"></strong></div>
                         <div class="col-md-4"><small class="text-muted d-block">Final Rate (₹/SqFt)</small><strong
                                 id="conf_final_rate" class="text-primary"></strong></div>
-                        <div class="col-md-4"><small class="text-muted d-block">Standard Discount</small><strong
-                                id="conf_std_discount" class="text-dark"></strong></div>
-                        <div class="col-md-4"><small class="text-muted d-block">Cadre Sacrifice Discount</small><strong
-                                id="conf_cadre_discount" class="text-dark"></strong></div>
+                        <div class="col-md-4"><small class="text-muted d-block">Company Discount</small><strong
+                                id="conf_std_discount" class="text-info"></strong></div>
+                        <div class="col-md-4"><small class="text-muted d-block">Member / Cadre Discount</small><strong
+                                id="conf_cadre_discount" class="text-danger"></strong></div>
                         <div class="col-md-4"><small class="text-muted d-block">Total Discount Amount</small><strong
-                                id="conf_total_discount" class="text-danger"></strong></div>
+                                id="conf_total_discount" class="text-danger fw-bold"></strong></div>
                         <div class="col-12 text-end bg-white p-2 rounded border border-success mt-2">
                             <span class="text-muted fw-bold me-3">Final Net Payable:</span>
                             <span id="conf_net_payable" class="text-success fw-bold fs-4"></span>
@@ -651,12 +747,28 @@
         let isEditDataLoading = false;
 
         let bookingId = $('#edit_booking_id').val();
-        let currentPortal = window.location.pathname.split('/')[1];
-        if (currentPortal == 'employee') {
-            currentPortal = 'emp';
+        let currentPortal = window.location.pathname.split('/')[1] || 'admin';
+
+        let apiToken = '';
+        if (currentPortal === 'admin' || currentPortal === 'ceo' || currentPortal === 'director') {
+            apiToken = localStorage.getItem('admin_token') || '';
+        } else if (currentPortal === 'employee') {
+            apiToken = localStorage.getItem('emp_token') || '';
+        } else if (currentPortal === 'member') {
+            apiToken = localStorage.getItem('mem_token') || localStorage.getItem('member_token') || '';
         }
 
-        let apiToken = localStorage.getItem(currentPortal + '_token') || localStorage.getItem('admin_token');
+        window.lastCadreEval = null;
+        window.currentDeclMeta = {
+            id: '',
+            token_no: '',
+            team_head: '',
+            team_head_name: '',
+            rows: [],
+            cadre_discounts: []
+        };
+        let lastAutoCheckedCustKey = '';
+        let autoDeclCheckTimer = null;
 
         $.ajaxSetup({
             headers: {
@@ -798,13 +910,37 @@
                 window.extentManuallyEdited = (data.extent !== null && data.extent !== undefined && data
                     .extent !== '' && String(data.extent) !== String(data.total_area));
 
-                // Financials
-                $('#std_discount_percent').val(data.std_discount_percent || 0);
-                $('#std_discount_amount').val(data.std_discount_amount || 0);
-                $('#base_amount').val(data.base_amount || 0);
-                $('#discount_amount').val(data.discount_amount || 0);
-                $('#net_payable').val(data.net_payable || 0);
-                $('#downpayment_amount').val(data.downpayment_amount || 0);
+                // Prevent auto-check from overriding loaded edit customer
+                lastAutoCheckedCustKey = allCustsToSelect.join(',');
+
+                // Financials & EMI Discount Recovery
+                let baseVal = parseFloat(data.base_amount) || 0;
+                let stdPctVal = parseFloat(data.std_discount_percent) || 0;
+                let stdFlatVal = parseFloat(data.std_discount_amount) || 0;
+                let totalDiscVal = parseFloat(data.discount_amount) || 0;
+                let savedCadreOff = parseFloat(data.cadre_discount_amount) || 0;
+
+                let companyDiscSaved = Math.max(0, totalDiscVal - savedCadreOff);
+                let pFrac = stdPctVal / 100;
+                let recoveredEmiDisc = (pFrac < 1)
+                    ? Math.max(0, (companyDiscSaved - stdFlatVal - ((baseVal - stdFlatVal) * pFrac)) / (1 - pFrac))
+                    : 0;
+                window.currentEmiDiscount = Math.round(recoveredEmiDisc * 100) / 100;
+
+                let preCadreSaved = Math.max(0, baseVal - companyDiscSaved);
+
+                $('#std_discount_percent').val(stdPctVal);
+                $('#std_discount_amount').val(stdFlatVal);
+                $('#base_amount').val(baseVal.toFixed(2));
+                $('#company_discount_disp').val(companyDiscSaved.toFixed(2));
+                $('#company_discount_badge').text('Company Off: ₹' + companyDiscSaved.toFixed(2));
+                $('#pre_cadre_net_badge').text('Pre-Cadre Net: ₹' + preCadreSaved.toFixed(2));
+                $('#member_discount_disp').val(savedCadreOff.toFixed(2));
+                $('#cadre_discount_amount').val(savedCadreOff.toFixed(2));
+                $('#cadre_total_rupee_badge').text('Total Member Off: ₹' + savedCadreOff.toFixed(2));
+                $('#discount_amount').val(totalDiscVal.toFixed(2));
+                $('#net_payable').val((parseFloat(data.net_payable) || 0).toFixed(2));
+                $('#downpayment_amount').val((parseFloat(data.downpayment_amount) || 0).toFixed(2));
 
                 // CATEGORY & TYPE CASCADING FIX
                 let firstUnit = (data.booking_units && data.booking_units.length > 0) ? data.booking_units[0]
@@ -913,147 +1049,90 @@
                     });
                 }
 
-                // 🔥 FIX 2: CADRE SACRIFICE ASYNC RENDERING (SELF EDITABLE, JUNIOR READ-ONLY, SENIOR HIDDEN) 🔥
-                if (data.cadre_discounts && data.cadre_discounts.length > 0) {
-                    $('#enableCadreDiscount').prop('checked', true);
-                    $('#cadreDiscountBox').slideDown();
-                    $('#sacrificeRowsContainer').empty();
+              // 🔥 CADRE SACRIFICE & 1-TO-1 DECLARATION ASYNC RESTORE 🔥
+                window.editBookingPassbookNo = data.passbook_no || '';
+                let savedDeclId = data.declaration_form_id || (data.declaration_form ? data.declaration_form.id : '') || '';
+                let savedDeclToken = data.declaration_token || (data.declaration_form ? data.declaration_form.token_no : '') || '';
 
-                    let renderCadreRows = function() {
-                        if (globalDesignations.length === 0) {
-                            setTimeout(renderCadreRows, 300);
-                            return;
-                        }
+                $('#applied_declaration_form_id').val(savedDeclId);
+                $('#applied_declaration_token').val(savedDeclToken);
+                window.currentDeclMeta.id = savedDeclId;
+                window.currentDeclMeta.token_no = savedDeclToken;
 
-                        let tokenToUse = (data.customer && data.customer.declaration_token) ? data.customer
-                            .declaration_token : '';
-                        let isMember = (globalContext.is_member === true || globalContext.role_level ===
-                            'member' || (typeof globalContext.profile_id === 'string' && globalContext
-                                .profile_id.includes('-M/')));
-                        let myProfileId = globalContext.profile_id;
+                let renderSavedCadreSection = function() {
+                    if (globalDesignations.length === 0) {
+                        setTimeout(renderSavedCadreSection, 250);
+                        return;
+                    }
 
-                        $.get(`/api/v1/bookings/cadre-limits/${data.customer_id}?token_no=${tokenToUse}&profile_id=${myProfileId || ''}`,
-                            function(limitRes) {
-                                if (limitRes.success) {
-                                    window.cadreAllowedMembers = limitRes.allowed_members;
+                    let isMember = (globalContext.is_member === true || globalContext.role_level === 'member' ||
+                        (typeof globalContext.profile_id === 'string' && globalContext.profile_id.includes('-M/')));
+                    let myProfileId = String(globalContext.profile_id || '');
+
+                    let hasSavedBookingCadres = Array.isArray(data.cadre_discounts) && data.cadre_discounts.length > 0;
+                    if (!hasSavedBookingCadres && !savedDeclId && !savedDeclToken) {
+                        return;
+                    }
+
+                    $.get(`/api/v1/bookings/cadre-limits/${data.customer_id}?booking_id=${encodeURIComponent(bookingId || '')}&declaration_id=${encodeURIComponent(savedDeclId)}&token_no=${encodeURIComponent(savedDeclToken)}&profile_id=${encodeURIComponent(myProfileId)}`,
+                        function(limitRes) {
+                            if (limitRes && limitRes.success) {
+                                window.cadreAllowedMembers = limitRes.allowed_members || [];
+                                window.loggedInUserPos = limitRes.logged_in_position || 12;
+                                let resolvedDeclId = limitRes.declaration_id || savedDeclId || '';
+                                let resolvedToken = limitRes.token_no || savedDeclToken;
+                                $('#applied_declaration_form_id').val(resolvedDeclId);
+                                $('#applied_declaration_token').val(resolvedToken);
+                                window.currentDeclMeta.id = resolvedDeclId;
+                                window.currentDeclMeta.token_no = resolvedToken;
+                                window.currentDeclMeta.team_head = limitRes.team_head || '';
+
+                                $('#btnEditBookingDeclaration').show();
+                                $('#declStatusBadge')
+                                    .removeClass('bg-secondary-subtle text-secondary')
+                                    .addClass('bg-success-subtle text-success border-success-subtle')
+                                    .html(`<i class="fas fa-check-circle me-1"></i> Declaration: ${resolvedToken}`)
+                                    .show();
+                            }
+
+                            let rowsToRender = [];
+                            if (hasSavedBookingCadres) {
+                                rowsToRender = data.cadre_discounts.map(sac => {
+                                    let isDirect = (!sac.associate_member_id || !sac.member);
+                                    return {
+                                        member_id: isDirect ? 'DIRECT' : String(sac.member.member_id),
+                                        member_name: isDirect ? 'Direct Cadre Sacrifice (No Member)' : sac.member.member_name,
+                                        is_direct: isDirect,
+                                        from_designation_id: sac.from_designation_id,
+                                        to_designation_id: sac.to_designation_id,
+                                        discount_type: sac.discount_type || 'both',
+                                        discount_amount: parseFloat(sac.discount_amount || 0)
+                                    };
+                                });
+                            } else if (limitRes && limitRes.success && Array.isArray(limitRes.saved_cadre_sacrifices) && limitRes.saved_cadre_sacrifices.length > 0) {
+                                rowsToRender = limitRes.saved_cadre_sacrifices;
+                            }
+
+                            if (rowsToRender.length > 0 || (limitRes && limitRes.success && savedDeclToken)) {
+                                $('#enableCadreDiscount').prop('checked', true);
+                                $('#memberDiscountIdleNote').hide();
+                                $('#cadreDiscountBox').slideDown();
+                                $('#sacrificeRowsContainer').empty();
+
+                                if (rowsToRender.length > 0) {
+                                    rowsToRender.forEach(item => window.addSacrificeRow(item));
+                                } else {
+                                    window.addSacrificeRow();
                                 }
 
-                                // Logged-in member ki position nikalna
-                                let myPos = limitRes.logged_in_position || 12;
-                                if (isMember && window.cadreAllowedMembers) {
-                                    let myAllowedObj = window.cadreAllowedMembers.find(m => m
-                                        .member_id === myProfileId);
-                                    if (myAllowedObj && myAllowedObj.allowed_from_pos) {
-                                        myPos = parseInt(myAllowedObj.allowed_from_pos);
-                                    }
-                                }
-
-                                let totalCadre = 0;
-                                data.cadre_discounts.forEach(sac => {
-                                    totalCadre += parseFloat(sac.discount_percentage || 0);
-                                    let rowId = 'sac_' + Math.random().toString(36).substr(2,
-                                        9);
-
-                                    let memberName = sac.member ? sac.member.member_name :
-                                        "Member ID: " + sac.associate_member_id;
-                                    let memberCode = sac.member ? sac.member.member_id : sac
-                                        .associate_member_id;
-                                    let memOpt =
-                                        `<option value="${memberCode}" selected>${memberName} (${memberCode})</option>`;
-
-                                    let fromDesigObj = globalDesignations.find(d => d.id == sac
-                                        .from_designation_id);
-                                    let sacFromPos = fromDesigObj ? parseInt(fromDesigObj
-                                        .position) : 0;
-
-                                    // Visibility & Lock Rules for Members
-                                    let isSelfRow = (isMember && memberCode.toString() ===
-                                        myProfileId.toString());
-                                    let isSeniorRow = (isMember && !isSelfRow && sacFromPos >
-                                        myPos);
-                                    let isJuniorRow = (isMember && !isSelfRow && sacFromPos <=
-                                        myPos);
-
-                                    // 1. Senior Row -> Completely Hidden (d-none) for Junior, but kept in DOM so data isn't lost on Update
-                                    let rowHiddenClass = isSeniorRow ? 'd-none' : '';
-
-                                    // 2. Junior Row (or Senior Row) -> Locked/Read-Only for logged-in member
-                                    let isRowLocked = (isMember && !isSelfRow);
-                                    let lockStyle = isRowLocked ?
-                                        'pointer-events: none; background-color: #e9ecef;' : '';
-                                    let lockClass = isRowLocked ? 'bg-light text-secondary' :
-                                        '';
-
-                                    let fromOpts = '<option value="">Select Rank...</option>';
-                                    let toOpts = '<option value="">Select Rank...</option>';
-
-                                    let allowedData = window.cadreAllowedMembers ? window
-                                        .cadreAllowedMembers.find(m => m.member_id ===
-                                            memberCode) : null;
-                                    if (allowedData) {
-                                        let maxPos = allowedData.allowed_from_pos;
-                                        let minPos = allowedData.allowed_to_pos;
-                                        globalDesignations.forEach(d => {
-                                            let currentPos = parseInt(d.position);
-                                            if (currentPos <= maxPos && currentPos >=
-                                                minPos) {
-                                                let selFrom = (d.id == sac
-                                                        .from_designation_id) ?
-                                                    'selected' : '';
-                                                let selTo = (d.id == sac
-                                                        .to_designation_id) ?
-                                                    'selected' : '';
-                                                fromOpts +=
-                                                    `<option value="${d.id}" data-pos="${d.position}" ${selFrom}>${d.designation_name}</option>`;
-                                                toOpts +=
-                                                    `<option value="${d.id}" data-pos="${d.position}" ${selTo}>${d.designation_name}</option>`;
-                                            }
-                                        });
-                                    } else {
-                                        globalDesignations.forEach(d => {
-                                            let selFrom = (d.id == sac
-                                                    .from_designation_id) ? 'selected' :
-                                                '';
-                                            let selTo = (d.id == sac
-                                                    .to_designation_id) ? 'selected' :
-                                                '';
-                                            fromOpts +=
-                                                `<option value="${d.id}" data-pos="${d.position}" ${selFrom}>${d.designation_name}</option>`;
-                                            toOpts +=
-                                                `<option value="${d.id}" data-pos="${d.position}" ${selTo}>${d.designation_name}</option>`;
-                                        });
-                                    }
-
-                                    let typeOpt = `
-                                    <option value="both" ${sac.discount_type=='both'?'selected':''}>Both</option>
-                                    <option value="plot" ${sac.discount_type=='plot'?'selected':''}>Plot Only</option>
-                                    <option value="construction" ${sac.discount_type=='construction'?'selected':''}>Const. Only</option>
-                                `;
-
-                                    let actionHtml = isRowLocked ?
-                                        `<span class="badge bg-secondary py-2 w-100" title="Read-Only (Downline)"><i class="fas fa-lock"></i> Locked</span>` :
-                                        `<button type="button" class="btn btn-danger btn-sm w-100" onclick="$('#${rowId}').remove(); window.calculateMultiDiscount();"><i class="fas fa-trash"></i></button>`;
-
-                                    let html = `
-                                <div class="row g-2 mb-2 sacrifice-row align-items-center ${rowHiddenClass}" id="${rowId}" data-locked="${isRowLocked ? '1' : '0'}">
-                                    <div class="col-md-3" style="${isRowLocked || isSelfRow ? 'pointer-events:none;' : ''}"><select class="form-select select2-sac sac-member ${lockClass}" required>${memOpt}</select></div>
-                                    <div class="col-md-3" style="${lockStyle}"><select class="form-select select2-sac sac-from ${lockClass}" required>${fromOpts}</select></div>
-                                    <div class="col-md-3" style="${lockStyle}"><select class="form-select select2-sac sac-to ${lockClass}" required>${toOpts}</select></div>
-                                    <div class="col-md-2" style="${lockStyle}"><select class="form-select sac-type ${lockClass}" required>${typeOpt}</select></div>
-                                    <div class="col-md-1 text-center">${actionHtml}</div>
-                                </div>`;
-                                    $('#sacrificeRowsContainer').append(html);
-                                });
-
-                                $('#cadre_discount_percentage').val(totalCadre.toFixed(2) + ' %');
-                                $('.select2-sac').select2({
-                                    width: '100%'
-                                });
-                            });
-                    };
-                    renderCadreRows();
-                }
-
+                                // Recompute badges & overflow check without overwriting saved downpayment
+                                let savedDp = $('#downpayment_amount').val();
+                                calculateFinalMath();
+                                $('#downpayment_amount').val(savedDp);
+                            }
+                        });
+                };
+                renderSavedCadreSection();
                 // EMI PLAN FIX
                 if (data.phase_id) {
                     $.get(`/api/v1/bookings/emi-plans/${data.phase_id}`, function(resEmi) {
@@ -1184,8 +1263,8 @@
                     (typeof globalContext.profile_id === 'string' && globalContext.profile_id.includes(
                         '-M/')));
 
-                if (isMember) $('#standardDiscountBox').hide();
-                else $('#standardDiscountBox').show();
+               if (isMember) $('#companyDiscountCard').hide();
+                else $('#companyDiscountCard').show();
 
                 loadCompanies(globalContext);
 
@@ -1235,6 +1314,8 @@
                 $('#emi_plan_id').prop('required', false).prop('disabled', false);
                 window.extentManuallyEdited = false;
                 window.toggleVillaAreaFields(false);
+                resetMemberDiscountSection();
+                lastAutoCheckedCustKey = '';
                 calculateFinalMath();
             });
 
@@ -1558,41 +1639,211 @@
                 calculateFinalMath();
             });
 
-            // 🔥 UPDATED: Load Cadre Limits with Logged-In Position Tracking 🔥
-            window.loadCadreLimits = function(custId, token) {
-                Swal.fire({
-                    title: 'Loading Hierarchy Limits...',
-                    allowOutsideClick: false,
-                    didOpen: () => {
-                        Swal.showLoading();
-                    }
-                });
-                $.get(`/api/v1/bookings/cadre-limits/${custId}?token_no=${token}&profile_id=${globalContext.profile_id || ''}`,
+        window.resetMemberDiscountSection = function() {
+                $('#enableCadreDiscount').prop('checked', false);
+                $('#cadreDiscountBox').slideUp();
+                $('#memberDiscountIdleNote').show();
+                $('#btnEditBookingDeclaration').hide();
+                $('#declStatusBadge').hide().text('');
+                $('#cadreOverflowBanner').hide();
+                $('#sacrificeRowsContainer').empty();
+                $('#applied_declaration_form_id').val('');
+                $('#applied_declaration_token').val('');
+                $('#cadre_discount_amount').val('0');
+                $('#cadre_discount_percentage').val('0 %');
+                window.cadreAllowedMembers = [];
+                window.lastCadreEval = null;
+                window.currentDeclMeta = { id: '', token_no: '', team_head: '', team_head_name: '', rows: [], cadre_discounts: [] };
+            };
+
+            window.loadCadreLimits = function(custId, token, autoPopulateSaved = true, silent = false, declId = '') {
+                if (!silent) {
+                    Swal.fire({ title: 'Loading Declaration & Hierarchy...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+                }
+
+                let targetDeclId = declId || $('#applied_declaration_form_id').val() || '';
+                return $.get(`/api/v1/bookings/cadre-limits/${custId}?booking_id=${encodeURIComponent(bookingId || '')}&declaration_id=${encodeURIComponent(targetDeclId)}&token_no=${encodeURIComponent(token || '')}&profile_id=${encodeURIComponent(globalContext.profile_id || '')}`,
                     function(limitRes) {
-                        Swal.close();
+                        if (!silent) Swal.close();
                         if (limitRes.success) {
-                            window.cadreAllowedMembers = limitRes.allowed_members;
+                            window.cadreAllowedMembers = limitRes.allowed_members || [];
                             window.loggedInUserPos = limitRes.logged_in_position || 12;
+                            let resolvedDeclId = limitRes.declaration_id || targetDeclId || '';
+                            let resolvedToken = limitRes.token_no || token || '';
+                            $('#applied_declaration_form_id').val(resolvedDeclId);
+                            $('#applied_declaration_token').val(resolvedToken);
+                            window.currentDeclMeta.id = resolvedDeclId;
+                            window.currentDeclMeta.token_no = resolvedToken;
+                            window.currentDeclMeta.team_head = limitRes.team_head || window.currentDeclMeta.team_head || '';
+
+                            $('#enableCadreDiscount').prop('checked', true);
+                            $('#memberDiscountIdleNote').hide();
                             $('#cadreDiscountBox').slideDown();
-                            if ($('#sacrificeRowsContainer').children().length === 0) window
-                                .addSacrificeRow();
-                        } else {
+                            $('#btnEditBookingDeclaration').show();
+                            $('#declStatusBadge')
+                                .removeClass('bg-secondary-subtle text-secondary')
+                                .addClass('bg-success-subtle text-success border-success-subtle')
+                                .html(`<i class="fas fa-check-circle me-1"></i> Declaration: ${resolvedToken}`)
+                                .show();
+
+                            if (autoPopulateSaved) {
+                                $('#sacrificeRowsContainer').empty();
+                                let savedList = Array.isArray(limitRes.saved_cadre_sacrifices) ? limitRes.saved_cadre_sacrifices : [];
+                                if (savedList.length > 0) {
+                                    savedList.forEach(s => window.addSacrificeRow(s));
+                                } else {
+                                    window.addSacrificeRow();
+                                }
+                            } else if ($('#sacrificeRowsContainer').children().length === 0) {
+                                window.addSacrificeRow();
+                            }
+
+                            window.calculateMultiDiscount();
+                        } else if (!silent) {
                             $('#enableCadreDiscount').prop('checked', false);
                             Swal.fire('Error', limitRes.message, 'error');
+                        }
+                    }).fail(function() {
+                        if (!silent) {
+                            Swal.close();
+                            $('#enableCadreDiscount').prop('checked', false);
+                            Swal.fire('Error', 'Unable to load declaration limits.', 'error');
                         }
                     });
             };
 
-            // ==============================================================
-            // 🔥 NAYA ENGINE: CREATE/EDIT DECLARATION (PLOT VS VILLA SMART LOCK) 🔥
-            // ==============================================================
+            window.openBookingDeclarationModal = function(prefillMeta = null) {
+                let custIds = $('#customer_id').val();
+                if (!custIds || custIds.length === 0) {
+                    return Swal.fire('Wait!', 'Please select at least one Customer first!', 'warning');
+                }
+                let custIdString = Array.isArray(custIds) ? custIds.join(',') : String(custIds);
+                let primaryCustId = Array.isArray(custIds) ? custIds[0] : custIds;
+                let meta = prefillMeta || window.currentDeclMeta || {};
 
+                let typeTextCheck = $('#property_type_id').find('option:selected').text().toLowerCase();
+                window.currentBookingIsPlot = !(typeTextCheck.includes('mixed') || typeTextCheck.includes('villa') ||
+                    typeTextCheck.includes('house') || typeTextCheck.includes('duplex') || typeTextCheck.includes('simplex'));
+
+                let preCadreNet = computeCurrentPreCadreNet();
+                let tempBkgInfo = preCadreNet > 0 ? {
+                    booking_number: 'Edit Booking #' + (bookingId || ''),
+                    pre_cadre_net: preCadreNet,
+                    total_paid_principal: 0
+                } : null;
+
+                UnifiedDeclModal.open({
+                    title: '<i class="fas fa-sitemap me-2"></i> Declaration Form &amp; Cadre Sacrifice',
+                    bookingId: bookingId || '',
+                    pbNo: window.editBookingPassbookNo || '',
+                    declarationId: meta.id || $('#applied_declaration_form_id').val() || '',
+                    tokenNo: meta.token_no || $('#applied_declaration_token').val() || '',
+                    companyId: $('#company_id').val() || '',
+                    branchId: ($('#branch_id').val() === 'HO' ? '' : ($('#branch_id').val() || '')),
+                    customerIds: custIdString,
+                    teamHeadId: meta.team_head || '',
+                    teamHeadName: meta.team_head_name || '',
+                    existingRows: meta.rows || [],
+                    activeBooking: tempBkgInfo,
+                    isPlotOnly: !!window.currentBookingIsPlot,
+                    syncExistingBooking: false,
+                    onSaved: function(saveRes) {
+                        $('#applied_declaration_form_id').val(saveRes.declaration_id || '');
+                        $('#applied_declaration_token').val(saveRes.token_no);
+                        window.currentDeclMeta.id = saveRes.declaration_id || window.currentDeclMeta.id;
+                        window.currentDeclMeta.token_no = saveRes.token_no;
+                        lastAutoCheckedCustKey = custIdString;
+                        Swal.fire({
+                            toast: true,
+                            position: 'top-end',
+                            icon: 'success',
+                            title: 'Declaration Updated & Applied!',
+                            showConfirmButton: false,
+                            timer: 2500
+                        });
+                        window.loadCadreLimits(primaryCustId, saveRes.token_no, true, true, saveRes.declaration_id || '');
+                    }
+                });
+            };
+
+            $('#btnEditBookingDeclaration').off('click').on('click', function() {
+                let custIds = $('#customer_id').val();
+                if (!custIds || custIds.length === 0) return;
+                let custIdString = Array.isArray(custIds) ? custIds.join(',') : String(custIds);
+
+                $.get(`/api/v1/bookings/check-declaration/${custIdString}?booking_id=${encodeURIComponent(bookingId || '')}&profile_id=${encodeURIComponent(globalContext.profile_id || '')}`, function(res) {
+                    if (res && res.success && res.has_declaration && res.forms && res.forms.length > 0) {
+                        let appliedId = $('#applied_declaration_form_id').val();
+                        let appliedToken = $('#applied_declaration_token').val();
+                        let matchedForm = res.forms.find(f => (appliedId && String(f.id) === String(appliedId)) || f.token_no === appliedToken) || res.forms[0];
+                        window.currentDeclMeta = {
+                            id: matchedForm.id || '',
+                            token_no: matchedForm.token_no || '',
+                            team_head: res.team_head || '',
+                            team_head_name: res.team_head_name || '',
+                            rows: matchedForm.rows || [],
+                            cadre_discounts: matchedForm.cadre_discounts || []
+                        };
+                        window.openBookingDeclarationModal(window.currentDeclMeta);
+                    } else {
+                        window.openBookingDeclarationModal({ team_head: res.team_head || '', team_head_name: res.team_head_name || '', rows: [] });
+                    }
+                });
+            });
+
+            // Customer change after initial load -> Auto-check Declaration
+            $(document).on('change', '#customer_id', function() {
+                if (isEditDataLoading) return;
+                clearTimeout(autoDeclCheckTimer);
+                autoDeclCheckTimer = setTimeout(function() {
+                    let custIds = $('#customer_id').val();
+                    if (!custIds || custIds.length === 0) {
+                        lastAutoCheckedCustKey = '';
+                        window.resetMemberDiscountSection();
+                        calculateFinalMath();
+                        return;
+                    }
+
+                    let custIdString = Array.isArray(custIds) ? custIds.join(',') : String(custIds);
+                    if (custIdString === lastAutoCheckedCustKey) return;
+                    lastAutoCheckedCustKey = custIdString;
+
+                    let primaryCustId = Array.isArray(custIds) ? custIds[0] : custIds;
+
+                    $.get(`/api/v1/bookings/check-declaration/${custIdString}?booking_id=${encodeURIComponent(bookingId || '')}&profile_id=${encodeURIComponent(globalContext.profile_id || '')}`,
+                        function(res) {
+                            if (res && res.success && res.has_declaration && res.forms && res.forms.length > 0) {
+                                let targetToken = res.latest_token || res.forms[0].token_no;
+                                let targetForm = res.forms.find(f => f.token_no === targetToken) || res.forms[0];
+                                window.currentDeclMeta = {
+                                    id: targetForm.id || '',
+                                    token_no: targetForm.token_no || '',
+                                    team_head: res.team_head || '',
+                                    team_head_name: res.team_head_name || '',
+                                    rows: targetForm.rows || [],
+                                    cadre_discounts: targetForm.cadre_discounts || []
+                                };
+                                window.loadCadreLimits(primaryCustId, targetForm.token_no, true, true, targetForm.id || '');
+                            } else {
+                                window.resetMemberDiscountSection();
+                                window.currentDeclMeta.team_head = (res && res.team_head) ? res.team_head : '';
+                                window.currentDeclMeta.team_head_name = (res && res.team_head_name) ? res.team_head_name : '';
+                                calculateFinalMath();
+                            }
+                        });
+                }, 250);
+            });
+
+            // Manual Toggle Switch
             $('#enableCadreDiscount').off('change').on('change', function() {
-                let isChecked = $(this).is(':checked');
-                if (!isChecked) {
+                if (!$(this).is(':checked')) {
                     $('#cadreDiscountBox').slideUp();
+                    $('#memberDiscountIdleNote').show();
+                    $('#cadreOverflowBanner').hide();
                     $('#sacrificeRowsContainer').empty();
                     $('#cadre_discount_percentage').val('0 %');
+                    $('#cadre_discount_amount').val('0');
+                    window.lastCadreEval = null;
                     calculateFinalMath();
                     return;
                 }
@@ -1603,127 +1854,22 @@
                     return Swal.fire('Wait!', 'Please select at least one Customer first!', 'warning');
                 }
 
-                let isMultiple = Array.isArray(custIds) && custIds.length > 1;
-                let custIdString = Array.isArray(custIds) ? custIds.join(',') : custIds;
+                let custIdString = Array.isArray(custIds) ? custIds.join(',') : String(custIds);
                 let primaryCustId = Array.isArray(custIds) ? custIds[0] : custIds;
 
-                // Ensure property type is checked before opening modal
-                let typeTextCheck = $('#property_type_id').find('option:selected').text().toLowerCase();
-                let isVillaOrMixed = typeTextCheck.includes('mixed') || typeTextCheck.includes('villa') ||
-                    typeTextCheck.includes('house') || typeTextCheck.includes('duplex') ||
-                    typeTextCheck.includes('simplex');
-                window.currentBookingIsPlot = !isVillaOrMixed;
-
-                Swal.fire({
-                    title: 'Checking History...',
-                    allowOutsideClick: false,
-                    didOpen: () => {
-                        Swal.showLoading();
-                    }
-                });
-
-                $.get(`/api/v1/bookings/check-declaration/${custIdString}?profile_id=${globalContext.profile_id || ''}`,
+                $.get(`/api/v1/bookings/check-declaration/${custIdString}?booking_id=${encodeURIComponent(bookingId || '')}&profile_id=${encodeURIComponent(globalContext.profile_id || '')}`,
                     function(res) {
-                        Swal.close();
-                        let loggedInPos = res.logged_in_position || 12;
-
-                        if (isMultiple) {
-                            if (res.success && res.has_declaration && res.forms && res.forms.length >
-                                0) {
-                                let formOptions = {};
-                                res.forms.forEach(f => {
-                                    formOptions[f.token_no] = `${f.date} — ${f.associate_name}`;
-                                });
-                                Swal.fire({
-                                    title: 'Existing Declaration Found!',
-                                    text: 'Is group me kisi customer ka pehle se form majood hai. Ek form choose karein ya naya banayein:',
-                                    input: 'select',
-                                    inputOptions: formOptions,
-                                    inputPlaceholder: 'Select a Form',
-                                    showCancelButton: true,
-                                    showDenyButton: true,
-                                    confirmButtonText: '<i class="fas fa-check"></i> Use Selected',
-                                    denyButtonText: '<i class="fas fa-edit"></i> Top-Up / Edit Form',
-                                    confirmButtonColor: '#28a745',
-                                    denyButtonColor: '#17a2b8',
-                                    customClass: {
-                                        actions: 'gap-2'
-                                    },
-                                    inputValidator: (value) => {
-                                        return new Promise((resolve) => {
-                                            if (value || Swal.getDenyButton()
-                                                .contains(document.activeElement))
-                                                resolve();
-                                            else resolve(
-                                                'Please select a form to continue!'
-                                            );
-                                        });
-                                    }
-                                }).then((result) => {
-                                    if (result.isConfirmed && result.value) {
-                                        window.loadCadreLimits(primaryCustId, result.value);
-                                    } else if (result.isDenied) {
-                                        window.openUnifiedDeclarationModal(res.team_head, res
-                                            .team_head_name, res.forms[0].rows || [],
-                                            loggedInPos);
-                                    } else {
-                                        $('#enableCadreDiscount').prop('checked', false);
-                                    }
-                                });
-                            } else {
-                                window.openUnifiedDeclarationModal(null, null, [], loggedInPos);
-                            }
+                        if (res && res.success && res.has_declaration && res.forms && res.forms.length > 0) {
+                            let f0 = res.forms.find(f => f.token_no === res.latest_token) || res.forms[0];
+                            window.currentDeclMeta = { id: f0.id, token_no: f0.token_no, team_head: res.team_head, team_head_name: res.team_head_name, rows: f0.rows || [], cadre_discounts: f0.cadre_discounts || [] };
+                            window.loadCadreLimits(primaryCustId, f0.token_no, true, false, f0.id || '');
                         } else {
-                            if (res.success && res.has_declaration && res.latest_token) {
-                                Swal.fire({
-                                    toast: true,
-                                    position: 'top-end',
-                                    icon: 'success',
-                                    title: 'Existing Declaration Auto-Applied!',
-                                    showConfirmButton: false,
-                                    timer: 3000
-                                });
-                                window.loadCadreLimits(primaryCustId, res.latest_token);
-                            } else {
-                                Swal.fire({
-                                    title: 'Declaration Missing / Incomplete!',
-                                    text: 'Customer ka Declaration Form nahi bhara hai ya Top-Up zaroori hai.',
-                                    icon: 'warning',
-                                    showCancelButton: true,
-                                    confirmButtonColor: '#ffc107',
-                                    cancelButtonColor: '#6c757d',
-                                    confirmButtonText: '<i class="fas fa-sitemap text-dark"></i> Open Declaration Form',
-                                    cancelButtonText: 'Cancel'
-                                }).then((result) => {
-                                    if (result.isConfirmed) {
-                                        let existingRows = (res.forms && res.forms.length > 0) ?
-                                            res.forms[0].rows : [];
-                                        if (res.team_head && res.team_head_name) window
-                                            .openUnifiedDeclarationModal(res.team_head, res
-                                                .team_head_name, existingRows, loggedInPos);
-                                        else window.openUnifiedDeclarationModal(null, null,
-                                            existingRows, loggedInPos);
-                                    } else {
-                                        $('#enableCadreDiscount').prop('checked', false);
-                                    }
-                                });
-                            }
+                            window.openBookingDeclarationModal({ team_head: res.team_head || '', team_head_name: res.team_head_name || '', rows: [] });
                         }
                     }).fail(function() {
-                    $('#enableCadreDiscount').prop('checked', false);
-                    Swal.fire('Error', 'Network connection failed!', 'error');
-                });
-            });
-
-            $('#declarationModal').on('hidden.bs.modal', function() {
-                let token = $('#f_declaration_token').val();
-                if (!token && $('#sacrificeRowsContainer').children().length === 0) {
-                    $('#enableCadreDiscount').prop('checked', false);
-                    $('#cadreDiscountBox').slideUp();
-                    $('#sacrificeRowsContainer').empty();
-                    $('#cadre_discount_percentage').val('0 %');
-                    calculateFinalMath();
-                }
+                        $('#enableCadreDiscount').prop('checked', false);
+                        Swal.fire('Error', 'Network connection failed!', 'error');
+                    });
             });
 
             $('#btnPreviewBooking').click(function() {
@@ -1779,9 +1925,14 @@
                     .text() : 'No EMI (Full Payment)');
                 $('#conf_base_amount').text('₹ ' + $('#base_amount').val());
                 $('#conf_final_rate').text('₹ ' + ($('#final_rate').val() || '0.00') + ' / SqFt');
-                $('#conf_std_discount').text($('#std_discount_percent').val() + '%  (₹' + $(
-                    '#std_discount_amount').val() + ')');
-                $('#conf_cadre_discount').text($('#cadre_discount_percentage').val());
+                $('#conf_std_discount').text(
+                    '₹ ' + ($('#company_discount_disp').val() || '0.00') +
+                    ' (' + ($('#std_discount_percent').val() || '0') + '% + ₹' + ($('#std_discount_amount').val() || '0') + ')'
+                );
+                $('#conf_cadre_discount').text(
+                    '₹ ' + ($('#member_discount_disp').val() || '0.00') +
+                    ' [' + ($('#cadre_discount_percentage').val() || '0 %') + ']'
+                );
                 $('#conf_total_discount').text('₹ ' + $('#discount_amount').val());
 
                 let netPayable = parseFloat($('#net_payable').val()) || 0;
@@ -1817,8 +1968,12 @@
                         let dFrom = $(this).find('.sac-from option:selected').text();
                         let dTo = $(this).find('.sac-to option:selected').text();
                         let type = $(this).find('.sac-type option:selected').text();
-                        if ($(this).find('.sac-member').val()) cadreHtml +=
-                            `<li class="list-group-item px-2 py-1"><i class="fas fa-user-check text-success me-2"></i><b>${mName}</b>: Sacrificed from ${dFrom} to ${dTo} (${type})</li>`;
+                        if ($(this).find('.sac-member').val()) {
+                            let amtVal = parseFloat($(this).find('.sac-amount').val()) || 0;
+                            let modeTxt = amtVal > 0 ? ` | Flat ₹${amtVal.toFixed(2)}` : ' | Cadre %';
+                            cadreHtml +=
+                                `<li class="list-group-item px-2 py-1"><i class="fas fa-user-check text-success me-2"></i><b>${mName}</b>: Sacrificed from ${dFrom} to ${dTo} (${type}${modeTxt})</li>`;
+                        }
                     });
                     if (cadreHtml !== '') {
                         $('#conf_cadre_list').html(cadreHtml);
@@ -1860,19 +2015,13 @@
                     value: 'PUT'
                 });
 
-                let sacrifices = [];
-                $('.sacrifice-row').each(function() {
-                    let mId = $(this).find('.sac-member').val();
-                    let fromId = $(this).find('.sac-from').val();
-                    let toId = $(this).find('.sac-to').val();
-                    let type = $(this).find('.sac-type').val();
-                    if (mId && fromId && toId) sacrifices.push({
-                        member_id: mId,
-                        from_designation_id: fromId,
-                        to_designation_id: toId,
-                        discount_type: type
-                    });
-                });
+                if (window.lastCadreEval && window.lastCadreEval.has_overflow) {
+                    $('#bookingConfirmationModal').modal('hide');
+                    openCadreOverflowModal();
+                    return;
+                }
+
+                let sacrifices = collectSacrificeRowsFromUI();
                 formData.push({
                     name: 'cadre_sacrifices_data',
                     value: JSON.stringify(sacrifices)
@@ -2181,522 +2330,7 @@
             });
         });
 
-        // ==============================================================
-        // 🔥 SMART PER-COMMISSION-TYPE HIERARCHY & SPLIT ENGINE 🔥
-        // ==============================================================
-        window.declarationMaxPos = 12; // Global Ceiling for Logged-In User
-
-        // Helper: Upar wali rows ko scan karke specific Commission Type (Plot/Const/Both) ki agli starting position nikalna
-        window.getMaxPosForCommissionType = function(currentRow, commType, isFirstHeadRow = false) {
-            let ceiling = window.declarationMaxPos || 12;
-            if (isFirstHeadRow) return ceiling;
-
-            let minPlotToPos = null;
-            let minConstToPos = null;
-            let currentMemId = currentRow.find('.dec-member-select').val();
-
-            // Current row se upar wali saari rows (locked + active) check karo
-            currentRow.prevAll('tr').not('#topup_btn_row').each(function() {
-                let r = $(this);
-                let rMemId = r.hasClass('locked-row') ? r.data('member') : r.find('.dec-member-select').val();
-
-                // Agar ye split row hai (same member ki dusri row), toh khud ki pehli row ko skip karo, sirf apne se senior/upline ki limit dekho
-                if (currentMemId && rMemId && currentMemId.toString() === rMemId.toString()) {
-                    return true; // continue
-                }
-
-                let rType = '';
-                let rToPos = null;
-
-                if (r.hasClass('locked-row')) {
-                    rType = r.data('type') || 'plot';
-                    let dToId = r.data('to');
-                    let dObj = allDesignations.find(d => d.id == dToId);
-                    if (dObj) rToPos = parseInt(dObj.position);
-                } else {
-                    rType = r.find('.dec-com-type').val() || 'plot';
-                    let posAttr = r.find('.dec-desig-to option:selected').data('pos');
-                    if (posAttr !== undefined && posAttr !== '') rToPos = parseInt(posAttr);
-                }
-
-                if (rToPos !== null && !isNaN(rToPos)) {
-                    if (rType === 'plot' || rType === 'both') {
-                        if (minPlotToPos === null || rToPos < minPlotToPos) minPlotToPos = rToPos;
-                    }
-                    if (rType === 'construction' || rType === 'both') {
-                        if (minConstToPos === null || rToPos < minConstToPos) minConstToPos = rToPos;
-                    }
-                }
-            });
-
-            let allowedMax = ceiling;
-            if (commType === 'plot') {
-                if (minPlotToPos !== null) allowedMax = minPlotToPos - 1;
-            } else if (commType === 'construction') {
-                if (minConstToPos !== null) allowedMax = minConstToPos - 1;
-            } else if (commType === 'both') {
-                let pLimit = minPlotToPos !== null ? (minPlotToPos - 1) : ceiling;
-                let cLimit = minConstToPos !== null ? (minConstToPos - 1) : ceiling;
-                allowedMax = Math.min(pLimit, cLimit);
-            }
-
-            return Math.min(allowedMax, ceiling);
-        };
-
-        // Helper: Kisi bhi row ke 'Designation From' dropdown ko uske Commission Type ke hisaab se refresh karna
-        window.refreshRowDesigFrom = function(row) {
-            let isFirstHeadRow = (row.attr('data-is-root') === 'true');
-            let cType = row.find('.dec-com-type').val() || 'plot';
-            let allowedMaxPos = window.getMaxPosForCommissionType(row, cType, isFirstHeadRow);
-
-            let desigFromSelect = row.find('.dec-desig-from');
-            let prevVal = desigFromSelect.val();
-            let desigFromOptions = '<option value="">-- Select Designation From --</option>';
-
-            allDesignations.forEach(d => {
-                if (parseInt(d.position) <= allowedMaxPos) {
-                    let sel = (d.id == prevVal) ? 'selected' : '';
-                    desigFromOptions +=
-                        `<option value="${d.id}" data-pos="${d.position}" ${sel}>${d.designation_name} (Pos: ${d.position})</option>`;
-                }
-            });
-
-            desigFromSelect.html(desigFromOptions);
-
-            if (!desigFromSelect.val()) {
-                row.find('.dec-desig-to').empty().append('<option value="">-- Select Designation To --</option>').prop(
-                    'disabled', true);
-                row.find('.add-dec-row-btn').prop('disabled', true);
-            } else {
-                desigFromSelect.trigger('change');
-            }
-        };
-
-        window.declarationRootSponsorId = '';
-        window.declarationTopUpMeta = {
-            id: '',
-            name: ''
-        };
-
-        // Direct + Indirect Downline Loader (Member -> Strictly Own Tree | Admin -> Selected Team Head Tree)
-        window.populateDeclarationMemberSelect = function($select, rootSponsorId, preselectId = '', preselectLabel = '',
-            includeRootAsOption = false) {
-            let isMember = (globalContext.is_member === true || globalContext.role_level === 'member' || (
-                typeof globalContext.profile_id === 'string' && globalContext.profile_id.includes('-M/')));
-            let effectiveRoot = isMember ? globalContext.profile_id : (rootSponsorId || window
-                .declarationRootSponsorId || '');
-
-            if (!effectiveRoot) {
-                let fallback = '<option value="">-- Select Member --</option>';
-                if (preselectId) fallback +=
-                    `<option value="${preselectId}" selected>${preselectLabel || preselectId}</option>`;
-                $select.html(fallback);
-                return $.Deferred().resolve().promise();
-            }
-
-            return $.get({
-                url: `/api/v1/declarations/get-downline?sponsor_id=${encodeURIComponent(effectiveRoot)}&all_downline=1`,
-                headers: {
-                    'Authorization': 'Bearer ' + apiToken
-                }
-            }).done(function(res) {
-                let memOpts = '<option value="">-- Select Member --</option>';
-                let addedIds = new Set();
-
-                if (includeRootAsOption && effectiveRoot) {
-                    let rootLabel = (String(preselectId) === String(effectiveRoot) && preselectLabel) ?
-                        preselectLabel :
-                        (isMember ? `My Self (${effectiveRoot})` : (preselectLabel || effectiveRoot));
-                    let sel = (String(preselectId) === String(effectiveRoot)) ? 'selected' : '';
-                    memOpts += `<option value="${effectiveRoot}" ${sel}>${rootLabel}</option>`;
-                    addedIds.add(String(effectiveRoot));
-                }
-
-                if (res && res.data && res.data.length > 0) {
-                    res.data.forEach(m => {
-                        if (!addedIds.has(String(m.member_id))) {
-                            let sel = (String(preselectId) === String(m.member_id)) ? 'selected' : '';
-                            memOpts +=
-                                `<option value="${m.member_id}" ${sel}>${m.member_name} (${m.member_id})</option>`;
-                            addedIds.add(String(m.member_id));
-                        }
-                    });
-                }
-
-                if (preselectId && !addedIds.has(String(preselectId))) {
-                    memOpts +=
-                        `<option value="${preselectId}" selected>${preselectLabel || preselectId}</option>`;
-                }
-
-                $select.html(memOpts);
-            }).fail(function() {
-                let fallback = '<option value="">Failed to load downline</option>';
-                if (preselectId) fallback =
-                    `<option value="${preselectId}" selected>${preselectLabel || preselectId}</option>`;
-                $select.html(fallback);
-            });
-        };
-
-        window.handleDeclarationTopUp = function() {
-            $('#topup_btn_row').remove();
-            window.addDeclarationRow(window.declarationTopUpMeta.id, window.declarationMaxPos, true, window
-                .declarationTopUpMeta.name);
-        };
-
-        window.openUnifiedDeclarationModal = function(prefillThId = null, prefillThName = null, existingRows = [],
-            loggedInPos = 12) {
-            $('#f_declaration_token').val('');
-            let isMember = (globalContext.is_member === true || globalContext.role_level === 'member' || (
-                typeof globalContext.profile_id === 'string' && globalContext.profile_id.includes('-M/')));
-            let myProfileId = globalContext.profile_id;
-
-            window.declarationMaxPos = parseInt(loggedInPos) || 12;
-            $('#declarationBody').empty();
-            window.rowCounter = 0;
-
-            let selectedCustomersCount = $('#customer_id').val() ? (Array.isArray($('#customer_id').val()) ? $(
-                '#customer_id').val().length : 1) : 0;
-
-            if (prefillThId && prefillThName) {
-                if (selectedCustomersCount > 1) {
-                    $('#unified_th_row').show();
-                    $('#unified_team_head_search').val(prefillThName).prop('readonly', false).removeClass('bg-light')
-                        .css('pointer-events', 'auto');
-                } else {
-                    $('#unified_th_row').hide();
-                }
-                $('#unified_team_head_id').val(prefillThId);
-            } else if (isMember && loggedInTeamHead) {
-                $('#unified_th_row').show();
-                $('#unified_team_head_search').val(loggedInTeamHeadDisp).prop('readonly', true).addClass('bg-light')
-                    .css('pointer-events', 'none');
-                $('#unified_team_head_id').val(loggedInTeamHead);
-            } else {
-                $('#unified_th_row').show();
-                $('#unified_team_head_search').val('').prop('readonly', false).removeClass('bg-light').css(
-                    'pointer-events', 'auto');
-                $('#unified_team_head_id').val('');
-            }
-
-            // Root Sponsor Lock: Member -> strictly self | Admin/Employee -> selected Team Head
-            window.declarationRootSponsorId = isMember ?
-                myProfileId :
-                (prefillThId || $('#unified_team_head_id').val() || $('#f_team_head').val() || '');
-
-            if (existingRows && existingRows.length > 0) {
-                let highestExistingPos = 0;
-
-                existingRows.forEach(r => {
-                    window.rowCounter++;
-                    let dFromObj = allDesignations.find(d => d.id == r.designation_from);
-                    let pFrom = dFromObj ? parseInt(dFromObj.position) : 0;
-                    if (pFrom > highestExistingPos) highestExistingPos = pFrom;
-
-                    let fromDesigName = dFromObj?.designation_name || `ID: ${r.designation_from}`;
-                    let toDesigName = allDesignations.find(d => d.id == r.designation_to)?.designation_name ||
-                        `ID: ${r.designation_to}`;
-                    let cType = r.discount_type || 'plot';
-                    let cTypeText = cType === 'both' ? 'Both (Plot+Const)' : (cType === 'construction' ?
-                        'Const. Only' : 'Plot Only');
-
-                    let isHidden = (isMember && pFrom > window.declarationMaxPos) ? 'd-none' : '';
-
-                    $('#declarationBody').append(`
-                    <tr class="bg-light locked-row ${isHidden}" data-member="${r.member_id}" data-from="${r.designation_from}" data-to="${r.designation_to}" data-type="${cType}">
-                        <td><input type="text" class="form-control bg-light text-secondary fw-bold border-0" value="${r.member_id}" readonly></td>
-                        <td><input type="text" class="form-control bg-light text-secondary border-0" value="${fromDesigName}" readonly></td>
-                        <td><input type="text" class="form-control bg-light text-secondary border-0" value="${toDesigName}" readonly></td>
-                        <td><input type="text" class="form-control bg-light text-secondary border-0 text-center fw-bold" value="${cTypeText}" readonly></td>
-                        <td class="text-center align-middle"><span class="badge bg-secondary"><i class="fas fa-lock"></i> Locked</span></td>
-                    </tr>`);
-                });
-
-                let canTopUp = (!isMember) ? (highestExistingPos < 12) : (window.declarationMaxPos >
-                    highestExistingPos);
-
-                if (canTopUp) {
-                    window.declarationTopUpMeta = {
-                        id: isMember ? myProfileId : (prefillThId || ''),
-                        name: isMember ? `My Self (${myProfileId})` : (prefillThName || '')
-                    };
-
-                    $('#declarationBody').prepend(`
-                    <tr id="topup_btn_row">
-                        <td colspan="5" class="text-center bg-white py-3 border-bottom-0">
-                            <button type="button" class="btn btn-outline-success fw-bold px-4 shadow-sm" onclick="window.handleDeclarationTopUp()">
-                                <i class="fas fa-arrow-up me-2"></i> Add Senior Hierarchy (Top-Up)
-                            </button>
-                        </td>
-                    </tr>`);
-                }
-            } else {
-                let startId = prefillThId || (isMember ? loggedInTeamHead : '');
-                let startName = prefillThName || (isMember ? loggedInTeamHeadDisp : '');
-                if (isMember) {
-                    startId = myProfileId;
-                    startName = `My Self (${myProfileId})`;
-                }
-                if (startId) window.addDeclarationRow(startId, window.declarationMaxPos, true, startName);
-            }
-
-            $('#declarationModal').modal('show');
-        };
-
-        let unifiedTeamHeadMap = {};
-        $('#unified_team_head_search').off('input change').on('input change', function() {
-            let val = $(this).val();
-            let compId = $('#company_id').val();
-
-            if (unifiedTeamHeadMap[val]) {
-                let selectedData = unifiedTeamHeadMap[val];
-                $('#unified_team_head_id').val(selectedData.id);
-                window.declarationRootSponsorId = selectedData.id;
-                $('#declarationBody').empty();
-                window.rowCounter = 0;
-                window.addDeclarationRow(selectedData.id, window.declarationMaxPos || 12, true, val);
-                return;
-            }
-
-            if (val.length >= 3) {
-                let roleLevel = globalContext.role_level || (globalContext.is_member ? 'member' : 'employee');
-                let profileId = globalContext.profile_id || '';
-                $.get(`/api/v1/declarations/search-team-heads?q=${val}&company_id=${compId||''}&role_level=${roleLevel}&profile_id=${profileId}`,
-                    function(res) {
-                        let options = '';
-                        unifiedTeamHeadMap = {};
-                        res.data.forEach(m => {
-                            let disp = `${m.member_name} (${m.member_id})`;
-                            options += `<option value="${disp}">`;
-                            unifiedTeamHeadMap[disp] = {
-                                id: m.member_id,
-                                pos: m.position
-                            };
-                        });
-                        $('#unifiedTeamHeadList').html(options);
-                    });
-            }
-        });
-
-        let allDesignations = [];
-        window.rowCounter = 0;
-        $.get('/api/v1/declarations/get-all-designations', function(res) {
-            if (res.status === 'success') allDesignations = res.data.sort((a, b) => b.position - a.position);
-        });
-
-        window.addDeclarationRow = function(parentSponsorId, maxDesigFromPosition, isFirstRow = false, firstRowName = '',
-            forceType = '', isSplitRow = false) {
-            window.rowCounter++;
-            let rowId = `dec_row_${window.rowCounter}`;
-
-            let defaultType = forceType ? forceType : 'plot';
-            let typeOptions = '';
-            if (window.currentBookingIsPlot && !forceType) {
-                typeOptions = `<option value="plot" selected>Plot Only</option>`;
-            } else {
-                typeOptions = `
-                    <option value="plot" ${defaultType === 'plot' ? 'selected' : ''}>Plot Only</option>
-                    <option value="construction" ${defaultType === 'construction' ? 'selected' : ''}>Const. Only</option>
-                    <option value="both" ${defaultType === 'both' ? 'selected' : ''}>Both (Plot+Const)</option>
-                `;
-            }
-            let isPlotLocked = (window.currentBookingIsPlot && !forceType);
-            let typeDropdown =
-                `<select class="form-select border-info fw-bold dec-com-type" required ${isPlotLocked ? 'disabled' : ''}>${typeOptions}</select>`;
-            let showSplitBtn = !isPlotLocked && defaultType !== 'both' && !isSplitRow;
-
-            let isRootMember = (isFirstRow && !isSplitRow && $('#declarationBody tr').not('#topup_btn_row').length ===
-                0);
-
-            let html = `
-                <tr id="${rowId}" data-row="${window.rowCounter}" data-is-root="${isRootMember ? 'true' : 'false'}" data-is-split="${isSplitRow ? 'true' : 'false'}">
-                    <td><select class="form-select border-primary fw-bold dec-member-select" required><option value="">Loading...</option></select></td>
-                    <td><select class="form-select dec-desig-from" required><option value="">-- Select Designation From --</option></select></td>
-                    <td><select class="form-select dec-desig-to" required disabled><option value="">-- Select Designation To --</option></select></td>
-                    <td>${typeDropdown}</td>
-                    <td class="text-center align-middle text-nowrap">
-                        <button type="button" class="btn btn-sm btn-info split-dec-row-btn shadow-sm" style="${showSplitBtn ? '' : 'display:none;'}" title="Split for Const/Plot"><i class="fas fa-code-branch"></i></button>
-                        <button type="button" class="btn btn-sm btn-primary add-dec-row-btn shadow-sm" disabled title="Add Downline"><i class="fas fa-plus"></i></button>
-                        ${window.rowCounter > 1 ? `<button type="button" class="btn btn-sm btn-danger ms-1 remove-dec-row-btn shadow-sm"><i class="fas fa-trash"></i></button>` : ''}
-                    </td>
-                </tr>`;
-
-            $('#declarationBody').append(html);
-            let newRowObj = $(`#${rowId}`);
-            let $memSelect = newRowObj.find('.dec-member-select');
-
-            if (isSplitRow) {
-                // Split row same member par locked rahegi
-                $memSelect.html(`<option value="${parentSponsorId}" selected>${firstRowName}</option>`)
-                    .css('pointer-events', 'none').addClass('bg-light');
-                window.refreshRowDesigFrom(newRowObj);
-            } else {
-                // Har position par Root Sponsor (Member->Self, Admin->Team Head) ke direct + indirect sabhi members
-                let rootId = window.declarationRootSponsorId || parentSponsorId;
-                let preId = isFirstRow ? parentSponsorId : '';
-                let preLabel = isFirstRow ? firstRowName : '';
-                window.populateDeclarationMemberSelect($memSelect, rootId, preId, preLabel, isFirstRow)
-                    .always(function() {
-                        window.refreshRowDesigFrom(newRowObj);
-                    });
-            }
-        };
-
-        // 🔥 THE SPLIT BUTTON LOGIC 🔥
-        $(document).off('click', '.split-dec-row-btn').on('click', '.split-dec-row-btn', function() {
-            let currentRow = $(this).closest('tr');
-            let sponsorId = currentRow.find('.dec-member-select').val();
-            let sponsorName = currentRow.find('.dec-member-select option:selected').text();
-            let currentType = currentRow.find('.dec-com-type').val();
-
-            if (!sponsorId) return Swal.fire('Error', 'Please select a member first.', 'warning');
-            if (currentType === 'both') return Swal.fire('Info',
-                'Commission is already set to Both. No need to split.', 'info');
-
-            let newType = (currentType === 'plot') ? 'construction' : 'plot';
-
-            $(this).hide();
-            currentRow.find('.add-dec-row-btn').hide();
-
-            window.addDeclarationRow(sponsorId, window.declarationMaxPos, true, sponsorName, newType, true);
-        });
-
-        $(document).off('change', '.dec-member-select').on('change', '.dec-member-select', function() {
-            let row = $(this).closest('tr');
-            window.refreshRowDesigFrom(row);
-        });
-
-        $(document).off('change', '.dec-com-type').on('change', '.dec-com-type', function() {
-            let row = $(this).closest('tr');
-            let isSplitRow = (row.attr('data-is-split') === 'true');
-            if ($(this).val() === 'both' || isSplitRow) row.find('.split-dec-row-btn').hide();
-            else if (!window.currentBookingIsPlot) row.find('.split-dec-row-btn').show();
-
-            window.refreshRowDesigFrom(row);
-        });
-
-        $(document).off('change', '.dec-desig-from').on('change', '.dec-desig-from', function() {
-            let row = $(this).closest('tr');
-            let selectedPos = $(this).find('option:selected').data('pos');
-            let desigToSelect = row.find('.dec-desig-to');
-            let prevToVal = desigToSelect.val();
-
-            desigToSelect.empty().append('<option value="">-- Select Designation To --</option>').prop('disabled',
-                true);
-            row.find('.add-dec-row-btn').prop('disabled', true);
-
-            if (selectedPos !== undefined && selectedPos !== '') {
-                allDesignations.forEach(d => {
-                    if (parseInt(d.position) <= parseInt(selectedPos)) {
-                        let sel = (d.id == prevToVal) ? 'selected' : '';
-                        desigToSelect.append(
-                            `<option value="${d.id}" data-pos="${d.position}" ${sel}>${d.designation_name} (Pos: ${d.position})</option>`
-                        );
-                    }
-                });
-                desigToSelect.prop('disabled', false);
-                if (desigToSelect.val()) desigToSelect.trigger('change');
-            }
-        });
-
-        $(document).off('change', '.dec-desig-to').on('change', '.dec-desig-to', function() {
-            let row = $(this).closest('tr');
-            let dToVal = $(this).val();
-            let cTypeVal = row.find('.dec-com-type').val();
-
-            if (dToVal !== '' && (window.currentBookingIsPlot || (!window.currentBookingIsPlot && cTypeVal !==
-                    ''))) {
-                row.find('.add-dec-row-btn').prop('disabled', false);
-            } else {
-                row.find('.add-dec-row-btn').prop('disabled', true);
-            }
-        });
-
-
-
-        $(document).off('click', '.add-dec-row-btn').on('click', '.add-dec-row-btn', function() {
-            let currentRow = $(this).closest('tr');
-            let selectedMember = currentRow.find('.dec-member-select').val();
-            if (!selectedMember) {
-                alert('Select a member first!');
-                return;
-            }
-
-            $(this).hide();
-            currentRow.find('.split-dec-row-btn').hide();
-            let rootSponsor = window.declarationRootSponsorId || selectedMember;
-            window.addDeclarationRow(rootSponsor, window.declarationMaxPos, false);
-        });
-
-        $(document).off('click', '.remove-dec-row-btn').on('click', '.remove-dec-row-btn', function() {
-            let row = $(this).closest('tr');
-            let prevRow = row.prev('tr');
-            prevRow.find('.add-dec-row-btn').show();
-            if (!window.currentBookingIsPlot && prevRow.find('.dec-com-type').val() !== 'both' && prevRow.attr(
-                    'data-is-split') !== 'true') {
-                prevRow.find('.split-dec-row-btn').show();
-            }
-            row.remove();
-        });
-        // 4. SAVE FINAL FORM TO DB
-        $('#saveQuickDeclarationBtn').off('click').on('click', function() {
-            let isValid = true;
-            let declarationData = [];
-
-            $('#declarationBody tr').not('.locked-row').not('#topup_btn_row').each(function() {
-                let memId = $(this).find('.dec-member-select').val();
-                let dFrom = $(this).find('.dec-desig-from').val();
-                let dTo = $(this).find('.dec-desig-to').val();
-                let cType = $(this).find('.dec-com-type').val() || 'plot';
-
-                if (!memId || !dFrom || !dTo || !cType) isValid = false;
-                else declarationData.push({
-                    member_id: memId,
-                    designation_from: dFrom,
-                    designation_to: dTo,
-                    discount_type: cType
-                });
-            });
-
-            $('#declarationBody tr.locked-row').each(function() {
-                declarationData.push({
-                    member_id: $(this).data('member'),
-                    designation_from: $(this).data('from'),
-                    designation_to: $(this).data('to'),
-                    discount_type: $(this).data('type') || 'plot'
-                });
-            });
-
-            if (!isValid) return Swal.fire('Error', 'Please fill all required fields.', 'error');
-            if (declarationData.length === 0) return Swal.fire('Error', 'No data to save.', 'error');
-
-            let custIds = $('#customer_id').val();
-            let custIdString = Array.isArray(custIds) ? custIds.join(',') : custIds;
-            let primaryCustId = Array.isArray(custIds) ? custIds[0] : custIds;
-            let thId = $('#unified_team_head_id').val() || $('#f_team_head').val();
-
-            let btn = $(this);
-            btn.text('Saving...').prop('disabled', true);
-            $.post('/api/v1/declarations/save-declaration', {
-                rows: declarationData,
-                customer_ids: custIdString,
-                team_head_id: thId,
-                _token: $('meta[name="csrf-token"]').attr('content')
-            }, function(res) {
-                if (res.status === 'success') {
-                    $('#f_declaration_token').val(res.token_no);
-                    $('#declarationModal').modal('hide');
-                    Swal.fire('Success', 'Declaration Saved! You can now enable Cadre Sacrifice.',
-                        'success').then(() => {
-                        window.loadCadreLimits(primaryCustId, res.token_no);
-                        $('#enableCadreDiscount').prop('checked', true);
-                    });
-                } else {
-                    Swal.fire('Error', res.message || 'Saving failed', 'error');
-                }
-            }).always(function() {
-                btn.text('Save & Attach Declaration').prop('disabled', false);
-            });
-        });
+      
 
         function loadCompanies(ctx = null) {
             $.get('/api/v1/get-active-companies', function(res) {
@@ -2764,90 +2398,167 @@
             });
         }
 
-        // 🔥 UPDATED: Self-Only Sacrifice for Members & Full Pool for Admin/Staff 🔥
-        window.addSacrificeRow = function() {
+       window.collectSacrificeRowsFromUI = function() {
+            let sacrifices = [];
+            $('.sacrifice-row').each(function() {
+                let $r = $(this);
+                let mId = String($r.find('.sac-member').val() || '');
+                let fromId = $r.find('.sac-from').val();
+                let toId = $r.find('.sac-to').val();
+                let type = $r.find('.sac-type').val() || 'both';
+                let amtRaw = $r.find('.sac-amount').val();
+                let amt = (amtRaw !== '' && amtRaw !== undefined) ? (parseFloat(amtRaw) || 0) : 0;
+
+                if (mId && fromId && toId) {
+                    sacrifices.push({
+                        row_dom_id: $r.attr('id'),
+                        member_id: (mId.toUpperCase() === 'DIRECT') ? '' : mId,
+                        is_direct: (mId.toUpperCase() === 'DIRECT'),
+                        from_designation_id: fromId,
+                        to_designation_id: toId,
+                        discount_type: type,
+                        discount_amount: Math.max(0, amt)
+                    });
+                }
+            });
+            return sacrifices;
+        };
+
+        window.calcRangePctLocal = function(fromId, toId, type) {
+            let list = globalDesignations.length ? globalDesignations : [];
+            let fObj = list.find(d => String(d.id) === String(fromId));
+            let tObj = list.find(d => String(d.id) === String(toId));
+            if (!fObj || !tObj) return { plot: 0, construction: 0, total: 0 };
+
+            let t = String(type || 'both').toLowerCase();
+            let minP = Math.min(parseInt(fObj.position), parseInt(tObj.position));
+            let maxP = Math.max(parseInt(fObj.position), parseInt(tObj.position));
+            let seen = new Set();
+            let plot = 0, cons = 0;
+
+            list.forEach(d => {
+                let p = parseInt(d.position);
+                if (p >= minP && p <= maxP && !seen.has(p)) {
+                    seen.add(p);
+                    if (t === 'plot' || t === 'both') plot += parseFloat(d.plot_commission) || 0;
+                    if (t === 'construction' || t === 'both') cons += parseFloat(d.construction_commission) || 0;
+                }
+            });
+            plot = Math.round(plot * 100) / 100;
+            cons = Math.round(cons * 100) / 100;
+            return { plot: plot, construction: cons, total: Math.round((plot + cons) * 100) / 100 };
+        };
+
+        function computeCurrentPreCadreNet() {
+            let base = parseFloat($('#base_amount').val()) || 0;
+            let stdPercent = parseFloat($('#std_discount_percent').val()) || 0;
+            let stdFlatAmount = parseFloat($('#std_discount_amount').val()) || 0;
+            let emiDiscount = window.currentEmiDiscount || 0;
+            let intermediate = Math.max(0, base - emiDiscount - stdFlatAmount);
+            let stdPctAmt = (intermediate * stdPercent) / 100;
+            return Math.max(0, intermediate - stdPctAmt);
+        }
+
+        window.addSacrificeRow = function(prefill = null) {
             let isMember = (globalContext.is_member === true || globalContext.role_level === 'member' || (
                 typeof globalContext.profile_id === 'string' && globalContext.profile_id.includes('-M/')));
-            let myProfileId = globalContext.profile_id;
+            let myProfileId = String(globalContext.profile_id || '');
+            let rowId = 'sac_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
 
-            let selectedMembers = [];
-            $('.sac-member').each(function() {
-                if ($(this).val()) selectedMembers.push($(this).val());
-            });
+            let preMem = prefill ? (prefill.is_direct || !prefill.member_id || String(prefill.member_id).toUpperCase() === 'DIRECT' ? 'DIRECT' : String(prefill.member_id)) : '';
+            let preFrom = prefill ? String(prefill.from_designation_id || '') : '';
+            let preTo = prefill ? String(prefill.to_designation_id || '') : '';
+            let preType = prefill ? String(prefill.discount_type || 'plot') : (window.currentBookingIsPlot ? 'plot' : 'both');
+            let preAmt = (prefill && parseFloat(prefill.discount_amount) > 0) ? parseFloat(prefill.discount_amount) : '';
 
-            // Agar Member login hai aur usne apni row pehle hi add kar li hai (aur split nahi hai)
-            if (isMember && selectedMembers.includes(myProfileId)) {
-                return Swal.fire('Restricted!', 'Aap sirf apna khud ka Cadre Sacrifice set kar sakte hain.', 'warning');
+            let isLockedRow = false;
+            let isSeniorHidden = false;
+            if (isMember && !globalContext.is_god && preMem && preMem !== 'DIRECT' && preMem !== myProfileId) {
+                isLockedRow = true;
+                let fromObj = globalDesignations.find(d => String(d.id) === String(preFrom));
+                let sacPos = fromObj ? parseInt(fromObj.position) : 0;
+                let myPos = parseInt(window.loggedInUserPos) || 12;
+                if (sacPos > myPos) isSeniorHidden = true;
+            }
+            if (isMember && !globalContext.is_god && preMem && preMem !== 'DIRECT' && preMem !== myProfileId) {
+                isLockedRow = true;
             }
 
-            let rowId = 'sac_' + Date.now();
-            let filteredMembersCache = '<option value="">Select Associate...</option>';
-            let autoSelectMember = '';
-
-            if (window.cadreAllowedMembers) {
+            let memOpts = '<option value="">Select Associate...</option>';
+            if (!isMember || globalContext.is_god) {
+                memOpts += `<option value="DIRECT" ${preMem === 'DIRECT' ? 'selected' : ''}>-- No Member (Direct Sacrifice) --</option>`;
+            }
+            let added = new Set();
+            if (Array.isArray(window.cadreAllowedMembers)) {
                 window.cadreAllowedMembers.forEach(m => {
-                    // Member ko sirf khud ka naam dikhega, Admin/Employee ko sabhi allowed members dikhenge
-                    if (isMember) {
-                        if (m.member_id.toString() === myProfileId.toString()) {
-                            filteredMembersCache +=
-                                `<option value="${m.member_id}" selected>${m.member_name} (${m.member_id})</option>`;
-                            autoSelectMember = m.member_id;
-                        }
-                    } else {
-                        if (!selectedMembers.includes(m.member_id.toString())) {
-                            filteredMembersCache +=
-                                `<option value="${m.member_id}">${m.member_name} (${m.member_id})</option>`;
-                        }
-                    }
+                    let mid = String(m.member_id);
+                    if (isMember && !globalContext.is_god && !prefill && mid !== myProfileId) return;
+                    added.add(mid);
+                    let sel = (preMem === mid || (!prefill && isMember && !globalContext.is_god && mid === myProfileId)) ? 'selected' : '';
+                    memOpts += `<option value="${mid}" ${sel}>${m.member_name} (${mid})</option>`;
                 });
             }
-
-            if (isMember && !autoSelectMember) {
-                return Swal.fire('Not In Hierarchy!',
-                    'Aapka naam is customer ke Declaration Form mein shamil nahi hai.', 'error');
+            if (preMem && preMem !== 'DIRECT' && !added.has(preMem)) {
+                let lbl = (prefill && prefill.member_name) ? `${prefill.member_name} (${preMem})` : preMem;
+                memOpts += `<option value="${preMem}" selected>${lbl}</option>`;
             }
 
-            let lockMemberSelect = isMember ?
-                'style="pointer-events: none;" class="form-select select2-sac sac-member bg-light"' :
-                'class="form-select select2-sac sac-member"';
+            let lockCls = isLockedRow ? 'bg-light text-secondary' : '';
+            let lockStyle = isLockedRow ? 'pointer-events:none;opacity:0.85;' : '';
+            let actionHtml = isLockedRow
+                ? `<span class="badge bg-secondary py-2 w-100"><i class="fas fa-lock"></i></span>`
+                : `<button type="button" class="btn btn-danger btn-sm w-100" onclick="$('#${rowId}').remove(); window.calculateMultiDiscount();"><i class="fas fa-trash"></i></button>`;
 
             let html = `
-                <div class="row g-2 mb-2 sacrifice-row" id="${rowId}">
-                    <div class="col-md-3"><select ${lockMemberSelect} required>${filteredMembersCache}</select></div>
-                    <div class="col-md-3"><select class="form-select select2-sac sac-from" required><option value="">Select Rank...</option></select></div>
-                    <div class="col-md-3"><select class="form-select select2-sac sac-to" required><option value="">Select Rank...</option></select></div>
-                    <div class="col-md-2"><select class="form-select sac-type" required><option value="plot">Plot Only</option><option value="construction">Const. Only</option><option value="both">Both</option></select></div>
-                    <div class="col-md-1 text-center"><button type="button" class="btn btn-danger btn-sm w-100" onclick="$('#${rowId}').remove(); window.calculateMultiDiscount();"><i class="fas fa-trash"></i></button></div>
+                <div class="row g-2 mb-2 sacrifice-row align-items-center bg-white p-2 rounded border ${isSeniorHidden ? 'd-none' : ''}" id="${rowId}"
+                     data-init-from="${preFrom}" data-init-to="${preTo}" data-locked="${isLockedRow ? '1' : '0'}">
+                    <div class="col-12 col-md-6 col-lg-3" style="${lockStyle}">
+                        <select class="form-select form-select-sm select2-sac sac-member ${lockCls}" required>${memOpts}</select>
+                    </div>
+                    <div class="col-6 col-md-3 col-lg-2" style="${lockStyle}">
+                        <select class="form-select form-select-sm select2-sac sac-from ${lockCls}" required><option value="">From...</option></select>
+                    </div>
+                    <div class="col-6 col-md-3 col-lg-2" style="${lockStyle}">
+                        <select class="form-select form-select-sm select2-sac sac-to ${lockCls}" required><option value="">To...</option></select>
+                    </div>
+                    <div class="col-6 col-md-4 col-lg-2" style="${lockStyle}">
+                        <select class="form-select form-select-sm sac-type ${lockCls}" required>
+                            <option value="plot" ${preType === 'plot' ? 'selected' : ''}>Plot Only</option>
+                            <option value="construction" ${preType === 'construction' ? 'selected' : ''}>Const. Only</option>
+                            <option value="both" ${preType === 'both' ? 'selected' : ''}>Both</option>
+                        </select>
+                    </div>
+                    <div class="col-6 col-md-6 col-lg-2" style="${lockStyle}">
+                        <div class="input-group input-group-sm">
+                            <span class="input-group-text bg-warning-subtle border-warning fw-bold">₹</span>
+                            <input type="number" step="0.01" min="0" class="form-control border-warning fw-bold sac-amount ${lockCls}"
+                                value="${preAmt}" placeholder="Blank=%">
+                        </div>
+                        <small class="d-block text-muted sac-mode-note" style="font-size:10px;"></small>
+                    </div>
+                    <div class="col-12 col-md-2 col-lg-1 text-center">${actionHtml}</div>
                 </div>`;
 
             $('#sacrificeRowsContainer').append(html);
-            $('.select2-sac').select2({
-                width: '100%'
-            });
-
-            // Agar Member login hai toh turant uske ranks load kar do
-            if (isMember && autoSelectMember) {
-                $(`#${rowId} .sac-member`).trigger('change');
-            }
+            let $row = $('#' + rowId);
+            populateSacrificeRanks($row);
+            $row.find('.select2-sac').select2({ width: '100%' });
         };
 
         function populateSacrificeRanks(row) {
-            let memId = row.find('.sac-member').val();
+            let memId = String(row.find('.sac-member').val() || '');
             let sacType = row.find('.sac-type').val() || 'plot';
             let fromSelect = row.find('.sac-from');
             let toSelect = row.find('.sac-to');
-            let prevFrom = fromSelect.val();
-            let prevTo = toSelect.val();
+            let prevFrom = row.attr('data-init-from') || fromSelect.val() || '';
+            let prevTo = row.attr('data-init-to') || toSelect.val() || '';
 
-            fromSelect.empty().append('<option value="">Select Rank...</option>');
-            toSelect.empty().append('<option value="">Select Rank...</option>');
-
-            if (memId && window.cadreAllowedMembers) {
-                let allowedData = window.cadreAllowedMembers.find(m => m.member_id === memId);
+            let maxPos = 12, minPos = 1;
+            if (memId && memId !== 'DIRECT' && Array.isArray(window.cadreAllowedMembers)) {
+                let allowedData = window.cadreAllowedMembers.find(m => String(m.member_id) === memId);
                 if (allowedData) {
-                    let maxPos = allowedData.allowed_from_pos;
-                    let minPos = allowedData.allowed_to_pos;
-
+                    maxPos = allowedData.allowed_from_pos;
+                    minPos = allowedData.allowed_to_pos;
                     if (sacType === 'plot' && allowedData.plot_from_pos !== null) {
                         maxPos = allowedData.plot_from_pos;
                         minPos = allowedData.plot_to_pos;
@@ -2855,30 +2566,49 @@
                         maxPos = allowedData.const_from_pos;
                         minPos = allowedData.const_to_pos;
                     }
-
-                    globalDesignations.forEach(d => {
-                        let currentPos = parseInt(d.position);
-                        if (currentPos <= maxPos && currentPos >= minPos) {
-                            fromSelect.append(
-                                `<option value="${d.id}" data-pos="${d.position}" ${d.id == prevFrom ? 'selected' : ''}>${d.designation_name}</option>`
-                            );
-                            toSelect.append(
-                                `<option value="${d.id}" data-pos="${d.position}" ${d.id == prevTo ? 'selected' : ''}>${d.designation_name}</option>`
-                            );
-                        }
-                    });
-                    fromSelect.select2({
-                        width: '100%'
-                    });
-                    toSelect.select2({
-                        width: '100%'
-                    });
                 }
             }
+
+            let fromOpts = '<option value="">From...</option>';
+            globalDesignations.forEach(d => {
+                let cp = parseInt(d.position);
+                if (cp <= maxPos && cp >= minPos) {
+                    fromOpts += `<option value="${d.id}" data-pos="${d.position}" ${String(d.id) === String(prevFrom) ? 'selected' : ''}>${d.designation_name} (P${d.position})</option>`;
+                }
+            });
+            fromSelect.html(fromOpts);
+
+            let selFromPos = parseInt(fromSelect.find('option:selected').data('pos'));
+            let toOpts = '<option value="">To...</option>';
+            if (!isNaN(selFromPos)) {
+                globalDesignations.forEach(d => {
+                    let cp = parseInt(d.position);
+                    if (cp <= selFromPos && cp >= minPos) {
+                        let sel = String(d.id) === String(prevTo) || (!prevTo && String(d.id) === String(fromSelect.val()));
+                        toOpts += `<option value="${d.id}" data-pos="${d.position}" ${sel ? 'selected' : ''}>${d.designation_name} (P${d.position})</option>`;
+                    }
+                });
+            }
+            toSelect.html(toOpts);
+            row.removeAttr('data-init-from').removeAttr('data-init-to');
         }
 
         $(document).on('change', '.sac-member', function() {
-            populateSacrificeRanks($(this).closest('.sacrifice-row'));
+            let row = $(this).closest('.sacrifice-row');
+            row.find('.sac-from, .sac-to').val('');
+            populateSacrificeRanks(row);
+            window.calculateMultiDiscount();
+        });
+
+        $(document).on('change', '.sac-from', function() {
+            let row = $(this).closest('.sacrifice-row');
+            row.find('.sac-to').val('');
+            populateSacrificeRanks(row);
+            window.calculateMultiDiscount();
+        });
+
+        $(document).on('change', '.sac-to', function() {
+            window.calculateMultiDiscount();
         });
 
         $(document).on('change', '.sac-type', function() {
@@ -2889,86 +2619,149 @@
             window.calculateMultiDiscount();
         });
 
+        $(document).on('input', '.sac-amount', function() {
+            window.calculateMultiDiscount();
+        });
+
         window.calculateMultiDiscount = function() {
-            let sacrifices = [];
-            $('.sacrifice-row').each(function() {
-                let fromId = $(this).find('.sac-from').val();
-                let toId = $(this).find('.sac-to').val();
-                let type = $(this).find('.sac-type').val();
-                if (fromId && toId) sacrifices.push({
-                    from_designation_id: fromId,
-                    to_designation_id: toId,
-                    discount_type: type
-                });
-            });
-            if (sacrifices.length === 0) {
-                $('#cadre_discount_percentage').val('0 %');
-                calculateFinalMath();
-                return;
-            }
-            $.post('/api/v1/bookings/calculate-multi-discount', {
-                sacrifices: JSON.stringify(sacrifices),
-                _token: $('meta[name="csrf-token"]').attr('content')
-            }, function(res) {
-                if (res.success) {
-                    let total = parseFloat(res.data.plot_discount_percentage) + parseFloat(res.data
-                        .construction_discount_percentage);
-                    $('#cadre_discount_percentage').val(total.toFixed(2) + ' %');
-                    calculateFinalMath();
-                }
-            });
+            calculateFinalMath();
         };
 
         window.calculateFinalMath = function() {
             let base = parseFloat($('#base_amount').val()) || 0;
             let stdPercent = parseFloat($('#std_discount_percent').val()) || 0;
             let stdFlatAmount = parseFloat($('#std_discount_amount').val()) || 0;
-            let cadrePercentStr = $('#cadre_discount_percentage').val() || '0';
-            let cadrePercent = parseFloat(cadrePercentStr.replace(' %', '')) || 0;
             let emiDiscount = window.currentEmiDiscount || 0;
 
-            let intermediateNet = base - emiDiscount - stdFlatAmount;
-            if (intermediateNet < 0) intermediateNet = 0;
+            let intermediate = Math.max(0, base - emiDiscount - stdFlatAmount);
+            let stdPercentAmount = (intermediate * stdPercent) / 100;
+            let companyDiscount = emiDiscount + stdFlatAmount + stdPercentAmount;
+            let preCadreNet = Math.max(0, intermediate - stdPercentAmount);
 
-            let stdPercentAmount = (intermediateNet * stdPercent) / 100;
-            let cadreAmt = (intermediateNet * cadrePercent) / 100;
+            $('#pre_cadre_net_badge').text('Pre-Cadre Net: ₹' + preCadreNet.toFixed(2));
+            $('#company_discount_badge').text('Company Off: ₹' + companyDiscount.toFixed(2));
+            $('#company_discount_disp').val(companyDiscount.toFixed(2));
 
-            let totalDiscount = emiDiscount + stdPercentAmount + stdFlatAmount + cadreAmt;
-            let net = base - totalDiscount;
-            net = net < 0 ? 0 : net;
+            // Step 4: Member / Cadre Discount Evaluation (Matching BookingCadreSyncService identically)
+            let totalPctModePct = 0;
+            let totalCadreRupeeOff = 0;
+            let evalRows = [];
+            let overflowRows = [];
 
+            if ($('#enableCadreDiscount').is(':checked')) {
+                let uiRows = window.collectSacrificeRowsFromUI();
+
+                uiRows.forEach((sr, idx) => {
+                    let pct = window.calcRangePctLocal(sr.from_designation_id, sr.to_designation_id, sr.discount_type);
+                    let mode = sr.discount_amount > 0 ? 'amount' : 'percent';
+                    let rupeeOff = mode === 'amount' ? sr.discount_amount : ((preCadreNet * pct.total) / 100);
+                    if (mode === 'percent') totalPctModePct += pct.total;
+                    totalCadreRupeeOff += rupeeOff;
+
+                    evalRows.push({
+                        ...sr,
+                        rowNum: idx + 1,
+                        mode,
+                        maxPct: pct.total,
+                        rupeeOff
+                    });
+                });
+
+                totalCadreRupeeOff = Math.min(preCadreNet, totalCadreRupeeOff);
+                let tentativeNet = Math.max(0, preCadreNet - totalCadreRupeeOff);
+
+                evalRows.forEach(er => {
+                    let $domRow = $('#' + er.row_dom_id);
+                    if (er.mode === 'amount') {
+                        let reqPct = tentativeNet > 0 ? (er.discount_amount / tentativeNet) * 100 : 0;
+                        let maxCoverAmt = (tentativeNet * er.maxPct) / 100;
+                        let shortPct = Math.max(0, reqPct - er.maxPct);
+                        let shortAmt = Math.max(0, er.discount_amount - maxCoverAmt);
+
+                        $domRow.find('.sac-mode-note')
+                            .text(`Flat ₹ (${reqPct.toFixed(2)}% of Net | Max ${er.maxPct.toFixed(2)}%)`)
+                            .toggleClass('text-danger fw-bold', shortPct > 0.01)
+                            .toggleClass('text-muted', shortPct <= 0.01);
+
+                        if (tentativeNet > 0 && shortPct > 0.01) {
+                            overflowRows.push({
+                                ...er,
+                                reqPct: Math.round(reqPct * 100) / 100,
+                                maxCoverAmt: Math.round(maxCoverAmt * 100) / 100,
+                                shortPct: Math.round(shortPct * 100) / 100,
+                                shortAmt: Math.round(shortAmt * 100) / 100
+                            });
+                        }
+                    } else {
+                        $domRow.find('.sac-mode-note')
+                            .text(`Cadre %: ${er.maxPct.toFixed(2)}% (= ₹${er.rupeeOff.toFixed(2)})`)
+                            .removeClass('text-danger fw-bold').addClass('text-muted');
+                    }
+                });
+            }
+
+            let net = Math.max(0, preCadreNet - totalCadreRupeeOff);
+            let totalDiscount = companyDiscount + totalCadreRupeeOff;
+
+            $('#cadre_discount_percentage').val(totalPctModePct.toFixed(2) + ' %');
+            $('#cadre_discount_amount').val(totalCadreRupeeOff.toFixed(2));
+            $('#cadre_total_rupee_badge').text('Total Member Off: ₹' + totalCadreRupeeOff.toFixed(2));
+            $('#member_discount_disp').val(totalCadreRupeeOff.toFixed(2));
             $('#discount_amount').val(totalDiscount.toFixed(2));
             $('#net_payable').val(net.toFixed(2));
+
+            window.lastCadreEval = {
+                preCadreNet,
+                totalCadreRupeeOff,
+                netPayable: net,
+                has_overflow: overflowRows.length > 0,
+                overflow_rows: overflowRows
+            };
+
+            if (overflowRows.length > 0) {
+                let first = overflowRows[0];
+                $('#cadreOverflowBannerText').html(
+                    `<i class="fas fa-exclamation-triangle me-1"></i> ` +
+                    `<strong>Shortfall:</strong> Flat ₹${first.discount_amount.toFixed(2)} (${first.reqPct.toFixed(2)}%) selected cadres (${first.maxPct.toFixed(2)}%) se ` +
+                    `<strong>${first.shortPct.toFixed(2)}% (~₹${first.shortAmt.toFixed(2)}) zyada</strong> hai.`
+                );
+                $('#cadreOverflowBanner').css('display', 'flex');
+            } else {
+                $('#cadreOverflowBanner').hide();
+            }
 
             if (window.currentEmiDpPercent > 0) {
                 let dpAmount = (net * window.currentEmiDpPercent) / 100;
                 $('#downpayment_amount').val(dpAmount.toFixed(2));
             }
-            window.updateFinalRateDisplay();
+            window.updateFinalRateDisplay(preCadreNet, totalCadreRupeeOff);
         };
 
-        window.updateFinalRateDisplay = function() {
+        window.updateFinalRateDisplay = function(preCadreNetArg = null, cadreOffArg = null) {
             if (!window.currentUnitRates || window.currentUnitRates.length === 0) {
                 return;
             }
 
             let stdPercent = parseFloat($('#std_discount_percent').val()) || 0;
             let stdFlatAmount = parseFloat($('#std_discount_amount').val()) || 0;
-            let cadrePercentStr = $('#cadre_discount_percentage').val() || '0';
-            let cadrePercent = parseFloat(cadrePercentStr.replace(' %', '')) || 0;
             let totalArea = parseFloat($('#total_area').val()) || 0;
             let flatPerSqft = (totalArea > 0 && stdFlatAmount > 0) ? (stdFlatAmount / totalArea) : 0;
+
+            let preCadreNet = preCadreNetArg !== null ? preCadreNetArg : computeCurrentPreCadreNet();
+            let cadreOff = cadreOffArg !== null ? cadreOffArg : (parseFloat($('#cadre_discount_amount').val()) || 0);
+            let cadreFactor = preCadreNet > 0 ? Math.max(0, (preCadreNet - cadreOff) / preCadreNet) : 1;
 
             let uniqueRates = [];
             window.currentUnitRates.forEach(u => {
                 let origRate = parseFloat(u.original_rate) || 0;
-                let emiOff = (u.emi_discount_per_sqft !== undefined && u.emi_discount_per_sqft !== null) ?
-                    (parseFloat(u.emi_discount_per_sqft) || 0) :
-                    (window.currentEmiDiscountPerSqft || 0);
+                let emiOff = (u.emi_discount_per_sqft !== undefined && u.emi_discount_per_sqft !== null)
+                    ? (parseFloat(u.emi_discount_per_sqft) || 0)
+                    : (window.currentEmiDiscountPerSqft || 0);
 
                 let rateAfterEmi = Math.max(0, origRate - emiOff);
                 let rateAfterFlat = Math.max(0, rateAfterEmi - flatPerSqft);
-                let finalRate = Math.max(0, rateAfterFlat * (1 - ((stdPercent + cadrePercent) / 100)));
+                let ratePreCadre = Math.max(0, rateAfterFlat * (1 - (stdPercent / 100)));
+                let finalRate = Math.max(0, ratePreCadre * cadreFactor);
                 let formatted = finalRate.toFixed(2);
                 if (!uniqueRates.includes(formatted)) uniqueRates.push(formatted);
             });
@@ -2977,6 +2770,129 @@
                 $('#final_rate').val(uniqueRates.join(' / '));
             }
         };
+
+        // ==============================================================
+        // CADRE OVERFLOW SHORTFALL POPUP MODAL
+        // ==============================================================
+        window.openCadreOverflowModal = function() {
+            if (!window.lastCadreEval || !window.lastCadreEval.has_overflow) return;
+            let ovf = window.lastCadreEval.overflow_rows;
+
+            let srcOpts = '';
+            ovf.forEach((o, i) => {
+                let mLbl = o.is_direct ? 'Direct Sacrifice' : o.member_id;
+                srcOpts += `<option value="${o.row_dom_id}" data-short-pct="${o.shortPct}" data-short-amt="${o.shortAmt}" data-cover-amt="${o.maxCoverAmt}">Row #${o.rowNum} (${mLbl}) — Short ${o.shortPct}% (~₹${o.shortAmt.toFixed(2)})</option>`;
+            });
+            $('#ovf_source_row').html(srcOpts);
+
+            let first = ovf[0];
+            $('#ovfSummaryBox').html(
+                `<strong>Required:</strong> ${first.reqPct.toFixed(2)}% (₹${first.discount_amount.toFixed(2)}) &nbsp;|&nbsp; ` +
+                `<strong>Currently Covered:</strong> ${first.maxPct.toFixed(2)}% (₹${first.maxCoverAmt.toFixed(2)}) &nbsp;|&nbsp; ` +
+                `<strong class="text-danger">Shortfall: ${first.shortPct.toFixed(2)}% (~₹${first.shortAmt.toFixed(2)})</strong>`
+            );
+
+            let mOpts = `<option value="DIRECT">-- No Member (Direct Cadre Sacrifice) --</option>`;
+            (window.cadreAllowedMembers || []).forEach(m => {
+                mOpts += `<option value="${m.member_id}">${m.member_name} (${m.member_id})</option>`;
+            });
+            $('#ovf_member').html(mOpts);
+            $('#ovf_type').val(first.discount_type || 'plot');
+            refreshOverflowRankDropdowns();
+            $('#cadreOverflowModal').modal('show');
+        };
+
+        function refreshOverflowRankDropdowns() {
+            let memId = String($('#ovf_member').val() || '');
+            let type = $('#ovf_type').val() || 'plot';
+            let maxPos = 12, minPos = 1;
+
+            if (memId && memId !== 'DIRECT' && Array.isArray(window.cadreAllowedMembers)) {
+                let a = window.cadreAllowedMembers.find(m => String(m.member_id) === memId);
+                if (a) {
+                    maxPos = a.allowed_from_pos;
+                    minPos = a.allowed_to_pos;
+                    if (type === 'plot' && a.plot_from_pos !== null) { maxPos = a.plot_from_pos; minPos = a.plot_to_pos; }
+                    else if (type === 'construction' && a.const_from_pos !== null) { maxPos = a.const_from_pos; minPos = a.const_to_pos; }
+                }
+            }
+
+            let fOpts = '<option value="">From...</option>';
+            globalDesignations.forEach(d => {
+                let p = parseInt(d.position);
+                if (p <= maxPos && p >= minPos) fOpts += `<option value="${d.id}" data-pos="${p}">${d.designation_name} (P${p})</option>`;
+            });
+            $('#ovf_from').html(fOpts);
+            updateOverflowToDropdown();
+        }
+
+        function updateOverflowToDropdown() {
+            let fPos = parseInt($('#ovf_from option:selected').data('pos'));
+            let tOpts = '<option value="">To...</option>';
+            if (!isNaN(fPos)) {
+                globalDesignations.forEach(d => {
+                    let p = parseInt(d.position);
+                    if (p <= fPos) tOpts += `<option value="${d.id}" data-pos="${p}">${d.designation_name} (P${p})</option>`;
+                });
+            }
+            $('#ovf_to').html(tOpts);
+            updateOverflowCoverPreview();
+        }
+
+        function updateOverflowCoverPreview() {
+            let fId = $('#ovf_from').val();
+            let tId = $('#ovf_to').val();
+            let type = $('#ovf_type').val() || 'plot';
+            let shortPct = parseFloat($('#ovf_source_row option:selected').data('short-pct')) || 0;
+            if (!fId || !tId) {
+                $('#ovf_cover_preview').text('Select Member & Cadre range to preview coverage.');
+                return;
+            }
+            let pct = window.calcRangePctLocal(fId, tId, type);
+            let ok = pct.total + 0.01 >= shortPct;
+            $('#ovf_cover_preview').html(
+                `Selected range covers <strong>${pct.total.toFixed(2)}%</strong> vs Shortfall <strong>${shortPct.toFixed(2)}%</strong> ` +
+                (ok ? '<span class="badge bg-success ms-1">Fully Covered</span>' : '<span class="badge bg-warning text-dark ms-1">Partially Covered</span>')
+            );
+        }
+
+        $(document).on('click', '#btnOpenOverflowModal', openCadreOverflowModal);
+        $(document).on('change', '#ovf_member, #ovf_type', refreshOverflowRankDropdowns);
+        $(document).on('change', '#ovf_from', updateOverflowToDropdown);
+        $(document).on('change', '#ovf_to', updateOverflowCoverPreview);
+
+        $(document).on('click', '#btnApplyOverflowCover', function() {
+            let srcRowId = $('#ovf_source_row').val();
+            let $srcOpt = $('#ovf_source_row option:selected');
+            let coverAmt = parseFloat($srcOpt.data('cover-amt')) || 0;
+            let shortAmt = parseFloat($srcOpt.data('short-amt')) || 0;
+
+            let mId = $('#ovf_member').val();
+            let fId = $('#ovf_from').val();
+            let tId = $('#ovf_to').val();
+            let type = $('#ovf_type').val() || 'plot';
+
+            if (!mId || !fId || !tId) {
+                return Swal.fire('Wait!', 'Member, From aur To Designation select karein.', 'warning');
+            }
+
+            // Source row ko uske max coverable ₹ par cap karke bacha hua ₹ naye row me split karein (Zero double-deduction)
+            if (srcRowId && $('#' + srcRowId).length && coverAmt > 0) {
+                $('#' + srcRowId).find('.sac-amount').val(coverAmt.toFixed(2));
+            }
+
+            window.addSacrificeRow({
+                member_id: mId,
+                is_direct: (mId === 'DIRECT'),
+                from_designation_id: fId,
+                to_designation_id: tId,
+                discount_type: type,
+                discount_amount: shortAmt > 0 ? shortAmt.toFixed(2) : ''
+            });
+
+            $('#cadreOverflowModal').modal('hide');
+            window.calculateMultiDiscount();
+        });
 
         $('#std_discount_percent, #std_discount_amount, #base_amount').on('input', function() {
             calculateFinalMath();

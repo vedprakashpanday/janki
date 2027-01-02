@@ -74,4 +74,11 @@ class Member extends Authenticatable
     {
         return $this->morphTo('creator', 'created_by_type', 'created_by');
     }
+
+        public function healthInsurance()
+    {
+        return $this->hasOne(\App\Models\MemberHealthInsurance::class, 'member_id_ref', 'id')
+            ->latestOfMany();
+    }
+
 }

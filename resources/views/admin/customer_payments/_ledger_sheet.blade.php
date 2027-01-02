@@ -301,40 +301,50 @@
                 </thead>
                 <tbody>
                     @foreach ($ledgerRows as $row)
-                        <tr class="{{ ($row['entry_type'] ?? '') === 'debit' ? 'cp-row-debit' : '' }}">
-                            <td class="cp-tc">{{ $row['date'] }}</td>
-                            <td class="cp-tc cp-fw-600">
-                                @if ($canEditVouchers && !empty($row['voucher_id']))
-                                    <a href="javascript:void(0)"
-                                        class="cp-voucher-edit-link {{ ($row['entry_type'] ?? '') === 'debit' ? 'cp-link-dv' : 'cp-link-rv' }}"
-                                        data-voucher-type="{{ $row['entry_type'] }}"
-                                        data-voucher-id="{{ $row['voucher_id'] }}"
-                                        title="Click to edit {{ ($row['entry_type'] ?? '') === 'debit' ? 'Debit Voucher' : 'Receipt Voucher' }}">
+                        @if (($row['entry_type'] ?? '') === 'penalty')
+                            <tr class="cp-row-penalty">
+                                <td class="cp-tc cp-penalty-val">{{ $row['date'] }}</td>
+                                <td colspan="5" class="cp-tc cp-penalty-val">
+                                    {{ $row['penalty_text'] ?? 'Adding Penalty' }}
+                                </td>
+                                <td class="cp-tr cp-penalty-val">₹{{ $row['balance_fmt'] ?? '0' }}</td>
+                                <td class="cp-tc cp-penalty-val">Penalty</td>
+                            </tr>
+                        @else
+                            <tr class="{{ ($row['entry_type'] ?? '') === 'debit' ? 'cp-row-debit' : '' }}">
+                                <td class="cp-tc">{{ $row['date'] }}</td>
+                                <td class="cp-tc cp-fw-600">
+                                    @if ($canEditVouchers && !empty($row['voucher_id']))
+                                        <a href="javascript:void(0)"
+                                            class="cp-voucher-edit-link {{ ($row['entry_type'] ?? '') === 'debit' ? 'cp-link-dv' : 'cp-link-rv' }}"
+                                            data-voucher-type="{{ $row['entry_type'] }}"
+                                            data-voucher-id="{{ $row['voucher_id'] }}"
+                                            title="Click to edit {{ ($row['entry_type'] ?? '') === 'debit' ? 'Debit Voucher' : 'Receipt Voucher' }}">
+                                            {{ ($row['entry_type'] ?? '') === 'debit' ? 'DV-' : '' }}{{ $row['receipt_no'] }}
+                                        </a>
+                                    @else
                                         {{ ($row['entry_type'] ?? '') === 'debit' ? 'DV-' : '' }}{{ $row['receipt_no'] }}
-                                    </a>
-                                @else
-                                    {{ ($row['entry_type'] ?? '') === 'debit' ? 'DV-' : '' }}{{ $row['receipt_no'] }}
-                                @endif
-                            </td>
-                            <td class="cp-tc">{{ $row['mode_text'] ?? '-' }}</td>
-                            <td class="cp-tc cp-tx-cell">{{ $row['tx_no'] ?? '-' }}</td>
-                            <td class="cp-tr cp-credit-val">
-                                {{ !empty($row['credit_fmt']) ? '₹' . $row['credit_fmt'] : '' }}
-                            </td>
-                            <td class="cp-tr cp-debit-val">
-                                {{ !empty($row['debit_fmt']) ? '₹' . $row['debit_fmt'] : '' }}
-                            </td>
-                            <td class="cp-tr cp-bal-val">₹{{ $row['balance_fmt'] ?? '0' }}</td>
-                            <td class="cp-tc cp-verified-cell">
-                                @if (!empty($row['verified_by_sig']))
-                                    <img src="{{ $row['verified_by_sig'] }}" alt="Sign"
-                                        class="cp-approver-sig-img">
-                                @endif
-                                <div class="cp-approver-name">{{ $row['verified_by_name'] ?? '-' }}</div>
-                            </td>
-                        </tr>
+                                    @endif
+                                </td>
+                                <td class="cp-tc">{{ $row['mode_text'] ?? '-' }}</td>
+                                <td class="cp-tc cp-tx-cell">{{ $row['tx_no'] ?? '-' }}</td>
+                                <td class="cp-tr cp-credit-val">
+                                    {{ !empty($row['credit_fmt']) ? '₹' . $row['credit_fmt'] : '' }}
+                                </td>
+                                <td class="cp-tr cp-debit-val">
+                                    {{ !empty($row['debit_fmt']) ? '₹' . $row['debit_fmt'] : '' }}
+                                </td>
+                                <td class="cp-tr cp-bal-val">₹{{ $row['balance_fmt'] ?? '0' }}</td>
+                                <td class="cp-tc cp-verified-cell">
+                                    @if (!empty($row['verified_by_sig']))
+                                        <img src="{{ $row['verified_by_sig'] }}" alt="Sign"
+                                            class="cp-approver-sig-img">
+                                    @endif
+                                    <div class="cp-approver-name">{{ $row['verified_by_name'] ?? '-' }}</div>
+                                </td>
+                            </tr>
+                        @endif
                     @endforeach
-
                     @for ($i = 0; $i < $blankRowsCount; $i++)
                         <tr class="cp-blank-row">
                             <td>&nbsp;</td>
@@ -370,6 +380,12 @@
                     <span class="cp-sum-lbl">Total Credited:</span>
                     <span class="cp-sum-val cp-text-green">₹{{ $summary['total_credit_fmt'] ?? '0' }}</span>
                 </div>
+                @if (!empty($summary['total_penalty_raw']) && $summary['total_penalty_raw'] > 0)
+                    <div class="cp-sum-item">
+                        <span class="cp-sum-lbl">Penalty Added:</span>
+                        <span class="cp-sum-val cp-text-red">₹{{ $summary['total_penalty_fmt'] }}</span>
+                    </div>
+                @endif
                 <div class="cp-sum-item">
                     <span class="cp-sum-lbl">Total Refunded (Debit):</span>
                     <span class="cp-sum-val cp-text-red">₹{{ $summary['total_debit_fmt'] ?? '0' }}</span>

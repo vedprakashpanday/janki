@@ -350,6 +350,76 @@
             </div>
         </div>
     </div>
+
+    <!-- Print Column Selection Modal -->
+    <div class="modal fade" id="printColumnsModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-lg">
+            <div class="modal-content border-0 shadow">
+                <div class="modal-header py-2 px-3" style="background: #1A365D; color: #fff;">
+                    <h6 class="modal-title fw-bold mb-0">
+                        <i class="fas fa-columns me-1 text-warning"></i> Select Columns for Print
+                    </h6>
+                    <button type="button" class="btn-close btn-close-white btn-sm" data-bs-dismiss="modal"
+                        aria-label="Close"></button>
+                </div>
+                <div class="modal-body p-3">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2 pb-2 border-bottom">
+                        <small class="text-muted">Jo column print me nahi chahiye use uncheck kar dein:</small>
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="badge bg-primary" id="printColsCountBadge">19 / 19 Selected</span>
+                            <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2"
+                                id="btnSelectAllPrintCols" style="font-size: 11.5px;">Select All</button>
+                            <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2"
+                                id="btnUnselectAllPrintCols" style="font-size: 11.5px;">Unselect All</button>
+                        </div>
+                    </div>
+
+                    @php
+                        $printColumnOptions = [
+                            'sl_no'            => 'Sl No',
+                            'passbook_no'      => 'PB No',
+                            'customer_name'    => 'Customer Name',
+                            'date_of_booking'  => 'Date of Booking',
+                            'plot_no'          => 'Plot No',
+                            'extent'           => 'Extent',
+                            'booking_status'   => 'Booking Status',
+                            'allotment_status' => 'Allotment',
+                            'agreement_status' => 'Agreement',
+                            'registry_status'  => 'Registry',
+                            'total_unit_cost'  => 'Total Unit Cost',
+                            'deposit_amount'   => 'Deposit Amount',
+                            'remaining_amount' => 'Remaining Amount',
+                            'total_discount'   => 'Total Discount',
+                            'payment_term'     => 'Payment Term',
+                            'phase'            => 'Phase',
+                            'property_type'    => 'Property Type',
+                            'md_name'          => 'MD',
+                            'associate_member' => 'Associate Member',
+                        ];
+                    @endphp
+
+                    <div class="row g-2">
+                        @foreach ($printColumnOptions as $colKey => $colLabel)
+                            <div class="col-6 col-sm-4">
+                                <label class="d-flex align-items-center gap-2 p-2 border rounded bg-light-subtle mb-0"
+                                    style="cursor: pointer; font-size: 12.5px;">
+                                    <input type="checkbox" class="form-check-input mt-0 print-col-chk"
+                                        value="{{ $colKey }}" checked>
+                                    <span class="fw-medium text-dark">{{ $colLabel }}</span>
+                                </label>
+                            </div>
+                        @endforeach
+                    </div>
+                </div>
+                <div class="modal-footer py-2 px-3 bg-light">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-dark btn-sm fw-semibold px-3" id="btnConfirmPrintCols">
+                        <i class="fas fa-print me-1"></i> Print Selected Columns
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
 @endsection
 
 @push('scripts')
@@ -829,13 +899,13 @@
                 }
             }
 
-            function buildExportPrintQuery() {
+            function buildExportPrintQuery(selectedCols = null) {
                 const f = getFilterPayload();
                 const searchVal = isMobileViewport() ?
                     ($('#mobileSearchInput').val() || '').trim() :
                     (desktopTable ? (desktopTable.search() || '').trim() : '');
 
-                return new URLSearchParams({
+                const params = {
                     token: getAuthToken(),
                     company_id: f.company_id,
                     passbook_no: f.passbook_no,
@@ -844,7 +914,13 @@
                     from_month: f.from_month,
                     to_month: f.to_month,
                     search_text: searchVal
-                }).toString();
+                };
+
+                if (Array.isArray(selectedCols) && selectedCols.length > 0) {
+                    params.cols = selectedCols.join(',');
+                }
+
+                return new URLSearchParams(params).toString();
             }
 
             // ========================================================
@@ -898,9 +974,44 @@
                     `/${portalPrefix}/payments/passbook-ledger/export-excel?${buildExportPrintQuery()}`;
             });
 
+           function updatePrintColsBadge() {
+                const total = $('.print-col-chk').length;
+                const checked = $('.print-col-chk:checked').length;
+                $('#printColsCountBadge').text(`${checked} / ${total} Selected`);
+            }
+
+            $(document).on('change', '.print-col-chk', updatePrintColsBadge);
+
+            $('#btnSelectAllPrintCols').on('click', function() {
+                $('.print-col-chk').prop('checked', true);
+                updatePrintColsBadge();
+            });
+
+            $('#btnUnselectAllPrintCols').on('click', function() {
+                $('.print-col-chk').prop('checked', false);
+                updatePrintColsBadge();
+            });
+
             $('#btnPrintLedger').on('click', function() {
-                window.open(`/${portalPrefix}/payments/passbook-ledger/print?${buildExportPrintQuery()}`,
-                    '_blank');
+                updatePrintColsBadge();
+                bootstrap.Modal.getOrCreateInstance(document.getElementById('printColumnsModal')).show();
+            });
+
+            $('#btnConfirmPrintCols').on('click', function() {
+                const selectedCols = $('.print-col-chk:checked').map(function() {
+                    return $(this).val();
+                }).get();
+
+                if (selectedCols.length === 0) {
+                    Swal.fire('Warning', 'Kam se kam 1 column select karna zaroori hai.', 'warning');
+                    return;
+                }
+
+                bootstrap.Modal.getOrCreateInstance(document.getElementById('printColumnsModal')).hide();
+                window.open(
+                    `/${portalPrefix}/payments/passbook-ledger/print?${buildExportPrintQuery(selectedCols)}`,
+                    '_blank'
+                );
             });
 
             let resizeTimer = null;

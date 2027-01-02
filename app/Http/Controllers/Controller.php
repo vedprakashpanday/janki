@@ -202,18 +202,31 @@ class Controller extends BaseController
             }
         }
 
-        $developerEmails = ['admin@jankivilla.com', 'superadmin@example.com', 'vedprakash@infoera.in'];
+               $developerEmails = ['admin@jankivilla.com', 'superadmin@example.com', 'vedprakash@infoera.in'];
         $isDeveloper = in_array(strtolower((string) ($user->email ?? '')), $developerEmails, true);
 
-        // RULE 1: DEVELOPER / MASTER ADMIN
-        if ($isDeveloper || ($table === 'users' && in_array(strtolower((string) ($user->role ?? '')), ['admin', 'superadmin', 'ceo', 'super_admin'], true))) {
+        // RULE 1: STRICT MASTER ADMIN / DEVELOPER (Sirf admin@jankivilla.com & developer emails)
+        if ($isDeveloper) {
             $context->is_master_admin          = true;
             $context->is_god                   = true;
             $context->can_select_all_companies = true;
             $context->company_scope            = 'all';
-            $context->role_level               = $isDeveloper ? 'developer' : 'admin';
+            $context->role_level               = 'developer';
             $context->profile_id               = $user->id;
         }
+        // RULE 1B: SPECIAL / DELEGATED ADMIN (Admin login se aane wale baaki sabhi users)
+        // Ye Master Admin nahi hain — sirf assigned permissions dikhengi, par un sections mein full admin power rahegi
+        elseif ($table === 'users' && in_array(strtolower((string) ($user->role ?? '')), ['admin', 'superadmin', 'super_admin'], true)) {
+            $context->is_master_admin          = false;
+            $context->is_god                   = true;
+            $context->is_privileged            = true;
+            $context->is_employee              = true;
+            $context->can_select_all_companies = true;
+            $context->company_scope            = 'all';
+            $context->role_level               = 'delegated_admin';
+            $context->profile_id               = $user->id;
+        }
+
         // RULE 2: CEO (super_admins -> Sirf assigned modules + ALL companies & branches)
         elseif ($table === 'super_admins' || (method_exists($user, 'hasRole') && $user->hasRole(['CEO', 'Super Admin']))) {
             $context->is_master_admin          = false;

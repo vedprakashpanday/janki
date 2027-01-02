@@ -363,20 +363,28 @@
                                             Nominee</span>
                                     </a>
                                 </li>
+                                                                <li class="nav-item">
+                                    <a class="nav-link small py-2 px-3" data-bs-toggle="tab" href="#healthInsurance"
+                                        title="ESIC/Health Ins. Policy">
+                                        <i class="fas fa-heartbeat"></i><span class="d-none d-sm-inline ms-1">4.
+                                            ESIC/Health Ins. Policy</span>
+                                    </a>
+                                </li>
                                 <li class="nav-item">
                                     <a class="nav-link small py-2 px-3" data-bs-toggle="tab" href="#empDocs"
                                         title="Employee Docs">
-                                        <i class="fas fa-file-alt"></i><span class="d-none d-sm-inline ms-1">4. Emp
+                                        <i class="fas fa-file-alt"></i><span class="d-none d-sm-inline ms-1">5. Emp
                                             Docs</span>
                                     </a>
                                 </li>
                                 <li class="nav-item">
                                     <a class="nav-link small py-2 px-3" data-bs-toggle="tab" href="#nomDocsStatus"
                                         title="Nominee Docs & Status">
-                                        <i class="fas fa-clipboard-check"></i><span class="d-none d-sm-inline ms-1">5. Nom
+                                        <i class="fas fa-clipboard-check"></i><span class="d-none d-sm-inline ms-1">6. Nom
                                             Docs &amp; Status</span>
                                     </a>
                                 </li>
+
                             </ul>
 
                             <div class="tab-content">
@@ -854,13 +862,26 @@
                                                 required>
                                         </div>
 
-                                        <!-- Nominee Communication Address -->
-                                        <div class="col-12 mt-4">
-                                            <h6 class="section-title mb-2">
-                                                <i class="fas fa-map-marker-alt me-1"></i> Nominee Communication Address
-                                                <span class="text-danger">*</span>
-                                            </h6>
+                                                                                <!-- Nominee Communication Address -->
+                                        <div class="col-12 mt-4 pt-2 border-top">
+                                            <div
+                                                class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                                                <h6 class="fw-bold mb-0"
+                                                    style="color: var(--brand-primary); font-size: 13px;">
+                                                    <i class="fas fa-map-marker-alt me-1"></i> Nominee Communication Address
+                                                    <span class="text-danger">*</span>
+                                                </h6>
+                                                <div class="form-check mb-0">
+                                                    <input class="form-check-input border-primary shadow-sm"
+                                                        type="checkbox" id="nom_same_as_emp">
+                                                    <label class="form-check-label small fw-bold text-primary"
+                                                        style="cursor:pointer;" for="nom_same_as_emp">
+                                                        Same as Employee Address
+                                                    </label>
+                                                </div>
+                                            </div>
                                         </div>
+
                                         <div class="col-6 col-md-3"><label class="form-label fw-bold">Ward No/House No.
                                                 <span class="text-danger">*</span></label><input type="text"
                                                 name="nom_comm_ward_no" class="form-control nom-comm-field" required>
@@ -955,6 +976,133 @@
                                         </div>
                                     </div>
                                 </div>
+
+                                                                <!-- TAB 4: ESIC / HEALTH INS. POLICY -->
+                                <div class="tab-pane fade" id="healthInsurance">
+                                    <h6 class="section-title"><i class="fas fa-heartbeat me-1"></i> ESIC / Health Ins.
+                                        Policy Details</h6>
+                                    <div class="row g-3">
+                                        <div class="col-12 col-sm-6 col-md-4">
+                                            <label class="form-label fw-bold">Insurance Company</label>
+                                            <select name="insurance_company" id="insurance_company"
+                                                class="form-control" style="width: 100%;">
+                                                <option value=""></option>
+                                            </select>
+                                            <small class="text-muted" style="font-size: 11px;">Type to search existing
+                                                grouped companies or enter a new name</small>
+                                        </div>
+                                        <div class="col-12 col-sm-6 col-md-4">
+                                            <label class="form-label fw-bold">Insurance Date</label>
+                                            <input type="date" name="insurance_date" id="insurance_date"
+                                                class="form-control">
+                                        </div>
+                                        <div class="col-12 col-sm-6 col-md-4">
+                                            <label class="form-label fw-bold">Policy No</label>
+                                            <input type="text" name="policy_no" id="policy_no"
+                                                class="form-control" placeholder="Enter Policy Number">
+                                        </div>
+
+                                        <div class="col-12 col-sm-6 col-md-4">
+                                            <label class="form-label fw-bold">Policy Type</label>
+                                            <select name="policy_type" id="policy_type" class="form-select">
+                                                <option value="">-- Select Policy Type --</option>
+                                                <option value="Individual">1. Individual</option>
+                                                <option value="Family">2. Family</option>
+                                                <option value="Floater">3. Floater</option>
+                                                <option value="Group">4. Group</option>
+                                            </select>
+                                        </div>
+                                        <div class="col-12 col-sm-6 col-md-4">
+                                            <label class="form-label fw-bold">Sum Insured (₹)</label>
+                                            <input type="number" step="0.01" min="0" name="sum_insured"
+                                                id="sum_insured" class="form-control" placeholder="0.00">
+                                        </div>
+                                        <div class="col-12 col-sm-6 col-md-4">
+                                            <label class="form-label fw-bold">Premium Amount (₹)</label>
+                                            <input type="number" step="0.01" min="0" name="premium_amount"
+                                                id="premium_amount" class="form-control" placeholder="0.00">
+                                        </div>
+
+                                        <div class="col-12 col-sm-6 col-md-4">
+                                            <label class="form-label fw-bold">Premium Term</label>
+                                            <select name="premium_term" id="premium_term" class="form-select">
+                                                <option value="">-- Select Term --</option>
+                                                <option value="Monthly">1. Monthly</option>
+                                                <option value="Quarterly">2. Quarterly</option>
+                                                <option value="Half Yearly">3. Half Yearly</option>
+                                                <option value="Yearly">4. Yearly</option>
+                                            </select>
+                                        </div>
+                                        <div class="col-12 col-sm-6 col-md-4">
+                                            <label class="form-label fw-bold text-primary">Premium Due Date</label>
+                                            <input type="date" name="premium_due_date" id="premium_due_date"
+                                                class="form-control border-primary">
+                                            <small class="text-muted" style="font-size: 11px;">Auto-calculated from
+                                                Insurance Date &amp; Term (Editable)</small>
+                                        </div>
+                                        <div class="col-12 col-sm-6 col-md-4">
+                                            <label class="form-label fw-bold">Renewal Date</label>
+                                            <input type="date" name="renewal_date" id="renewal_date"
+                                                class="form-control">
+                                        </div>
+
+                                        <div class="col-12 col-sm-6 col-md-4">
+                                            <label class="form-label fw-bold">Health Card No</label>
+                                            <input type="text" name="health_card_no" id="health_card_no"
+                                                class="form-control" placeholder="Enter Health Card No">
+                                        </div>
+                                        <div class="col-12 col-sm-6 col-md-4">
+                                            <label class="form-label fw-bold">TPA Name</label>
+                                            <input type="text" name="tpa_name" id="tpa_name"
+                                                class="form-control" placeholder="Enter TPA Name">
+                                        </div>
+                                        <div class="col-12 col-sm-6 col-md-4">
+                                            <label class="form-label fw-bold">Policy Status</label>
+                                            <select name="policy_status" id="policy_status" class="form-select">
+                                                <option value="">-- Select Status --</option>
+                                                <option value="Active">Active</option>
+                                                <option value="Pending">Pending</option>
+                                                <option value="Lapsed">Lapsed</option>
+                                                <option value="Expired">Expired</option>
+                                                <option value="Cancelled">Cancelled</option>
+                                            </select>
+                                        </div>
+
+                                        <!-- TPA CLAIM TOGGLE -->
+                                        <div class="col-12 mt-4 pt-3 border-top">
+                                            <div class="form-check form-switch">
+                                                <input class="form-check-input border-danger" type="checkbox"
+                                                    id="has_tpa_claim" name="has_tpa_claim" value="1"
+                                                    style="cursor: pointer;">
+                                                <label class="form-check-label fw-bold text-danger"
+                                                    for="has_tpa_claim" style="cursor: pointer;">
+                                                    <i class="fas fa-file-medical me-1"></i> TPA Claimed? (Check if
+                                                    claim has been raised)
+                                                </label>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                                                       <!-- TPA CLAIM FIELDS (Multiple Repeatable Rows) -->
+                                    <div id="tpaClaimFieldsWrap"
+                                        class="mt-3 p-3 border border-danger rounded-3 bg-light"
+                                        style="display: none;">
+                                        <div
+                                            class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 pb-2 border-bottom border-danger-subtle">
+                                            <h6 class="fw-bold text-danger mb-0" style="font-size: 13px;">
+                                                <i class="fas fa-hospital-user me-1"></i> TPA Claim Details
+                                            </h6>
+                                            <button type="button"
+                                                class="btn btn-sm btn-danger rounded-pill px-3 fw-bold"
+                                                id="addTpaClaimRowBtn">
+                                                <i class="fas fa-plus me-1"></i> Add New TPA Claim
+                                            </button>
+                                        </div>
+                                        <div id="tpaClaimsContainer"></div>
+                                    </div>
+
+                                </div>
+
 
                                 <!-- TAB 4: EMPLOYEE DOCUMENTS -->
                                 <div class="tab-pane fade" id="empDocs">
@@ -1334,7 +1482,146 @@
         const ajaxHeaders = {
             'Authorization': 'Bearer ' + apiToken
         };
-        const EMP_TABS = ['#personal', '#bank', '#nominee', '#empDocs', '#nomDocsStatus'];
+                const EMP_TABS = ['#personal', '#bank', '#nominee', '#healthInsurance', '#empDocs', '#nomDocsStatus'];
+
+        function addMonthsSafe(dateStr, monthsToAdd) {
+            if (!dateStr) return '';
+            let parts = dateStr.split('-');
+            if (parts.length !== 3) return '';
+            let y = parseInt(parts[0], 10);
+            let m = parseInt(parts[1], 10) - 1;
+            let d = parseInt(parts[2], 10);
+            let totalM = m + monthsToAdd;
+            let targetY = y + Math.floor(totalM / 12);
+            let targetM = ((totalM % 12) + 12) % 12;
+            let maxDay = new Date(targetY, targetM + 1, 0).getDate();
+            let finalD = Math.min(d, maxDay);
+            return `${targetY}-${String(targetM + 1).padStart(2, '0')}-${String(finalD).padStart(2, '0')}`;
+        }
+
+        function autoCalcPremiumDueDate() {
+            let insDate = $('#insurance_date').val();
+            let term = $('#premium_term').val();
+            if (!insDate || !term) return;
+            let monthsMap = { 'Monthly': 1, 'Quarterly': 3, 'Half Yearly': 6, 'Yearly': 12 };
+            if (monthsMap[term]) {
+                $('#premium_due_date').val(addMonthsSafe(insDate, monthsMap[term]));
+            }
+        }
+
+              function cleanIsoDate(v) {
+            return v ? v.toString().split('T')[0].split(' ')[0] : '';
+        }
+
+        function createTpaClaimRowHtml(claim = {}, showRemove = false) {
+            return `
+            <div class="tpa-claim-row bg-white border rounded-3 p-3 mb-3 shadow-sm">
+                <div class="d-flex justify-content-between align-items-center mb-2 pb-1 border-bottom">
+                    <span class="badge bg-danger tpa-claim-badge">Claim #1</span>
+                    <button type="button" class="btn btn-outline-danger btn-sm py-0 px-2 remove-tpa-claim-btn ${showRemove ? '' : 'd-none'}" title="Remove Claim">
+                        <i class="fas fa-trash-alt me-1"></i> Remove
+                    </button>
+                </div>
+                <div class="row g-3">
+                    <div class="col-12 col-sm-6 col-md-4">
+                        <label class="form-label fw-bold">1. Claim No</label>
+                        <input type="text" name="claim_no[]" class="form-control" value="${claim.claim_no || ''}" placeholder="Enter Claim No">
+                    </div>
+                    <div class="col-12 col-sm-6 col-md-4">
+                        <label class="form-label fw-bold">2. Hospital Name</label>
+                        <input type="text" name="hospital_name[]" class="form-control" value="${claim.hospital_name || ''}" placeholder="Enter Hospital Name">
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <label class="form-label fw-bold">3. Admission Date</label>
+                        <input type="date" name="admission_date[]" class="form-control" value="${cleanIsoDate(claim.admission_date)}">
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <label class="form-label fw-bold">4. Discharge Date</label>
+                        <input type="date" name="discharge_date[]" class="form-control" value="${cleanIsoDate(claim.discharge_date)}">
+                    </div>
+                    <div class="col-12 col-sm-4">
+                        <label class="form-label fw-bold">5. Claim Amount (₹)</label>
+                        <input type="number" step="0.01" min="0" name="claim_amount[]" class="form-control" value="${claim.claim_amount ?? ''}" placeholder="0.00">
+                    </div>
+                    <div class="col-12 col-sm-4">
+                        <label class="form-label fw-bold">6. Approve Amount (₹)</label>
+                        <input type="number" step="0.01" min="0" name="approved_amount[]" class="form-control" value="${claim.approved_amount ?? ''}" placeholder="0.00">
+                    </div>
+                    <div class="col-12 col-sm-4">
+                        <label class="form-label fw-bold">7. Settlement Amount (₹)</label>
+                        <input type="number" step="0.01" min="0" name="settlement_amount[]" class="form-control" value="${claim.settlement_amount ?? ''}" placeholder="0.00">
+                    </div>
+                </div>
+            </div>`;
+        }
+
+        function renumberTpaClaimRows() {
+            const rows = $('#tpaClaimsContainer .tpa-claim-row');
+            rows.each(function(idx) {
+                $(this).find('.tpa-claim-badge').text(`Claim #${idx + 1}`);
+                $(this).find('.remove-tpa-claim-btn').toggleClass('d-none', rows.length <= 1);
+            });
+        }
+
+        function populateTpaClaims(claimsArr) {
+            $('#tpaClaimsContainer').empty();
+            const list = (Array.isArray(claimsArr) && claimsArr.length > 0) ? claimsArr : [{}];
+            list.forEach((c, idx) => {
+                $('#tpaClaimsContainer').append(createTpaClaimRowHtml(c, list.length > 1));
+            });
+            renumberTpaClaimRows();
+        }
+
+        function resetHealthInsuranceForm() {
+            $('#insurance_company').empty().trigger('change');
+            $('#insurance_date, #policy_no, #policy_type, #sum_insured, #premium_amount, #premium_term, #premium_due_date, #renewal_date, #health_card_no, #tpa_name, #policy_status').val('');
+            $('#has_tpa_claim').prop('checked', false);
+            $('#tpaClaimsContainer').empty();
+            $('#tpaClaimFieldsWrap').hide();
+        }
+
+        function populateHealthInsuranceForm(hi) {
+            resetHealthInsuranceForm();
+            if (!hi || typeof hi !== 'object') return;
+            if (hi.insurance_company) {
+                $('#insurance_company').append(new Option(hi.insurance_company, hi.insurance_company, true, true)).trigger('change');
+            }
+            $('#insurance_date').val(cleanIsoDate(hi.insurance_date));
+            $('#policy_no').val(hi.policy_no || '');
+            $('#policy_type').val(hi.policy_type || '');
+            $('#sum_insured').val(hi.sum_insured ?? '');
+            $('#premium_amount').val(hi.premium_amount ?? '');
+            $('#premium_term').val(hi.premium_term || '');
+            $('#premium_due_date').val(cleanIsoDate(hi.premium_due_date));
+            $('#renewal_date').val(cleanIsoDate(hi.renewal_date));
+            $('#health_card_no').val(hi.health_card_no || '');
+            $('#tpa_name').val(hi.tpa_name || '');
+            $('#policy_status').val(hi.policy_status || '');
+
+            let claims = Array.isArray(hi.tpa_claims) ? hi.tpa_claims : [];
+            let claimed = Boolean(hi.has_tpa_claim && hi.has_tpa_claim !== '0') || claims.length > 0;
+
+            // Legacy single-claim fallback
+            if (claims.length === 0 && claimed && (hi.claim_no || hi.hospital_name || hi.claim_amount)) {
+                claims = [{
+                    claim_no: hi.claim_no,
+                    hospital_name: hi.hospital_name,
+                    admission_date: hi.admission_date,
+                    discharge_date: hi.discharge_date,
+                    claim_amount: hi.claim_amount,
+                    approved_amount: hi.approved_amount,
+                    settlement_amount: hi.settlement_amount
+                }];
+            }
+
+            $('#has_tpa_claim').prop('checked', claimed);
+            if (claimed) {
+                populateTpaClaims(claims);
+                $('#tpaClaimFieldsWrap').show();
+            }
+        }
+
+
 
         let currentUserData = null;
         let isGodMode = false;
@@ -1602,6 +1889,8 @@
             $('#nominee_father_name').val(emp.nominee_father_name || '');
             fillEmpNomineeAddressJson(emp.nominee_address_json);
             populateBankDetails(emp.bank_details || emp.bankDetails || []);
+                        populateHealthInsuranceForm(emp.health_insurance || emp.healthInsurance || null);
+
             renderDocPreviews(emp);
 
             if (emp.gender) $(`input[name="gender"][value="${emp.gender}"]`).prop('checked', true);
@@ -2037,7 +2326,7 @@
                                 ` <button class="btn btn-sm btn-primary edit-employee shadow-sm" data-id="${row.id}" title="Edit"><i class="fas fa-edit"></i></button>`;
                             if (isGodMode || isEmpAdminPower) {
                                 actions +=
-                                    ` <a href="/admin/kyc/${row.id}?token=${encodeURIComponent(apiToken)}" target="_blank" class="btn btn-sm btn-secondary text-white shadow-sm" title="Download KYC"><i class="fas fa-file-pdf"></i></a>`;
+                                    ` <a href="/${currentPortal}/kyc/${row.id}?token=${encodeURIComponent(apiToken)}" target="_blank" class="btn btn-sm btn-secondary text-white shadow-sm" title="Download KYC"><i class="fas fa-file-pdf"></i></a>`;
                             }
                             return actions;
                         }
@@ -2103,7 +2392,7 @@
                         }
                         if (isGodMode || isEmpAdminPower) {
                             actionHtml +=
-                                `<a href="/admin/kyc/${emp.id}?token=${encodeURIComponent(apiToken)}" target="_blank" class="btn btn-sm btn-light text-secondary flex-fill" title="KYC"><i class="fas fa-file-pdf"></i></a>`;
+                                `<a href="/${currentPortal}/kyc/${emp.id}?token=${encodeURIComponent(apiToken)}" target="_blank" class="btn btn-sm btn-light text-secondary flex-fill" title="KYC"><i class="fas fa-file-pdf"></i></a>`;
                         }
                         actionHtml += `</div>`;
 
@@ -2161,6 +2450,10 @@
                     'change');
                 $('.file-preview-wrapper').hide().find('.preview-content').empty();
                 populateBankDetails([{}]);
+                                resetHealthInsuranceForm();
+                $('#nom_same_as_emp').prop('checked', false);
+                $('.nom-comm-field').prop('readonly', false).removeClass('bg-light');
+
                 $('.nom-corr-field').prop('readonly', false).removeClass('bg-light');
 
                 let scope = checkUserScope();
@@ -2250,6 +2543,10 @@
                             'change');
 
                         populateBankDetails(emp.bank_details || emp.bankDetails || []);
+                                                populateHealthInsuranceForm(emp.health_insurance || emp.healthInsurance || null);
+                        $('#nom_same_as_emp').prop('checked', false);
+                        $('.nom-comm-field').prop('readonly', false).removeClass('bg-light');
+
 
                         let commStr = emp.communication_address || '';
                         let corrStr = emp.correspondence_address || '';
@@ -2345,6 +2642,50 @@
                                 </div>`).join('') :
                             '<div class="col-12 text-muted small">No bank details recorded.</div>';
 
+                                                    let hi = d.health_insurance || d.healthInsurance || null;
+                        let healthHtml = hi ? `
+                            <div class="row g-2 small">
+                                <div class="col-6 col-md-4"><label class="text-muted d-block">Insurance Company</label><strong>${hi.insurance_company || 'N/A'}</strong></div>
+                                <div class="col-6 col-md-4"><label class="text-muted d-block">Policy No</label><strong>${hi.policy_no || 'N/A'}</strong></div>
+                                <div class="col-6 col-md-4"><label class="text-muted d-block">Policy Type</label><strong>${hi.policy_type || 'N/A'}</strong></div>
+                                <div class="col-6 col-md-4"><label class="text-muted d-block">Insurance Date</label><strong>${formatDateIndian(hi.insurance_date)}</strong></div>
+                                <div class="col-6 col-md-4"><label class="text-muted d-block">Sum Insured</label><strong>₹ ${hi.sum_insured || '0.00'}</strong></div>
+                                <div class="col-6 col-md-4"><label class="text-muted d-block">Premium</label><strong>₹ ${hi.premium_amount || '0.00'} (${hi.premium_term || 'N/A'})</strong></div>
+                                <div class="col-6 col-md-4"><label class="text-muted d-block">Premium Due Date</label><strong>${formatDateIndian(hi.premium_due_date)}</strong></div>
+                                <div class="col-6 col-md-4"><label class="text-muted d-block">Renewal Date</label><strong>${formatDateIndian(hi.renewal_date)}</strong></div>
+                                <div class="col-6 col-md-4"><label class="text-muted d-block">Health Card No</label><strong>${hi.health_card_no || 'N/A'}</strong></div>
+                                <div class="col-6 col-md-4"><label class="text-muted d-block">TPA Name</label><strong>${hi.tpa_name || 'N/A'}</strong></div>
+                                <div class="col-6 col-md-4"><label class="text-muted d-block">Policy Status</label><strong>${hi.policy_status || 'N/A'}</strong></div>
+                            </div>
+                                                        ${(() => {
+                                let tpaClaims = Array.isArray(hi.tpa_claims) ? hi.tpa_claims : [];
+                                if (tpaClaims.length === 0 && hi.has_tpa_claim && (hi.claim_no || hi.hospital_name || hi.claim_amount)) {
+                                    tpaClaims = [{
+                                        claim_no: hi.claim_no, hospital_name: hi.hospital_name,
+                                        admission_date: hi.admission_date, discharge_date: hi.discharge_date,
+                                        claim_amount: hi.claim_amount, approved_amount: hi.approved_amount,
+                                        settlement_amount: hi.settlement_amount
+                                    }];
+                                }
+                                if (!tpaClaims.length) return '';
+                                return `<div class="mt-3 pt-2 border-top">
+                                    <div class="fw-bold text-danger small mb-2">TPA Claim Details (${tpaClaims.length})</div>
+                                    ${tpaClaims.map((c, idx) => `
+                                        <div class="border rounded p-2 mb-2 bg-white small">
+                                            <div class="fw-bold text-danger mb-1">Claim #${idx + 1} ${c.claim_no ? `- ${c.claim_no}` : ''}</div>
+                                            <div class="row g-2">
+                                                <div class="col-6 col-md-4"><label class="text-muted d-block">Hospital</label><strong>${c.hospital_name || 'N/A'}</strong></div>
+                                                <div class="col-6 col-md-4"><label class="text-muted d-block">Admission / Discharge</label><strong>${formatDateIndian(c.admission_date)} - ${formatDateIndian(c.discharge_date)}</strong></div>
+                                                <div class="col-4 col-md-4"><label class="text-muted d-block">Claim Amt</label><strong>₹ ${c.claim_amount ?? '0.00'}</strong></div>
+                                                <div class="col-4 col-md-4"><label class="text-muted d-block">Approved Amt</label><strong>₹ ${c.approved_amount ?? '0.00'}</strong></div>
+                                                <div class="col-4 col-md-4"><label class="text-muted d-block">Settlement Amt</label><strong>₹ ${c.settlement_amount ?? '0.00'}</strong></div>
+                                            </div>
+                                        </div>
+                                    `).join('')}
+                                </div>`;
+                            })()}` : '<p class="text-muted fst-italic mb-0 small">No ESIC / Health Insurance policy recorded.</p>';
+
+
                         let docList = [{
                                 key: 'passport_photo',
                                 label: 'Passport Photo'
@@ -2427,6 +2768,8 @@
                                     <li class="nav-item"><button class="nav-link fw-bold small" data-bs-toggle="tab" data-bs-target="#v-tab-personal">Personal</button></li>
                                     <li class="nav-item"><button class="nav-link fw-bold small" data-bs-toggle="tab" data-bs-target="#v-tab-bank">Bank &amp; KYC</button></li>
                                     <li class="nav-item"><button class="nav-link fw-bold small" data-bs-toggle="tab" data-bs-target="#v-tab-docs">Documents</button></li>
+                                                                        <li class="nav-item"><button class="nav-link fw-bold small" data-bs-toggle="tab" data-bs-target="#v-tab-health">ESIC / Health Ins.</button></li>
+
                                 </ul>
                                 <div class="tab-content">
                                     <div class="tab-pane fade show active" id="v-tab-official">
@@ -2459,6 +2802,9 @@
                                     <div class="tab-pane fade" id="v-tab-docs">
                                         <div class="d-flex flex-wrap gap-2">${docsHtml}</div>
                                     </div>
+
+                                                                        <div class="tab-pane fade" id="v-tab-health">${healthHtml}</div>
+
                                 </div>
                             </div>
                         </div>`;
@@ -3069,6 +3415,88 @@
                     `input[name="${$(this).attr('name').replace('nom_comm_', 'nom_corr_')}"]`).val($(
                     this).val());
             });
+                        // Insurance Company Select2 (Blank par koi suggestion nahi; typing par grouped suggestions + new entry)
+            $('#insurance_company').select2({
+                dropdownParent: $('#employeeModal .modal-content'),
+                width: '100%',
+                placeholder: 'Type insurance company name...',
+                allowClear: true,
+                tags: true,
+                minimumInputLength: 1,
+                language: {
+                    inputTooShort: () => 'Type company name to see suggestions or add new'
+                },
+                ajax: {
+                    url: '/api/v1/health-insurance/companies',
+                    dataType: 'json',
+                    delay: 250,
+                    headers: ajaxHeaders,
+                    data: params => ({ q: (params.term || '').trim() }),
+                    processResults: res => ({
+                        results: (res.data || []).map(name => ({ id: name, text: name }))
+                    })
+                }
+            });
+
+            // Auto-calculate Premium Due Date when Insurance Date or Premium Term changes (still editable)
+            $('#insurance_date, #premium_term').on('change', autoCalcPremiumDueDate);
+
+                       // TPA Claimed Toggle + Add/Remove Multiple Claims
+            $('#has_tpa_claim').on('change', function() {
+                if ($(this).is(':checked')) {
+                    if ($('#tpaClaimsContainer .tpa-claim-row').length === 0) {
+                        populateTpaClaims([{}]);
+                    }
+                    $('#tpaClaimFieldsWrap').slideDown(150);
+                } else {
+                    $('#tpaClaimFieldsWrap').slideUp(150);
+                    $('#tpaClaimsContainer').empty();
+                }
+            });
+
+            $(document).on('click', '#addTpaClaimRowBtn', function() {
+                $('#tpaClaimsContainer').append(createTpaClaimRowHtml({}, true));
+                renumberTpaClaimRows();
+            });
+
+            $(document).on('click', '.remove-tpa-claim-btn', function() {
+                $(this).closest('.tpa-claim-row').remove();
+                renumberTpaClaimRows();
+            });
+
+
+            // Nominee Communication Address -> Same as Employee Communication Address
+            function syncNomCommFromEmp() {
+                const suffixes = ['ward_no', 'mohalla', 'panchayat', 'po', 'ps', 'block', 'district', 'state', 'pincode', 'landmark'];
+                suffixes.forEach(s => {
+                    let val = $(`#comm_${s}`).val();
+                    $(`input[name="nom_comm_${s}"]`).val(val);
+                    if ($('#nom_same_as_comm').is(':checked')) {
+                        $(`input[name="nom_corr_${s}"]`).val(val);
+                    }
+                });
+            }
+
+            $('#nom_same_as_emp').on('change', function() {
+                if ($(this).is(':checked')) {
+                    syncNomCommFromEmp();
+                    $('.nom-comm-field').prop('readonly', true).addClass('bg-light');
+                } else {
+                    $('.nom-comm-field').prop('readonly', false).removeClass('bg-light').val('');
+                    if ($('#nom_same_as_comm').is(':checked')) {
+                        $('.nom-corr-field').val('');
+                    }
+                }
+            });
+
+            $(document).on('keyup change',
+                '#comm_ward_no, #comm_mohalla, #comm_panchayat, #comm_po, #comm_ps, #comm_block, #comm_district, #comm_state, #comm_pincode, #comm_landmark',
+                function() {
+                    if ($('#nom_same_as_emp').is(':checked')) {
+                        syncNomCommFromEmp();
+                    }
+                });
+
             $('#nom_same_as_comm').on('change', function() {
                 if ($(this).is(':checked')) {
                     $('.nom-comm-field').each(function() {

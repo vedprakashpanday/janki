@@ -534,6 +534,16 @@
             background: rgba(254, 242, 242, 0.88);
         }
 
+        .cp-ledger-table tbody tr.cp-row-penalty {
+            background: #fee2e2 !important;
+        }
+
+        .cp-ledger-table tbody tr.cp-row-penalty td.cp-penalty-val {
+            color: #dc2626 !important;
+            font-weight: 800 !important;
+            border-color: #ef4444 !important;
+        }
+
         .cp-tc {
             text-align: center;
         }
@@ -1395,6 +1405,41 @@
                                 </div>
                             </div>
 
+                            <!-- CUSTOMER PAYMENT REFUND PENALTY / FINE SECTION -->
+                            <input type="hidden" name="refund_penalty_submitted" value="1">
+                            <div id="customerRefundPenaltySection"
+                                class="col-12 mb-1 bg-light p-3 rounded-3 border border-danger"
+                                style="display: none;">
+                                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                                    <h6 class="fw-bold text-danger mb-0">
+                                        <i class="fas fa-exclamation-triangle me-1"></i> Customer Refund Penalty / Fine
+                                    </h6>
+                                    <div class="form-check form-switch mb-0">
+                                        <input class="form-check-input" type="checkbox" id="toggle_refund_penalty"
+                                            name="has_refund_penalty" value="1">
+                                        <label class="form-check-label small fw-bold text-dark"
+                                            for="toggle_refund_penalty">Any Penalty / Fine?</label>
+                                    </div>
+                                </div>
+
+                                <div id="refundPenaltyFields" class="row g-2 mt-2" style="display: none;">
+                                    <div class="col-6">
+                                        <label class="small fw-bold text-secondary mb-1">Penalty (%)</label>
+                                        <input type="number" step="0.01" min="0" max="100"
+                                            class="form-control form-control-sm border-danger"
+                                            id="m_penalty_percent" name="penalty_percent"
+                                            placeholder="Enter Penalty %">
+                                    </div>
+                                    <div class="col-6">
+                                        <label class="small fw-bold text-secondary mb-1">Penalty Amount (₹)</label>
+                                        <input type="number" step="0.01" min="0"
+                                            class="form-control form-control-sm border-danger fw-bold text-danger"
+                                            id="m_penalty_amount" name="penalty_amount"
+                                            placeholder="Enter Penalty Amount">
+                                    </div>
+                                </div>
+                            </div>
+
                             <!-- Amount & Words -->
                             <div class="col-12 col-md-4">
                                 <label class="small fw-bold text-secondary mb-1">Amount</label>
@@ -2075,12 +2120,6 @@
                         if (res.status === 'success') {
                             bootstrap.Modal.getOrCreateInstance(document.getElementById(
                                 'editReceiptModal')).hide();
-                            const updatedPb = ($('#edit_passbook_no').val() || '').trim();
-                            if (updatedPb && mode === 'draft' && currentPayload) {
-                                currentPayload.passbook_no = updatedPb;
-                                sessionStorage.setItem('cust_pay_draft', JSON.stringify(
-                                    currentPayload));
-                            }
                             Swal.fire('Updated!', res.message, 'success');
                             renderCurrentSheet();
                         } else {
@@ -2626,6 +2665,30 @@
                 } else {
                     $('#memberPaymentSection').hide().data('last-member', '');
                 }
+
+                // Customer Payment Refund Penalty / Fine Section
+                let isRefundLedger = combinedLedger.includes('refund');
+                let hasSavedPenalty = Boolean(
+                    window.dvEditPreselect &&
+                    window.dvEditPreselect.is_edit &&
+                    ((parseFloat(window.dvEditPreselect.penalty_percent) || 0) > 0 ||
+                        (parseFloat(window.dvEditPreselect.penalty_amount) || 0) > 0)
+                );
+                let showRefundPenalty = Boolean(
+                    (isRefundLedger && (!paidTo || treatedAs === 'customer')) ||
+                    (hasSavedPenalty && (!paidTo || treatedAs === 'customer'))
+                );
+
+                if (showRefundPenalty) {
+                    if (!$('#customerRefundPenaltySection').is(':visible')) {
+                        $('#customerRefundPenaltySection').fadeIn(150);
+                    }
+                } else {
+                    $('#customerRefundPenaltySection').hide();
+                    $('#toggle_refund_penalty').prop('checked', false);
+                    $('#refundPenaltyFields').hide();
+                    $('#m_penalty_percent, #m_penalty_amount').val('');
+                }
             };
 
             // DV Modal Input & Dropdown Listeners
@@ -2763,6 +2826,17 @@
             $(document).on('input', '#m_narration', function() {
                 $('#char_count').text($(this).val().length);
             });
+
+            $(document).on('change', '#toggle_refund_penalty', function() {
+                if ($(this).is(':checked')) {
+                    $('#refundPenaltyFields').slideDown(150);
+                } else {
+                    $('#refundPenaltyFields').slideUp(150);
+                    $('#m_penalty_percent, #m_penalty_amount').val('');
+                }
+            });
+
+
             $(document).on('change', '#toggle_old_salary', function() {
                 let on = $(this).is(':checked');
                 $('#oldSalaryFields').toggle(on);
@@ -2925,6 +2999,9 @@
                 $('#khesraSection').data('last-paid-to', '');
                 $('#treatedAsSection').data('last-paid-to', '');
                 $('#childLedgerSection').data('fetched-code', '');
+                $('#customerRefundPenaltySection, #refundPenaltyFields').hide();
+                $('#toggle_refund_penalty').prop('checked', false);
+                $('#m_penalty_percent, #m_penalty_amount').val('');
                 window.selectedProofFiles = [];
                 $('#proofPreviewContainer').empty();
                 clearBankDetails();
@@ -3037,8 +3114,21 @@
                         khesra_no: data.khesra_no || '',
                         land_owner_id: data.land_owner_id || '',
                         land_owner_name: data.land_owner_name || '',
-                        member_payment_mode: data.member_payment_mode || ''
+                        member_payment_mode: data.member_payment_mode || '',
+                        penalty_percent: data.penalty_percent ?? '',
+                        penalty_amount: data.penalty_amount ?? ''
                     };
+
+                    checkSalaryAndKhesra();
+
+                    // Customer Refund Penalty Saved Values Pre-fill
+                    if ((parseFloat(data.penalty_percent) || 0) > 0 || (parseFloat(data.penalty_amount) || 0) > 0) {
+                        $('#customerRefundPenaltySection').show();
+                        $('#toggle_refund_penalty').prop('checked', true);
+                        $('#refundPenaltyFields').show();
+                        $('#m_penalty_percent').val((parseFloat(data.penalty_percent) || 0) > 0 ? data.penalty_percent : '');
+                        $('#m_penalty_amount').val((parseFloat(data.penalty_amount) || 0) > 0 ? data.penalty_amount : '');
+                    }
 
                     checkSalaryAndKhesra();
 

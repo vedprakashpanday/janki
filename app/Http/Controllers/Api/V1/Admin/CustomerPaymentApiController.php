@@ -680,25 +680,42 @@ class CustomerPaymentApiController extends Controller
             ->whereNull('admission_no')
             ->whereRaw("LOWER(TRIM(receipt_type)) != 'admission'");
 
-        if ($bookingId) {
-            $rvQ->where(function ($q) use ($bookingId, $customerId, $passbookNo) {
-                $q->where('booking_id', $bookingId);
-                if (!empty($passbookNo)) {
-                    $q->orWhere(function ($sq) use ($customerId, $passbookNo) {
-                        $sq->where('customer_id', $customerId)->where('passbook_no', $passbookNo);
+        if (!empty($passbookNo)) {
+            $rvQ->where(function ($q) use ($bookingId, $passbookNo) {
+                $q->where('passbook_no', $passbookNo);
+                if ($bookingId) {
+                    $q->orWhere(function ($sq) use ($bookingId) {
+                        $sq->where('booking_id', $bookingId)
+                            ->where(function ($pbq) {
+                                $pbq->whereNull('passbook_no')->orWhere('passbook_no', '');
+                            });
                     });
                 }
             });
+        } elseif ($bookingId) {
+            $rvQ->where('booking_id', $bookingId);
         } else {
             $rvQ->where('customer_id', $customerId);
-            if (!empty($passbookNo)) {
-                $rvQ->where('passbook_no', $passbookNo);
-            }
         }
 
-        $credit = (float) $rvQ->sum('amount');
+      $receiptRows = $rvQ->get(['id', 'receipt_date', 'created_at', 'amount']);
+        $events      = [];
 
-        $debit = 0.0;
+        foreach ($receiptRows as $r) {
+            $amt = (float) ($r->amount ?? 0);
+            if ($amt <= 0) continue;
+            $dt = $r->receipt_date ?: ($r->created_at ? Carbon::parse($r->created_at)->toDateString() : now()->toDateString());
+            $events[] = [
+                'date' => Carbon::parse($dt)->format('Y-m-d'),
+                'type' => 1,
+                'id'   => (int) $r->id,
+                'cr'   => $amt,
+                'dr'   => 0.0,
+                'pct'  => 0.0,
+                'pamt' => 0.0,
+            ];
+        }
+
         $paidToMatches = array_values(array_unique(array_filter([
             trim((string) ($customerUid ?? '')),
             trim((string) ($customerCode ?? '')),
@@ -712,13 +729,52 @@ class CustomerPaymentApiController extends Controller
                 ->whereIn('paid_to', $paidToMatches);
 
             $this->applyRefundOnlyDebitFilter($dvQ);
-            $debit = (float) $dvQ->sum('amount');
+
+            $dvCols = ['id', 'voucher_date', 'amount'];
+            if (Schema::hasColumn('debit_vouchers', 'penalty_percent')) $dvCols[] = 'penalty_percent';
+            if (Schema::hasColumn('debit_vouchers', 'penalty_amount'))  $dvCols[] = 'penalty_amount';
+
+            foreach ($dvQ->get($dvCols) as $d) {
+                $amt  = (float) ($d->amount ?? 0);
+                $pct  = (float) ($d->penalty_percent ?? 0);
+                $pamt = (float) ($d->penalty_amount ?? 0);
+                if ($amt <= 0 && $pct <= 0 && $pamt <= 0) continue;
+                $dt = $d->voucher_date ?: now()->toDateString();
+                $events[] = [
+                    'date' => Carbon::parse($dt)->format('Y-m-d'),
+                    'type' => 2,
+                    'id'   => (int) $d->id,
+                    'cr'   => 0.0,
+                    'dr'   => $amt,
+                    'pct'  => $pct,
+                    'pamt' => $pamt,
+                ];
+            }
+        }
+
+        usort($events, fn($a, $b) => [$a['date'], $a['type'], $a['id']] <=> [$b['date'], $b['type'], $b['id']]);
+
+        $credit  = 0.0;
+        $debit   = 0.0;
+        $balance = 0.0;
+
+        foreach ($events as $ev) {
+            if ($ev['type'] === 2) {
+                if ($ev['pct'] > 0 && $balance > 0) {
+                    $balance = round($balance + round(($balance * $ev['pct']) / 100, 2), 2);
+                } elseif ($ev['pamt'] > 0) {
+                    $balance = round($balance + round($ev['pamt'], 2), 2);
+                }
+            }
+            $credit  += $ev['cr'];
+            $debit   += $ev['dr'];
+            $balance  = round($balance + ($ev['cr'] - $ev['dr']), 2);
         }
 
         return [
             'credit'  => $credit,
             'debit'   => $debit,
-            'balance' => $credit - $debit,
+            'balance' => $balance,
         ];
     }
 
@@ -1881,20 +1937,22 @@ class CustomerPaymentApiController extends Controller
             ->whereNull('admission_no')
             ->whereRaw("LOWER(TRIM(receipt_type)) != 'admission'");
 
-        if ($booking) {
-            $rvQuery->where(function ($q) use ($booking, $customer, $passbookNo) {
-                $q->where('booking_id', $booking->id);
-                if ($passbookNo !== '') {
-                    $q->orWhere(function ($sq) use ($customer, $passbookNo) {
-                        $sq->where('customer_id', $customer->id)->where('passbook_no', $passbookNo);
+        if ($passbookNo !== '') {
+            $rvQuery->where(function ($q) use ($booking, $passbookNo) {
+                $q->where('passbook_no', $passbookNo);
+                if ($booking) {
+                    $q->orWhere(function ($sq) use ($booking) {
+                        $sq->where('booking_id', $booking->id)
+                            ->where(function ($pbq) {
+                                $pbq->whereNull('passbook_no')->orWhere('passbook_no', '');
+                            });
                     });
                 }
             });
+        } elseif ($booking) {
+            $rvQuery->where('booking_id', $booking->id);
         } else {
             $rvQuery->where('customer_id', $customer->id);
-            if ($passbookNo !== '') {
-                $rvQuery->where('passbook_no', $passbookNo);
-            }
         }
 
         $receipts = $rvQuery->orderBy('receipt_date', 'asc')->orderBy('id', 'asc')->get();
@@ -1955,8 +2013,11 @@ class CustomerPaymentApiController extends Controller
                 ->get();
 
             foreach ($debits as $dv) {
-                $amt = (float) ($dv->amount ?? 0);
-                if ($amt <= 0) {
+                $amt            = (float) ($dv->amount ?? 0);
+                $penaltyPercent = (float) ($dv->penalty_percent ?? 0);
+                $penaltyAmount  = (float) ($dv->penalty_amount ?? 0);
+
+                if ($amt <= 0 && $penaltyPercent <= 0 && $penaltyAmount <= 0) {
                     continue;
                 }
 
@@ -1977,18 +2038,20 @@ class CustomerPaymentApiController extends Controller
                 }
 
                 $events[] = [
-                    'voucher_id'  => (int) $dv->id,
-                    'sort_date'   => Carbon::parse($rawDate)->format('Y-m-d'),
-                    'sort_type'   => 2,
-                    'sort_id'     => (int) $dv->id,
-                    'entry_type'  => 'debit',
-                    'date_fmt'    => Carbon::parse($rawDate)->format('d/m/Y'),
-                    'voucher_no'  => trim((string) ($dv->dv_no ?? '')) ?: '-',
-                    'mode_text'   => $modeText,
-                    'tx_no'       => $txNo,
-                    'credit_amt'  => 0.0,
-                    'debit_amt'   => $amt,
-                    'approver_id' => $approverId,
+                    'voucher_id'      => (int) $dv->id,
+                    'sort_date'       => Carbon::parse($rawDate)->format('Y-m-d'),
+                    'sort_type'       => 2,
+                    'sort_id'         => (int) $dv->id,
+                    'entry_type'      => 'debit',
+                    'date_fmt'        => Carbon::parse($rawDate)->format('d/m/Y'),
+                    'voucher_no'      => trim((string) ($dv->dv_no ?? '')) ?: '-',
+                    'mode_text'       => $modeText,
+                    'tx_no'           => $txNo,
+                    'credit_amt'      => 0.0,
+                    'debit_amt'       => $amt,
+                    'penalty_percent' => $penaltyPercent,
+                    'penalty_amount'  => $penaltyAmount,
+                    'approver_id'     => $approverId,
                 ];
             }
         }
@@ -2001,15 +2064,65 @@ class CustomerPaymentApiController extends Controller
 
         $approverMap = $this->resolveApproverSignaturesMap($approverIds, $forPdf);
 
-        $runningBalance = 0.0;
+       $runningBalance = 0.0;
         $totalCredit    = 0.0;
         $totalDebit     = 0.0;
+        $totalPenalty   = 0.0;
+        $txCount        = 0;
         $formattedRows  = [];
 
         foreach ($events as $ev) {
+            if ($ev['entry_type'] === 'debit') {
+                $penPct = (float) ($ev['penalty_percent'] ?? 0);
+                $penAmt = (float) ($ev['penalty_amount'] ?? 0);
+
+                $calculatedPenalty = 0.0;
+                $penaltyText       = '';
+
+                // Priority: penalty_percent > 0 ho toh current cumulative balance par %, warna penalty_amount > 0 flat
+                if ($penPct > 0 && $runningBalance > 0) {
+                    $calculatedPenalty = round(($runningBalance * $penPct) / 100, 2);
+                    if ($calculatedPenalty > 0) {
+                        $pctLabel    = $this->formatCleanNumber($penPct);
+                        $penFmt      = $this->formatIndianNumber($calculatedPenalty);
+                        $penaltyText = "Adding ₹{$penFmt} as Penalty ({$pctLabel}%)";
+                    }
+                } elseif ($penAmt > 0) {
+                    $calculatedPenalty = round($penAmt, 2);
+                    $penFmt            = $this->formatIndianNumber($calculatedPenalty);
+                    $penaltyText       = "Adding ₹{$penFmt} as Penalty";
+                }
+
+                if ($calculatedPenalty > 0) {
+                    $runningBalance = round($runningBalance + $calculatedPenalty, 2);
+                    $totalPenalty   = round($totalPenalty + $calculatedPenalty, 2);
+
+                    $formattedRows[] = [
+                        'voucher_id'       => $ev['voucher_id'],
+                        'entry_type'       => 'penalty',
+                        'date'             => $ev['date_fmt'],
+                        'receipt_no'       => '-',
+                        'mode_text'        => 'Penalty',
+                        'tx_no'            => '-',
+                        'penalty_text'     => $penaltyText,
+                        'penalty_fmt'      => $this->formatIndianNumber($calculatedPenalty),
+                        'credit_fmt'       => '',
+                        'debit_fmt'        => '',
+                        'balance_fmt'      => $this->formatIndianNumber($runningBalance),
+                        'verified_by_name' => 'Penalty',
+                        'verified_by_sig'  => null,
+                    ];
+                }
+            }
+
+            if ($ev['entry_type'] === 'debit' && $ev['debit_amt'] <= 0) {
+                continue;
+            }
+
             $totalCredit    += $ev['credit_amt'];
             $totalDebit     += $ev['debit_amt'];
-            $runningBalance += ($ev['credit_amt'] - $ev['debit_amt']);
+            $runningBalance  = round($runningBalance + ($ev['credit_amt'] - $ev['debit_amt']), 2);
+            $txCount++;
 
             $apprInfo = ($ev['approver_id'] !== '' && isset($approverMap[$ev['approver_id']]))
                 ? $approverMap[$ev['approver_id']]
@@ -2035,9 +2148,11 @@ class CustomerPaymentApiController extends Controller
             'summary' => [
                 'total_credit_fmt'  => $this->formatIndianNumber($totalCredit),
                 'total_debit_fmt'   => $this->formatIndianNumber($totalDebit),
+                'total_penalty_raw' => $totalPenalty,
+                'total_penalty_fmt' => $this->formatIndianNumber($totalPenalty),
                 'net_balance_fmt'   => $this->formatIndianNumber($runningBalance),
                 'due_against_cost'  => $costOfUnit > 0 ? $this->formatIndianNumber(max(0, $costOfUnit - $runningBalance)) : '-',
-                'transaction_count' => count($formattedRows),
+                'transaction_count' => $txCount,
             ],
         ];
     }

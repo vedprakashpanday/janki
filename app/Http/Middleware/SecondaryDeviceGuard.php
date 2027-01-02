@@ -103,8 +103,10 @@ class SecondaryDeviceGuard
                         'notice',
                         'welcome-letter',
                         'terms-conditions',
+                        'rules-regulations', // 👈 Allowed read-only on secondary device
                         'context',
-                        'next-id',
+                        'next-id',                        'site-visits/search-',
+
                         'search-sponsor',
                         'available-designations',
                         'search-companies',
@@ -122,7 +124,6 @@ class SecondaryDeviceGuard
                         'my-notices',
                         'leave-applications',
                         'short-leave-status'
-
                     ];
 
                     $isSafe = false;

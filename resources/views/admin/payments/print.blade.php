@@ -346,6 +346,10 @@ $customerCode = $custObj->customer_code ?? 'XXXX';
                 }
             }
 
+            if (!empty($combinedUnitNumbers)) {
+                $unitNumber = $combinedUnitNumbers;
+            }
+
             $copiesToPrint = isset($copyTypes) ? $copyTypes : ['OFFICE COPY', 'CUSTOMER COPY'];
 
             $logoSrc = '';

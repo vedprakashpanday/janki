@@ -12,6 +12,9 @@
         .tags-customer {
             display: none;
         }
+        .tags-employee, .tags-member, .tags-customer, .tags-ceo, .tags-director, .tags-admin {
+    display: none;
+}
     </style>
 
     <div class="container-fluid editor-wrapper">
@@ -21,11 +24,13 @@
             </h5>
 
             <div class="d-flex gap-2 align-items-center flex-wrap">
-                <select id="templateType" class="form-select fw-bold shadow-sm"
-                    style="width: auto; border-color: var(--sidebar-bg);">
+                <select id="templateType" class="form-select fw-bold shadow-sm" style="width: auto; border-color: var(--sidebar-bg);">
                     <option value="employee" selected>Common Employee</option>
                     <option value="member">Common Associate</option>
                     <option value="customer">Common Customer</option>
+                    <option value="ceo">Common CEO (Super Admin)</option>
+                    <option value="director">Common Director</option>
+                    <option value="admin">Common Admin</option>
                     <option value="other" class="text-danger fw-bold">Specific (Particular Person)</option>
                 </select>
 
@@ -35,6 +40,9 @@
                         <option value="employee">Employee</option>
                         <option value="member">Associate Member</option>
                         <option value="customer">Customer</option>
+                        <option value="ceo">CEO (Super Admin)</option>
+                        <option value="director">Director</option>
+                        <option value="admin">Admin</option>
                     </select>
                 </div>
 
@@ -82,6 +90,15 @@
                         <span class="badge bg-success">[CUSTOMER_ID]</span>
                         <span class="badge bg-success">[DATE]</span>
                     </div>
+
+                    <div class="tags-ceo tags-director tags-admin mt-2">
+                        <span class="badge bg-primary">[NAME]</span>
+                        <span class="badge bg-primary">[ID]</span>
+                        <span class="badge bg-primary">[EMAIL]</span>
+                        <span class="badge bg-primary">[COMPANY_NAME]</span>
+                        <span class="badge bg-primary">[DATE]</span>
+                    </div>
+
                 </h6>
             </div>
         </div>
@@ -134,14 +151,16 @@
             });
 
             // 🟢 FUNCTION: Update Tags Visibility
-            function updateTagsVisibility(type) {
-                $('.tags-employee, .tags-member, .tags-customer').hide();
+           function updateTagsVisibility(type) {
+                $('.tags-employee, .tags-member, .tags-customer, .tags-ceo, .tags-director, .tags-admin').hide();
                 if (type === 'member') {
                     $('.tags-member').fadeIn();
                 } else if (type === 'customer') {
                     $('.tags-customer').fadeIn();
+                } else if (type === 'ceo' || type === 'director' || type === 'admin') {
+                    $('.tags-' + type).fadeIn();
                 } else {
-                    $('.tags-employee').fadeIn(); // Default for employee
+                    $('.tags-employee').fadeIn();
                 }
             }
 

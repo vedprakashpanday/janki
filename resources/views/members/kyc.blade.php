@@ -3,19 +3,34 @@
 
 <head>
     <meta charset="UTF-8">
-    <title>Associate Member Registration Form - {{ $member->member_id ?? 'N/A' }}</title>
+    <title>Associate Registration Form - {{ $member->member_id ?? 'N/A' }}</title>
     <meta name="viewport" content="width=device-width, initial-scale=1">
 
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 
+    @php
+        $escCss = function ($val) {
+            $clean = preg_replace('/\s+/', ' ', trim((string) $val));
+            return str_replace(['\\', '"'], ['\\\\', '\\"'], $clean);
+        };
+
+        $sponsorSigTitle = ($teamHead && !empty($teamHead->member_name))
+            ? ($teamHead->member_name . ' (' . $teamHead->member_id . ')')
+            : (!empty($member->sponsor_name) ? ($member->sponsor_name . ' (' . ($member->sponsor_id ?? '') . ')') : 'Sponsor / Referral Signature');
+
+        $memSigCssLabel  = $escCss(strtoupper(($member->member_name ?? 'N/A') . ' (' . ($member->member_id ?? 'N/A') . ')'));
+        $sponSigCssLabel = $escCss(strtoupper($sponsorSigTitle));
+    @endphp
+
     <style>
+        html,
         body {
             background: #e9ecef;
             font-family: 'Inter', 'Segoe UI', Arial, sans-serif !important;
             color: #000;
-            font-size: 12.5px;
+            font-size: 12px;
             margin: 0;
             padding: 0;
             text-transform: uppercase !important;
@@ -23,15 +38,16 @@
 
         /* SCREEN VIEW CONTAINER */
         .voucher-box {
-            width: 250mm;
+            width: 210mm;
             min-height: 297mm;
             margin: 20px auto;
-            padding: 10mm 15mm;
+            padding: 10mm 14mm;
             border: 1px solid #ccc;
             background: #fff;
             box-shadow: 0 0 10px rgba(0, 0, 0, 0.15);
             box-sizing: border-box;
             position: relative;
+            z-index: 5;
         }
 
         /* WATERMARK */
@@ -44,7 +60,7 @@
             height: 100vh !important;
             align-items: center !important;
             justify-content: center !important;
-            opacity: 0.10 !important;
+            opacity: 0.11 !important;
             z-index: 9998 !important;
             pointer-events: none !important;
         }
@@ -55,35 +71,26 @@
             height: auto !important;
         }
 
-        /* PRINT LAYOUT TABLE WRAPPER */
-        .print-layout-table {
-            width: 100%;
-            border-collapse: collapse;
-        }
-
-        .print-sig-spacer {
-            display: none;
-        }
-
         /* CONTENT STYLES */
         .form-title {
-            font-size: 17px;
+            font-size: 16px;
             font-weight: bold;
             text-transform: uppercase;
             background: #1e293b;
             color: white;
-            padding: 5px 15px;
+            padding: 4px 15px;
             display: block;
             text-align: center;
-            margin: 10px 0;
+            margin: 8px 0;
             border-radius: 4px;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
         }
 
         .top-section {
             display: flex;
             justify-content: space-between;
-            align-items: flex-start;
-            margin-bottom: 10px;
+            margin-bottom: 8px;
         }
 
         .top-left {
@@ -99,8 +106,8 @@
         }
 
         .photo-box {
-            width: 150px;
-            height: 150px;
+            width: 112px;
+            height: 130px;
             border: 2px solid #000;
             display: flex;
             align-items: center;
@@ -120,8 +127,8 @@
         }
 
         .sign-box {
-            width: 150px;
-            height: 50px;
+            width: 112px;
+            height: 42px;
             border: 1px dashed #000;
             display: flex;
             align-items: center;
@@ -144,83 +151,122 @@
             font-weight: bold;
             text-transform: uppercase;
             border-bottom: 2px solid #1e293b;
-            margin-top: 10px;
-            margin-bottom: 6px;
+            margin-top: 8px;
+            margin-bottom: 5px;
             background: rgba(241, 245, 249, 0.9);
-            padding: 4px 6px;
-            font-size: 13px;
+            padding: 3px 6px;
+            font-size: 12.5px;
             color: #0f172a;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
         }
 
         .info-table {
             width: 100%;
-            margin-bottom: 8px;
+            margin-bottom: 6px;
             border-collapse: collapse;
         }
 
         .info-table td,
         .info-table th {
-            padding: 3px 6px;
+            padding: 2.5px 6px;
             border: 1px solid #000;
             vertical-align: middle;
         }
 
         .info-table td.label {
             font-weight: bold;
-            width: 24%;
+            width: 21%;
             background-color: #f0f0f0;
             color: #000;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
         }
 
         .info-table td.value {
-            width: 26%;
+            width: 29%;
             font-weight: 600;
-            color: #333;
+            color: #222;
             text-transform: uppercase;
         }
 
         .checklist-grid {
             display: grid;
-            grid-template-columns: repeat(3, 1fr);
-            gap: 6px;
-            font-size: 11.5px;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 5px;
+            font-size: 10.5px;
             padding: 0 5px;
         }
 
         .check-item {
             display: flex;
             align-items: center;
-            gap: 6px;
+            gap: 5px;
             font-weight: bold;
             text-transform: uppercase;
         }
 
-        /* SIGNATURE BOX (Screen View) */
-        .print-fixed-signatures {
+        /* COMMON RULES & REGULATIONS STYLES */
+        .rules-subtitle {
+            font-size: 10.5px;
+            font-weight: 700;
+            color: #1e293b;
+            background: #f8fafc;
+            border: 1px solid #cbd5e1;
+            padding: 4px 8px;
+            margin-bottom: 6px;
+            text-align: center;
+            page-break-after: avoid;
+        }
+
+        .rule-block {
+            margin-bottom: 5px;
+            font-size: 10.5px;
+            line-height: 1.38;
+            text-align: justify;
+            page-break-inside: avoid;
+            break-inside: avoid;
+        }
+
+        .rule-heading {
+            font-weight: 700;
+            color: #0f172a;
+            margin-bottom: 1.5px;
+        }
+
+        .rule-list {
+            margin: 0;
+            padding-left: 16px;
+            list-style-type: disc;
+        }
+
+        .rule-list li {
+            margin-bottom: 1.5px;
+        }
+
+        .rule-para {
+            margin: 0 0 1.5px 12px;
+        }
+
+        /* SCREEN PREVIEW SIGNATURE BOX */
+        .screen-only-signatures {
             width: 210mm;
             margin: 0 auto 30px auto;
-            padding: 12px 15mm;
+            padding: 16px 14mm 12px 14mm;
             background: #fff;
             border: 1px solid #ccc;
             display: flex;
             justify-content: space-between;
-            align-items: flex-end;
             gap: 12px;
             box-sizing: border-box;
+            position: relative;
+            z-index: 5;
         }
 
         .footer-sig-box {
             text-align: center;
-            flex: 1 1 0;
-            min-width: 0;
-        }
-
-        .sig-img-inline {
-            max-height: 24px;
-            max-width: 100px;
-            object-fit: contain;
-            display: block;
-            margin: 0 auto 2px auto;
+            width: 31%;
+            padding-top: 26px;
         }
 
         .footer-sig-line {
@@ -239,45 +285,66 @@
         }
 
         @media print {
-           @page {
+                       @page {
                 size: A4 portrait;
-                margin: 10mm 10mm 14mm 10mm !important;
-                /* Footer Bottom Left */
+                margin: 9mm 10mm 32mm 10mm !important;
+
+                /* Bottom Left: Associate Signature + Dotted Border + Tagline */
                 @bottom-left {
-                    content: "YOUR DEDICATION, OUR SUPPORT - TOGETHER TOWARDS A BRIGHTER FUTURE \A NOTE - THIS DOCUMENT IS MAINTAINED AS PART OF THE COMPANY'S OFFICIAL ASSOCIATE RECORDS AND IS SUBJECT TO VERIFICATION.";
-                    white-space: pre-wrap;
-                    font-size: 8.5px;
-                    font-family: Arial, sans-serif;
-                    color: #333;
-                    border-top: 1px dashed #000;
-                    padding-top: 2px !important;
-                    margin-top: 0px !important;
-                    line-height: 1.15;
+                    content: "____________________________________________________\A {{ $memSigCssLabel }}\A ASSOCIATE SIGNATURE\A - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -\A YOUR DEDICATION, OUR SUPPORT";
+                    white-space: pre;
+                    font-size: 9.5px;
+                    font-weight: 700;
+                    font-family: 'Inter', 'Segoe UI', Arial, sans-serif !important;
+                    color: #000;
+                    padding: 10mm 0 0 0 !important;
+                    vertical-align: top;
+                    line-height: 1.38;
                     text-align: center;
                 }
 
-                /* Footer Bottom Right */
-                @bottom-right {
-                    content: "PAGE " counter(page) " OF " counter(pages);
-                    font-size: 10px;
-                    font-weight: bold;
-                    font-family: Arial, sans-serif;
+                /* Bottom Center: Sponsor Signature + Dotted Border + Record Note */
+                @bottom-center {
+                    content: "____________________________________________________\A {{ $sponSigCssLabel }}\A TEAM HEAD SIGNATURE & DATE\A - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -\A OFFICIAL ASSOCIATE RECORD - SUBJECT TO VERIFICATION";
+                    white-space: pre;
+                    font-size: 9.5px;
+                    font-weight: 700;
+                    font-family: 'Inter', 'Segoe UI', Arial, sans-serif !important;
                     color: #000;
-                    border-top: 1px dashed #000;
-                    padding-top: 2px !important;
-                    margin-top: 0px !important;
-                    white-space: nowrap;
+                    padding: 10mm 0 0 0 !important;
+                    vertical-align: top;
+                    line-height: 1.38;
+                    text-align: center;
+                }
+
+                /* Bottom Right: Authorized Signatory + Dotted Border + Page X of Y */
+                @bottom-right {
+                    content: "____________________________________________________\A AUTHORIZED SIGNATORY\A (OFFICIAL SEAL & SIGNATURE)\A - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -\A PAGE " counter(page) " OF " counter(pages);
+                    white-space: pre;
+                    font-size: 9.5px;
+                    font-weight: 700;
+                    font-family: 'Inter', 'Segoe UI', Arial, sans-serif !important;
+                    color: #000;
+                    padding: 10mm 0 0 0 !important;
+                    vertical-align: top;
+                    line-height: 1.38;
+                    text-align: center;
                 }
             }
 
+
+            html,
             body {
                 background: #fff !important;
+                height: auto !important;
+                overflow: visible !important;
                 -webkit-print-color-adjust: exact !important;
                 print-color-adjust: exact !important;
             }
 
             .no-print,
-            .print-btn {
+            .print-btn,
+            .screen-only-signatures {
                 display: none !important;
             }
 
@@ -291,6 +358,11 @@
                 position: static !important;
             }
 
+            .avoid-break {
+                page-break-inside: avoid !important;
+                break-inside: avoid !important;
+            }
+
             .watermark {
                 display: flex !important;
                 position: fixed !important;
@@ -300,66 +372,88 @@
                 height: 100vh !important;
                 align-items: center !important;
                 justify-content: center !important;
-                opacity: 0.12 !important;
+                opacity: 0.11 !important;
                 z-index: 9998 !important;
                 pointer-events: none !important;
             }
 
-           .avoid-break {
-                page-break-inside: avoid !important;
-                break-inside: avoid !important;
-            }
-
-            .section-title {
-                page-break-after: avoid !important;
-                break-after: avoid !important;
-            }
-
-            .avoid-break .info-table,
-            .avoid-break .info-table tr {
-                page-break-inside: avoid !important;
-                break-inside: avoid !important;
-            }
-
-           tfoot.kyc-sig-tfoot {
-                display: table-footer-group !important;
-            }
-
-            .print-sig-spacer {
-                display: block !important;
-                height: 22mm !important;
-            }
-
-            .print-fixed-signatures {
-                position: fixed !important;
-                bottom: 0 !important;
-                left: 0 !important;
-                right: 0 !important;
-                width: 100% !important;
-                margin: 0 !important;
-                padding: 4px 0 2px 0 !important;
-                border: none !important;
-                background: #fff !important;
-                display: flex !important;
-                justify-content: space-between !important;
-                align-items: flex-end !important;
-                gap: 10px !important;
-                z-index: 9999 !important;
-            }
-
-            .print-fixed-signatures .footer-sig-box {
-                width: auto !important;
-                flex: 1 1 0 !important;
+            .watermark img {
+                width: 380px !important;
+                max-width: 70% !important;
+                height: auto !important;
             }
         }
     </style>
 </head>
 
 <body>
+    @php
+        $normalizeAddr = function (?string $str): string {
+            $clean = strtolower(trim(preg_replace('/\s+/', ' ', (string) $str)));
+            return in_array($clean, ['', 'n/a', 'na', '-']) ? '' : $clean;
+        };
 
-    <div class="no-print" style="width: 210mm; margin: 15px auto 0 auto; display: flex; justify-content: flex-end;">
-        <button type="button" onclick="triggerCleanPrint()" class="btn btn-primary shadow-sm">
-            <i class="fas fa-print me-2"></i> Print / Download Form
+        $formatJsonAddr = function ($addrArr): string {
+            if (!is_array($addrArr) || empty($addrArr)) {
+                return '';
+            }
+            $parts = [];
+            $hasRealVal = false;
+            foreach ($addrArr as $label => $val) {
+                $v = trim((string) $val);
+                if ($v !== '' && strtolower($v) !== 'n/a') {
+                    $hasRealVal = true;
+                }
+                $parts[] = $label . ' :- ' . ($v !== '' ? $v : 'N/A');
+            }
+            return $hasRealVal ? implode(', ', $parts) : '';
+        };
+
+        // 1. Member Address Compare
+        $memCommRaw = trim((string) ($member->communication_address ?? ($member->address ?? '')));
+        $memCorrRaw = trim((string) ($member->correspondence_address ?? ''));
+        $memCommNorm = $normalizeAddr($memCommRaw);
+        $memCorrNorm = $normalizeAddr($memCorrRaw);
+        $memAddrSame = ($memCommNorm !== '' && ($memCorrNorm === '' || $memCommNorm === $memCorrNorm));
+
+        // 2. Nominee Address Compare (JSON with fallback to legacy nominee_address)
+        $nomJson = is_array($member->nominee_address_json)
+            ? $member->nominee_address_json
+            : (is_string($member->nominee_address_json) ? json_decode($member->nominee_address_json, true) : []);
+
+        $nomCommStr = $formatJsonAddr($nomJson['communication_address'] ?? []);
+        $nomCorrStr = $formatJsonAddr($nomJson['correspondence_address'] ?? []);
+
+        if ($nomCommStr === '' && $normalizeAddr($member->nominee_address ?? '') !== '') {
+            $nomCommStr = trim((string) $member->nominee_address);
+            if (!empty($member->nominee_pincode)) {
+                $nomCommStr .= ' (PIN: ' . $member->nominee_pincode . ')';
+            }
+        }
+
+        $nomCommNorm = $normalizeAddr($nomCommStr);
+        $nomCorrNorm = $normalizeAddr($nomCorrStr);
+        $nomAddrSame = ($nomCommNorm !== '' && ($nomCorrNorm === '' || $nomCommNorm === $nomCorrNorm));
+
+        $nomState = $member->nominee_state ?: ($nomJson['communication_address']['State'] ?? '');
+        $nomDistrict = $member->nominee_district ?: ($nomJson['communication_address']['District'] ?? '');
+        $nomFatherName = $member->nominee_father_name ?: 'N/A';
+
+        // 3. Designation & Department
+        $desigName = is_object($member->designation)
+            ? ($member->designation->designation_name ?? 'N/A')
+            : ($member->designation ?? 'N/A');
+        $deptName = is_object($member->department)
+            ? ($member->department->department_name ?? 'N/A')
+            : 'N/A';
+
+        // 4. Health Insurance Policy
+        $hi = $member->healthInsurance ?? null;
+    @endphp
+
+    <div class="no-print print-btn">
+        <button type="button" id="kycPrintTriggerBtn" onclick="safePrintKyc()" class="btn btn-primary btn-lg shadow">
+            <i class="fas fa-print me-2"></i> PRINT
         </button>
     </div>
 
@@ -374,712 +468,827 @@
     </div>
 
     <div class="voucher-box">
-        <table class="print-layout-table">
-            <tbody>
-                <tr>
-                    <td>
 
-                        @php
-                            $branchObj = !empty($member->branch_id) ? \App\Models\Branch::find($member->branch_id) : null;
-                        @endphp
+        <div class="kyc-header-wrap">
+            <x-print-header :company="$member->company" :branch="$member->branch" />
+        </div>
+        <div class="form-title">Associate Member Registration Form</div>
 
-                        <div class="kyc-header-wrap">
-                            <x-print-header :company="$member->company" :branch="$branchObj" />
-                        </div>
-                        <div class="form-title">Associate Member Registration Form</div>
-
-                        @php
-                            $desigName = 'N/A';
-                            if (!empty($member->designation_id)) {
-                                $d = \App\Models\Designation::find($member->designation_id);
-                                if ($d) {
-                                    $desigName = $d->designation_name;
-                                }
-                            } elseif (!empty($member->designation) && is_string($member->designation)) {
-                                $desigName = $member->designation;
-                            }
-
-                            $deptName = 'N/A';
-                            if (!empty($member->department_id)) {
-                                $dept = \App\Models\Department::find($member->department_id);
-                                if ($dept) {
-                                    $deptName = $dept->department_name;
-                                }
-                            }
-
-                            // Registered By: Dono adm_regist (Employee) aur members table me safe check
-                            $registeredByText = 'N/A';
-                            if (!empty($member->created_by)) {
-                                $createdByVal = $member->created_by;
-                                if (is_numeric($createdByVal)) {
-                                    $creatorEmp = \App\Models\Employee::find((int) $createdByVal);
-                                    $creatorMem = !$creatorEmp ? \App\Models\Member::find((int) $createdByVal) : null;
-                                } else {
-                                    $creatorEmp = \App\Models\Employee::where('member_id', (string) $createdByVal)->first();
-                                    $creatorMem = !$creatorEmp ? \App\Models\Member::where('member_id', (string) $createdByVal)->first() : null;
-                                }
-
-                                if ($creatorEmp) {
-                                    $registeredByText = ($creatorEmp->full_name ?? 'N/A') . ' (' . ($creatorEmp->member_id ?? 'N/A') . ')';
-                                } elseif ($creatorMem) {
-                                    $registeredByText = ($creatorMem->member_name ?? 'N/A') . ' (' . ($creatorMem->member_id ?? 'N/A') . ')';
-                                }
-                            }
-
-                            // Approved By: Employee (adm_regist) -> SuperAdmin (ceo_id) -> Director (director_id)
-                            $approvedByText = 'N/A';
-                            if (!empty($member->approved_by)) {
-                                $appCode = trim((string) $member->approved_by);
-                                $empApp = \App\Models\Employee::where('member_id', $appCode)->first();
-                                if ($empApp) {
-                                    $approvedByText = ($empApp->full_name ?? 'N/A') . ' (' . ($empApp->member_id ?? 'N/A') . ')';
-                                } else {
-                                    $ceoApp = \App\Models\SuperAdmin::where('ceo_id', $appCode)->first();
-                                    if ($ceoApp) {
-                                        $approvedByText = ($ceoApp->full_name ?? 'N/A') . ' (' . ($ceoApp->ceo_id ?? 'N/A') . ')';
-                                    } else {
-                                        $dirApp = \App\Models\Director::where('director_id', $appCode)->first();
-                                        if ($dirApp) {
-                                            $approvedByText = ($dirApp->full_name ?? 'N/A') . ' (' . ($dirApp->director_id ?? 'N/A') . ')';
-                                        } else {
-                                            $approvedByText = $appCode;
-                                        }
-                                    }
-                                }
-                            }
-
-                            // Sponsor / Team Head lookup
-                            $teamHeadMember = !empty($member->sponsor_id)
-                                ? \App\Models\Member::where('member_id', $member->sponsor_id)->first()
-                                : null;
-
-                            $sponsorName = $member->sponsor_name;
-                            if (empty($sponsorName) && !empty($member->sponsor_id)) {
-                                if ($teamHeadMember) {
-                                    $sponsorName = $teamHeadMember->member_name;
-                                } else {
-                                    $spEmp = \App\Models\Employee::where('member_id', $member->sponsor_id)->first();
-                                    if ($spEmp) {
-                                        $sponsorName = $spEmp->full_name;
-                                    }
-                                }
-                            }
-
-                            $fatherNameDisplay = $member->father_name ?? ($member->so_do_name ?? 'N/A');
-                            $nomFatherNameDisplay = $member->nominee_father_name ?? ($member->nominee_so_do_wo ?? 'N/A');
-                        @endphp
-
-                        <!-- OFFICIAL DETAILS -->
-                        <div class="top-section avoid-break">
-                            <div class="top-left">
-                                <table class="info-table">
-                                    <tr>
-                                        <td class="label">Member ID</td>
-                                        <td class="value text-primary fs-6">{{ $member->member_id ?? 'N/A' }}</td>
-                                    </tr>
-                                    <tr>
-                                        <td class="label">Service ID</td>
-                                        <td class="value">{{ $member->service_id ?? 'N/A' }}</td>
-                                    </tr>
-                                    <tr>
-                                        <td class="label">Sponsor ID</td>
-                                        <td class="value">{{ $member->sponsor_id ?? 'N/A' }}</td>
-                                    </tr>
-                                    <tr>
-                                        <td class="label">Sponsor Name</td>
-                                        <td class="value">{{ $sponsorName ?? 'N/A' }}</td>
-                                    </tr>
-                                    <tr>
-                                        <td class="label">Designation</td>
-                                        <td class="value">{{ $desigName }}</td>
-                                    </tr>
-                                    <tr>
-                                        <td class="label">Department</td>
-                                        <td class="value">{{ $deptName }}</td>
-                                    </tr>
-                                    <tr>
-                                        <td class="label">Grade</td>
-                                        <td class="value">{{ $member->grade ?? 'N/A' }}</td>
-                                    </tr>
-                                    <tr>
-                                        <td class="label">Date of Joining / Stage</td>
-                                        <td class="value">
-                                            {{ $member->doj ? \Carbon\Carbon::parse($member->doj)->format('d-M-Y') : 'N/A' }}
-                                            <span class="text-danger mx-1">|</span> {{ $member->mem_status ?? 'N/A' }}
-                                        </td>
-                                    </tr>
-                                    <tr>
-                                        <td class="label">Status</td>
-                                        <td class="value">{{ $member->status ?? 'N/A' }}</td>
-                                    </tr>
-                                    <tr>
-                                        <td class="label">Registered By</td>
-                                        <td class="value">{{ $registeredByText }}</td>
-                                    </tr>
-                                    <tr>
-                                        <td class="label">Approved By</td>
-                                        <td class="value">{{ $approvedByText }}</td>
-                                    </tr>
-                                </table>
-                            </div>
-                            <div class="top-right">
-                                <div class="photo-box">
-                                    @if ($member->passport_photo)
-                                        <img src="{{ asset($member->passport_photo) }}" alt="Passport">
-                                    @else
-                                        <span>PHOTO N/A</span>
-                                    @endif
-                                </div>
-                                <div class="sign-box">
-                                    @if ($member->sign)
-                                        <img src="{{ asset($member->sign) }}" alt="Signature">
-                                    @else
-                                        <span>SIGN N/A</span>
-                                    @endif
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- 1. PERSONAL INFO -->
-                        <div class="avoid-break">
-                            <div class="section-title">1. Personal Information</div>
-                            @php
-                                $formattedAadhar = !empty($member->aadhar_number)
-                                    ? trim(chunk_split(preg_replace('/\D/', '', $member->aadhar_number), 4, '-'), '-')
-                                    : 'N/A';
-                            @endphp
-                            <table class="info-table">
-                                <tr>
-                                    <td class="label">Full Name</td>
-                                    <td colspan="3" class="value">{{ $member->member_name ?? 'N/A' }}</td>
-                                </tr>
-                                <tr>
-                                    <td class="label">Father's Name</td>
-                                    <td class="value">{{ $fatherNameDisplay }}</td>
-                                    <td class="label">Mother's Name</td>
-                                    <td class="value">{{ $member->parents_name ?? 'N/A' }}</td>
-                                </tr>
-                                <tr>
-                                    <td class="label">Date of Birth</td>
-                                    <td class="value">
-                                        {{ $member->dob ? \Carbon\Carbon::parse($member->dob)->format('d-M-Y') : 'N/A' }}
-                                    </td>
-                                    <td class="label">Gender</td>
-                                    <td class="value">{{ $member->gender ?? 'N/A' }}</td>
-                                </tr>
-                                <tr>
-                                    <td class="label">Blood Group</td>
-                                    <td class="value">{{ $member->blood_group ?? 'N/A' }}</td>
-                                    <td class="label">Marital Status</td>
-                                    <td class="value">{{ $member->marital_status ?? 'N/A' }}</td>
-                                </tr>
-                                <tr>
-                                    <td class="label">Spouse's Name</td>
-                                    <td class="value">{{ $member->spouse_name ?? 'N/A' }}</td>
-                                    <td class="label">Anniversary Date</td>
-                                    <td class="value">
-                                        {{ $member->date_of_anniversary ? \Carbon\Carbon::parse($member->date_of_anniversary)->format('d-M-Y') : 'N/A' }}
-                                    </td>
-                                </tr>
-                                <tr>
-                                    <td class="label">Contact No</td>
-                                    <td class="value">{{ $member->mobile ?? 'N/A' }}</td>
-                                    <td class="label">Alternate No</td>
-                                    <td class="value">{{ $member->alternate_mobile ?? 'N/A' }}</td>
-                                </tr>
-                                <tr>
-                                    <td class="label">Email ID</td>
-                                    <td class="value">{{ $member->email ?? 'N/A' }}</td>
-                                    <td class="label">Nationality</td>
-                                    <td class="value">{{ $member->nationality ?? 'N/A' }}</td>
-                                </tr>
-                                <tr>
-                                    <td class="label">Aadhar No</td>
-                                    <td class="value">{{ $formattedAadhar }}</td>
-                                    <td class="label">PAN No</td>
-                                    <td class="value">{{ $member->pan_number ?? 'N/A' }}</td>
-                                </tr>
-                            </table>
-                        </div>
-
-                       <!-- 2. ADDRESS -->
-                        <div class="avoid-break">
-                            <div class="section-title">2. Address Details</div>
-                            @php
-                                $commAddress = !empty($member->communication_address)
-                                    ? $member->communication_address
-                                    : ($member->address ?? 'N/A');
-                                $corrAddress = !empty($member->correspondence_address)
-                                    ? $member->correspondence_address
-                                    : 'N/A';
-                            @endphp
-                            <table class="info-table">
-                                <tr class="avoid-break">
-                                    <td class="label" style="width: 20%;">Communication</td>
-                                    <td class="value" style="font-weight: normal;">{{ $commAddress }}</td>
-                                </tr>
-                                <tr class="avoid-break">
-                                    <td class="label" style="width: 20%;">Correspondence</td>
-                                    <td class="value" style="font-weight: normal;">{{ $corrAddress }}</td>
-                                </tr>
-                            </table>
-                        </div>
-
-                        <!-- 3. BANK -->
-                        <div class="avoid-break">
-                            <div class="section-title">3. Bank Account Details</div>
-                            @php
-                                $bank       = ($member->banks && $member->banks->count() > 0) ? $member->banks->first() : null;
-                                $accType    = $bank->account_type ?? $member->account_type ?? 'N/A';
-                                $bankName   = $bank->bank_name ?? $member->bank_name ?? 'N/A';
-                                $accName    = $bank->account_name ?? $member->account_name ?? 'N/A';
-                                $accNo      = $bank->account_no ?? $member->account_no ?? 'N/A';
-                                $bankBranch = $bank->branch ?? ($member->getRawOriginal('branch') ?? 'N/A');
-                                $ifsc       = $bank->ifsc_code ?? $member->ifsc_code ?? 'N/A';
-                            @endphp
-                            <table class="info-table">
-                                <tr>
-                                    <td class="label">Account Type</td>
-                                    <td class="value">{{ $accType }}</td>
-                                    <td class="label">Bank Name</td>
-                                    <td class="value">{{ $bankName }}</td>
-                                </tr>
-                                <tr>
-                                    <td class="label">Account Name</td>
-                                    <td class="value">{{ $accName }}</td>
-                                    <td class="label">Account Number</td>
-                                    <td class="value">{{ $accNo }}</td>
-                                </tr>
-                                <tr>
-                                    <td class="label">Branch Name</td>
-                                    <td class="value">{{ $bankBranch }}</td>
-                                    <td class="label">IFSC Code</td>
-                                    <td class="value">{{ $ifsc }}</td>
-                                </tr>
-                            </table>
-                        </div>
-
-                        <!-- 4. NOMINEE -->
-                        @php
-                            $formattedNomAadhar = !empty($member->nominee_aadhar)
-                                ? trim(chunk_split(preg_replace('/\D/', '', $member->nominee_aadhar), 4, '-'), '-')
-                                : 'N/A';
-
-                            $nomAddrRaw = $member->nominee_address_json ?? null;
-                            $nomAddrArr = is_array($nomAddrRaw)
-                                ? $nomAddrRaw
-                                : (is_string($nomAddrRaw) ? (json_decode($nomAddrRaw, true) ?: []) : []);
-
-                            $formatNomAddr = function ($section, $fallback = 'N/A') {
-                                if (!is_array($section) || empty(array_filter($section))) {
-                                    return !empty($fallback) ? $fallback : 'N/A';
-                                }
-                                $parts = [];
-                                foreach ($section as $k => $v) {
-                                    $clean = trim((string) $v);
-                                    $parts[] = $k . ' :- ' . ($clean !== '' ? $clean : 'N/A');
-                                }
-                                return implode(', ', $parts);
-                            };
-
-                            $nomCommAddress = $formatNomAddr(
-                                $nomAddrArr['communication_address'] ?? [],
-                                $member->nominee_address ?? 'N/A'
-                            );
-                            $nomCorrAddress = $formatNomAddr(
-                                $nomAddrArr['correspondence_address'] ?? [],
-                                $member->nominee_address ?? 'N/A'
-                            );
-                        @endphp
-                        <div class="avoid-break">
-                            <div class="section-title">4. Nominee Information</div>
-                            <div class="d-flex justify-content-between align-items-start mb-1">
-                                <table class="info-table" style="width: 80%;">
-                                    <tr>
-                                        <td class="label">Nominee Name</td>
-                                        <td class="value">{{ $member->nominee_name ?? 'N/A' }}</td>
-                                        <td class="label">Relation</td>
-                                        <td class="value">{{ $member->nominee_relation ?? 'N/A' }}</td>
-                                    </tr>
-                                    <tr>
-                                        <td class="label">Father's Name</td>
-                                        <td class="value">{{ $nomFatherNameDisplay }}</td>
-                                        <td class="label">Date of Birth</td>
-                                        <td class="value">
-                                            {{ $member->nominee_dob ? \Carbon\Carbon::parse($member->nominee_dob)->format('d-M-Y') : 'N/A' }}
-                                        </td>
-                                    </tr>
-                                    <tr>
-                                        <td class="label">Contact No</td>
-                                        <td class="value">{{ $member->nominee_mobile ?? 'N/A' }}</td>
-                                        <td class="label">Alternate No</td>
-                                        <td class="value">{{ $member->nominee_alternate_mobile ?? 'N/A' }}</td>
-                                    </tr>
-                                    <tr>
-                                        <td class="label">Aadhar No</td>
-                                        <td class="value">{{ $formattedNomAadhar }}</td>
-                                        <td class="label">PAN No</td>
-                                        <td class="value">{{ $member->nominee_pan ?? 'N/A' }}</td>
-                                    </tr>
-                                    <tr>
-                                        <td class="label">Nominee Email</td>
-                                        <td class="value">{{ $member->nominee_email ?? 'N/A' }}</td>
-                                        <td class="label">State / District</td>
-                                        <td class="value">
-                                            {{ $member->nominee_state ?? 'N/A' }} <span class="text-danger mx-1">|</span>
-                                            {{ $member->nominee_district ?? 'N/A' }}
-                                        </td>
-                                    </tr>
-                                    <tr>
-                                        <td class="label">Communication Address</td>
-                                        <td colspan="3" class="value" style="font-weight: normal;">
-                                            {{ $nomCommAddress }}
-                                        </td>
-                                    </tr>
-                                    <tr>
-                                        <td class="label">Correspondence Address</td>
-                                        <td colspan="3" class="value" style="font-weight: normal;">
-                                            {{ $nomCorrAddress }}
-                                        </td>
-                                    </tr>
-                                </table>
-                                <div class="d-flex flex-column align-items-end gap-1" style="margin-left: 10px;">
-                                    <div class="photo-box" style="width: 105px; height: 120px;">
-                                        @if ($member->nom_passport_photo)
-                                            <img src="{{ asset($member->nom_passport_photo) }}" alt="Nominee Photo">
-                                        @else
-                                            <span>NOMINEE<br>PHOTO<br>N/A</span>
-                                        @endif
-                                    </div>
-                                    <div class="sign-box" style="width: 105px; height: 42px;">
-                                        @if (!empty($member->nom_signature_photo))
-                                            <img src="{{ asset($member->nom_signature_photo) }}" alt="Nominee Signature">
-                                        @else
-                                            <span>NOMINEE SIGN N/A</span>
-                                        @endif
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- 5. CHECKLIST -->
-                        <div class="avoid-break">
-                            <div class="section-title">5. Document Verification Checklist</div>
-                            <h6 class="mb-1 fw-bold text-primary border-bottom pb-1" style="font-size: 12px;">Member Documents</h6>
-                            <div class="checklist-grid mb-2">
-                                @php
-                                    $memDocs = [
-                                        'Aadhar Card' => $member->aadharcard,
-                                        'PAN Card' => $member->pancard,
-                                        'Bank Passbook' => $member->bankpassbook,
-                                        '10th Marksheet' => $member->tenthmarksheet,
-                                        '12th Marksheet' => $member->twelvethmarksheet,
-                                        'Graduation Cert.' => $member->graduationcertificate,
-                                        'PG Certificate' => $member->pgcertificate,
-                                        'Driving License' => $member->drivinglicense,
-                                        'Passport' => $member->passport,
-                                        'Others' => $member->otherdoc,
-                                    ];
-                                @endphp
-                                @foreach ($memDocs as $label => $val)
-                                    <div class="check-item">
-                                        <i class="far {{ $val ? 'fa-check-square' : 'fa-square' }}"></i>
-                                        <span class="{{ $val ? 'text-dark' : 'text-muted' }}">{{ $label }}</span>
-                                    </div>
-                                @endforeach
-                            </div>
-                            <h6 class="mb-1 fw-bold text-primary border-bottom pb-1" style="font-size: 12px;">Nominee Documents</h6>
-                            <div class="checklist-grid mb-2">
-                                @php
-                                    $nomDocs = [
-                                        'Nominee Aadhar' => $member->nom_aadharcard,
-                                        'Nominee PAN' => $member->nom_pancard,
-                                        'Nominee Passbook' => $member->nom_bankpassbook,
-                                        'Nominee 10th' => $member->nom_tenthmarksheet,
-                                        'Nominee 12th' => $member->nom_twelvethmarksheet,
-                                        'Nominee Graduation' => $member->nom_graduationcertificate,
-                                        'Nominee PG' => $member->nom_pgcertificate,
-                                        'Nom. Driving Lic.' => $member->nom_drivinglicense,
-                                        'Nominee Passport' => $member->nom_passport,
-                                        'Nominee Others' => $member->nom_otherdoc,
-                                    ];
-                                @endphp
-                                @foreach ($nomDocs as $label => $val)
-                                    <div class="check-item">
-                                        <i class="far {{ $val ? 'fa-check-square' : 'fa-square' }}"></i>
-                                        <span class="{{ $val ? 'text-dark' : 'text-muted' }}">{{ $label }}</span>
-                                    </div>
-                                @endforeach
-                            </div>
-                        </div>
-
-                        <!-- 6. SERVICE RECORD HISTORY (Sirf current company_code wale records dikhenge) -->
-                        @php
-                            $currentCompanyCode = $member->company->company_code
-                                ?? (str_contains((string) $member->member_id, '-') ? explode('-', (string) $member->member_id)[0] : null);
-
-                            $relatedMemberIds = !empty($member->service_id)
-                                ? \App\Models\Member::where('service_id', (string) $member->service_id)
-                                    ->where('status', '!=', 'inactive')
-                                    ->pluck('id')
-                                    ->toArray()
-                                : [$member->id];
-
-                            if (!in_array($member->id, $relatedMemberIds)) {
-                                $relatedMemberIds[] = $member->id;
-                            }
-
-                            $allServiceRecords = \App\Models\MemberServiceRecord::with(['member.company', 'member.branch', 'member.department'])
-                                ->where(function ($q) use ($member, $relatedMemberIds) {
-                                    $q->whereIn('member_id_ref', $relatedMemberIds);
-                                    if (!empty($member->service_id)) {
-                                        $q->orWhere('service_code', (string) $member->service_id);
-                                    }
-                                })
-                                ->orderBy('action_date', 'asc')
-                                ->orderBy('id', 'asc')
-                                ->get();
-
-                            $oldestDoj = $allServiceRecords->whereNotNull('action_date')->min('action_date')
-                                ?? $member->doj;
-
-                            $daysSinceOldestDoj = $oldestDoj
-                                ? \Carbon\Carbon::parse($oldestDoj)->diffInDays(\Carbon\Carbon::now(), false)
-                                : 0;
-
-                            $serviceRecords = $allServiceRecords->filter(function ($rec) use ($currentCompanyCode) {
-                                if (empty($currentCompanyCode)) return true;
-                                $code = strtoupper((string) $currentCompanyCode);
-                                $recCompCode = strtoupper((string) ($rec->company_code ?? ''));
-                                $recMemId = strtoupper((string) ($rec->member->member_id ?? ''));
-
-                                return $recCompCode === $code || str_starts_with($recMemId, $code . '-');
-                            })->values();
-
-                            $showServiceHistory = $daysSinceOldestDoj > 30 && $serviceRecords->count() > 0;
-                            $rulesSectionNo = $showServiceHistory ? 7 : 6;
-                        @endphp
-
-                        @if ($showServiceHistory)
-                            <div class="avoid-break">
-                                <div class="section-title">6. Service Record History</div>
-                                <table class="info-table" style="font-size: 11px;">
-                                    <thead>
-                                        <tr style="background-color: #1e293b; color: #fff;">
-                                            <th>Member ID</th>
-                                            <th>Company Name</th>
-                                            <th>Head Office / Branch</th>
-                                            <th>Department</th>
-                                            <th>Designation</th>
-                                            <th>Date of Joining</th>
-                                            <th>Stage / Status</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        @foreach ($serviceRecords as $rec)
-                                            @php
-                                                $details = is_array($rec->action_details) ? $rec->action_details : [];
-                                                $recMember = $rec->member;
-                                                $recComp = $rec->company_code
-                                                    ? \App\Models\Company::where('company_code', (string) $rec->company_code)->first()
-                                                    : ($recMember ? $recMember->company : null);
-                                                $branchId = $details['branch_id'] ?? ($recMember ? $recMember->branch_id : null);
-                                                $recBranch = $branchId ? \App\Models\Branch::find($branchId) : null;
-                                                $recDept = ($recMember && $recMember->department)
-                                                    ? $recMember->department->department_name
-                                                    : $deptName;
-                                                $recDesigRaw = $details['new_designation']
-                                                    ?? $details['designation']
-                                                    ?? ($recMember ? $recMember->getRawOriginal('designation') : null);
-                                                $recDesig = (is_string($recDesigRaw) && !empty($recDesigRaw)) ? $recDesigRaw : 'N/A';
-                                                $recStage = $details['new_status']
-                                                    ?? $rec->action_type
-                                                    ?? ($recMember ? $recMember->mem_status : 'N/A');
-                                            @endphp
-                                            <tr>
-                                                <td>{{ $recMember->member_id ?? ($member->member_id ?? 'N/A') }}</td>
-                                                <td>{{ $recComp->company_name ?? ($rec->company_code ?? 'N/A') }}</td>
-                                                <td>{{ $recBranch ? ($recBranch->branch_name ?? 'HEAD OFFICE') : 'HEAD OFFICE' }}</td>
-                                                <td>{{ $recDept }}</td>
-                                                <td>{{ $recDesig }}</td>
-                                                <td>{{ $rec->action_date ? \Carbon\Carbon::parse($rec->action_date)->format('d-M-Y') : 'N/A' }}</td>
-                                                <td>{{ $recStage }}</td>
-                                            </tr>
-                                        @endforeach
-                                    </tbody>
-                                </table>
-                            </div>
-                        @endif
-
-                        <!-- TERMS & CONDITIONS (MARKETING ASSOCIATE) -->
-                        <div style="margin-top: 10px;">
-                            <div class="section-title">{{ $rulesSectionNo }}. Marketing Associate – Terms &amp; Conditions</div>
-                            <ol style="font-size: 11px; line-height: 1.4; padding-left: 18px; text-align: justify; margin-bottom: 10px;">
-                                <li style="margin-bottom: 3px; page-break-inside: avoid;"><strong>Nature of Association:</strong> The Marketing Associate shall work independently on a commission-based basis and shall not be considered a salaried employee of the Company. However, applicable statutory provisions governing the actual working relationship shall prevail.</li>
-                                <li style="margin-bottom: 3px; page-break-inside: avoid;"><strong>Commission Structure:</strong> Commission shall be payable in accordance with the Company's prevailing commission policy, approved business plan and prescribed booking criteria.</li>
-                                <li style="margin-bottom: 3px; page-break-inside: avoid;"><strong>Commission Eligibility:</strong> Commission shall be calculated on eligible business and actual payments received and duly verified by the Company.</li>
-                                <li style="margin-bottom: 3px; page-break-inside: avoid;"><strong>Commission Payment:</strong> Commission shall be released after verification of customer payments, required documentation and Management approval. The Company shall release eligible commissions twice every month:<br>
-                                    &bull; <strong>First Payment Cycle:</strong> Between the 1st and 5th of every month.<br>
-                                    &bull; <strong>Second Payment Cycle:</strong> Between the 15th and 20th of every month.
-                                </li>
-                                <li style="margin-bottom: 3px; page-break-inside: avoid;"><strong>Booking Cancellation:</strong> If a customer's booking is cancelled for any reason, no commission, incentive or bonus shall be payable to the concerned Marketing Associate against such booking. If any commission, incentive or bonus has already been paid, the Company reserves the right to recover or adjust such amount against future commission payments. This provision shall also apply in cases of customer refunds or payment reversals.</li>
-                                <li style="margin-bottom: 3px; page-break-inside: avoid;"><strong>Authorized Payment &amp; Cash Collection Prohibition:</strong> Under no circumstances shall any Marketing Associate collect cash or receive payments from customers through personal bank accounts, UPI, QR Codes or any third-party account towards booking, allotment, agreement, monthly instalments or any other purpose. All customer payments must be made directly to the Company's authorized bank account or authorized payment counter.</li>
-                                <li style="margin-bottom: 3px; page-break-inside: avoid;"><strong>Commission Hold:</strong> If any prima facie credible complaint or evidence is received regarding the collection of cash or unauthorized payments from customers by a Marketing Associate, the Company reserves the right to immediately place the Associate's entire pending and upcoming commission payments on temporary hold. Written notice shall be provided to the concerned Associate. Commission payments shall remain suspended until completion of a time-bound investigation, submission of the Associate's explanation, verification of the amount and final resolution of the dispute. If misconduct is established, the Company may recover the amount, terminate the association and initiate necessary legal proceedings. Final financial settlement shall be subject to applicable laws and contractual provisions.</li>
-                                <li style="margin-bottom: 3px; page-break-inside: avoid;"><strong>False Commitments &amp; Assurances:</strong> No Associate shall make unauthorized promises, commitments, assurances, discounts or misleading representations to any customer without the Company's approval.</li>
-                                <li style="margin-bottom: 3px; page-break-inside: avoid;"><strong>Price &amp; Payment Plan:</strong> All Associates shall strictly comply with the Company's officially approved property prices, payment plans, offers and booking terms.</li>
-                                <li style="margin-bottom: 3px; page-break-inside: avoid;"><strong>Customer Documentation:</strong> Associates shall be responsible for submitting accurate customer details, KYC documents, booking forms and other required documents to the Company.</li>
-                                <li style="margin-bottom: 3px; page-break-inside: avoid;"><strong>Business Performance:</strong> Associates shall make reasonable efforts to generate genuine customer leads, arrange site visits, maintain regular customer follow-ups and achieve mutually agreed business targets.</li>
-                                <li style="margin-bottom: 3px; page-break-inside: avoid;"><strong>Discipline &amp; Professional Conduct:</strong> All Associates shall maintain professional discipline, honesty, transparency, integrity and respectful behaviour towards customers, employees and fellow Associates.</li>
-                                <li style="margin-bottom: 3px; page-break-inside: avoid;"><strong>Meetings &amp; Training:</strong> Associates shall participate in business meetings, training programmes and project-related briefings organized by the Company, as mutually agreed.</li>
-                                <li style="margin-bottom: 3px; page-break-inside: avoid;"><strong>Marketing &amp; Advertisement:</strong> No advertisement, banner, brochure, social media promotion or promotional material using the Company's name, logo or project details shall be published without prior approval from the Company.</li>
-                                <li style="margin-bottom: 3px; page-break-inside: avoid;"><strong>Confidentiality:</strong> Associates shall not disclose, share or misuse the Company's internal information, customer details, business records, pricing policies or commission structures. This obligation shall continue even after termination of the association, except where disclosure is required by law.</li>
-                                <li style="margin-bottom: 3px; page-break-inside: avoid;"><strong>Conflict of Interest:</strong> Associates shall not divert Company-generated customers or leads to competing projects or misuse Company resources for personal business interests.</li>
-                                <li style="margin-bottom: 3px; page-break-inside: avoid;"><strong>KYC &amp; Bank Details:</strong> Every Associate must submit a valid PAN Card, identity proof, address proof, bank account details and other required documents. Any changes in personal or banking information must be communicated to the Company.</li>
-                                <li style="margin-bottom: 3px; page-break-inside: avoid;"><strong>TDS &amp; Statutory Deductions:</strong> Applicable Tax Deducted at Source (TDS) and other statutory deductions shall be made from commission payments in accordance with prevailing laws.</li>
-                                <li style="margin-bottom: 3px; page-break-inside: avoid;"><strong>Business Expenses:</strong> All personal, travelling, communication and marketing-related expenses shall be borne by the Associate unless specifically approved by the Company.</li>
-                                <li style="margin-bottom: 3px; page-break-inside: avoid;"><strong>Customer Lead Registration:</strong> Every prospective customer's details must be registered in the Company's official records. In case of multiple claims over the same customer, commission eligibility shall be determined on the basis of verified records and the Company's prescribed policy.</li>
-                                <li style="margin-bottom: 3px; page-break-inside: avoid;"><strong>Limitation of Authority:</strong> No Associate shall execute agreements, issue receipts or allotment letters, or sign any document on behalf of the Company without prior written authorization.</li>
-                                <li style="margin-bottom: 3px; page-break-inside: avoid;"><strong>Misconduct &amp; Financial Loss:</strong> Associates shall be liable for proven financial losses suffered by the Company due to fraud, misrepresentation, unauthorized transactions or wilful misconduct committed by them, subject to applicable laws.</li>
-                                <li style="margin-bottom: 3px; page-break-inside: avoid;"><strong>Statutory Compliance:</strong> All Associates shall comply with applicable RERA regulations, taxation laws and other statutory requirements. Real Estate Agent Registration shall be mandatory wherever required by law. No Associate shall market or facilitate bookings for any project that has not obtained the mandatory statutory registration.</li>
-                                <li style="margin-bottom: 3px; page-break-inside: avoid;"><strong>Suspension &amp; Termination:</strong> The Company reserves the right to suspend or terminate the association in cases of fraud, indiscipline, violation of Company policies or material breach of contractual terms, after providing written notice and an opportunity to submit an explanation, wherever appropriate.</li>
-                                <li style="margin-bottom: 3px; page-break-inside: avoid;"><strong>Full &amp; Final Settlement:</strong> Upon termination or voluntary separation, eligible outstanding commissions, advances and other recoverable amounts shall be settled after proper verification and reconciliation of accounts.</li>
-                                <li style="margin-bottom: 3px; page-break-inside: avoid;"><strong>Return of Company Property:</strong> Upon termination of the association, the Associate shall return all identity cards, documents, promotional materials and other Company property provided to them.</li>
-                                <li style="margin-bottom: 3px; page-break-inside: avoid;"><strong>Policy Amendment:</strong> The Company reserves the right to revise its commission structure, business policies and operational guidelines from time to time. Such amendments shall be communicated to Associates and applied prospectively. Previously earned eligible commission rights shall remain protected.</li>
-                                <li style="margin-bottom: 3px; page-break-inside: avoid;"><strong>Jurisdiction:</strong> All disputes shall be subject to the jurisdiction of competent courts at Darbhanga, Bihar, without prejudice to applicable statutory rights and legal remedies.</li>
-                                <li style="margin-bottom: 3px; page-break-inside: avoid;"><strong>Customer Payment Follow-up:</strong> Associates shall maintain regular contact with customers introduced through them and encourage timely payment of allotment amounts, agreement amounts and monthly instalments. Under no circumstances shall Associates personally collect payments from customers.</li>
-                                <li style="margin-bottom: 3px; page-break-inside: avoid;"><strong>Commission on Genuine Business:</strong> No commission shall be payable merely for introducing or enrolling new Marketing Associates. Commission shall be payable only on genuine property-related business in accordance with the Company's approved commission policy.</li>
-                                <li style="margin-bottom: 3px; page-break-inside: avoid;"><strong>Commission Discrepancy:</strong> Any discrepancy, error or objection relating to the commission statement must be reported to the Company in writing within 15 days of receiving the statement. This period shall not restrict the Associate's statutory rights.</li>
-                                <li style="margin-bottom: 3px; page-break-inside: avoid;"><strong>Associate Code Misuse:</strong> No Associate shall transfer their Associate Code to another person or make unauthorized use of another Associate's Code.</li>
-                                <li style="margin-bottom: 3px; page-break-inside: avoid;"><strong>Sponsor &amp; Team Change:</strong> No change in an Associate's Sponsor, Team or Business Structure shall be permitted without prior written approval from the Company Management.</li>
-                                <li style="margin-bottom: 3px; page-break-inside: avoid;"><strong>Fake Booking Prohibition:</strong> Fake bookings, false customer details or artificial business transactions intended to obtain commissions, incentives, promotions or other benefits are strictly prohibited. If such misconduct is established, the Company reserves the right to take appropriate action.</li>
-                                <li style="margin-bottom: 3px; page-break-inside: avoid;"><strong>Incentives, Rewards &amp; Gifts:</strong> Incentives, rewards, tours and gifts announced by the Company shall be provided only after fulfilment of prescribed business targets, eligibility criteria and verification of genuine business.</li>
-                                <li style="margin-bottom: 3px; page-break-inside: avoid;"><strong>Unauthorized Additional Charges:</strong> Associates shall not demand or collect any additional service charges, consultancy fees, commission, convenience charges or personal benefits from customers beyond the amounts officially prescribed by the Company.</li>
-                                <li style="margin-bottom: 3px; page-break-inside: avoid;"><strong>Company Reputation &amp; Goodwill:</strong> Associates shall not knowingly publish, circulate or communicate false or misleading information concerning the Company, Management, employees or fellow Associates. However, legitimate complaints and statutory legal rights shall remain protected.</li>
-                                <li style="margin-bottom: 3px; page-break-inside: avoid;"><strong>Identity Card Usage:</strong> Identity cards and authorization letters issued by the Company shall be used exclusively for authorized business activities and shall not be transferred to any other person.</li>
-                                <li style="margin-bottom: 3px; page-break-inside: avoid;"><strong>Inactive Associate:</strong> If an Associate remains commercially inactive for a continuous period of 180 days, the Company reserves the right to deactivate the Associate's membership or code after prior notice. Previously earned eligible commissions shall remain protected. Reactivation shall be subject to the Company's prescribed policy.</li>
-                                <li style="margin-bottom: 3px; page-break-inside: avoid;"><strong>Use of Company Resources:</strong> Company offices, vehicles, internet facilities, employees, promotional materials and other resources shall be used exclusively for authorized business purposes.</li>
-                                <li style="margin-bottom: 3px; page-break-inside: avoid;"><strong>Advance Commission Prohibition:</strong> No claim for advance commission shall be entertained unless the relevant customer payment has actually been received by the Company.</li>
-                                <li style="margin-bottom: 3px; page-break-inside: avoid;"><strong>Official Payment Receipt:</strong> Associates shall ensure that customers receive official receipts issued by the Company against their payments. Any payment discrepancy or financial irregularity must be immediately reported to the Company.</li>
-                                <li style="margin-bottom: 3px; page-break-inside: avoid;"><strong>Rank &amp; Promotion:</strong> The designation, rank, promotion and business benefits of Marketing Associates shall be determined in accordance with the Company's prescribed policies, genuine business performance and eligibility criteria. Marketing ranks shall not be considered salaried employment positions or directorships of the Company.</li>
-                            </ol>
-                        </div>
-
+        <!-- OFFICIAL DETAILS -->
+        <div class="top-section avoid-break">
+            <div class="top-left">
+                <table class="info-table">
+                    <tr>
+                        <td class="label">Member ID</td>
+                        <td class="value text-primary fs-6">{{ $member->member_id ?? 'N/A' }}</td>
+                    </tr>
+                    <tr>
+                        <td class="label">Service ID</td>
+                        <td class="value">{{ $member->service_id ?? 'N/A' }}</td>
+                    </tr>
+                    <tr>
+                        <td class="label">Sponsor ID &amp; Name</td>
+                        <td class="value">
+                            {{ $member->sponsor_id ?? 'N/A' }}
+                            @if (!empty($member->sponsor_name))
+                                ({{ $member->sponsor_name }})
+                            @endif
                         </td>
-                </tr>
-                <tr style="page-break-before: always; break-before: page; page-break-inside: avoid; break-inside: avoid;">
-                    <td>
-                        <!-- DECLARATION & UNDERTAKING -->
-                        <div class="avoid-break" style="margin-top: 5px; margin-bottom: 35px; border: 1px solid #000; padding: 8px 10px; background: rgba(255,255,255,0.85);">
-                                Declaration &amp; Undertaking
-                            </div>
-                            <div style="font-size: 10.5px; line-height: 1.4; text-align: justify; margin-bottom: 8px;">
-                                <p style="margin-bottom: 4px;">I hereby declare that I have carefully read and fully understood all the above-mentioned 43 Terms &amp; Conditions and applicable annexures, and I voluntarily accept them without any pressure, coercion or undue influence.</p>
-                                <p style="margin-bottom: 4px;">I agree to work independently as a commission-based Marketing Associate and shall receive commission strictly in accordance with the Company's prescribed commission policy.</p>
-                                <p style="margin-bottom: 4px;">I undertake to comply with the Company's rules, business policies, professional discipline and confidentiality obligations and shall protect the Company's reputation, goodwill and legitimate business interests.</p>
-                                <p style="margin-bottom: 4px;">I further declare that under no circumstances shall I collect cash or receive any payment from customers through my personal bank account, UPI, QR Code or any other unauthorized payment channel.</p>
-                                <p style="margin-bottom: 4px;">In the event of a violation of this provision, I agree that the Company may temporarily withhold my entire pending and upcoming commission payments until resolution of the dispute, recover the applicable amount, terminate my association and initiate necessary legal proceedings in accordance with the agreed terms and applicable laws.</p>
-                                <p style="margin-bottom: 4px;">I further agree that if a customer's booking is cancelled, I shall not be entitled to receive any commission, incentive or bonus against such booking. Any amount previously received against the cancelled booking may be recovered or adjusted by the Company against my future commission payments.</p>
-                                <p style="margin-bottom: 4px;">I hereby confirm that all personal information, documents and bank account details submitted by me are true and correct to the best of my knowledge and belief.</p>
-                                <p style="margin-bottom: 0;">I acknowledge that I have received a copy of this Agreement along with the applicable annexures.</p>
-                            </div>
+                    </tr>
+                    <tr>
+                        <td class="label">Designation</td>
+                        <td class="value">{{ $desigName }}</td>
+                    </tr>
+                    <tr>
+                        <td class="label">Department / Grade</td>
+                        <td class="value">
+                            {{ $deptName }}
+                            <span class="text-danger mx-1">|</span>
+                            {{ $member->grade ?? 'N/A' }}
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="label">Date of Joining / Stage</td>
+                        <td class="value">
+                            {{ $member->doj ? \Carbon\Carbon::parse($member->doj)->format('d-M-Y') : 'N/A' }}
+                            <span class="text-danger mx-1">|</span>
+                            {{ $member->mem_status ?? 'N/A' }}
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="label">Status / Week-Off</td>
+                        <td class="value">
+                            {{ $member->status ?? 'N/A' }}
+                            <span class="text-danger mx-1">|</span>
+                            {{ $member->weekly_off_day ?? 'N/A' }}
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="label">Approved By</td>
+                        <td class="value">{{ $approvedByDisplay ?? 'N/A' }}</td>
+                    </tr>
+                </table>
+            </div>
+            <div class="top-right">
+                <div class="photo-box">
+                    @if ($member->passport_photo)
+                        <img src="{{ asset($member->passport_photo) }}" alt="Passport">
+                    @else
+                        <span>PHOTO N/A</span>
+                    @endif
+                </div>
+                <div class="sign-box">
+                    @if ($member->sign)
+                        <img src="{{ asset($member->sign) }}" alt="Signature">
+                    @else
+                        <span>SIGN N/A</span>
+                    @endif
+                </div>
+            </div>
+        </div>
 
-                            <div style="font-weight: bold; font-size: 11.5px; margin-bottom: 4px; color: #0f172a;">
-                                Associate Details
-                            </div>
-                            <table class="info-table" style="margin-bottom: 8px; font-size: 11px;">
-                                <tr>
-                                    <td class="label">Contracting Company</td>
-                                    <td class="value" colspan="3">{{ $member->company ? $member->company->company_name : 'AMITABH BUILDERS & DEVELOPERS PVT. LTD.' }}</td>
-                                </tr>
-                                <tr>
-                                    <td class="label">Associate Name</td>
-                                    <td class="value">{{ $member->member_name ?? 'N/A' }}</td>
-                                    <td class="label">Father's Name</td>
-                                    <td class="value">{{ $fatherNameDisplay }}</td>
-                                </tr>
-                                <tr>
-                                    <td class="label">Associate Code</td>
-                                    <td class="value">{{ $member->member_id ?? 'N/A' }}</td>
-                                    <td class="label">Mobile Number</td>
-                                    <td class="value">{{ $member->mobile ?? 'N/A' }}</td>
-                                </tr>
-                                <tr>
-                                    <td class="label">PAN Number</td>
-                                    <td class="value">{{ $member->pan_number ?? 'N/A' }}</td>
-                                    <td class="label">Branch Name</td>
-                                    <td class="value">{{ $branchObj ? $branchObj->branch_name : 'HEAD OFFICE' }}</td>
-                                </tr>
-                                <tr>
-                                    <td class="label">Sponsor Name</td>
-                                    <td class="value">{{ $sponsorName ?? 'N/A' }}</td>
-                                    <td class="label">Sponsor Code</td>
-                                    <td class="value">{{ $member->sponsor_id ?? 'N/A' }}</td>
-                                </tr>
-                                <tr>
-                                    <td class="label">Date of Registration</td>
-                                    <td class="value">{{ $member->doj ? \Carbon\Carbon::parse($member->doj)->format('d-M-Y') : 'N/A' }}</td>
-                                    <td class="label">Place / Date</td>
-                                    <td class="value" style="font-weight: normal;">_______________ / __________</td>
-                                </tr>
-                            </table>
-
-                            <div style="text-align: center; font-size: 10.5px; margin-top: 4px; color: #333;">
-                                <strong>TRUST • TRANSPARENCY • QUALITY • DEVELOPMENT</strong><br>
-                                <span>Your Land. Your Home. Your Future.</span>
-                            </div>
-                        </div>
-
-                    </td>
-                </tr>
-            </tbody>
-          <tfoot class="kyc-sig-tfoot">
+        <!-- 1. PERSONAL INFO -->
+        <div class="avoid-break">
+            <div class="section-title">1. Personal Information</div>
+            @php
+                $formattedAadhar = !empty($member->aadhar_number)
+                    ? trim(chunk_split(preg_replace('/\D/', '', $member->aadhar_number), 4, '-'), '-')
+                    : 'N/A';
+            @endphp
+            <table class="info-table">
                 <tr>
-                    <td>
-                        <div class="print-sig-spacer"></div>
+                    <td class="label">Full Name</td>
+                    <td colspan="3" class="value">{{ $member->member_name ?? 'N/A' }}</td>
+                </tr>
+                <tr>
+                    <td class="label">Father's Name</td>
+                    <td class="value">{{ $member->father_name ?? 'N/A' }}</td>
+                    <td class="label">Mother's Name</td>
+                    <td class="value">{{ $member->parents_name ?? 'N/A' }}</td>
+                </tr>
+                <tr>
+                    <td class="label">Date of Birth</td>
+                    <td class="value">
+                        {{ $member->dob ? \Carbon\Carbon::parse($member->dob)->format('d-M-Y') : 'N/A' }}
+                    </td>
+                    <td class="label">Gender</td>
+                    <td class="value">{{ $member->gender ?? 'N/A' }}</td>
+                </tr>
+                <tr>
+                    <td class="label">Blood Group</td>
+                    <td class="value">{{ $member->blood_group ?? 'N/A' }}</td>
+                    <td class="label">Marital Status</td>
+                    <td class="value">{{ $member->marital_status ?? 'N/A' }}</td>
+                </tr>
+                <tr>
+                    <td class="label">Spouse's Name</td>
+                    <td class="value">{{ $member->spouse_name ?? 'N/A' }}</td>
+                    <td class="label">Anniversary Date</td>
+                    <td class="value">
+                        {{ $member->date_of_anniversary ? \Carbon\Carbon::parse($member->date_of_anniversary)->format('d-M-Y') : 'N/A' }}
                     </td>
                 </tr>
-            </tfoot>
-        </table>
+                <tr>
+                    <td class="label">Contact No</td>
+                    <td class="value">{{ $member->mobile ?? 'N/A' }}</td>
+                    <td class="label">Alternate No</td>
+                    <td class="value">{{ $member->alternate_mobile ?? 'N/A' }}</td>
+                </tr>
+                <tr>
+                    <td class="label">Email ID</td>
+                    <td class="value">{{ $member->email ?? 'N/A' }}</td>
+                    <td class="label">Nationality</td>
+                    <td class="value">{{ $member->nationality ?? 'N/A' }}</td>
+                </tr>
+                <tr>
+                    <td class="label">Aadhar No</td>
+                    <td class="value">{{ $formattedAadhar }}</td>
+                    <td class="label">PAN No</td>
+                    <td class="value">{{ $member->pan_number ?? 'N/A' }}</td>
+                </tr>
+            </table>
+        </div>
+
+        <!-- 2. ADDRESS (Same hone par single merged row -> Bank Details Page 1 par fit hoga) -->
+        <div class="avoid-break">
+            <div class="section-title">2. Address Details</div>
+            <table class="info-table">
+                @if ($memAddrSame)
+                    <tr>
+                        <td class="label" style="width: 24%;">Communication &amp; Correspondence Address</td>
+                        <td class="value" style="font-weight: normal; width: 76%;">
+                            {{ $memCommRaw }}
+                        </td>
+                    </tr>
+                @else
+                    <tr>
+                        <td class="label" style="width: 24%;">Communication Address</td>
+                        <td class="value" style="font-weight: normal; width: 76%;">
+                            {{ $memCommRaw ?: 'N/A' }}
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="label" style="width: 24%;">Correspondence Address</td>
+                        <td class="value" style="font-weight: normal; width: 76%;">
+                            {{ $memCorrRaw ?: 'N/A' }}
+                        </td>
+                    </tr>
+                @endif
+            </table>
+        </div>
+
+        <!-- 3. BANK (Merged address ke baad bache space me Page 1 par hi aa jayega) -->
+        <div class="avoid-break">
+            <div class="section-title">3. Bank Account Details</div>
+            @php
+                $bank = ($member->banks && $member->banks->count() > 0) ? $member->banks->first() : null;
+                $accType = $bank->account_type ?? ($member->account_type ?? 'N/A');
+                $bankName = $bank->bank_name ?? ($member->bank_name ?? 'N/A');
+                $accName = $bank->account_name ?? ($member->account_name ?? 'N/A');
+                $accNo = $bank->account_no ?? ($member->account_no ?? 'N/A');
+                $bankBranch = $bank->branch ?? ($member->bank_branch_text ?: 'N/A');
+                $ifscCode = $bank->ifsc_code ?? ($member->ifsc_code ?? 'N/A');
+            @endphp
+            <table class="info-table">
+                <tr>
+                    <td class="label">Account Type</td>
+                    <td class="value">{{ $accType }}</td>
+                    <td class="label">Bank Name</td>
+                    <td class="value">{{ $bankName }}</td>
+                </tr>
+                <tr>
+                    <td class="label">Account Name</td>
+                    <td class="value">{{ $accName }}</td>
+                    <td class="label">Account Number</td>
+                    <td class="value">{{ $accNo }}</td>
+                </tr>
+                <tr>
+                    <td class="label">Branch Name</td>
+                    <td class="value">{{ $bankBranch }}</td>
+                    <td class="label">IFSC Code</td>
+                    <td class="value">{{ $ifscCode }}</td>
+                </tr>
+            </table>
+        </div>
+
+        <!-- 4. NOMINEE -->
+        <div class="avoid-break">
+            <div class="section-title">4. Nominee Information</div>
+            <div class="d-flex justify-content-between align-items-start mb-1">
+                <table class="info-table" style="width: 80%;">
+                    <tr>
+                        <td class="label">Nominee Name</td>
+                        <td class="value">{{ $member->nominee_name ?? 'N/A' }}</td>
+                        <td class="label">Relation</td>
+                        <td class="value">{{ $member->nominee_relation ?? 'N/A' }}</td>
+                    </tr>
+                    <tr>
+                        <td class="label">Nominee Father's Name</td>
+                        <td class="value">{{ $nomFatherName }}</td>
+                        <td class="label">Date of Birth</td>
+                        <td class="value">
+                            {{ $member->nominee_dob ? \Carbon\Carbon::parse($member->nominee_dob)->format('d-M-Y') : 'N/A' }}
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="label">Contact No</td>
+                        <td class="value">{{ $member->nominee_mobile ?? 'N/A' }}</td>
+                        <td class="label">Alternate No</td>
+                        <td class="value">{{ $member->nominee_alternate_mobile ?? 'N/A' }}</td>
+                    </tr>
+                    <tr>
+                        <td class="label">Aadhar No</td>
+                        <td class="value">{{ $member->nominee_aadhar ?? 'N/A' }}</td>
+                        <td class="label">PAN No</td>
+                        <td class="value">{{ $member->nominee_pan ?? 'N/A' }}</td>
+                    </tr>
+                    <tr>
+                        <td class="label">Nominee Email</td>
+                        <td class="value">{{ $member->nominee_email ?? 'N/A' }}</td>
+                        <td class="label">State / District</td>
+                        <td class="value">
+                            {{ $nomState ?: 'N/A' }} <span class="text-danger mx-1">|</span>
+                            {{ $nomDistrict ?: 'N/A' }}
+                        </td>
+                    </tr>
+                    @if ($nomAddrSame)
+                        <tr>
+                            <td class="label">Communication &amp; Correspondence Address</td>
+                            <td colspan="3" class="value" style="font-weight: normal;">
+                                {{ $nomCommStr }}
+                            </td>
+                        </tr>
+                    @else
+                        <tr>
+                            <td class="label">Communication Address</td>
+                            <td colspan="3" class="value" style="font-weight: normal;">
+                                {{ $nomCommStr ?: 'N/A' }}
+                            </td>
+                        </tr>
+                        <tr>
+                            <td class="label">Correspondence Address</td>
+                            <td colspan="3" class="value" style="font-weight: normal;">
+                                {{ $nomCorrStr ?: 'N/A' }}
+                            </td>
+                        </tr>
+                    @endif
+                </table>
+                <div class="d-flex flex-column align-items-end gap-1" style="margin-left: 10px;">
+                    <div class="photo-box" style="width: 105px; height: 120px;">
+                        @if ($member->nom_passport_photo)
+                            <img src="{{ asset($member->nom_passport_photo) }}" alt="Nominee Photo">
+                        @else
+                            <span>NOMINEE<br>PHOTO<br>N/A</span>
+                        @endif
+                    </div>
+                    <div class="sign-box" style="width: 105px; height: 42px;">
+                        @if ($member->nom_signature_photo)
+                            <img src="{{ asset($member->nom_signature_photo) }}" alt="Nominee Signature">
+                        @else
+                            <span>NOMINEE SIGN N/A</span>
+                        @endif
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 5. ESIC / HEALTH INSURANCE POLICY -->
+        <div class="avoid-break">
+            <div class="section-title">5. ESIC / Health Insurance Policy Details</div>
+            @if ($hi)
+                <table class="info-table">
+                    <tr>
+                        <td class="label">Insurance Company</td>
+                        <td class="value">{{ $hi->insurance_company ?? 'N/A' }}</td>
+                        <td class="label">Insurance Date</td>
+                        <td class="value">
+                            {{ $hi->insurance_date ? \Carbon\Carbon::parse($hi->insurance_date)->format('d-M-Y') : 'N/A' }}
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="label">Policy No</td>
+                        <td class="value">{{ $hi->policy_no ?? 'N/A' }}</td>
+                        <td class="label">Policy Type</td>
+                        <td class="value">{{ $hi->policy_type ?? 'N/A' }}</td>
+                    </tr>
+                    <tr>
+                        <td class="label">Sum Insured</td>
+                        <td class="value">
+                            {{ $hi->sum_insured !== null ? '₹ ' . number_format((float) $hi->sum_insured, 2) : 'N/A' }}
+                        </td>
+                        <td class="label">Premium Amount</td>
+                        <td class="value">
+                            {{ $hi->premium_amount !== null ? '₹ ' . number_format((float) $hi->premium_amount, 2) : 'N/A' }}
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="label">Premium Term</td>
+                        <td class="value">{{ $hi->premium_term ?? 'N/A' }}</td>
+                        <td class="label">Premium Due Date</td>
+                        <td class="value">
+                            {{ $hi->premium_due_date ? \Carbon\Carbon::parse($hi->premium_due_date)->format('d-M-Y') : 'N/A' }}
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="label">Renewal Date</td>
+                        <td class="value">
+                            {{ $hi->renewal_date ? \Carbon\Carbon::parse($hi->renewal_date)->format('d-M-Y') : 'N/A' }}
+                        </td>
+                        <td class="label">Health Card No</td>
+                        <td class="value">{{ $hi->health_card_no ?? 'N/A' }}</td>
+                    </tr>
+                    <tr>
+                        <td class="label">TPA Name</td>
+                        <td class="value">{{ $hi->tpa_name ?? 'N/A' }}</td>
+                        <td class="label">Policy Status</td>
+                        <td class="value">{{ $hi->policy_status ?? 'N/A' }}</td>
+                    </tr>
+                </table>
+
+                @php
+                    $tpaClaims = is_array($hi->tpa_claims ?? null) ? $hi->tpa_claims : [];
+                    if (
+                        empty($tpaClaims) &&
+                        $hi->has_tpa_claim &&
+                        (!empty($hi->claim_no) || !empty($hi->hospital_name) || $hi->claim_amount !== null)
+                    ) {
+                        $tpaClaims = [[
+                            'claim_no'          => $hi->claim_no,
+                            'hospital_name'     => $hi->hospital_name,
+                            'admission_date'    => $hi->admission_date,
+                            'discharge_date'    => $hi->discharge_date,
+                            'claim_amount'      => $hi->claim_amount,
+                            'approved_amount'   => $hi->approved_amount,
+                            'settlement_amount' => $hi->settlement_amount,
+                        ]];
+                    }
+                @endphp
+
+                @if (count($tpaClaims) > 0)
+                    @php
+                        $totClaim = 0;
+                        $totApproved = 0;
+                        $totSettled = 0;
+                    @endphp
+                    <table class="info-table" style="margin-top: 4px; font-size: 10px;">
+                        <thead>
+                            <tr style="background: #1e293b; color: #fff;">
+                                <th colspan="8" style="text-align: left; font-size: 11px;">
+                                    TPA Claim Details ({{ count($tpaClaims) }})
+                                </th>
+                            </tr>
+                            <tr style="background: #f0f0f0; color: #000;">
+                                <th style="width: 5%; text-align: center;">S.N.</th>
+                                <th style="width: 13%;">Claim No</th>
+                                <th style="width: 22%;">Hospital Name</th>
+                                <th style="width: 11%;">Admission</th>
+                                <th style="width: 11%;">Discharge</th>
+                                <th style="width: 12%; text-align: right;">Claim Amt (₹)</th>
+                                <th style="width: 13%; text-align: right;">Approve Amt (₹)</th>
+                                <th style="width: 13%; text-align: right;">Settlement (₹)</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach ($tpaClaims as $cIdx => $cl)
+                                @php
+                                    $cAmt = isset($cl['claim_amount']) && $cl['claim_amount'] !== null && $cl['claim_amount'] !== '' ? (float) $cl['claim_amount'] : null;
+                                    $aAmt = isset($cl['approved_amount']) && $cl['approved_amount'] !== null && $cl['approved_amount'] !== '' ? (float) $cl['approved_amount'] : null;
+                                    $sAmt = isset($cl['settlement_amount']) && $cl['settlement_amount'] !== null && $cl['settlement_amount'] !== '' ? (float) $cl['settlement_amount'] : null;
+                                    if ($cAmt !== null) $totClaim += $cAmt;
+                                    if ($aAmt !== null) $totApproved += $aAmt;
+                                    if ($sAmt !== null) $totSettled += $sAmt;
+                                @endphp
+                                <tr>
+                                    <td style="text-align: center; font-weight: bold;">{{ $cIdx + 1 }}</td>
+                                    <td>{{ $cl['claim_no'] ?? 'N/A' }}</td>
+                                    <td>{{ $cl['hospital_name'] ?? 'N/A' }}</td>
+                                    <td>{{ !empty($cl['admission_date']) ? \Carbon\Carbon::parse($cl['admission_date'])->format('d-M-Y') : 'N/A' }}</td>
+                                    <td>{{ !empty($cl['discharge_date']) ? \Carbon\Carbon::parse($cl['discharge_date'])->format('d-M-Y') : 'N/A' }}</td>
+                                    <td style="text-align: right;">{{ $cAmt !== null ? number_format($cAmt, 2) : 'N/A' }}</td>
+                                    <td style="text-align: right;">{{ $aAmt !== null ? number_format($aAmt, 2) : 'N/A' }}</td>
+                                    <td style="text-align: right;">{{ $sAmt !== null ? number_format($sAmt, 2) : 'N/A' }}</td>
+                                </tr>
+                            @endforeach
+                            @if (count($tpaClaims) > 1)
+                                <tr style="background: #f0f0f0; font-weight: bold;">
+                                    <td colspan="5" style="text-align: right;">TOTAL</td>
+                                    <td style="text-align: right;">{{ number_format($totClaim, 2) }}</td>
+                                    <td style="text-align: right;">{{ number_format($totApproved, 2) }}</td>
+                                    <td style="text-align: right;">{{ number_format($totSettled, 2) }}</td>
+                                </tr>
+                            @endif
+                        </tbody>
+                    </table>
+                @endif
+            @else
+                <table class="info-table">
+                    <tr>
+                        <td class="value text-center text-muted" style="font-weight: normal;">
+                            NO ESIC / HEALTH INSURANCE POLICY RECORDED
+                        </td>
+                    </tr>
+                </table>
+            @endif
+        </div>
+
+        <!-- 6. DOCUMENT VERIFICATION CHECKLIST -->
+        <div class="avoid-break">
+            <div class="section-title">6. Document Verification Checklist</div>
+            <h6 class="mb-1 fw-bold text-primary border-bottom pb-1" style="font-size: 11.5px;">Associate
+                Documents</h6>
+            <div class="checklist-grid mb-2">
+                @php
+                    $memDocs = [
+                        'Aadhar Card'      => $member->aadharcard,
+                        'PAN Card'         => $member->pancard,
+                        'Bank Passbook'    => $member->bankpassbook,
+                        'Driving License'  => $member->drivinglicense,
+                        'Passport'         => $member->passport,
+                        '10th Marksheet'   => $member->tenthmarksheet,
+                        '12th Marksheet'   => $member->twelvethmarksheet,
+                        'Graduation Cert.' => $member->graduationcertificate,
+                        'PG Certificate'   => $member->pgcertificate,
+                        'Others'           => $member->otherdoc,
+                    ];
+                @endphp
+                @foreach ($memDocs as $label => $val)
+                    <div class="check-item">
+                        <i class="far {{ $val ? 'fa-check-square' : 'fa-square' }}"></i>
+                        <span class="{{ $val ? 'text-dark' : 'text-muted' }}">{{ $label }}</span>
+                    </div>
+                @endforeach
+            </div>
+            <h6 class="mb-1 fw-bold text-primary border-bottom pb-1" style="font-size: 11.5px;">Nominee
+                Documents</h6>
+            <div class="checklist-grid mb-2">
+                @php
+                    $nomDocs = [
+                        'Nominee Aadhar'     => $member->nom_aadharcard,
+                        'Nominee PAN'        => $member->nom_pancard,
+                        'Nominee Passbook'   => $member->nom_bankpassbook,
+                        'Nom. Driving Lic.'  => $member->nom_drivinglicense,
+                        'Nominee Passport'   => $member->nom_passport,
+                        'Nominee 10th'       => $member->nom_tenthmarksheet,
+                        'Nominee 12th'       => $member->nom_twelvethmarksheet,
+                        'Nominee Graduation' => $member->nom_graduationcertificate,
+                        'Nominee PG'         => $member->nom_pgcertificate,
+                        'Nominee Others'     => $member->nom_otherdoc,
+                    ];
+                @endphp
+                @foreach ($nomDocs as $label => $val)
+                    <div class="check-item">
+                        <i class="far {{ $val ? 'fa-check-square' : 'fa-square' }}"></i>
+                        <span class="{{ $val ? 'text-dark' : 'text-muted' }}">{{ $label }}</span>
+                    </div>
+                @endforeach
+            </div>
+        </div>
+
+        <!-- 7. COMMON RULES, REGULATIONS, TERMS & CONDITIONS -->
+        <div style="margin-top: 10px;">
+            <div class="section-title">7. Common Rules, Regulations, Terms &amp; Conditions</div>
+            <div class="rules-subtitle">
+                Applicable to All Registered Marketing Members, Associates, Officers, Team Leaders,
+                Managers, Directors &amp; Senior Marketing Officials
+            </div>
+
+            <div class="rule-block">
+                <div class="rule-heading">1. UNIVERSAL APPLICABILITY</div>
+                <ul class="rule-list">
+                    <li>These Common Rules, Regulations, Terms and Conditions shall be uniformly applicable to all registered Marketing Members, Marketing Associates, Executives, Officers, Team Leaders, Managers, Senior Officials, and all other individuals associated with the Company's marketing and business development activities, irrespective of their designation, cadre, rank, branch, or reporting hierarchy.</li>
+                    <li>No individual shall claim exemption from these rules on the basis of designation, seniority, position, or personal arrangement, unless specifically authorized in writing by the Company.</li>
+                </ul>
+            </div>
+
+            <div class="rule-block">
+                <div class="rule-heading">2. REGISTRATION AND ELIGIBILITY</div>
+                <ul class="rule-list">
+                    <li>Every marketing personnel must complete the Company's prescribed Marketing Registration Form and submit all required KYC documents.</li>
+                    <li>Every registered marketing personnel shall be provided with a unique Registration Code or Marketing ID.</li>
+                    <li>Registration shall become effective only after verification and approval by the Company.</li>
+                    <li>All registered marketing personnel shall comply with the Company's approved policies, procedures, and cadre structure.</li>
+                    <li>Company registration shall not constitute salaried employment or statutory directorship unless separately appointed in writing.</li>
+                    <li>Applicable statutory registration and real estate regulatory requirements must be fulfilled wherever required.</li>
+                </ul>
+            </div>
+
+            <div class="rule-block">
+                <div class="rule-heading">3. OFFICE ATTENDANCE AND DISCIPLINE</div>
+                <ul class="rule-list">
+                    <li>Official office timing shall be 09:45 AM to 06:15 PM for personnel assigned regular office duties.</li>
+                    <li>Tuesday shall ordinarily be the weekly holiday, subject to management instructions.</li>
+                    <li>AGMs and other designated Senior Marketing Officials must attend the office for a minimum of four days per week.</li>
+                    <li>Attendance must be recorded through the Company's prescribed attendance system wherever applicable.</li>
+                    <li>Attendance at official meetings, training programmes, review meetings, and promotional activities shall be mandatory when directed by the Company.</li>
+                    <li>All marketing personnel must carry their Company-issued Identity Card during official activities.</li>
+                    <li>Professional behaviour, proper discipline, punctuality, and respectful communication must be maintained at all times.</li>
+                </ul>
+            </div>
+
+            <div class="rule-block">
+                <div class="rule-heading">4. MARKETING RESPONSIBILITIES</div>
+                <ul class="rule-list">
+                    <li>Generate customer inquiries and develop qualified leads.</li>
+                    <li>Conduct regular customer follow-ups and project presentations.</li>
+                    <li>Arrange customer office visits and project site visits.</li>
+                    <li>Promote the Company's authorized projects through approved marketing channels.</li>
+                    <li>Maintain proper coordination with team members and reporting authorities.</li>
+                    <li>Provide accurate and updated project information to customers.</li>
+                    <li>Maintain complete transparency in all business activities.</li>
+                </ul>
+            </div>
+
+            <div class="rule-block">
+                <div class="rule-heading">5. MANAGEMENT AUTHORITY</div>
+                <ul class="rule-list">
+                    <li>All marketing members and associates shall work under the administrative supervision, operational guidelines, and approved policies of the Company.</li>
+                    <li>No individual shall exercise any authority beyond the responsibilities officially assigned to them by the Company.</li>
+                </ul>
+            </div>
+
+            <div class="rule-block">
+                <div class="rule-heading">6. DAILY REPORTING AND COMMUNICATION</div>
+                <ul class="rule-list">
+                    <li>All marketing personnel must maintain proper records of customer inquiries, follow-ups, site visits, bookings, and payment status.</li>
+                    <li>Daily marketing activity reports must be submitted to the concerned reporting authority within the prescribed time.</li>
+                    <li>All official customer, marketing, and landowner communication must be conducted through Company-authorized communication channels.</li>
+                    <li>Marketing personnel must regularly promote Company-approved content through WhatsApp Status and other authorized social media platforms as directed by management.</li>
+                </ul>
+            </div>
+
+            <div class="rule-block">
+                <div class="rule-heading">7. BOOKING AND CUSTOMER PAYMENT POLICY</div>
+                <ul class="rule-list">
+                    <li>The prescribed customer booking amount shall be ₹16,100/-.</li>
+                    <li>Allotment shall be subject to payment of 10% of the applicable unit cost within the prescribed period.</li>
+                    <li>Agreement-level payment shall be 25% of the applicable unit cost, subject to the approved payment schedule and applicable law.</li>
+                    <li>All bookings, payments, and customer documents must be verified and approved by the Company.</li>
+                    <li>Marketing personnel shall not independently modify the booking amount, price, payment schedule, or project terms.</li>
+                    <li>All customer payments must be deposited directly into the Company's designated bank account.</li>
+                </ul>
+            </div>
+
+            <div class="rule-block">
+                <div class="rule-heading">8. STRICT PROHIBITION ON CASH COLLECTION</div>
+                <ul class="rule-list">
+                    <li>Collection of customer payments in cash is strictly prohibited.</li>
+                    <li>Marketing personnel shall not receive customer payments in their personal bank accounts, UPI IDs, or digital wallets.</li>
+                    <li>All payments must be made through Company-authorized banking channels.</li>
+                    <li>Any unauthorized collection or misappropriation of funds may result in termination of registration, recovery of financial losses, and appropriate legal action.</li>
+                </ul>
+            </div>
+
+            <div class="rule-block">
+                <div class="rule-heading">9. COMMISSION STRUCTURE</div>
+                <ul class="rule-list">
+                    <li>All registered marketing personnel shall be entitled to commission strictly as per the commission structure determined by the Company or communicated by their respective authorized Team Leader, subject to the Company's approval.</li>
+                    <li>Commission shall be calculated and distributed in accordance with the approved designation, cadre structure, and applicable Company policies.</li>
+                    <li>Plot sale commission shall not apply to construction-related amounts. Construction-related commission shall be payable separately as per the Company's approved commission policy.</li>
+                    <li>No marketing personnel shall independently modify commission percentages or make unauthorized commission commitments to any individual.</li>
+                    <li>Any special commission, incentive, or additional financial benefit shall be applicable only upon approval by the Company.</li>
+                </ul>
+            </div>
+
+            <div class="rule-block">
+                <div class="rule-heading">10. COMMISSION ELIGIBILITY AND DISBURSEMENT</div>
+                <ul class="rule-list">
+                    <li>Commission shall be payable only against valid and Company-verified bookings.</li>
+                    <li>The minimum customer down payment for cadre-wise commission eligibility shall be ₹1,16,100/-.</li>
+                    <li>Commission disbursement shall be subject to receipt of 25% of the applicable plot or unit cost as per the approved policy and applicable law.</li>
+                    <li>Eligible commissions shall be processed twice every month according to the Company's commission disbursement schedule.</li>
+                    <li>Applicable TDS and statutory deductions shall be deducted before commission payment.</li>
+                    <li>No commission shall be payable against false, duplicate, fraudulent, or unauthorized bookings.</li>
+                    <li>Valid and verified earned commissions shall not be arbitrarily withheld.</li>
+                </ul>
+            </div>
+
+            <div class="rule-block">
+                <div class="rule-heading">11. SITE VISIT ALLOWANCE AND BOOKING ELIGIBILITY</div>
+                <ul class="rule-list">
+                    <li>The individual or team conducting the first verified site visit and successfully securing the confirmed booking shall be eligible for the prescribed Site Visit Allowance.</li>
+                    <li>The standard Site Visit Allowance against an eligible booking shall be ₹3,000/-, subject to the applicable Company policy.</li>
+                    <li>Every site visit must be supported by valid customer details, date-based records, or other prescribed verification.</li>
+                    <li>Duplicate claims against the same customer or booking shall not be accepted.</li>
+                    <li>Additional site visit incentives may be provided under separately announced promotional schemes.</li>
+                </ul>
+            </div>
+
+            <div class="rule-block">
+                <div class="rule-heading">12. TEAM MANAGEMENT AND CADRE STRUCTURE</div>
+                <ul class="rule-list">
+                    <li>All marketing personnel must work strictly under the approved reporting hierarchy and cadre structure.</li>
+                    <li>Unauthorized team transfer, restructuring, or changes in reporting authority are prohibited.</li>
+                    <li>Recruitment and registration of new marketing associates shall be subject to Company approval.</li>
+                    <li>No marketing personnel shall create internal disputes, encourage unauthorized team transfers, or interfere with another team's legitimate business activities.</li>
+                </ul>
+            </div>
+
+            <div class="rule-block">
+                <div class="rule-heading">13. CUSTOMER AND LEAD PROTECTION</div>
+                <ul class="rule-list">
+                    <li>All customer leads, inquiries, booking records, and business information generated during the association shall be maintained within the Company's authorized system.</li>
+                    <li>No marketing member or associate shall divert, transfer, misuse, or disclose such information for unauthorized personal or commercial purposes.</li>
+                </ul>
+            </div>
+
+            <div class="rule-block">
+                <div class="rule-heading">14. UNAUTHORIZED CUSTOMER COMMITMENTS</div>
+                <ul class="rule-list">
+                    <li>No marketing personnel shall make any unauthorized commitment regarding price, discounts, cashback, plot availability, construction, possession, registration, or refund.</li>
+                    <li>Only Company-approved brochures, price lists, offers, and project information shall be communicated to customers.</li>
+                    <li>Any financial loss arising from a proven unauthorized commitment or misrepresentation may be recovered from the concerned marketing personnel in accordance with applicable law.</li>
+                    <li>Such violations may also result in disciplinary action or cancellation of registration.</li>
+                </ul>
+            </div>
+
+            <div class="rule-block">
+                <div class="rule-heading">15. BOOKING CANCELLATION AND REFUND</div>
+                <ul class="rule-list">
+                    <li>All cancellation and refund requests shall be handled exclusively by the Company's authorized department.</li>
+                    <li>Marketing personnel shall not independently promise or approve any customer cancellation or refund.</li>
+                    <li>Refund eligibility, deductions, and processing timelines shall be governed by the applicable customer agreement, approved Company policy, and statutory requirements.</li>
+                    <li>All approved refunds shall be processed exclusively through authorized banking channels.</li>
+                    <li>Cash refunds are strictly prohibited.</li>
+                </ul>
+            </div>
+
+            <div class="rule-block">
+                <div class="rule-heading">16. PERFORMANCE-BASED REWARDS AND INCENTIVES</div>
+                <div class="rule-para">The Company may introduce additional performance-based rewards, including:</div>
+                <ul class="rule-list">
+                    <li>Cash incentives, Gifts and special awards, Domestic and international tours, Promotional benefits.</li>
+                    <li>Monthly, quarterly, and annual achievement incentives.</li>
+                    <li>Eligibility shall depend upon verified performance and the terms of the respective incentive scheme.</li>
+                </ul>
+            </div>
+
+            <div class="rule-block">
+                <div class="rule-heading">17. RESTRICTION ON EXTERNAL BUSINESS ACTIVITIES</div>
+                <ul class="rule-list">
+                    <li>During active association with the Company, no registered marketing personnel shall undertake competing real estate marketing activities without prior written approval.</li>
+                    <li>Unauthorized use of the Company's customers, leads, marketing network, confidential information, or business resources is strictly prohibited.</li>
+                    <li>Any violation may result in cancellation of special incentives, suspension, or termination of marketing registration, subject to applicable law.</li>
+                </ul>
+            </div>
+
+            <div class="rule-block">
+                <div class="rule-heading">18. CONFLICT OF INTEREST</div>
+                <ul class="rule-list">
+                    <li>All marketing members and associates shall act in the legitimate business interests of the Company and shall disclose any actual or potential conflict of interest.</li>
+                    <li>No individual shall misuse their designation, authority, or business relationship for unauthorized personal financial benefit.</li>
+                </ul>
+            </div>
+
+            <div class="rule-block">
+                <div class="rule-heading">19. CONFIDENTIALITY AND DATA PROTECTION</div>
+                <div class="rule-para">All marketing personnel shall maintain strict confidentiality regarding:</div>
+                <ul class="rule-list">
+                    <li>Customer records and contact information, Company policies and business strategies.</li>
+                    <li>Marketing team and cadre structure, Commission and incentive details.</li>
+                    <li>Project documents and financial information, Internal communications and official records.</li>
+                </ul>
+                <div class="rule-para">Unauthorized disclosure, copying, transfer, or misuse of confidential information is strictly prohibited.</div>
+            </div>
+
+            <div class="rule-block">
+                <div class="rule-heading">20. PROFESSIONAL CONDUCT AND BRAND PROTECTION</div>
+                <ul class="rule-list">
+                    <li>All marketing personnel shall maintain integrity, honesty, discipline, and professional behaviour.</li>
+                    <li>Misleading advertisements, false statements, abusive behaviour, and unauthorized use of the Company's name or logo are prohibited.</li>
+                    <li>No marketing personnel shall publish or circulate unauthorized project information on social media.</li>
+                    <li>Any deliberate activity damaging the Company's reputation, goodwill, or customer interests may result in disciplinary action.</li>
+                </ul>
+            </div>
+
+            <div class="rule-block">
+                <div class="rule-heading">21. EQUAL APPLICABILITY AND ACCOUNTABILITY</div>
+                <ul class="rule-list">
+                    <li>All marketing members and associates, irrespective of their position, designation, seniority, or cadre, shall remain accountable for their individual actions, commitments, conduct, and compliance with Company policies.</li>
+                    <li>Professional integrity, discipline, transparency, and accountability shall be mandatory at every level of the marketing hierarchy.</li>
+                </ul>
+            </div>
+
+            <div class="rule-block">
+                <div class="rule-heading">22. INTERNAL DISPUTE RESOLUTION</div>
+                <ul class="rule-list">
+                    <li>Any dispute relating to commission, team structure, customer ownership, site visits, designation, or marketing activities shall be reported in writing to the Company's authorized Management.</li>
+                    <li>All concerned personnel shall cooperate with the verification and internal dispute resolution process.</li>
+                </ul>
+            </div>
+
+            <div class="rule-block">
+                <div class="rule-heading">23. SUSPENSION AND CANCELLATION OF MARKETING REGISTRATION</div>
+                <div class="rule-para">The Company may suspend or cancel marketing registration in cases of proven:</div>
+                <ul class="rule-list">
+                    <li>Fraud or financial misconduct, Unauthorized cash collection, False bookings or document manipulation.</li>
+                    <li>Mis-selling or customer misrepresentation, serious misconduct or breach of discipline.</li>
+                    <li>Unauthorized business commitments, Continuous non-performance, Breach of confidentiality or Company policies.</li>
+                </ul>
+            </div>
+
+            <div class="rule-block">
+                <div class="rule-heading">24. RESIGNATION AND FINAL SETTLEMENT</div>
+                <ul class="rule-list">
+                    <li>Marketing personnel intending to discontinue their association shall provide 30 days' written notice, where applicable.</li>
+                    <li>All pending customer files, booking records, leads, Company documents, and official materials must be properly handed over.</li>
+                    <li>Company-issued Identity Cards and other assets must be returned.</li>
+                    <li>Final settlement of verified and eligible commission shall be completed after reconciliation of records and adjustment of any legally recoverable liabilities.</li>
+                    <li>The Company shall remain responsible for fulfilling its contractual and statutory obligations towards customers.</li>
+                </ul>
+            </div>
+
+            <div class="rule-block">
+                <div class="rule-heading">25. AMENDMENT OF RULES AND REGULATIONS</div>
+                <div class="rule-para">The Company reserves the right to revise its operational policies, targets, incentive schemes, and procedures from time to time.</div>
+                <div class="rule-para">Any material changes shall be communicated through authorized written channels and shall be subject to applicable law.</div>
+            </div>
+
+            <div class="rule-block">
+                <div class="rule-heading">26. GOVERNING LAW AND JURISDICTION</div>
+                <div class="rule-para">These Rules and Regulations shall be governed by the applicable laws of India.</div>
+                <div class="rule-para">Subject to applicable statutory jurisdiction, disputes shall fall under the jurisdiction of the competent Courts of Darbhanga, Bihar.</div>
+            </div>
+
+            <div class="rule-block">
+                <div class="rule-heading">27. UNIVERSAL APPLICABILITY</div>
+                <ul class="rule-list">
+                    <li>These Common Rules, Regulations, Terms and Conditions shall be uniformly applicable to all registered Marketing Members, Associates, Officers, Executives, Team Leaders, Managers, Marketing Directors, and Senior Officials, irrespective of their designation, cadre, rank, branch, or reporting hierarchy.</li>
+                    <li>No individual shall claim exemption from these rules unless specifically authorized in writing by the Company.</li>
+                </ul>
+            </div>
+
+            <div class="rule-block">
+                <div class="rule-heading">28. INDIVIDUAL RESPONSIBILITY AND ACCOUNTABILITY</div>
+                <ul class="rule-list">
+                    <li>Every marketing member and associate shall be individually responsible and accountable for their actions, commitments, professional conduct, and compliance with Company policies.</li>
+                    <li>Discipline, transparency, honesty, loyalty, professionalism, and accountability shall be mandatory at every level of the marketing hierarchy.</li>
+                    <li>No individual shall misuse their designation, authority, or association with the Company for unauthorized personal or financial benefit.</li>
+                </ul>
+            </div>
+        </div>
+
+        <!-- 8. ASSOCIATE DECLARATION -->
+        <div class="avoid-break"
+            style="margin-top: 10px; border: 1px solid #000; padding: 8px 10px; background: rgba(255,255,255,0.85);">
+            <div
+                style="font-weight: bold; font-size: 12.5px; border-bottom: 1px solid #000; padding-bottom: 3px; margin-bottom: 6px; color: #0f172a;">
+                8. Associate Declaration
+            </div>
+            <p style="font-size: 11px; text-align: justify; margin-bottom: 8px;">
+                I hereby declare that all the particulars and documents furnished above are true,
+                complete, and correct to the best of my knowledge and belief. I agree to abide by the
+                Company's code of conduct, associate guidelines, and applicable statutory rules.
+            </p>
+            <table class="info-table" style="margin-bottom: 6px;">
+                <tr>
+                    <td class="label">Associate Name</td>
+                    <td class="value">{{ $member->member_name ?? 'N/A' }}</td>
+                    <td class="label">Member ID</td>
+                    <td class="value">{{ $member->member_id ?? 'N/A' }}</td>
+                </tr>
+                <tr>
+                    <td class="label">Designation</td>
+                    <td class="value">{{ $desigName }}</td>
+                    <td class="label">Sponsor ID</td>
+                    <td class="value">{{ $member->sponsor_id ?? 'N/A' }}</td>
+                </tr>
+                <tr>
+                    <td class="label">Date</td>
+                    <td class="value" colspan="3" style="font-weight: normal;">
+                        __________________________</td>
+                </tr>
+            </table>
+            <div style="text-align: center; font-size: 10.5px; margin-top: 4px; color: #333;">
+                <strong>For
+                    {{ $member->company ? $member->company->company_name : 'Amitabh Builders & Developers Pvt. Ltd.' }}</strong><br>
+                <span>Your Dream, Our Priority &nbsp;|&nbsp; Trust • Transparency • Quality •
+                    Development</span>
+            </div>
+        </div>
+
     </div>
 
-    <!-- SIGNATURES (Har printed page par footer ke theek upar bottom mein fixed rahega) -->
-    <div class="print-fixed-signatures" style="width: 210mm; margin: 0 auto 20px auto; padding: 10px 15mm; border: 1px solid #ccc;">
+    <!-- SCREEN PREVIEW SIGNATURES (Print me @page @bottom-* margin boxes render honge) -->
+    <div class="screen-only-signatures no-print">
         <div class="footer-sig-box">
-            @if (!empty($member->sign))
-                <img src="{{ asset($member->sign) }}" alt="Member Sign" class="sig-img-inline">
-            @endif
             <div class="footer-sig-line">
                 {{ $member->member_name ?? 'N/A' }} ({{ $member->member_id ?? 'N/A' }})<br>
-                <span style="font-weight: normal; font-size: 9px; color: #555;">
-                    Associate Member Signature
-                </span>
+                <span style="font-weight: normal; font-size: 9px; color: #555;">Associate Sign. &amp; Date</span>
             </div>
         </div>
-
         <div class="footer-sig-box">
-            @if ($teamHeadMember && !empty($teamHeadMember->sign))
-                <img src="{{ asset($teamHeadMember->sign) }}" alt="Team Head Sign" class="sig-img-inline">
-            @endif
             <div class="footer-sig-line">
-                {{ $sponsorName ?? 'Team Head' }} ({{ $member->sponsor_id ?? 'N/A' }})<br>
-                <span style="font-weight: normal; font-size: 9px; color: #555;">
-                    Team Head Signature
-                </span>
+                {{ $sponsorSigTitle }}<br>
+                <span style="font-weight: normal; font-size: 9px; color: #555;">Sponsor / Team Head Sign. &amp; Date</span>
             </div>
         </div>
-
         <div class="footer-sig-box">
             <div class="footer-sig-line">
                 Authorized Signatory<br>
-                <span style="font-weight: normal; font-size: 9px; color: #555;">
-                    (Official Seal &amp; Signature)
-                </span>
+                <span style="font-weight: normal; font-size: 9px; color: #555;">(Official Seal &amp; Signature)</span>
             </div>
         </div>
     </div>
-       
-
-    
 
     <script>
         function fitHeaderAddress() {
@@ -1104,20 +1313,55 @@
             });
         }
 
-        function triggerCleanPrint() {
-            fitHeaderAddress();
-            requestAnimationFrame(() => {
-                requestAnimationFrame(() => {
-                    window.print();
+        function waitForAssetsReady() {
+            const imgPromises = Array.from(document.images).map(img => {
+                if (img.complete) {
+                    return img.decode ? img.decode().catch(() => {}) : Promise.resolve();
+                }
+                return new Promise(resolve => {
+                    img.addEventListener('load', () => {
+                        if (img.decode) img.decode().catch(() => {}).finally(resolve);
+                        else resolve();
+                    }, { once: true });
+                    img.addEventListener('error', resolve, { once: true });
                 });
             });
+
+            const fontPromise = (document.fonts && document.fonts.ready)
+                ? document.fonts.ready.catch(() => {})
+                : Promise.resolve();
+
+            return Promise.all([fontPromise, ...imgPromises]);
+        }
+
+        async function safePrintKyc() {
+            const btn = document.getElementById('kycPrintTriggerBtn');
+            const origHtml = btn ? btn.innerHTML : '';
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i> PREPARING...';
+            }
+
+            try {
+                await waitForAssetsReady();
+                fitHeaderAddress();
+                await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+            } finally {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = origHtml;
+                }
+            }
+
+            window.print();
         }
 
         window.addEventListener('DOMContentLoaded', fitHeaderAddress);
-        window.addEventListener('load', fitHeaderAddress);
+        window.addEventListener('load', () => {
+            waitForAssetsReady().then(fitHeaderAddress);
+        });
         window.addEventListener('beforeprint', fitHeaderAddress);
     </script>
-
 </body>
 
 </html>

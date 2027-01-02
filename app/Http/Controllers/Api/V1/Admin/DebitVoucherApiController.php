@@ -448,7 +448,19 @@ class DebitVoucherApiController extends Controller
                 (string) ($data['dv_no'] ?? '')
             );
 
-            unset($data['salary_id'], $data['salary_payment_type'], $data['account_type'], $data['salary_month_default'], $data['proofs'], $data['agent_landowner_select'], $data['land_payment_mode'], $data['vendor_new_bill_amount'], $data['member_payment_mode'], $data['member_payment_mode_ui'], $data['member_advance_cut'], $data['employee_payment_mode'], $data['employee_payment_mode_ui'], $data['employee_new_incentive_amount'], $data['employee_incentive_type_id'], $data['employee_salary_incentive_amount'], $data['tds_member_ids'], $data['tds_member_amounts'], $data['paid_tds_member_submitted']);
+            if (!empty($data['has_refund_penalty'])) {
+                $data['penalty_percent'] = ($request->filled('penalty_percent') && (float) $request->input('penalty_percent') >= 0)
+                    ? round((float) $request->input('penalty_percent'), 2)
+                    : null;
+                $data['penalty_amount'] = ($request->filled('penalty_amount') && (float) $request->input('penalty_amount') >= 0)
+                    ? round((float) $request->input('penalty_amount'), 2)
+                    : null;
+            } else {
+                $data['penalty_percent'] = null;
+                $data['penalty_amount']  = null;
+            }
+
+            unset($data['salary_id'], $data['salary_payment_type'], $data['account_type'], $data['salary_month_default'], $data['proofs'], $data['agent_landowner_select'], $data['land_payment_mode'], $data['vendor_new_bill_amount'], $data['member_payment_mode'], $data['member_payment_mode_ui'], $data['member_advance_cut'], $data['employee_payment_mode'], $data['employee_payment_mode_ui'], $data['employee_new_incentive_amount'], $data['employee_incentive_type_id'], $data['employee_salary_incentive_amount'], $data['tds_member_ids'], $data['tds_member_amounts'], $data['paid_tds_member_submitted'], $data['has_refund_penalty'], $data['refund_penalty_submitted']);
 
             if (isset($data['paid_to']) && preg_match('/-\s*(.*?)\s*\[/', $data['paid_to'], $match)) {
                 $data['paid_to'] = trim($match[1]);
@@ -1021,12 +1033,26 @@ class DebitVoucherApiController extends Controller
         $data['is_employee_loan']    = ($empMode === 'advance' || !empty($data['is_employee_loan'])) ? 1 : 0;
         $data['is_old_salary_entry'] = !empty($data['is_old_salary_entry']) ? 1 : 0;
 
-        if ($request->has('paid_tds_member_submitted')) {
+      if ($request->has('paid_tds_member_submitted')) {
             $data['paid_tds_member'] = $this->buildPaidTdsMemberJson(
                 $request,
                 (string) ($data['treated_as'] ?? ''),
                 (string) ($data['dv_no'] ?? $voucher->dv_no)
             );
+        }
+
+        if ($request->has('refund_penalty_submitted')) {
+            if (!empty($data['has_refund_penalty'])) {
+                $data['penalty_percent'] = ($request->filled('penalty_percent') && (float) $request->input('penalty_percent') >= 0)
+                    ? round((float) $request->input('penalty_percent'), 2)
+                    : null;
+                $data['penalty_amount'] = ($request->filled('penalty_amount') && (float) $request->input('penalty_amount') >= 0)
+                    ? round((float) $request->input('penalty_amount'), 2)
+                    : null;
+            } else {
+                $data['penalty_percent'] = null;
+                $data['penalty_amount']  = null;
+            }
         }
 
         unset(
@@ -1049,7 +1075,9 @@ class DebitVoucherApiController extends Controller
             $data['employee_salary_incentive_amount'],
             $data['tds_member_ids'],
             $data['tds_member_amounts'],
-            $data['paid_tds_member_submitted']
+            $data['paid_tds_member_submitted'],
+            $data['has_refund_penalty'],
+            $data['refund_penalty_submitted']
         );
 
         if (isset($data['paid_to']) && preg_match('/-\s*(.*?)\s*\[/', $data['paid_to'], $match)) {
